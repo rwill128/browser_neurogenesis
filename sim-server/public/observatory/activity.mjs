@@ -51,7 +51,7 @@ import { hasSplitSight } from './splitSight.mjs';
 import { filterChoices, filterMatch } from './filterView.mjs';
 import { defenseChoices, defenseMatch, defenseKeys } from './defenseView.mjs';
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
-import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
+import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, withinRenewalBudget } from '../full-sim/js/classes/renewal.mjs';
 
 // Snapshot observations for the viewer. No queries, commands or random
 // draws go back into the simulation. One organism can match many filters.
@@ -113,6 +113,7 @@ export const filterGroups = [
     ['armCarrier', 'Inherited a copied arm'],
     ['armRoles', 'Different organs on copied arms'],
     ['pastLifespan', 'Cells past their original lifespan'],
+    ['extraRenewal', 'Cells exceeding the body’s renewal limit'],
     ['elastic', 'Elastic joint'],
     ['hinge', 'Living hinge from the plan'],
     ['reshaped', 'Reshaped at birth'],
@@ -416,6 +417,13 @@ export function rangeActivity(world, members) {
 
 // Eligibility is per living cell. A body can outlive every original cell
 // through ordinary growth, and can lose cells it once paid to maintain.
+// A higher setting alone is insufficient. Compare the cumulative work
+// on a living cell with the base setting at unlimited energy and supply.
+export function extraRenewal(body,p) {
+  return p.renewalBias > 0 && p.renewedTicks > 0 && !p.detached &&
+    !withinRenewalBudget(p.ageTicks,p.maxAgeTicks,body.surfaceGenes.renewal,p.renewedTicks);
+}
+
 export function pastOriginalLife(p) {
   return p.ageTicks >= p.maxAgeTicks && p.maxAgeTicks > 0 && !p.detached &&
     p.renewedTicks > 0 && p.ageTicks - p.renewedTicks < p.maxAgeTicks;
@@ -452,6 +460,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
   let compared, decision, bites, commands, clasps, fields, shared;
   const adaptive = world.controller === 'adaptive';
   const check = (b, flags, key, modulation) => {
+    if (key === 'extraRenewal') return world.rules >= LOCAL_RENEWAL_RULES &&
+      (b.extraRenewal ?? (b.energyCostFromRenewal > 0 && b.massPoints.some(p=>extraRenewal(b,p))));
     if (key === 'adaptiveBrain') return adaptive && !!(modulation & ACTIVE);
     if (key === 'adaptiveRhythm') return adaptive && !(modulation & ACTIVE);
     if (key === 'adaptiveNoNeurons') return adaptive && !!(modulation & NO_NEURONS);

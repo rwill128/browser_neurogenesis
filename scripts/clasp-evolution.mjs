@@ -227,7 +227,7 @@ const history=process.argv.includes('--history');
 const args=process.argv.slice(2).filter(s=>s!=='--history');
 const versions=args.filter(x=>x.startsWith('--rules='));
 const rules=Number(versions[0]?.slice(8)??(history?166:155));
-if(versions.length>1 || !Number.isSafeInteger(rules) || rules<155 || rules>166)throw Error('Expected --rules from 155 to 166');
+if(versions.length>1 || !Number.isSafeInteger(rules) || rules<155 || rules>167)throw Error('Expected --rules from 155 to 167');
 const [dir,s,z,t,interval='3000',resume,x,y,mode='normal']=args.filter(x=>!x.startsWith('--rules='));
 const [scale,seed,ticks,every]=[s,z,t,interval].map(Number);
 const idA=x==null?null:Number(x), idB=y==null?null:Number(y);

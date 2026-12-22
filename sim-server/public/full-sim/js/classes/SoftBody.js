@@ -2,7 +2,7 @@ import { localPower, setLocalPower } from './tissuePower.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal, spendLocal, availableLocal, openLocal } from '../engine/localEnergy.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from './policySnapshot.mjs';
 import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
-import { RENEWAL_RULES, renewCell } from './renewal.mjs';
+import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, expressedRenewal, renewCell } from './renewal.mjs';
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
 import { PROVISION_RULES, SITE_PAYMENT_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, sitePayment, spendProvisions } from './provisions.mjs';
 import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
@@ -2007,6 +2007,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, rawPoint) : {}),
                 ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, rawPoint) : {}),
                 ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(rawPoint) ? copyResponse({}, rawPoint) : {}),
+                ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: rawPoint.renewalBias ?? 0 }),
                 // Founders can carry a latent target before a cell becomes an eye.
                 eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
@@ -2389,6 +2390,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, sourcePoint) : {}),
                 ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, sourcePoint) : {}),
                 ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(sourcePoint) ? copyResponse({}, sourcePoint) : {}),
+                ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: sourcePoint.renewalBias ?? 0 }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(sourcePoint?.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2647,6 +2649,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= WEAPON_RULES ? setWeaponGenes({}, src) : {}),
                 ...(config.EVOLUTION_RULES >= CLASP_RULES ? setClaspGenes({}, src) : {}),
                 ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(src) ? copyResponse({}, src) : {}),
+                ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: src.renewalBias ?? 0 }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(src.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2894,6 +2897,7 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, anchor);
         if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(newPoint, anchor);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(newPoint, anchor);
+        if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) newPoint.renewalBias = anchor.renewalBias;
         newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
         newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
         newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
@@ -3436,6 +3440,7 @@ export class SoftBody {
                     if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(mirrorPoint, newPoint, true);
                     if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(mirrorPoint, newPoint);
                     if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(mirrorPoint, newPoint);
+                    if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) mirrorPoint.renewalBias = newPoint.renewalBias;
                     mirrorPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                     mirrorPoint.swimmerActuation = { magnitude: 0, angle: 0 };
                     mirrorPoint.eyeTargetType = newPoint.eyeTargetType;
@@ -3994,6 +3999,9 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= WEAPON_RULES) seedWeapons(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= CLASP_RULES) seedClaspGenes(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) seedResponse(this, config.EXPLORATION_SEED);
+        if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) {
+            for (const site of this.blueprintPoints) site.renewalBias ??= 0;
+        }
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -4018,6 +4026,7 @@ export class SoftBody {
             if (config.EVOLUTION_RULES >= WEAPON_RULES) setWeaponGenes(newPoint, bp);
             if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(newPoint, bp);
             if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(newPoint, bp);
+            if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) newPoint.renewalBias = bp.renewalBias;
             newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
             newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
             newPoint.eyeTargetType = bp.eyeTargetType === undefined ? EyeTargetType.PARTICLE : bp.eyeTargetType;
@@ -4510,7 +4519,8 @@ export class SoftBody {
                 if (renewal && point.ageTicks * 5 > 3 * point.maxAgeTicks && point !== trial?.omit) {
                     // A private trial can shift the expression budget of two living cells.
                     // Actual work still requires local power and uncommitted material.
-                    const allocation = trial?.allocation?.get(point) ?? renewal;
+                    const allocation = trial?.allocation?.get(point) ?? (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES
+                        ? expressedRenewal(renewal, point.renewalBias) : renewal);
                     work = renewCell(point, allocation * localPower(point), dt, reused, baseNodeCostThisFrame);
                     if (work > 0) {
                         // A subtotal of base upkeep, charged exactly once.

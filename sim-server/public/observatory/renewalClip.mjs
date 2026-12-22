@@ -1,3 +1,4 @@
+import { expressedRenewal } from '../full-sim/js/classes/renewal.mjs';
 // Observer for a private restoration. Stable site indices never follow a
 // new cell into a slot vacated by a split. Positions are in world units.
 import {pointColor,tissueName} from './tissues.mjs';
@@ -27,7 +28,7 @@ export function traceChoices(w,id,allocation,hook) {
     const i=site(p),s=sites[i],flow=motorFlow(p);
     return [i,round(p.pos.x),round(p.pos.y),p.radius,p.localReserve??null,p.ageTicks,p.renewedTicks??0,
       p.localPower??1,+!!p.seesTarget,flow?.x??0,flow?.y??0,tissueActivity(p),p.senescenceScale??1,
-      p.reclaim??0,p.dyeLoad??0,p.shell??0,allocation.get(p)??b.surfaceGenes.renewal,
+      p.reclaim??0,p.dyeLoad??0,p.shell??0,allocation.get(p)??expressedRenewal(b.surfaceGenes.renewal,p.renewalBias??0),
       p.renewalStep??0,s.renewalCost,s.light,s.intake,+!!p.reefContact?.gripped,p.currentExertionLevel??0];
   }
   function pose(){

@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can one organ keep an arm alive?
+
+[Checkpoint 403](docs/ORGAN-RENEWAL.md) introduces rules 167. Every cell can inherit a different adjustment to renewal. All founders start neutral. Coating, circulation, material and energy still constrain work. The finder requires measured work beyond the body’s base ceiling. Older saves keep their original behavior.
+
+In [two full-world replays of #2074](docs/chloroplast-2074.html), one chloroplast held the arm for 258 extra ticks. The animal then grew a thorn where the other replay had already lost the arm and grown a fang elsewhere. Both ended with two cells. In #1688 the mouth worked slightly better but was disconnected at exactly the same tick. Across two 12× worlds there were 84 sampled transfers of an unchanged nonzero setting where the supplier had already paid for renewal and the child later did too. Avoid introducing a bonus for preserving any particular joint. The simultaneous experiment on 183 animals in four earlier worlds showed longer retention without a clear reproductive benefit.
+
+Investigate what an attached cell can gain from receiving a wash. Check the exact light received before and after storage limits and who paid for the work. Compare both single directions, neither and ordinary cleaning. Distinguish injuries and energy exchanges from any wash effect.
+
 ## When both cells wash each other
 
 [Checkpoint 402](docs/SEED-ROUTES.md) follows both payments on an individual grip and every seed the pair makes during a film. The Field guide traces one pollen release in three full 12× continuations. The seed ruptured in deep water in the original, sprouted briefly without cleaning, and produced a grandchild when the pair could not grip. Only the interaction between these two animals was disabled in either control. The offspring can differ genetically.

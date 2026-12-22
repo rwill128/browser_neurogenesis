@@ -23,7 +23,7 @@ import { MOUNT_RULES } from '../full-sim/js/engine/mountGene.mjs';
 import { RETURN_RULES } from '../full-sim/js/engine/growthReturn.mjs';
 import { mountedTarget } from './mountFinder.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
-import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
+import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
@@ -352,6 +352,11 @@ export function mountViewer(source) {
       return watchGrain(grain);
     }
     const panel = pendingSignal.growthReturn ? $('details').querySelector('.growth-sites') : $(pendingSignal.panel);
+    if (panel && pendingSignal.renewal) {
+      const cell = panel.querySelector('[data-wear-jump="paid"]');
+      if (cell) cell.click();
+      else if (panel.id==='cellSupport') notify('The renewed cell has changed. Try another match.');
+    }
     if (panel && pendingSignal.history && $('gripPartners')) $('gripPartners').open = true;
     if (panel && pendingSignal.sense) {
       panel.dataset.picked = '-1';
@@ -862,6 +867,8 @@ export function mountViewer(source) {
         else if (selectors.some(p => p.value === 'mouthOutlook')) pendingSignal = {id:target.id, panel:'mouthOutlook'};
         else if (selectors.some(p => p.value === 'mouthForecast')) pendingSignal = {id:target.id, panel:'mouthForecast'};
         else if (selectors.some(p => p.value === 'mealLesson')) pendingSignal = {id:target.id, panel:'mealLesson'};
+        else if (selectors.some(p => p.value === 'extraRenewal'))
+          pendingSignal = {id:target.id, panel:target.massPoints.length===1?'cellRenewal':'cellSupport', renewal:true};
         else if (selectors.some(p => p.value === 'multiSense')) pendingSignal = {id:target.id, panel:'sensoryHistory'};
         else if (selectors.some(p => p.value === 'growthReturn')) pendingSignal = {id:target.id, growthReturn:true};
         revealSignal();
@@ -1951,7 +1958,7 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
-  let feedingTestOptions, renewalOption, advancedBudOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
+  let feedingTestOptions, renewalOption, extraRenewalOption, advancedBudOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
@@ -1975,10 +1982,11 @@ export function mountViewer(source) {
     const mounted = next.hasMountedSites ?? next.rules >= MOUNT_RULES;
     const growthReturns = next.hasGrowthReturns ?? next.rules >= RETURN_RULES;
     const advancedBuds = next.hasAdvancedBuds ?? next.rules >= INDEPENDENT_BUD_RULES;
+    const localRenewal = next.hasExtraRenewal ?? next.rules >= LOCAL_RENEWAL_RULES;
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
     const controller = next.controller ?? 'neural';
     if (reset || !world || controllerOption !== controller || world.rules !== next.rules || mountedOption !== mounted || returnOption !== growthReturns || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
+        lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
       controllerOption = controller;
@@ -2009,6 +2017,7 @@ export function mountViewer(source) {
       returnOption = growthReturns;
       lateOption = late;
       renewalOption = renewal;
+      extraRenewalOption = localRenewal;
       slipOption = slip;
       $('sightOption').hidden = !dimSight;
       $('biteOption').hidden = next.rules < SURFACE_RULES;
@@ -2029,6 +2038,7 @@ export function mountViewer(source) {
         ['extraRay', next.hasExtraRay ?? next.rules >= RAY_RULES],
         ['armBuds', next.hasArmBuds ?? next.rules >= BUD_RULES],
         ['pastLifespan', renewal],
+        ['extraRenewal', localRenewal],
         ['advancedBud', advancedBuds],
         ['tipSupport', tipSupports],
         ['sharedSupport', tipSupports],

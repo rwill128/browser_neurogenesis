@@ -3169,6 +3169,14 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 }
 .support-wear .cost-map { margin: 0 0 5px; }
 .support-wear button { background: none; color: var(--mint); font-size: inherit; text-decoration: underline; }
+.wear-jumps { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.support-wear .wear-jumps button {
+  display: block; flex: 1 0 auto; padding: 5px 6px; border-radius: 6px; font-size: 12px;
+  text-decoration: none; color: #c5e4ff; background: #172c40;
+}
+.wear-jumps button span { display: block; margin-top: 2px; font: 11px var(--mono); }
+.support-wear .wear-jumps [data-matched=true] { background: #21423f; color: var(--mint); }
+.support-wear .wear-jumps button:hover { background: #30506b; color: var(--ink); }
 .cost-rate {
   display: grid;
   grid-template-columns: 106px 1fr 50px;

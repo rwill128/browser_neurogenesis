@@ -12,6 +12,7 @@ export async function studyRenewal(w,{ticks,mode,only,parallel=true}) {
   if(!Number.isSafeInteger(ticks)||ticks<1||!['ordinary','pivot','other'].includes(mode)||
      !(w.rules>=165)||only!=null&&(!Number.isSafeInteger(only)||!w.living.has(only)))
     throw Error('Expected a positive window, renewal arm and optional living subject');
+  if (w.rules >= 167) throw Error('Equal baseline renewal requires rules 165 or 166');
   const base=parallel?'./':'../sim-server/public/';
   const {renewalPair}=await import(base+'observatory/renewalPair.mjs');
   const {limbFunction}=await import(base+'observatory/limbFunction.mjs');

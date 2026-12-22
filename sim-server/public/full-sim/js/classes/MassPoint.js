@@ -5,7 +5,7 @@ import { CLASP_RULES, setClaspGenes } from './claspGenes.mjs';
 import { RESPONSE_RULES, copyResponse } from './membraneResponse.mjs';
 import { DEFENSE_RULES, FANG_POINT_FIELDS } from './fangDefense.mjs';
 import { CHANGE_RULES } from './traceAdaptation.mjs';
-import { RENEWAL_RULES } from './renewal.mjs';
+import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from './renewal.mjs';
 import config from '../config.js';
 import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
@@ -211,6 +211,7 @@ export class MassPoint {
         }
         if (config.EVOLUTION_RULES >= CLASP_RULES) setClaspGenes(this);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(this);
+        if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) this.renewalBias = 0;
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

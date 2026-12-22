@@ -82,8 +82,8 @@ import { packRing, readRings } from './shellPacket.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { formColorIndex } from './pigment.mjs';
 import { hasBend } from './jointAngle.mjs';
-import { activityFlags, dimDetection, eyeTargetBit, modulationFlags, validModulationFlags, pastOriginalLife } from './activity.mjs';
-import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
+import { activityFlags, dimDetection, eyeTargetBit, modulationFlags, validModulationFlags, pastOriginalLife, extraRenewal } from './activity.mjs';
+import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { inspectDevelopment } from './development.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { lastMembraneSample, traceExamples, traceChangeExamples } from './membraneHistory.mjs';
@@ -419,6 +419,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const multiSense = world.rules >= 33 ? [] : undefined;
   const feedingTests = world.rules >= OPENING_RULES ? [] : undefined;
   const renewalCounts = world.rules >= RENEWAL_RULES ? [] : undefined;
+  const extraRenewals = world.rules >= LOCAL_RENEWAL_RULES ? [] : undefined;
   const lateControllers = world.rules >= LATE_POLICY_RULES ? [] : undefined;
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
@@ -572,7 +573,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     let fangRow, weaponRow, armorRow;
     let filter = filters && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
-    let cx = 0, cy = 0, beyond = 0, advanced = false, eyes = 0;
+    let cx = 0, cy = 0, beyond = 0, exceeds = false, advanced = false, eyes = 0;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
@@ -584,7 +585,10 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
-      if (paidRenewal && pastOriginalLife(p)) beyond++;
+      if (paidRenewal) {
+        if (pastOriginalLife(p)) beyond++;
+        if (extraRenewals && !exceeds && extraRenewal(b,p)) exceeds = true;
+      }
       if (advancedBuds && p.deferredRole !== undefined && !p.detached) advanced = true;
       points[k++] = p.pos.x;
       points[k++] = p.pos.y;
@@ -636,6 +640,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (eyes === 3 && world.rules >= EYE_RESPONSE_RULES) activities[mixedEyes + (slot >>> 3)] |= 1 << (slot & 7);
     if (islands && nodes.length) islands.locate(slot, b, cx / nodes.length, cy / nodes.length);
     if (beyond) renewalCounts.push(slot, beyond);
+    if (exceeds) extraRenewals.push(slot);
     if (advanced) advancedBuds.push(slot);
     if (growthReturns && returnIndex(b.growthGenome?.growthProgram) >= 0) growthReturns.push(slot);
     let supports, reaches;
@@ -659,7 +664,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -861,7 +866,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -895,6 +900,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),
     ...(renewalCounts && { renewalCounts }),
+    ...(extraRenewals && { extraRenewals }),
     ...(advancedBuds && { advancedBuds }),
     ...(tipSupports && { tipSupports }),
     ...(mountedSites && { mountedSites }),
@@ -1033,7 +1039,12 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (view.hasRenewalCounts && (!(view.rules >= RENEWAL_RULES) || !Array.isArray(renewalCounts) ||
       renewalCounts.length % 2 || renewalCounts.length > 2 * packet.counts.bodies))
     throw new Error('Invalid renewal roster.');
-  let renewalIndex = 0;
+  const extraRenewals = packet.extraRenewals;
+  view.hasExtraRenewal = extraRenewals !== undefined;
+  if (view.hasExtraRenewal && (!(view.rules >= LOCAL_RENEWAL_RULES) || !view.hasRenewalCounts ||
+      !Array.isArray(extraRenewals) || extraRenewals.length > packet.counts.bodies))
+    throw new Error('Invalid local renewal roster.');
+  let renewalIndex = 0, extraIndex = 0;
   const advancedBuds = packet.advancedBuds;
   view.hasAdvancedBuds = advancedBuds !== undefined;
   if (view.hasAdvancedBuds && (!(view.rules >= INDEPENDENT_BUD_RULES) || !Array.isArray(advancedBuds) ||
@@ -1209,6 +1220,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     if (b.fouledFangs) b.fouledFangs = undefined;
     if (filterRows?.[filterIndex]?.[0] === i)
       readFilter(filterRows[filterIndex++], b, view.tick, cellCount, n => points[k+n*POINT+3] >> 2);
+    b.extraRenewal = extraRenewals?.[extraIndex] === i;
+    if (b.extraRenewal) extraIndex++;
     b.pastLifespan = 0;
     if (renewalCounts?.[renewalIndex] === i) {
       const count = renewalCounts[renewalIndex + 1];
@@ -1352,6 +1365,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (filterRows && filterIndex !== filterRows.length) throw new Error('Invalid filter roster.');
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   if (tests && testIndex!==tests.length) throw new Error('Invalid feeding response roster.');
+  if (extraRenewals && extraIndex !== extraRenewals.length) throw new Error('Invalid local renewal roster.');
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
   if (late && lateIndex !== late.length) throw new Error('Invalid neural inheritance roster.');
   if (advancedBuds && advancedIndex !== advancedBuds.length) throw new Error('Invalid advanced bud roster.');

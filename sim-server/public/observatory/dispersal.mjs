@@ -1,7 +1,7 @@
 import { RESPONSE_RULES, mutateResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from '../full-sim/js/classes/policySnapshot.mjs';
 import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seedOpening.mjs';
-import { RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
+import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, mutateRenewalBias } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { DEFENSE_RULES, FANG_GENES } from '../full-sim/js/classes/fangDefense.mjs';
@@ -259,6 +259,10 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= RESPONSE_RULES) {
       const response = draw.response ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x5253504e);
       mutateResponse(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, response);
+    }
+    if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) {
+      const bias = draw.renewalBias ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x42554453);
+      mutateRenewalBias(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, bias);
     }
     const a = parent.dispersalGenes;
     const b = donor?.dispersalGenes ?? a;

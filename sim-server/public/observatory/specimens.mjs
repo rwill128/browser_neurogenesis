@@ -1,7 +1,7 @@
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
-import { RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
+import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
 import { validWeaponGenes } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -517,6 +517,7 @@ function decode(bytes, state, kind, rules) {
   let weaponPlans, weaponPoints, unarmed;
   let hasClaspGenes = rules === undefined ? undefined : rules >= CLASP_RULES;
   let hasResponse = rules === undefined ? undefined : rules >= RESPONSE_RULES;
+  let hasRenewalBias = rules === undefined ? undefined : rules >= LOCAL_RENEWAL_RULES;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -669,11 +670,15 @@ function decode(bytes, state, kind, rules) {
       // closed pore. Reject partial pairs and mixed headerless archives.
       const response = RESPONSE_FIELDS.some(key => fields.includes(key));
       if (response) check(clasp && RESPONSE_FIELDS.every(key => fields.includes(key)));
+      const renewalBias = fields.includes('renewalBias');
+      if (renewalBias) check(response);
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
         hasResponse ??= response;
         check(hasResponse === response);
+        hasRenewalBias ??= renewalBias;
+        check(hasRenewalBias === renewalBias);
       }
       const reacted = fields.includes('reactionArmor');
       if (reacted) check(clasp && proto === MassPoint.prototype);
@@ -752,6 +757,7 @@ function decode(bytes, state, kind, rules) {
       check(validWeaponGenes(v));
       if (hasClaspGenes) check(validClaspGenes(v));
       if (hasResponse) check(validResponse(v));
+      if (hasRenewalBias) check(Number.isFinite(v.renewalBias) && Math.abs(v.renewalBias) <= 1);
       if (schema.reacted) check(Number.isFinite(v.reactionArmor) && v.reactionArmor >= 0 && v.reactionArmor <= v.hardening);
       if (proto === MassPoint.prototype) (weaponPoints ??= []).push(v);
       else (weaponPlans ??= new Set()).add(v);
@@ -778,16 +784,30 @@ function decode(bytes, state, kind, rules) {
     const plan = (kind === BODY ? root : root.genome)?.blueprintPoints;
     check(!unarmed && Array.isArray(plan) && plan.length === weaponPlans?.size);
     const loci = new Map();
+    const embryo = kind === BODY && root.id === -1;
     for (const p of plan) {
       check(weaponPlans.delete(p));
+      if (hasRenewalBias) check(p.policyLocus == null ? embryo :
+        typeof p.policyLocus === 'string' && p.policyLocus.startsWith('locus/') && !loci.has(p.policyLocus));
       if (p.policyLocus != null) loci.set(p.policyLocus, p);
+    }
+    if (hasRenewalBias && kind === BODY) {
+      check(Array.isArray(root.massPoints));
+      // An embryo has not shed or grown tissue. Newly formed loci have
+      // only provisional names until admission, but still carry the gene.
+      if (embryo) check(root.massPoints.length === plan.length && plan.every((p,i) =>
+        root.massPoints[i]?.policyOrigin === (p.policyLocus ?? 'embryo/' + i) &&
+        root.massPoints[i].renewalBias === p.renewalBias));
+      else check(root.massPoints.every(p => loci.has(p?.policyOrigin) ||
+        (typeof p?.policyOrigin === 'string' && (p.policyOrigin.startsWith('dev/') || p.policyOrigin.startsWith('grown/')))));
     }
     // Includes pending buds and retired supports. A postnatal outgrowth
     // need not correspond to a blueprint site.
     if (weaponPoints) for (const p of weaponPoints) {
       const site = loci.get(p.policyOrigin);
       if (site) check(sameWeaponGenes(p, site) && (!hasClaspGenes || sameClaspGenes(p, site)) &&
-        (!hasResponse || sameResponse(p, site)));
+        (!hasResponse || sameResponse(p, site)) && (!hasRenewalBias || p.renewalBias === site.renewalBias));
+      else if (hasRenewalBias && typeof p.policyOrigin === 'string') check(!p.policyOrigin.startsWith('locus/'));
     }
   }
   if (liveOnly) {

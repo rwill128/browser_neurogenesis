@@ -87,7 +87,7 @@ function picture(shape, index, compare) {
     </div>
   </div>
   <div class="support-roles">${roles ? '<b>Shed with it</b> ' + roles : 'No other cells would be shed.'}</div>
-  ${tie}${wearPanel(cut.wear, cut.role)}
+  ${tie}${wearPanel(shape.wear?.[index], cut.role, shape.wear)}
   ${motors.length ? '<div class="support-motors">'+motors.map(p=>
     `<button type="button" data-test-outlet="${p.i+1}" aria-haspopup="dialog" aria-controls="trialDialog">Test ${p.role.toLowerCase()} #${p.i+1} alone ${icon('right')}</button>`
   ).join('')+'</div>' : ''}`;
@@ -136,8 +136,7 @@ export function structuralView(body, rules, development, previous, pin, canCompa
   const shape = snapshot(body);
   if (!shape) return;
   const cells = shape.massPoints, counts = lossCounts(shape);
-  const wear = supportWear(rules, cells.length, development);
-  if (wear) for (const p of cells) p.wear = wear[p.i];
+  shape.wear = supportWear(rules, cells.length, development);
   let peak = 0;
   for (let i = 1; i < counts.length; i++) if (counts[i] > counts[peak]) peak = i;
   const max = counts[peak];
@@ -164,7 +163,12 @@ export function structuralView(body, rules, development, previous, pin, canCompa
   </section>`;
   function bind(section) {
     if (!section) return;
-    if (focus?.testOutlet !== undefined && same) section.querySelector('[data-test-outlet="'+Number(focus.testOutlet)+'"]')?.focus({ preventScroll: true });
+    function focusJump(key) {
+      if (key === 'high' || key === 'low' || key === 'paid')
+        section.querySelector('[data-wear-jump="' + key + '"]')?.focus({ preventScroll: true });
+    }
+    if (focus?.wearJump && same) focusJump(focus.wearJump);
+    else if (focus?.testOutlet !== undefined && same) section.querySelector('[data-test-outlet="'+Number(focus.testOutlet)+'"]')?.focus({ preventScroll: true });
     else if (focus?.supportMark !== undefined) section.querySelector('[data-support-mark]')?.focus({ preventScroll: true });
     else if (focus?.supportReset !== undefined) section.querySelector('[data-support-reset]')?.focus({ preventScroll: true });
     else if (focus?.supportStep === '1' || focus?.supportStep === '-1')
@@ -181,6 +185,7 @@ export function structuralView(body, rules, development, previous, pin, canCompa
       section.querySelector('[data-support-reset]').setAttribute('aria-pressed', String(picked < 0));
       section.querySelector('.support-result').innerHTML = picture(shape, selected(), compare);
       section.querySelector('.sense-picker span').textContent = label(cells[selected()]);
+      focusJump(action.wearJump);
     };
   }
   return { html, bind, summary: max ? '#' + (peak + 1) + ' · ' + max + ' at risk' : 'No split' };

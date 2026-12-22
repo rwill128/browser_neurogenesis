@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The chloroplast that held an arm · Neurogenesis</title>
+<style>
+:root{color-scheme:dark;--dim:#a7bfd0;--mint:#76e4c2;--line:#273e53;--bg:#091320;--gold:#ffd28e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf6ff;font:16px/1.48 system-ui,sans-serif}
+main{max-width:1130px;padding:30px;margin:auto}header,.bar,.seek,nav,.legend,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.bar,footer{justify-content:space-between}header,footer,details,p,.legend{color:var(--dim)}
+header{font-size:14px}header b{color:var(--mint);font-size:12px;letter-spacing:.13em}
+h1{font-size:clamp(32px,4vw,46px);letter-spacing:-.04em;line-height:1.05;margin:18px 0 10px}
+p{max-width:88ch;margin:0 0 16px}section{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+article{border-radius:18px;border:1px solid var(--line);background:#0e1e2f;overflow:hidden}
+.bar,footer{padding:12px 18px}h2{font-size:17px;margin:0;letter-spacing:-.02em}
+footer,.bar span,output{font:14px/1.35 ui-monospace,monospace}.bar span{color:var(--mint)}
+article+article .bar span{color:#c9b4ff}canvas{width:100%;aspect-ratio:1.54;display:block;background:radial-gradient(ellipse,#112c38,#06111f 82%)}
+.legend{margin:12px 0 18px;gap:22px;font-size:14px}.legend span:before{content:"";display:inline-block;width:10px;height:10px;border:2px solid var(--c);border-radius:100%;vertical-align:-2px;margin-right:6px}
+.seek{margin:18px 0}input{flex:1;accent-color:var(--mint);cursor:pointer;min-width:60px}
+button{font:600 14px system-ui;padding:10px 14px;color:#d2e6f7;border:1px solid var(--line);background:#132438;border-radius:9px;cursor:pointer}
+button:hover{border-color:#7fb1d0}button[aria-pressed=true]{background:#15423e;color:var(--mint);border-color:#318375}
+#play{background:var(--mint);color:#0a2423;width:90px}#story{margin:18px 0;color:#dcecf8;min-height:3em;font-size:17px}
+details{border-top:1px solid var(--line);padding:14px 0;font-size:15px}summary{cursor:pointer;color:var(--mint)}details p{margin-top:12px}
+@media(max-width:720px){main{padding:15px}.bar,footer{padding:8px 10px;gap:5px}section{grid-template-columns:1fr;gap:8px}canvas{aspect-ratio:1.94}
+h1{font-size:27px}p{font-size:14px}.legend{gap:8px;font-size:12px}.seek,nav{gap:6px}.bar span,footer,output{font-size:12px}button{padding:7px 9px;font-size:13px}#play{width:66px}}
+</style>
+<main>
+<header><b>NEUROGENESIS</b>Archipelago 1338 · 12× · Organism #2074</header>
+<h1>The chloroplast that held an arm</h1>
+<p>Cell 3 collected light and connected two parts of the body. In the second replay, we reduced upkeep on that one cell. Watch the two bodies grow different weapons after the first split.</p>
+<section></section>
+<div class="legend"><span style="--c:#ffd28e">Cell 3</span><span style="--c:#f6a1bd">New weapon</span><span style="--c:#ab9adc">Shed cells</span></div>
+<div class="seek"><button id="play" disabled>Play</button><input type="range" aria-label="Simulation tick" disabled><output></output></div>
+<nav aria-label="Jump to event"></nav>
+<p id="story">Opening recorded positions…</p>
+<details><summary>How the comparison works</summary>
+<p>Both worlds resumed at tick 6,000, before this chloroplast had spent anything on renewal. Cell 3 inherited a strength of 51.6%. In one replay we set its working strength to the body’s 38.3% base. No other cell changed directly. The gene remained available to offspring.</p>
+<p>These drawings trace the actual springs and cell positions for every tick shown. Each view follows the same surviving emitter at the same scale. The symbols identify tissues. Violet outlines hold the last position of cells that fell away. All other organisms and the water continued to evolve outside this drawing.</p>
+<p>By tick 12,000 both parents were down to two cells. Ten of the original animal’s children and seven in the comparison came from new conceptions within the trial. Two of those children reproduced in each run. This one case cannot establish a fitness advantage.</p>
+</details>
+</main>
+<script type="module">
+const $=s=>document.querySelector(s), range=$('input'), play=$('#play'), note=$('#story');
+const payload='RECORDED_TRACKS';
+const unpack=async()=>JSON.parse(await new Response(new Blob([Uint8Array.from(atob(payload),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+const format=t=>t.toLocaleString('en-US');
+function replay({from,to,runs}){
+ const all=runs.flatMap(r=>r.cells.flat());
+ const bounds=i=>[Math.min(...all.map(c=>c[i]-c[3])),Math.max(...all.map(c=>c[i]+c[3]))];
+ const [l,r]=bounds(1),[u,b]=bounds(2);
+ function panel(data,idx){
+  const article=document.createElement('article');
+  article.innerHTML='<div class="bar"><h2>'+(idx?'Body setting':'Inherited setting')+'</h2><span>Cell 3 · '+(100*data.strength).toFixed(1)+'%</span></div><canvas role="img"></canvas><footer><span></span><span></span></footer>';
+  $('section').append(article);
+  const canvas=article.querySelector('canvas'),ctx=canvas.getContext('2d'),[count,wear]=article.querySelectorAll('footer span');
+  function circle(x,y,r,fill,edge,w=1.5){
+   ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);
+   if(fill){ctx.fillStyle=fill;ctx.fill()}
+   if(edge){ctx.lineWidth=w;ctx.strokeStyle=edge;ctx.stroke()}
+  }
+  function line(x,y,z,w,size,color){
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(z,w);ctx.lineWidth=size;ctx.strokeStyle=color;ctx.stroke();
+  }
+  return t=>{
+   const k=t-from, [layout,aged]=data.measurements[k], cells=data.cells[k];
+   const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(3,window.devicePixelRatio||1);
+   if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
+    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+   }
+   ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);ctx.lineCap='round';
+   const scale=Math.min((w-40)/(r-l),(h-44)/(b-u));
+   const at=([i,x,y,radius])=>[w/2+(x-(l+r)/2)*scale,h/2+(y-(u+b)/2)*scale,radius*scale];
+   const points=new Map(cells.map(c=>[c[0],at(c)]));
+   for(const [cut,expired,shed] of data.cuts)if(t>=cut&&t<cut+66){
+    ctx.save();ctx.globalAlpha=1-(t-cut)/66;ctx.setLineDash([3,4]);
+    for(const p of data.cells[cut-from-1])if(shed.includes(p[0])){
+     const [x,y,r]=at(p);circle(x,y,r,null,'#bdabfa',2);
+    }
+    ctx.setLineDash([]);
+    for(const i of expired){
+     const [x,y,r]=at(data.cells[cut-from-1].find(p=>p[0]===i));
+     for(const sign of [-1,1])line(x-r*.6,y-sign*r*.6,x+r*.6,y+sign*r*.6,2.5,'#ffd28e');
+    }
+    ctx.restore();
+   }
+   const links=data.links[layout];
+   for(const [i,j] of links){
+    const [x,y,a]=points.get(i),[z,v,c]=points.get(j);
+    line(x,y,z,v,Math.min(a,c)*1.48,'#29757185');
+    line(x,y,z,v,2,i===2||j===2?'#ffda96':'#65bdad');
+   }
+   for(const [i,[x,y,s]] of points){
+    const role=data.roles[i],color=data.colors[i];
+    circle(x,y,s+2,'#08212c','#62d5bbae');circle(x,y,s*.83,color+'34',color,1.6);
+    if(role==='Chloroplast'){
+     for(const q of [-1,0,1])line(x-s*.45,y+s*(q*.32-.11),x+s*.45,y+s*(q*.32+.11),Math.max(1,s*.19),color);
+    }else if(role==='Eye'){
+     circle(x,y,s*.51,'#a2e9fa');circle(x+s*.13,y,s*.32,'#081422');
+    }else if(role==='Emitter'){
+     for(const a of [0,2.1,4.2])circle(x+s*.36*Math.cos(a),y+s*.36*Math.sin(a),s*.23,color);
+    }else if(role==='Thorn'||role==='Fang'){
+     ctx.beginPath();ctx.moveTo(x,y-s*.75);ctx.lineTo(x-s*.5,y+s*.5);ctx.lineTo(x+s*.5,y+s*.5);ctx.closePath();
+     ctx.fillStyle=color;ctx.fill();
+     if(role==='Fang')circle(x,y+s*.1,s*.19,'#091320');
+    }else circle(x,y,s*.39,'#071728',color,1.2);
+    if(i===2||i===18)circle(x,y,s+5,null,i===2?'#ffd28e':'#f6a1bd',2.4);
+   }
+   if(points.has(18)){
+    const [x,y,a]=points.get(18),label=data.roles[18];
+    const tx=idx?31:Math.max(30,Math.min(w-30,x)),ty=idx?y:(y>h*.52?17:h-14);
+    if(idx)line(x-a-6,y,tx+23,ty,1,'#f6a1bd');
+    else line(x,y+(ty<y?-1:1)*(a+6),tx,ty+(ty<y?10:-10),1,'#f6a1bd');
+    ctx.fillStyle='#ffbdd1';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,tx,ty);
+   }
+   count.textContent=cells.length+' cells';
+   wear.textContent=aged===null?'Cell 3 lost at '+format(data.cuts[0][0]):'Wear '+format(Math.floor(aged/10))+' / '+format(data.life);
+   canvas.setAttribute('aria-label',count.textContent+'. '+wear.textContent+(points.has(18)?'. New '+data.roles[18]:''));
+  }
+ }
+ const views=runs.map(panel);
+ const events=[
+  [from,'Before','The same spring connections carry the arm in both bodies. Watch the gold ring. It marks the chloroplast whose renewal differs.'],
+  [8990,'First split','At base strength, cell 3 expires. Eight other cells go with it, including a mouth. The inherited version holds the arm for another 258 ticks.'],
+  [9044,'New weapons','On the same tick, the intact body grows a thorn at the end of the arm. The smaller body grows a fang on a different branch.'],
+  [9248,'Second split','The longer-lived chloroplast finally expires. Nine cells go with it, including the new thorn. The two bodies now have different internal connections.'],
+  [9262,'Another loss','A second chloroplast expires in both bodies. Each sheds three more cells. The smaller body has kept its new fang.'],
+  [9308,'After','A neuron grows in the replay with the earlier split. Both organisms survived through tick 12,000.']
+ ];
+ let raf,previous=0;
+ function stop(){cancelAnimationFrame(raf);raf=null;play.textContent='Play'}
+ const buttons=events.map(([t,title])=>{
+  const button=document.createElement('button');button.textContent=title;
+  button.onclick=()=>{stop();render(t)};$('nav').append(button);return button;
+ });
+ function render(t){
+  range.value=t;$('output').textContent='Tick '+format(t);
+  const current=events.findLastIndex(([when])=>when<=t);
+  note.textContent=events[current][2];
+  buttons.forEach((button,i)=>button.setAttribute('aria-pressed',i===current));
+  views.forEach(draw=>draw(t));
+ }
+ function advance(now){
+  if(now-previous>=32){
+   const t=+range.value+1;render(t);
+   if(t===to)return stop();
+   previous=now+(events.some(([when])=>when===t)?850:0);
+  }
+  raf=requestAnimationFrame(advance);
+ }
+ range.min=from;range.max=to;range.disabled=play.disabled=false;
+ range.oninput=()=>{stop();render(+range.value)};
+ play.onclick=()=>{if(raf)return stop();if(+range.value===to)render(from);previous=performance.now();play.textContent='Pause';raf=requestAnimationFrame(advance)};
+ render(9168);
+ new ResizeObserver(()=>render(+range.value)).observe($('section'));
+}
+unpack().then(replay).catch(e=>{note.textContent='Unable to open both recordings in this browser.';console.error(e)});
+</script>
+</html>

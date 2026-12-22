@@ -133,7 +133,7 @@ function claspSources(body) {
 
 // Only the selected organism sends a plan. No controller, genotype object,
 // live point reference or whole-population history crosses the worker boundary.
-export function inspectDevelopment(body, rules, fluid, living) {
+export function inspectDevelopment(body, rules, fluid, living, dispersal) {
   const age = body.absoluteAgeTicks;
   const receipt = !(rules >= CLASP_RULES) || validSource(body,rules);
   const sources = rules >= CLASP_RULES && receipt && claspSources(body);
@@ -159,6 +159,8 @@ export function inspectDevelopment(body, rules, fluid, living) {
   const buds = budReceipt(body.planChange?.buds, body.blueprintPoints.length);
   const ray = rayReceipt(body.planChange?.ray, body.blueprintPoints.length);
   const seed = inspectSeed(body.dispersalGenes);
+  const experience = body.observation?.experience && inspectExperience(body);
+  const pollen = seed && experience && dispersal?.inspectPollen?.(body, experience);
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
   const vision = inspectEyes(body, rules);
@@ -196,7 +198,8 @@ export function inspectDevelopment(body, rules, fluid, living) {
     ...(buds && { budCells: livingSuffix(body, buds.copies) }),
     ...(ray && { rayCells: livingSuffix(body, ray.cells) }),
     ...(body.observation?.firstMeals && { firstMeals: inspectMeals(body) }),
-    ...(body.observation?.experience && { experience: inspectExperience(body) }),
+    ...(experience && { experience }),
+    ...(pollen && { pollen }),
     ...(body.temporalGene?.anticipation !== undefined && { anticipation: body.temporalGene.anticipation }),
     ...(body.temporalGene?.creditDecay !== undefined && { creditDecay: body.temporalGene.creditDecay }),
     ...(body.observation?.path && { path: copyPath(body.observation.path, body) }),

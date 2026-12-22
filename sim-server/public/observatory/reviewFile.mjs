@@ -1,6 +1,7 @@
 import { checkWearDetail } from './renewalView.mjs';
 import { checkGrowthVisits } from './growthRoute.mjs';
 import { checkMountDetail } from './mountView.mjs';
+import { checkPollenDetail } from './pollenReception.mjs';
 import { checkRates } from './siteRates.mjs';
 import { checkTipDetail } from './tipSupportView.mjs';
 import { validParentSurfaces } from './surfaceTrace.mjs';
@@ -325,6 +326,7 @@ export async function openRecordings(files) {
           checkTipDetail(view,animal,data.development.sites);
           checkMountDetail(view,animal,data.development.sites);
           checkRates(view, animal, data.development);
+          checkPollenDetail(view, animal, data.development);
           checkGrowthVisits(view, animal, data.development);
           checkWearDetail(view, animal, data.development);
           const { path, experience, seed } = data.development;

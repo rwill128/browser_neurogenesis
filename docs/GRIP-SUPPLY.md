@@ -127,3 +127,32 @@ The same selection at 21,000 in 1341 gave ten cases. This time four survived and
 Both had washed a net supplier. By 21,000 #37689 had spent 53.66 washing #32784. That neighbor had spent 15.75 washing #37689 and supplied roughly 440 net. These are sums across the two bodies' contacts. They do not show that one transfer paid for another. Meanwhile #32499, with 826.14 net from seven partners, survived but shrank from ten cells to one without a child admitted.
 
 At 24,000 there were 9,630 animals, ten matching the finder. For the first time in these samples, one had received more net than its starting reserve and all its own intake combined. #47618 held just 61.83 out of 1,000. It had arrived by seed 842 ticks earlier, started with about 111, gathered 17.50 and received 281.47 from #47819 and #45207. Follow its actual offspring and survival. A large fraction of its recorded energy came from neighbors, but this alone says little about its prospects.
+
+## When sharing costs a chance to make a seed
+
+Open **Organism → Receiving pollen**. The first two rows compare reserves and elapsed ticks with the minimum needed to accept pollen. Hover over the energy figures for their exact values. Both requirements have to be met when the grain reaches a cell. The parent pays the separate **Cost per seed** only if a seed forms. A seed may never sprout.
+
+The clock resets at birth, direct reproduction or seed formation. Each organism's inherited allocation sets its two minimums. The clock can be ready for pollen before the body can give birth directly. Compatible pollen from another organism still has to reach it. Recordings that lack these observations omit this section.
+
+![At tick 14,995 in two replays, #25181 has 103.17 energy with its supplier and has died in the replay with those pores closed.](images/supply-and-pollen.jpg)
+
+In 24× Archipelago 1341 we replayed the full world from 14,725, one tick before two swimmers first attached. Both carried the same inherited site, `locus/4473/5`. The pair shared ancestor #8585. In one replay we closed only the pores between #23246 and #25181, in both directions, including later encounters. Both animals could still attach, fight, wash and interact with others. Neither washed or struck the other in either replay.
+
+Pollen from #23792 was already drifting. At 14,740 it passed within pickup range of #23246’s sixth cell in both worlds. The compatibility draw passed, no other animal competed for this grain, and both clocks had run 1,019 of the required 652 ticks.
+
+| At the contact check | Ordinary | Pair’s pores closed |
+| --- | ---: | ---: |
+| Gap to the cell surface, limit 2.2 | 1.858 | 2.096 |
+| Energy, minimum 619.59 | 614.16 | 621.61 |
+| Cost to make the seed | 289.50 | 289.50 |
+| Grain after the check | Still drifting | Formed a seed |
+
+At the end of 14,739 the 7.45 reserve difference came from 7.38 sent to #25181 and about 0.07 from other expenses, mostly swimming. Both had enough to pay the cost. Only one had enough to enter the contact search. That seed sprouted as #27436 at 15,605.
+
+### What became of the pair?
+
+With the pores closed #25181 ran out of energy and died at 14,950. In the ordinary run it received 174.32 energy over 510 attached ticks in two encounters. By 18,000 it had earned 2,352.28 from light and 649.95 from prey since the fork. It also contributed pollen to #30128, which sprouted at 16,734. Both #30128 and the alternative branch’s #27436 died without an admitted child by 18,000.
+
+The supplier survived in both worlds with three offspring admitted in each by 18,000. Two of those children were still alive in the ordinary run and one in the comparison. None had yet reproduced. Missing one pollen encounter therefore did not reduce the supplier’s observed offspring count over this window. This is a single case selected after seeing the ordinary history. Its consequences include later changes to movement, food and other neighbors. It cannot establish how often cooperation pays.
+
+The ordinary 3,275-step replay reproduced all 739,797,503 uncompressed endpoint bytes by digest. Short recordings of both branches matched the independent energy, seed grant and cell counts at 14,725, 14,739 and 14,740. Rewinding to 14,739 restored the precise acceptance readings.

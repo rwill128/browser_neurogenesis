@@ -53,6 +53,7 @@ import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
+import { checkPollenDetail } from './pollenReception.mjs';
 import { checkRates } from './siteRates.mjs';
 import { tipSpringReach, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
@@ -732,7 +733,7 @@ export function inspectView(world, id, includeGrip = true) {
   const exchanges = exchangeDetail(world, id);
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const bankSites = world.bankArrival?.(b)?.sites;
-  const development = inspectDevelopment(b, world.rules, world.fluid, world.living);
+  const development = inspectDevelopment(b, world.rules, world.fluid, world.living, world.dispersal);
   // An eye can be present before its first scan. Offer tests from the
   // anatomy and active wiring rather than a previous sighting.
   if (world.rules >= OPENING_RULES) {
@@ -1424,6 +1425,7 @@ export function applyViewDetail(view, detail) {
     checkTipDetail(view,b,detail.development?.sites);
     checkMountDetail(view,b,detail.development?.sites);
     checkRates(view, b, detail.development);
+    checkPollenDetail(view, b, detail.development);
     checkGrowthVisits(view, b, detail.development);
   }
   let history;

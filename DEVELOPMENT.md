@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Seeing when a grip affects reproduction
+
+[Checkpoint 438](docs/GRIP-SUPPLY.md#when-sharing-costs-a-chance-to-make-a-seed) shows **Receiving pollen** in live and newly recorded organism details. It uses the solver's clock, reserve minimum and separate seed price. Older observations omit the reading. At 14,740 in 24× Archipelago 1341, #23246 missed a pollen encounter after supplying #25181. Without that exchange it made a seed but #25181 died. The supplier had three offspring admitted in each branch by 18,000. The lift in survival for the recipient and the missed grain for the supplier answer different questions.
+
+The ordinary 3,275-tick replay matched the original endpoint. Three samples per treatment agreed with separate observations, including after rewinding. Live desktop and narrow views agreed with the ordinary recording. Comparing 128 measured parallel GPU steps with 437 gave 360.35 and 356.14 ms per tick, p95 393.22 and 402.51, with the same 669,255,250 bytes by digest. Other jobs ran concurrently. No speed claim. The main suite passed 3,875 with 32 skipped. Hardware passed 46 with five skipped. After fixing an age mismatch in a growth preview, all 37 focused checks and the full main suite passed. Rules remain 168.
+
+Keep the same three animals in view as the transfers change direction. Check what #47618 actually did with its supply and whether its washes improved #45207's ability to collect light. Track inherited cleaning sites across #37689's descendants, including whether they touched dirty cells.
+
 ## Following a transfer between suppliers
 
 [Checkpoint 437](docs/GRIP-TRIOS.md) adds **Receiving from two linked suppliers now**, a **Between partners** diagram and direct camera tracking of the supplier pair. Wash arrows show the actual drop in surface load. Tiny strokes have a separate label and exact hover reading. Of observations of recipients with multiple suppliers, 7.86% in 24× 1341 and 5.04% and 9.70% in 12× 1338 and 1339 included a transfer between suppliers. The longest continuous trio in 1341 switched recipients ten times. Follow those three IDs through a change of direction.

@@ -43,6 +43,7 @@ import { exchangePanel, recentBites } from './exchangePanel.mjs';
 import { feedingProfile, lifetimeSources } from './feedingWatch.mjs';
 import { dietPanel, feedingTotals } from './seedDietView.mjs';
 import { mealCard, showSeedMeals } from './sharedSeedView.mjs';
+import { pollenPanel } from './pollenReception.mjs';
 import { journeyPanel, seedTraits, seedStock } from './journeyView.mjs';
 import { crossPanel } from './crossView.mjs';
 import { routeProfile } from './recordedRoutes.mjs';
@@ -345,7 +346,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     return;
   }
   const { observation: obs, id } = body;
-  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField, w.living);
+  const development = w.buffers ? (w.selectedId === id ? w.development : null) : inspectDevelopment(body, w.rules, w.state?.fluidField, w.living, w.dispersal);
   const adaptive = w.controller === 'adaptive';
   const genetic = usesRhythm(w.controller);
   const policySource = genetic ? null : body.policyParentId ?? obs.policyParentId;
@@ -490,6 +491,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? motionPanel(development?.motion, development?.path, pin) : ''}
     ${parentGrip?.html ?? ''}
     ${alive ? journeyPanel(w, body, pin) : ''}
+    ${alive ? pollenPanel(body, development, w.rules, reading) : ''}
     ${alive ? seedTraits(development?.seed, w) : ''}
     ${meal ? `<section id="selectedMeal" class="block" tabindex="-1">
       <div class="sectionhead"><h2>One seed, several eaters</h2></div>

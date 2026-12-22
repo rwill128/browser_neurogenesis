@@ -32,6 +32,7 @@ import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTi
 import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
 import { copyProfile } from '../full-sim/js/classes/growthPairs.mjs';
 import { crossCoupling } from '../full-sim/js/classes/propulsion.mjs';
+import { inspectPollen, receiverClock, receiverEnergy, seedCharge, seedGrant } from './pollenReception.mjs';
 import { donorState } from './donor-state.mjs';
 import { donorForCross, restDonor } from './dormant-donor.mjs';
 import { pollenDraws, tractDraws } from './pollenDraws.mjs';
@@ -439,8 +440,8 @@ export function createDispersal({
   function indexBody(body) {
     const size = config.GRID_CELL_SIZE;
     const a = body.dispersalGenes.allocation;
-    if (body.ticksSinceBirth < body.effectiveReproductionCooldown * (0.48 + 0.49 * a)) return;
-    if (body.creatureEnergy < body.currentMaxEnergy * (0.54 + 0.32 * a)) return;
+    if (body.ticksSinceBirth < receiverClock(body.effectiveReproductionCooldown, a)) return;
+    if (body.creatureEnergy < receiverEnergy(body.currentMaxEnergy, a)) return;
     for (const p of body.massPoints) {
       const r = p.radius + 2.2;
       const x0 = Math.max(0, Math.floor((p.pos.x - r) / size));
@@ -534,9 +535,8 @@ export function createDispersal({
     child.seedParents = [mother.record, donor.record];
     if (loci) recordSource(child, frame, program, loci);
 
-    const share = config.OFFSPRING_INITIAL_ENERGY_SHARE * (1.1 - 0.35 * mother.genes.allocation);
-    const reserve = share * body.currentMaxEnergy;
-    const cost = reserve * (1 + config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
+    const reserve = seedGrant(body.currentMaxEnergy, mother.genes.allocation, config.OFFSPRING_INITIAL_ENERGY_SHARE);
+    const cost = seedCharge(reserve, config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
     if (body.creatureEnergy <= cost) return null;
     body.creatureEnergy -= cost;
     body.energyTransferredToOffspring = (body.energyTransferredToOffspring || 0) + reserve;
@@ -818,6 +818,8 @@ export function createDispersal({
     step,
     hasReadySeed,
     prepareReceivers,
+    // A development preview can advance the body without advancing the world.
+    inspectPollen: (body, life) => life.age <= state.simulationStep ? inspectPollen(body, life, config) : undefined,
     inherit,
     takeSeedBite(body) {
       const bite = survivors?.get(body);

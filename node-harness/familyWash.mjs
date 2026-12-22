@@ -164,7 +164,10 @@ export function checkFamilyFilm(trial,film) {
   assert.equal(film.gripControl??'normal',trial.mode);
   const {a,b}=trial.results[0];
   for(const k of ['seed','scale','rules'])assert.equal(film[k],trial[k]);
-  assert.deepEqual([film.follow,film.partner,film.originTick],[a.id,b.id,trial.from]);
+  // Camera order controls the arrows. The solver keeps its own order
+  // for each physical link, even when the camera follows the other animal.
+  assert.equal(film.originTick,trial.from);
+  assert.deepEqual([film.follow,film.partner].sort((x,y)=>x-y),[a.id,b.id].sort((x,y)=>x-y));
   assert.ok(film.samples.length && film.frames===film.samples.length &&
     Number.isSafeInteger(film.ticksPerFrame) && film.ticksPerFrame>=1);
   const byTick=new Map();
@@ -172,11 +175,31 @@ export function checkFamilyFilm(trial,film) {
     if(!byTick.has(l.tick))byTick.set(l.tick,[]);
     byTick.get(l.tick).push(l.row);
   }
-  let links=0;
+  let links=0,sent=0,received=0;
+  // The recorder also settles all transfers between sampled frames.
+  // Accumulate each physics tick separately, in the original sum order.
+  const ticks=[...byTick.keys()].sort((x,y)=>x-y);
+  let cursor=0;
   for(const [i,f] of film.samples.entries()) {
     assert.equal(f.tick,trial.from+i*film.ticksPerFrame);
     assert.ok(f.tick<=trial.to);
     assert.deepEqual(f.exchange.links,byTick.get(f.tick)??[]);
+    const x=f.exchange;
+    let out=0,back=0;
+    while(cursor<ticks.length && ticks[cursor]<=f.tick) {
+      const tick=ticks[cursor++];
+      let forward=0,reverse=0;
+      for(const row of byTick.get(tick)){
+        const amount=row.a===film.follow ? row.flow : -row.flow;
+        if(amount>0)forward+=amount;
+        else reverse-=amount;
+      }
+      sent+=forward;received+=reverse;
+      if(tick===f.tick){out=forward;back=reverse}
+    }
+    if ('a' in x || 'b' in x || 'out' in x || 'back' in x || 'sent' in x || 'received' in x) {
+      assert.deepEqual([x.a,x.b,x.out,x.back,x.sent,x.received],[film.follow,film.partner,out,back,sent,received]);
+    }
     links+=f.exchange.links.length;
   }
   return {frames:film.frames,links,last:film.samples.at(-1).tick};

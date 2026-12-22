@@ -72,3 +72,40 @@ test('open state follows the selected organism across snapshots, with an honest 
   assert.match(row,/1 tick · no transfer/);
   assert.doesNotMatch(row,/NaN|Infinity/);
 });
+
+test('grip supply counts net transfers separately from cleaning, gross intake and starting reserve',()=>{
+  const {a,b,world,note,match}=fixture();
+  Object.assign(a,{energyGainedFromPhotosynthesis:70,energyGainedFromEating:25,energyGainedFromPredation:5});
+  a.observation.seedIntake=20;
+  note(1,-150,1);
+  note(2,50);
+  assert.equal(match('gripAboveMeals'),false);
+  note(3,-1);
+  assert.equal(match('gripAboveMeals'),true);
+  assert.equal(match('gripAboveMeals',b),false);
+  const panel=path=>claspPanel(world,a,{path},line,line).html;
+  assert.doesNotMatch(panel(),/Starting reserve/);
+  const html=panel({energy:[468]});
+  assert.match(html,/Starting reserve.*?468\.00/);
+  assert.match(html,/Light and meals.*?100\.00/);
+  assert.match(html,/Net from grips.*?101\.00/);
+  assert.match(html,/Cleaning cost.*?8\.00/);
+  assert.ok(html.indexOf('Starting reserve')<html.indexOf('See how cleaning works'));
+  note(4,2);
+  assert.equal(match('gripAboveMeals'),false);
+  assert.match(panel({energy:[0]}),/Net from grips.*?99\.00/);
+  note(5,99);
+  assert.doesNotMatch(panel({energy:[0]}),/Net from grips/);
+});
+
+test('a tiny transfer can exceed zero intake without implying that it financed the animal',()=>{
+  const {world,a,note,panel,match}=fixture();
+  Object.assign(a,{energyGainedFromPhotosynthesis:0,energyGainedFromEating:0,energyGainedFromPredation:0});
+  note(2,-.00001);
+  assert.equal(match('gripAboveMeals'),true);
+  assert.match(panel().html,/Net from grips.*?&lt;0\.001/);
+  world.living.delete(a.id);
+  assert.doesNotMatch(panel().html,/Net from grips/);
+  world.rules=155;
+  assert.equal(match('gripAboveMeals'),false);
+});

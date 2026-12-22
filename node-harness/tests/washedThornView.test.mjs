@@ -6,7 +6,7 @@ import { POINT } from '../../sim-server/public/observatory/displayGeometry.mjs';
 
 const view={x:50,y:50,w:960,h:600,z:10};
 function fixture(){
-  const body=(id,x)=>({id,massPoints:[{pos:{x,y:50},radius:1}],getAveragePosition:()=>({x,y:50})});
+  const body=(id,x)=>({id,springs:[],massPoints:[{pos:{x,y:50},radius:1}],getAveragePosition:()=>({x,y:50})});
   const a=body(1,40),b=body(2,60);
   Object.assign(b.massPoints[0],{nodeType:0,thorn:true});
   const pulse={a:1,i:0,b:2,j:0,tick:74,clean:.1,sting:0,venomRemoved:0,
@@ -66,4 +66,20 @@ test('the pair film distinguishes a washed thorn from a washed fang after the gr
     assert.equal(fills.some(([color,n])=>color==='#ffefcb' && n===4),thorn);
     assert.equal(strokes.includes('#ff6966'),!thorn);
   }
+});
+
+test('a low cleaner callout stays clear of the wash card when the pair also exchanged energy',t=>{
+  const previous=globalThis.document;
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document});
+  const w=fixture(),{ctx}=trace(),boxes=[];
+  w.surfacePulses[0].tick=99;
+  delete w.surfacePulses[0].bite;
+  w.living.get(1).getAveragePosition=()=>({x:40,y:67});
+  ctx.roundRect=(x,y,width,height)=>boxes.push({x,y,width,height});
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  const film=gripFilm({width:view.w,height:view.h},w,1,2);
+  film.draw(view,{...film.observe(),received:1});
+  const name=boxes.find(b=>b.height===32 && b.y>0);
+  const wash=boxes.find(b=>b.height===44);
+  assert.ok(name.y+name.height+5 < wash.y);
 });

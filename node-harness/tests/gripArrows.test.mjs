@@ -60,9 +60,31 @@ test('only the two highlighted meshes and their actual bridges clear the backgro
   shadeGripSurroundings(ctx,world,view,pair);
   assert.equal(calls.filter(([k])=>k==='arc').length,4);
   assert.equal(calls.filter(([k])=>k==='closePath').length,1);
-  assert.equal(calls.at(-2)[0],'clearRect');
+  assert.equal(calls.filter(([k])=>k==='clearRect').length,2);
+  assert.deepEqual(calls.filter(([k,v])=>k==='strokeStyle'&&gripColors.includes(v)).map(([,v])=>v),gripColors);
+  calls.length=0;
   shadeGripSurroundings(ctx,world,view,pair,{});
-  assert.equal(calls.at(-2)[0],'drawImage');
+  assert.equal(calls.filter(([k])=>k==='drawImage').length,2);
+});
+
+test('a single grip keeps both outlines across flow reversal without drawing detached springs or tinting children',()=>{
+  const {world,view,ctx,calls,pair}=fixture();
+  const [p1,p2]=world.living.get(0).massPoints;
+  world.living.get(0).springs.push({p1,p2,detached:true});
+  pair.children=[{id:2}];
+  pair.links=world.clasps.slice(0,1);
+  assert.ok(shadeGripSurroundings(ctx,world,view,pair));
+  assert.equal(calls.filter(([k])=>k==='closePath').length,0);
+  assert.equal(calls.filter(([k])=>k==='clearRect').length,3);
+  assert.deepEqual(calls.filter(([k,v])=>k==='strokeStyle'&&gripColors.includes(v)).map(([,v])=>v),gripColors);
+  const before=calls.splice(0);
+  pair.links[0].flow*=-1;
+  shadeGripSurroundings(ctx,world,view,pair);
+  assert.deepEqual(before,calls);
+  world.living.delete(0);
+  calls.length=0;
+  assert.equal(shadeGripSurroundings(ctx,world,view,pair),false);
+  assert.equal(calls.length,0);
 });
 
 test('a private grip film labels new direct births separately from sprouting and pre-existing children',()=>{

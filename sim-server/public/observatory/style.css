@@ -1609,6 +1609,9 @@ dialog select,
 .grip-total i { display: block; height: 5px; border-radius: 3px; background: #263748; }
 .grip-total i i { background: currentColor; }
 .grip-received { color: var(--mint); }
+.grip-start { color: #9cbdfb; }
+.grip-gathered { color: #ffcf78; }
+.grip-supply { margin: 12px 0; }
 .grip-sent { color: #fac36a; }
 .grip-cost { color: #cfb9ff; }
 .grip-bite { color: #7ecfff; }

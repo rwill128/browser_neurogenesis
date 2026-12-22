@@ -50,6 +50,29 @@ Impulse sums the magnitudes of accepted motor impulses before integration. It ca
 
 The emitter also appeared when both pairs were closed, even though the parent's portion fell to 289.54. A bigger meal alone is a poor predictor of growth. The original 513 ticks end immediately before the parent's next direct birth. They cannot tell us about later offspring.
 
+## What survived to tick 9,000?
+
+The parent took more of the seed when washed. It also died earlier in that replay. Starting from the same save at tick 6,000, we let the same two animals interact for 3,000 ticks. In one copy we disabled washing between these two only. The ordinary endpoint matched the independent save at tick 9,000 byte for byte. The replay starts during a grip that was already in progress.
+
+| Observation | Ordinary | Pair washing off |
+| --- | ---: | ---: |
+| Ticks linked, 6,001–7,517 | 1,517 | 1,517 |
+| Cell links summed over those ticks | 2,085 | 2,138 |
+| Energy spent washing #6965 by #9124 | 9.46 | 0 |
+| Sent from #6965 to #9124 | 90.06 | 126.85 |
+| Sent from #9124 to #6965 | 79.79 | 16.13 |
+| #6965 at 9,000 | Died at 8,892 | 126.43 of 300 energy |
+| #9124 at 9,000 | 130.39 of 700 | 790.01 of 1,100 |
+| New offspring of #6965 / #9124 admitted | 1 / 1 | 1 / 1 |
+| Those offspring's own admissions | 2 / 0 | 3 / 0 |
+| Additional unhatched seeds involving #9124 | 0 | 2 |
+
+The direct child of #6965 was born at tick 6,514 in both runs. Earlier offspring do not enter this count. The cleaner #9124 produced a seed with #8737 in each run, but the two seeds came from different pollen. With washing, pollen released at 7,662 fertilized at 7,679 and the seed sprouted at 8,518. Without washing, those dates were 8,156, 8,169 and 8,472. These offspring were alive at ages 482 and 528 at the end of observation. Both had little time to reproduce.
+
+In the second run #9124 funded a seed with #6670 at 6,735. On that tick its two existing links to #6965 both changed direction. Together they went from sending 0.1250 to receiving 0.1796. That seed was still dormant at 9,000. A second dormant seed had the same parents in reversed roles. In the ordinary run only one link remained at 6,735 and #9124 was still sending. Neither pending seed counts as a birth.
+
+Suppressing the wash also removed its cost. The two animals contacted different cells, exchanged energy with other partners and encountered different pollen. The comparison does not isolate the effect of the seed meal, the extra emitter or any single wash. The parental birth date persisted, but this follow-up tracked only cells involved in grips, so the later fate of the emitter is unknown.
+
 ## Reproduce from the archive
 
 The full 24× simulation uses adaptive rhythms, rules 168, WebGPU water and three workers. The first command runs six isolated worlds. The second reads those measurements without launching a browser. The last command films the encounter. Repeat it with a fresh filename and `--grip-control unclean` for the comparison.
@@ -57,6 +80,7 @@ The full 24× simulation uses adaptive rhythms, rules 168, WebGPU water and thre
 ```sh
 node scripts/grip-network-trial.mjs world 6000 9000 513 6965 9124 9037 1 trial
 node scripts/grip-network-trial.mjs --report world 9000 1 trial
+node scripts/wash-family.mjs --pair --wash-only world/tick-6000.ngz world/tick-9000.ngz 6965 9124 3000 follow
 node scripts/record-basin.mjs --resume world/tick-6000.ngz --camera follow \
   --follow 9124 --partner 6965 --partner-mouth 11 --start 284 --fps 12 \
   --seconds 6 --ticks-per-frame 1 --width 1280 --height 896 --span 68 \

@@ -5,7 +5,7 @@ import { balanceCard, motorPartner, workingPartner } from './gripBalanceView.mjs
 import { blockedWashes, dyeMeter, washOnLink } from './washDye.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
-import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, WASH_HISTORY_RULES, gripHistory, pairWounded, cleanedAttacker } from './gripHistory.mjs';
+import { GRIP_HISTORY_RULES, GRIP_COMBAT_RULES, WASH_HISTORY_RULES, gripHistory, gripSupply, pairWounded, cleanedAttacker } from './gripHistory.mjs';
 import { PARENT_GRIP_RULES, reversedAtPollination } from './parentGrip.mjs';
 import { PULSE_TICKS, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { nodeNames, tissueColor, tissueName } from './tissues.mjs';
@@ -13,6 +13,7 @@ import { nodeNames, tissueColor, tissueName } from './tissues.mjs';
 const historyChoices = [
   ['gripNetSent','Lifetime · sent more than received'],
   ['gripNetReceived','Lifetime · received more than sent'],
+  ['gripAboveMeals','Net from grips exceeds light and meals'],
   ['gripCleanReturn','Lifetime · cleaned an energy sender'],
   ['gripCleanedAttacker','Lifetime · cleaned an attacker'],
   ['gripMutualWash','Washed each other'],
@@ -133,6 +134,7 @@ export function claspMatch(world,body,key,index) {
     if (!h) return false;
     if (key==='gripNetSent') return h.sent > h.received;
     if (key==='gripNetReceived') return h.received > h.sent;
+    if (key==='gripAboveMeals') return !!gripSupply(body)?.larger;
     if (key==='gripCleanedAttacker') return h.attackedWhileCleaning>0;
     if (key==='gripMutualWash' || key==='gripFamilyWash') return h.recent[0]?.end <= world.tick &&
       !!h.washes?.some(p => bothWays(world,body,p) &&
@@ -493,7 +495,18 @@ function washPartners(world,body,h,offered,partner) {
   };
 }
 
-function historyRows(h,world,id,rows,reading,relation,previous,offered,washes) {
+function supplyChart(s) {
+  if (!s) return '';
+  const scale = Math.max(s.net,s.gathered,s.opening ?? 0);
+  const row = (label,key,value) => '<span>'+label+'</span>'+bar(key,value,scale)+'<b>'+units(value)+'</b>';
+  return '<div class="grip-total grip-supply"><h3>Energy since birth</h3><div class="grip-bars">'+
+    (s.opening == null ? '' : row('Starting reserve','start',s.opening))+
+    row('Light and meals','gathered',s.gathered)+row('Net from grips','received',s.net)+
+    '</div><p>Net counts energy received minus energy sent to all partners. Cleaning costs energy separately. '+
+    'Light includes any excess lost at capacity.</p></div>';
+}
+
+function historyRows(h,world,id,rows,reading,relation,previous,offered,washes,supply) {
   const scale = Math.max(h.sent,h.received,h.cost);
   let out = '<div class="grip-total">'+reading(countLabel(h.meetings,'encounter'),countLabel(h.ticks,'tick')+' attached');
   if (scale || h.combat)
@@ -507,6 +520,7 @@ function historyRows(h,world,id,rows,reading,relation,previous,offered,washes) {
   } else out += '<p>No energy transferred through pores. #'+id+' paid nothing for cleaning.</p>';
   if (h.cleaned) out += reading('Load removed from others',units(h.cleaned));
   if (h.cleared) out += reading('Load removed by others',units(h.cleared));
+  if (supply && !supply.larger) out += supplyChart(supply);
   if (h.returns) out += '<p>Cleaned an energy sender in '+countLabel(h.returns,'encounter')+'.</p>';
   if (h.attackedWhileCleaning)
     out += '<p class="grip-alert">Cleaned an attacker in '+countLabel(h.attackedWhileCleaning,'encounter')+'.</p>';
@@ -636,10 +650,11 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   let armor='';
   const offered = history && new Set();
   const washes = history && washPartners(world,body,h,offered,partner);
+  const supply = history && alive && gripSupply(body,development?.path);
   if (washes) detail += washes.featured;
   detail += currentRoutes(rows,body.id,relation);
   if(alive) detail+=recentWashes(world,body.id,reading,plan,shown);
-  if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous,offered,washes);
+  if (history) detail += historyRows(h,world,body.id,rows,reading,relation,previous,offered,washes,supply);
   if (history && rows.length) detail += '<h3>Active grips</h3>';
   for (const row of rows) detail += pairRows(row,body.id,reading,relation,sites,plan);
   if (rows.some(r => r.forward || r.backward))
@@ -675,6 +690,7 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   if (!detail) return;
   detail='<button class="wash-link" type="button" data-wash-story aria-haspopup="dialog">See how cleaning works <span aria-hidden="true">↗</span></button>'+detail;
   detail=gripNetwork(rows,body.id,world.tick,partner,units)+detail;
+  if (supply?.larger) detail=supplyChart(supply)+detail;
   const title=alive ? 'Living grips' : 'Grips · last seen', summary=rows.length > 1 ? rows.length+' grips' :
     rows.length ? 'With #'+(rows[0].a===body.id ? rows[0].b : rows[0].a) :
     history ? countLabel(h.meetings,'encounter') : armor ? 'Hardened' : 'Unattached';

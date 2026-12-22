@@ -11,6 +11,22 @@ export function gripHistory(body) {
   return h && h.recent.length > KEEP ? { ...h, recent:h.recent.slice(0,KEEP) } : h;
 }
 
+// Use the same gross lifetime counters as the Diet view. Eating includes
+// seeds. A net transfer subtracts exports to all partners, even energy
+// passed on to a third animal. Washing belongs to upkeep, not the pore.
+export function gripSupply(body, path) {
+  const h = body.observation?.gripHistory;
+  if (!h || !(h.received > h.sent)) return;
+  const net = h.received - h.sent;
+  const gathered = body.energyGainedFromPhotosynthesis + body.energyGainedFromEating + body.energyGainedFromPredation;
+  if (!Number.isFinite(gathered) || gathered < 0 || !Number.isFinite(net)) return;
+  // Only selected animals carry a path in the live display. A missing
+  // opening reading must not change whether the finder selects a body.
+  const opening = path?.energy?.[0];
+  return { net, gathered, larger: net > gathered,
+    opening: Number.isFinite(opening) && opening >= 0 ? opening : undefined };
+}
+
 function history(body) {
   return body.observation.gripHistory ??= {
     ticks:0, meetings:0, sent:0, received:0, cleaned:0, cleared:0, cost:0, returns:0, recent:[],

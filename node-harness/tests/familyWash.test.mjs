@@ -92,6 +92,26 @@ test('every pictured link and empty frame agree with the uninterrupted record',(
   assert.throws(()=>checkFamilyFilm(r,film));
 });
 
+test('the camera can follow the second animal while retaining solver order and proving both arrows',()=>{
+  const r=trial();
+  r.measure.links.forEach((link,i)=>link.row.flow=[3,1,-2][i]);
+  const film={seed:24,scale:12,rules:166,follow:7,partner:0,originTick:10,frames:3,ticksPerFrame:1,
+    samples:[10,11,12].map((tick,i)=>({tick,exchange:{a:7,b:0,out:[0,1,2][i],back:[0,3,0][i],
+      sent:[0,1,3][i],received:[0,3,3][i],links:r.measure.links.filter(l=>l.tick===tick).map(l=>l.row)}}))};
+  assert.deepEqual(checkFamilyFilm(r,film),{frames:3,links:3,last:12});
+  const sparse={...film,frames:2,ticksPerFrame:2,samples:[film.samples[0],film.samples[2]]};
+  assert.deepEqual(checkFamilyFilm(r,sparse),{frames:2,links:1,last:12});
+  const missed=structuredClone(sparse);
+  missed.samples[1].exchange.received=0;
+  assert.throws(()=>checkFamilyFilm(r,missed));
+  for(const bad of [{a:0,b:7},{out:3,back:1},{sent:3},{received:1}]){
+    const copy=structuredClone(film);
+    Object.assign(copy.samples[1].exchange,bad);
+    assert.throws(()=>checkFamilyFilm(r,copy));
+  }
+  assert.throws(()=>checkFamilyFilm(r,{...film,partner:2}));
+});
+
 test('the first receipt selects a motor, excluding earlier work and the first wash',()=>{
   const r=trial(), {sites,frames,links}=r.measure;
   Object.assign(sites[0],{body:0,slot:5,kind:'JET',locus:'new',first:11,index:0});

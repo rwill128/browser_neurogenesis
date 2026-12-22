@@ -12,11 +12,10 @@ const ink='#08111e';
 // gaps between limbs, so a third animal in that gap stays in the shade.
 export function shadeGripSurroundings(ctx,world,v,pair,source){
   const a=world.living.get(pair.a),b=world.living.get(pair.b);
-  if(!a || !b)return;
+  if(!a || !b)return false;
   ctx.save();
   ctx.fillStyle='rgba(1,8,23,.48)';
   ctx.fillRect(0,0,v.w,v.h);
-  ctx.beginPath();
   const x=p=>v.w/2+(nearestImage(p.pos.x,v.x,world.width)-v.x)*v.z;
   const y=p=>v.h/2+(nearestImage(p.pos.y,v.y,world.height)-v.y)*v.z;
   const highlighted=[a,b];
@@ -24,14 +23,16 @@ export function shadeGripSurroundings(ctx,world,v,pair,source){
     const child=world.living.get(c.id);
     if(child)highlighted.push(child);
   }
-  for(const body of highlighted){
+  for(const [index,body] of highlighted.entries()){
+    ctx.save();
+    ctx.beginPath();
     for(const p of body.massPoints){
       if(p.detached)continue;
       const radius=p.radius*v.z*1.19+2;
       ctx.moveTo(x(p)+radius,y(p));ctx.arc(x(p),y(p),radius,0,2*Math.PI);
     }
-    for(const {p1,p2} of body.springs){
-      if(p1.detached || p2.detached)continue;
+    for(const {p1,p2,detached} of body.springs){
+      if(detached || p1.detached || p2.detached)continue;
       const u=x(p1), w=y(p1), s=x(p2), t=y(p2), dx=s-u, dy=t-w;
       const d=Math.hypot(dx,dy);
       if(!d || Math.abs(dx)>world.width*v.z/2 || Math.abs(dy)>world.height*v.z/2)continue;
@@ -39,11 +40,21 @@ export function shadeGripSurroundings(ctx,world,v,pair,source){
       ctx.moveTo(u+dy*k,w-dx*k);ctx.lineTo(s+dy*k,t-dx*k);
       ctx.lineTo(s-dy*k,t+dx*k);ctx.lineTo(u-dy*k,w+dx*k);ctx.closePath();
     }
+    // The circles and bridges wind the same way. Restoring their union
+    // removes every interior seam, leaving only the outside half-stroke.
+    // Keep descendants visible without assigning them either parent color.
+    if(index<2){
+      ctx.lineJoin='round';
+      ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke();
+      ctx.strokeStyle=gripColors[index];ctx.lineWidth=3;ctx.stroke();
+    }
+    ctx.clip();
+    if(source)ctx.drawImage(source,0,0);
+    else ctx.clearRect(0,0,v.w,v.h);
+    ctx.restore();
   }
-  ctx.clip();
-  if(source)ctx.drawImage(source,0,0);
-  else ctx.clearRect(0,0,v.w,v.h);
   ctx.restore();
+  return true;
 }
 
 export function drawGripRoutes(ctx,world,v,pair,reduced=false){

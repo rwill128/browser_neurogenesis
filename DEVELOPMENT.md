@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Does the cleaner live on transfers?
+
+[Checkpoint 431](docs/GRIP-SUPPLY.md) adds **Net from grips exceeds light and meals** and shows the starting reserve alongside both lifetime sources. In the 24× browser, eight animals matched at 18,000. Only #30802 was then washing a supplier while receiving. Its chloroplast received energy 30 ticks before its first wash on reattachment. Closing the pores shortened its life by 195 ticks. Disabling washing prolonged it by 177. Neither member had a child during that interval. The [longer parent and child trial](docs/ONE-SEED.md#what-survived-to-tick-9000) found a flow reversal as the child funded a seed.
+
+Both ordinary endpoints matched their independent saves. Both films matched all 96 sampled ticks including directional energy totals. Tracked bodies have stable outlines in crowds. The main suite passed 3,837 tests with 32 skipped, the hardware suite 46 with five skipped. Rules remain 168. A private address cache preserved the 24× save but averaged 264.00 versus 262.72 ms per tick in a single ordered comparison. Leave it out. Follow the full recipient cohorts across admissions and show the difference between an inactive patch and a clean target.
+
 ## Find eaters that took energy from one seed
 
 [Checkpoint 430](docs/ONE-SEED.md#find-a-meal-in-your-own-world) adds **Ecosystem → One seed, several eaters**. In a 24× Chrome replay, #6965 took 350.2 and #9124 took 116.8. The browser also found a different pair eating a partially depleted seed. Both cards agreed on desktop and mobile. Keyboard stepping now preserves focus while refreshing the portions. Rules remain 168. The main suite passed 3,832 tests with 32 skipped. The separate hardware suite passed 46 with five skipped.

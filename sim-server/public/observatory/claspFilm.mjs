@@ -197,7 +197,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
   }
   function draw(view,row,biteFlow,drawBites){
     ctx.drawImage(source,0,0);
-    if(row.links.length>1)shadeGripSurroundings(ctx,world,view,row,source);
+    shadeGripSurroundings(ctx,world,view,row,source);
     if(biteFlow)drawBites(ctx,world,view,biteFlow,null);
     ctx.save();
     ctx.translate(w/2,h/2);ctx.scale(scale,scale);
@@ -213,6 +213,11 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
     const victim=hit && tissueName(world.living.get(hit.b).massPoints[hit.j]);
     const mutual=mutualWashes(row.pulses).size>0;
     const wash=row.pulses?.findLast(r=>r.clean && r.tick>world.tick-PULSE_TICKS);
+    const total=row.sent+row.received;
+    const top=28-h/(2*scale),bottom=h/(2*scale)-54;
+    const pulse=row.pulses?.some(r=>r.tick>world.tick-PULSE_TICKS);
+    const sting=pulse && row.pulses.findLast(r=>r.sting);
+    const mid=total ? bottom-79 : bottom+4, offset=sting && wash ? 15 : 0;
     function tag(id,color,s){
       const body=world.living.get(id);
       if(!body)return;
@@ -252,8 +257,13 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
         const [u,v]=pos(p.pos),pad=p.radius*view.z/scale+9;
         if(Math.abs(u-tx)<width/2+pad)obstruction.push([v,pad+16]);
       }
+      // The wash and transfer cards share the lower centre of the frame.
+      // Reserve their actual top edge even when no grip lies under the tag.
+      const overCard=Math.abs(tx)-width/2<298;
+      const limit=overCard && pulse ? mid-22-offset-22 : bottom-57;
+      ty=Math.min(ty,limit);
       if(obstruction.length){
-        const clear=y=>Math.abs(y)<=h/(2*scale)-105 && obstruction.every(([v,pad])=>Math.abs(y-v)>pad);
+        const clear=y=>y>=top+98 && y<=limit && obstruction.every(([v,pad])=>Math.abs(y-v)>pad);
         for(let step=0;step<360;step+=10){
           if(clear(ty-step)){ty-=step;break}
           if(clear(ty+step)){ty+=step;break}
@@ -273,19 +283,10 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
     }
     // Outer arcs identify the two real endpoints even when other animals
     // overlap the pair. Keep the tissue and moving transfer pulse visible.
-    if(row.links.length>1){
+    if(row.links.length){
       ctx.save();ctx.resetTransform();
       drawGripRoutes(ctx,world,view,row);
       ctx.restore();
-    }else for (const r of row.links) {
-      for (const [id,i] of [[r.a,r.i],[r.b,r.j]]) {
-        const cell=world.living.get(id)?.massPoints[i];
-        if (!cell) continue;
-        const [x,y]=pos(cell.pos), radius=cell.radius*view.z/scale+3;
-        ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);
-        ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke();
-        ctx.strokeStyle=id===a?gold:mint;ctx.lineWidth=2;ctx.stroke();
-      }
     }
     // Put the chemical marks over the ownership rings. Otherwise a wash
     // is hidden precisely when its grip is active.
@@ -308,7 +309,6 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
     tag(a,gold,1);tag(b,mint,-1);
     const n=row.links.length;
     const header='Tick '+world.tick.toLocaleString('en-US')+'   ·   '+(n?n+' grip'+(n===1?'':'s'):'No grip');
-    const top=28-h/(2*scale),bottom=h/(2*scale)-54;
     rect(-114,top-16,228,32);
     text(header,0,top,'#e9f2ff',15);
     if(row.fangs){
@@ -437,9 +437,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
         text(arrow+' '+Math.round(distance)+' u',left+198,line,'#bdcde2',13);
       }
     }
-    const total=row.sent+row.received;
-    if(row.pulses?.some(r=>r.tick>world.tick-PULSE_TICKS)){
-      const sting=row.pulses.findLast(r=>r.sting);
+    if(pulse){
       const site=(id,i)=>'#'+id+' '+tissueName(world.living.get(id).massPoints[i])+' '+(i+1);
       const label=(r,title,y,color)=>{
         const legend=site(r.a,r.i)+'   →   '+site(r.b,r.j);
@@ -448,7 +446,6 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
         text(legend,27,y,'#ecf7ff',15);
         text(age?'−'+age+'t':'Now',239,y,age?'#98aec6':color,14);
       };
-      const mid=total ? bottom-79 : bottom+4, offset=sting && wash ? 15 : 0;
       rect(-292,mid-22-offset,584,44+2*offset,13);
       if(sting) label(sting,'Venom in',mid-offset,STING_COLOR);
       if(wash) {

@@ -301,7 +301,11 @@ export function overview(w, view, advance = false) {
 // Live cards above a pinned reading appear and disappear as the animal
 // moves. Preserve the visible row's position across DOM replacement. Once
 // the reader scrolls away, or a remap loses the pin, leave the scroll alone.
-export function retainReading(pane, pin, childId) {
+export function retainReading(pane, pin, childId, coatOwner) {
+  if (coatOwner != null) {
+    const restore = anchorReading(pane,['#coatCells'],'owner',String(coatOwner));
+    if (restore) return restore;
+  }
   const field = pin?.startsWith('response-') ? 'response' : pin?.startsWith('feed-') ? 'feed' : null;
   if (field) {
     const sections = field === 'feed' ? ['.feed-map', '.feeding-watch'] : ['#sensoryHistory'];
@@ -360,7 +364,6 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path', body.nectarEaten > 0);
   const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
   const feedFocus = pane.querySelector?.('[data-feed]:focus-visible');
-  const restoreReading = alive && (pin || obs.parentGrip) ? retainReading(pane, pin, obs.parentGrip && id) : undefined;
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
   const lesson = !genetic && alive && mealLessonPanel(w,body);
@@ -382,6 +385,14 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const canopy = alive && canopyPanel(canopyReport(w,body));
   const filter = alive && filterPanel(w, body, reading);
   const defense = alive && defensePanel(w, body, development, reading);
+  const shell = alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules, genetic, body, development?.ages, pin) : '';
+  const cells = shell && el('coatCells');
+  const sameCells = cells?.dataset?.owner === String(id);
+  const restoreReading = alive && (pin || obs.parentGrip || sameCells)
+    ? retainReading(pane, pin, obs.parentGrip && id, sameCells ? id : undefined) : undefined;
+  const coatScroll = sameCells && cells.scrollTop;
+  const coatFocus = sameCells && cells.matches(':focus-visible');
+  const coatKey = sameCells && cells.querySelector('[data-coat-cell]:focus-visible')?.dataset.coatCell;
   const reserves = alive ? circulationPanel(body, development?.circulation, reading, w.rules) : '';
   const local = w.rules >= LOCAL_ENERGY_RULES && !!reserves;
   const support = alive && structuralView(body, w.rules, development, el('cellSupport'), pin, w.canCompare);
@@ -446,6 +457,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>${filter.title}</span><b>${filter.summary}</b>${icon('right')}</button>` : ''}
     ${defense ? `<button class="sense-link" type="button" aria-controls="fangMechanics">
       <span>${defense.title}</span><b>${defense.summary}</b>${icon('right')}</button>` : ''}
+    ${shell && development.surface.layers ? `<button class="sense-link" type="button" aria-controls="livingShell">
+      <span>Living shell</span><b>${development.surface.coated} of ${body.massPoints.length} coated</b>${icon('right')}</button>` : ''}
     ${local ? `<button class="sense-link" type="button" aria-controls="cellReserves">
       <span>Cell reserves</span><b>${power?.summary ?? (body.massPoints.length === 1 ? 'View cell' : 'View map')}</b>${icon('right')}</button>` :
     power ? `<button class="sense-link" type="button" aria-controls="cellPower">
@@ -484,7 +497,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? uptakePanel(w, body, reading) : ''}
     ${alive ? visionPanel(body, development?.vision, reading, w.rules, w) : ''}
     ${alive ? foodPanel(w, body, reading) : ''}
-    ${alive ? surfacePanel(development?.surface, body.massPoints.length, w.tick, reading, w.rules, genetic) : ''}
+    ${shell}
     ${signals?.html ?? ''}
     ${turn?.html ?? ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}
@@ -596,6 +609,9 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     </section>`;
   if (signals) signals.bind(el('membraneSignals'));
   if (support) support.bind(el('cellSupport'));
+  if (coatScroll) el('coatCells').scrollTop = coatScroll;
+  if (coatFocus) el('coatCells').focus({ preventScroll:true });
+  if (coatKey) (pane.querySelector('[data-coat-cell="' + coatKey + '"]') ?? el('coatCells')).focus({ preventScroll:true });
   if (feedFocus && /^feed-[\d-]+$/.test(feedFocus.dataset.feed)) {
     const container = feedFocus.closest('.feed-map') ? '.feed-map' : '.feeding-watch';
     pane.querySelector(container + ' [data-feed="' + feedFocus.dataset.feed + '"]')?.focus({preventScroll:true});

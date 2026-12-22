@@ -5,6 +5,7 @@ import { localPower } from './tissuePower.mjs';
 import { availableLocal, spendLocal } from '../engine/localEnergy.mjs';
 import { packMeal } from './provisions.mjs';
 import { receiveMeal } from './uptake.mjs';
+import { LOCAL_COAT_RULES } from './surfaceGenes.mjs';
 import { renewRing, wearPatch } from './shellRing.mjs';
 import { addPressure } from './pressureBearing.mjs';
 import { tissueActivity, feedingActivity } from './dyeChemistry.mjs';
@@ -13,6 +14,8 @@ import { CLASP_RULES, surfaceOpenness } from './claspGenes.mjs';
 // mesh, so a bent or missing support changes the next contact immediately.
 export const TOOTH_REACH = 2.2;
 export const REPAIR_DELAY = 24;
+
+export const shellUnitCost = (hardness, radius) => (5 + 4 * hardness) / 4 * radius * radius;
 
 export function coverageGoal(genes, degree) {
   const end = Math.max(0, Math.min(1, (4 - degree) / 3));
@@ -26,7 +29,7 @@ export function depositShell(body, dt, tick, local = false, rules = 0) {
   const g = body.surfaceGenes;
   if (!g || !(dt > 0 && body.creatureEnergy > 0)) return;
   const rate = .30 * dt * Math.min(1, body.creatureEnergy / 50);
-  const cost = (5 + 4 * g.hardness) / 4;
+  const perSite = rules >= LOCAL_COAT_RULES;
   let spent = 0;
   for (const p of body.massPoints) {
     if (local && rules >= FANG_MECHANICS_RULES) {
@@ -48,20 +51,19 @@ export function depositShell(body, dt, tick, local = false, rules = 0) {
         p.fouling -= clean;
       }
     }
-    const growth = local ? Math.min(rate * localPower(p), availableLocal(body,p)/(cost*p.radius*p.radius))
+    const unit = shellUnitCost(g.hardness, p.radius);
+    const growth = local ? Math.min(rate * localPower(p), availableLocal(body,p)/unit)
       : rate * localPower(p);
     const prior = spent;
-    const target = coverageGoal(g, p.linkCount);
+    const target = perSite ? p.coatTarget : coverageGoal(g, p.linkCount);
     const old = p.shell ?? 0;
     if (p.ring) {
-      const unit = cost * p.radius * p.radius;
       const deposit = tick - p.shellHit > REPAIR_DELAY ? Math.min(growth,(body.creatureEnergy-spent)*.1/unit) : 0;
       spent += renewRing(p,target,.12*dt,deposit,unit);
     } else if (old > target) {
       // An old tip can become an interior joint as its arm develops.
       p.shell = Math.max(target, old - .12 * dt);
     } else if (old < target && (p.shellHit === undefined || tick - p.shellHit > REPAIR_DELAY)) {
-      const unit = cost * p.radius * p.radius;
       const amount = Math.min(target - old, growth, (body.creatureEnergy - spent) * .1 / unit);
       if (!(amount > 0)) continue;
       p.shell = Math.min(target, old + amount);

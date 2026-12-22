@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Coating on individual cells
+
+[Checkpoint 459](docs/COATING-GENES.md) gives each node an inherited coating target. Select a cell in **Organism → Living shell** to locate it on the animal and compare its thickness with its construction cost. At tick 12,000 in Tidelands 502223776, 177 of 186 multicellular organisms had both bare and coated cells. One of #44’s bare chloroplasts acquired a 3.56% target in #206 that persisted in #224. Prey supplied a smaller share of intake in both 4× comparisons. Follow up by separating opportunities to encounter prey, which tissues meet the fang and what those bites yield.
+
 ## Feeding with a braced fang
 
 [Checkpoint 458](docs/BITE-PRESSURE.md) lets fangs spend local energy to push through a coating and continue feeding while lodged. Three Archipelago runs saw a larger share of intake from prey. Tidelands barely changed. Of 1,890 births with enough follow-up in the two 4× Archipelagos, only four drew most of their intake from animals for a full 600-tick interval. The two that also reproduced in the measured age range both fed on a parent. Next measure the approach to a second victim outside the immediate family, including failed contacts, counterbites and the energy spent getting there.

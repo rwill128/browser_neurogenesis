@@ -27,7 +27,7 @@ import { EXCHANGE_RULES, RECYCLING_RULES } from '../full-sim/js/classes/recyclin
 import { MEMBRANE_RULES, sameMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES } from '../full-sim/js/classes/creditTime.mjs';
 import { ANTICIPATION_RULES } from '../full-sim/js/classes/expectation.mjs';
-import { SURFACE_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { SURFACE_RULES, LOCAL_COAT_RULES, sameSurface } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { PATH_RULES, validPath } from './lifePath.mjs';
 import { INVESTMENT_RULES, validInvestment } from '../full-sim/js/classes/investment.mjs';
 import { LIFE_RULES } from '../full-sim/js/engine/germline.mjs';
@@ -796,6 +796,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
             (h.rules < CLASP_RULES || sameClaspGenes(p, live.blueprintPoints[i])) &&
             (h.rules < RESPONSE_RULES || sameResponse(p, live.blueprintPoints[i])) &&
             (h.rules < TOUCH_RULES || p.touchBias === live.blueprintPoints[i].touchBias) &&
+            (h.rules < LOCAL_COAT_RULES || p.coatTarget === live.blueprintPoints[i].coatTarget) &&
             (h.rules < LOCAL_RENEWAL_RULES || (p.policyLocus === live.blueprintPoints[i].policyLocus &&
               p.renewalBias === live.blueprintPoints[i].renewalBias))));
       }
@@ -874,6 +875,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           !WEAPON_FIELDS.some(key => Object.hasOwn(m,key)) && !VENOM_FIELDS.some(key => Object.hasOwn(m,key)) &&
           !CLASP_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'reactionArmor') &&
           !RESPONSE_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'renewalBias') && !Object.hasOwn(m,'touchBias') &&
+          !Object.hasOwn(m,'coatTarget') &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&
           m.opening === undefined && m.mobilization === undefined &&

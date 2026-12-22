@@ -95,12 +95,12 @@ async function collect(w, { ticks, omit }) {
 
 export async function runSurvey({ seed, scale, rules, ticks, omit }) {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff || !browserScales('archipelago').includes(scale) ||
-      !Number.isSafeInteger(ticks) || ticks <= 1800 || ![177,178].includes(rules) || rules > CURRENT_RULES)
-    throw Error('Expected Archipelago R177 or R178, unsigned seed, browser scale and >1800 ticks.');
+      !Number.isSafeInteger(ticks) || ticks <= 1800 || !Number.isSafeInteger(rules) || rules<177 || rules > CURRENT_RULES)
+    throw Error('Expected Archipelago R177 or later, unsigned seed, browser scale and >1800 ticks.');
   if (omit !== undefined) {
     const parts = /^(pressure|draw)\/(\d+)\/(\d+)$/.exec(omit);
     if (!parts || rules < 178 || !parts.slice(2).every(s=>Number.isSafeInteger(+s)) || +parts[2] === +parts[3])
-      throw Error('Expected --omit pressure/attacker/victim or draw/attacker/victim in rules 178.');
+      throw Error('Expected --omit pressure/attacker/victim or draw/attacker/victim in rules 178 or later.');
     omit = { mechanism:parts[1], attacker:+parts[2], victim:+parts[3] };
   }
   const host = await startChrome({ seed, scale, rules, habitat:'archipelago', controller:'adaptive' }, { intervene:collect });

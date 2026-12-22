@@ -12,6 +12,21 @@ function inspector() {
   return {pane,place,scroll:()=>parentElement.scrollTop};
 }
 
+test('the coating table stays in sight across growth and releases on scrolling or selecting another animal',()=>{
+  const {pane,place,scroll}=inspector();
+  place('#coatCells','owner','0',244);
+  const restore=retainReading(pane,null,null,0);
+  place('#coatCells','owner','0',966);
+  restore();
+  assert.equal(scroll(),1122);
+  assert.equal(retainReading(pane,null,null,0),undefined);
+  place('#coatCells','owner','0',244);
+  const switchAnimal=retainReading(pane,'coat-0-0-3-1',null,0);
+  place('#coatCells','owner','21',380);
+  switchAnimal();
+  assert.equal(scroll(),1122);
+});
+
 test('visible command keeps its height as earlier observations enter or leave', () => {
   const {pane,place,scroll}=inspector();
   place('#sensoryHistory','response','response-jet',235);

@@ -97,7 +97,7 @@ import { validFoodStock, writeFoodMotion } from './foodMotion.mjs';
 import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { UPTAKE_RULES, feeder, lastCellMeal } from '../full-sim/js/classes/uptake.mjs';
-import { writeShell, recordedHit } from './surfaceView.mjs';
+import { writeShell, recordedHit, validLayers, shellByte } from './surfaceView.mjs';
 import { RING_RULES, breached, validFootprint } from '../full-sim/js/classes/shellRing.mjs';
 import { packRing, readRings } from './shellPacket.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -1515,6 +1515,22 @@ export function validClaspDetail(rules, body, sites) {
   return true;
 }
 
+// Check unrounded thickness against the same cell in the map. Read the
+// recorded plane directly so inspecting a film need not expand its mesh.
+export function validCoatDetail(rules, body, data, hasPlane = true) {
+  const count = body?.cellCount ?? body?.massPoints.length;
+  if (!validLayers(data, count, rules)) return false;
+  // Older linked viewers request geometry without the coating bytes.
+  // Still validate the selected cells, but there is no map to compare.
+  if (!data?.layers || !hasPlane) return true;
+  for (let i = 0; i < count; i++) {
+    const shown = body.source ? body.source.surface?.[2 * (body.pointOffset / POINT + i)] :
+      shellByte(body.massPoints[i]);
+    if (shown !== shellByte({ shell:data.layers[2*i+1] })) return false;
+  }
+  return true;
+}
+
 // A selection at an unchanged tick and revision needs no geometry updates.
 // Keep view.version stable so that the renderer can reuse both field textures.
 export function applyViewDetail(view, detail) {
@@ -1525,6 +1541,7 @@ export function applyViewDetail(view, detail) {
     checkRates(view, b, detail.development);
     checkPollenDetail(view, b, detail.development);
     checkGrowthVisits(view, b, detail.development);
+    if (!validCoatDetail(view.rules,b,detail.development?.surface,view.hasCoatingPlane)) throw Error('Invalid coating detail.');
   }
   let history;
   if (detail?.observation?.parentGrip!==undefined) throw Error('Invalid parental grip location.');
@@ -1770,6 +1787,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   view.cohorts = packet.cohorts;
   view.islets = readIslets(packet);
   const arrays = geometry(packet.buffers, packet.counts);
+  view.hasCoatingPlane = recording || !!arrays.surface;
   readBodies(view, packet, arrays, recording);
   view.embeddedTeeth = readEmbeddings(packet.embeddedTeeth, view, packet.counts.points);
   view.reservoirs = readReservoirs(packet.reservoirs, view, packet.counts.points);

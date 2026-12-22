@@ -23,7 +23,7 @@ export const POPULATION_REFERENCE = 58;
 export const OFFSPRING_SHARE = 0.39;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 178;
+export const CURRENT_RULES = 179;
 export const DEFAULT_HABITAT = 'archipelago';
 
 // The number of drifting propagules is separate from active bodies.

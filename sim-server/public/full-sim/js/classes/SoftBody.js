@@ -31,7 +31,7 @@ import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { braceSkew, splitBrace } from '../engine/growthShape.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
-import { SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
+import { LOCAL_COAT_RULES, seedCoatTargets, SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
@@ -2015,6 +2015,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(rawPoint) ? copyResponse({}, rawPoint) : {}),
                 ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: rawPoint.renewalBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= TOUCH_RULES && { touchBias: rawPoint.touchBias ?? 0 }),
+                ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: rawPoint.coatTarget }),
                 // Founders can carry a latent target before a cell becomes an eye.
                 eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
@@ -2399,6 +2400,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(sourcePoint) ? copyResponse({}, sourcePoint) : {}),
                 ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: sourcePoint.renewalBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= TOUCH_RULES && { touchBias: sourcePoint.touchBias ?? 0 }),
+                ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: sourcePoint.coatTarget }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(sourcePoint?.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2659,6 +2661,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= RESPONSE_RULES && validResponse(src) ? copyResponse({}, src) : {}),
                 ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: src.renewalBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= TOUCH_RULES && { touchBias: src.touchBias ?? 0 }),
+                ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: src.coatTarget }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(src.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2877,6 +2880,7 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(newPoint, anchor);
         if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) newPoint.renewalBias = anchor.renewalBias;
         if (config.EVOLUTION_RULES >= TOUCH_RULES) newPoint.touchBias = anchor.touchBias;
+        if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) newPoint.coatTarget = anchor.coatTarget;
         newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
         newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
         newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
@@ -3421,6 +3425,7 @@ export class SoftBody {
                     if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(mirrorPoint, newPoint);
                     if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) mirrorPoint.renewalBias = newPoint.renewalBias;
                     if (config.EVOLUTION_RULES >= TOUCH_RULES) mirrorPoint.touchBias = newPoint.touchBias;
+                    if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) mirrorPoint.coatTarget = newPoint.coatTarget;
                     mirrorPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                     mirrorPoint.swimmerActuation = { magnitude: 0, angle: 0 };
                     mirrorPoint.eyeTargetType = newPoint.eyeTargetType;
@@ -3985,6 +3990,7 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= TOUCH_RULES) {
             for (const site of this.blueprintPoints) site.touchBias ??= 0;
         }
+        if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) seedCoatTargets(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -4011,6 +4017,7 @@ export class SoftBody {
             if (config.EVOLUTION_RULES >= RESPONSE_RULES) copyResponse(newPoint, bp);
             if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) newPoint.renewalBias = bp.renewalBias;
             if (config.EVOLUTION_RULES >= TOUCH_RULES) newPoint.touchBias = bp.touchBias;
+            if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) newPoint.coatTarget = bp.coatTarget;
             newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
             newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
             newPoint.eyeTargetType = bp.eyeTargetType === undefined ? EyeTargetType.PARTICLE : bp.eyeTargetType;

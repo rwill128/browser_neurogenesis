@@ -28,7 +28,7 @@ import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions, hasShelves, MAX_HEADLESS_SCALE } from './dimensions.mjs';
-import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validDyePlane, validRegionalReport, validEpochData, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validCoatDetail, validDyePlane, validRegionalReport, validEpochData, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -329,6 +329,7 @@ export async function openRecordings(files) {
           );
           const animal = view.living.get(id);
           check(validClaspDetail(view.rules,animal,data.development.claspSites));
+          check(validCoatDetail(view.rules,animal,data.development.surface));
           check(validParentSurfaces(view,animal,data.development));
           checkTipDetail(view,animal,data.development.sites);
           checkMountDetail(view,animal,data.development.sites);

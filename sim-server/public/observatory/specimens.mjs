@@ -25,7 +25,7 @@ import { validPressure } from '../full-sim/js/classes/pressureBearing.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
 import { ANTICIPATION_RULES } from '../full-sim/js/classes/expectation.mjs';
-import { validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { LOCAL_COAT_RULES, validCoatTarget, validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { CIRCULATION_RULES } from '../full-sim/js/engine/circulation.mjs';
 import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
 import { validFrame } from '../full-sim/js/engine/embryonicStroke.mjs';
@@ -556,6 +556,7 @@ function decode(bytes, state, kind, rules) {
   let hasClaspGenes = rules === undefined ? undefined : rules >= CLASP_RULES;
   let hasResponse = rules === undefined ? undefined : rules >= RESPONSE_RULES;
   let hasTouchBias = rules === undefined ? undefined : rules >= TOUCH_RULES;
+  let hasCoatTarget = rules === undefined ? undefined : rules >= LOCAL_COAT_RULES;
   let hasRenewalBias = rules === undefined ? undefined : rules >= LOCAL_RENEWAL_RULES;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
@@ -720,6 +721,8 @@ function decode(bytes, state, kind, rules) {
       if (renewalBias) check(response);
       const touchBias = fields.includes('touchBias');
       if (touchBias) check(renewalBias);
+      const coatTarget = fields.includes('coatTarget');
+      if (coatTarget) check(touchBias);
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
@@ -729,6 +732,8 @@ function decode(bytes, state, kind, rules) {
         check(hasRenewalBias === renewalBias);
         hasTouchBias ??= touchBias;
         check(hasTouchBias === touchBias);
+        hasCoatTarget ??= coatTarget;
+        check(hasCoatTarget === coatTarget);
       }
       const nectar = fields.includes('nectar');
       if (nectar) check(kind === BODY && proto === MassPoint.prototype && !(rules < NECTAR_RULES));
@@ -815,6 +820,7 @@ function decode(bytes, state, kind, rules) {
       if (hasClaspGenes) check(validClaspGenes(v));
       if (hasResponse) check(validResponse(v));
       if (hasTouchBias) check(Number.isFinite(v.touchBias) && Math.abs(v.touchBias) <= 1);
+      if (hasCoatTarget) check(validCoatTarget(v.coatTarget));
       if (hasRenewalBias) check(Number.isFinite(v.renewalBias) && Math.abs(v.renewalBias) <= 1);
       if (schema.reacted) check(Number.isFinite(v.reactionArmor) && v.reactionArmor >= 0 && v.reactionArmor <= v.hardening);
       if (proto === MassPoint.prototype) (weaponPoints ??= []).push(v);
@@ -860,7 +866,8 @@ function decode(bytes, state, kind, rules) {
       if (embryo) check(root.massPoints.length === plan.length && plan.every((p,i) =>
         root.massPoints[i]?.policyOrigin === (p.policyLocus ?? 'embryo/' + i) &&
         root.massPoints[i].renewalBias === p.renewalBias &&
-        (!hasTouchBias || root.massPoints[i].touchBias === p.touchBias)));
+        (!hasTouchBias || root.massPoints[i].touchBias === p.touchBias) &&
+        (!hasCoatTarget || root.massPoints[i].coatTarget === p.coatTarget)));
       else if (hasTouchBias) {
         let grown = 0;
         for (const p of root.massPoints) if (!loci.has(p?.policyOrigin))
@@ -875,7 +882,7 @@ function decode(bytes, state, kind, rules) {
       const site = loci.get(p.policyOrigin);
       if (site) check(sameWeaponGenes(p, site) && (!hasClaspGenes || sameClaspGenes(p, site)) &&
         (!hasResponse || sameResponse(p, site)) && (!hasRenewalBias || p.renewalBias === site.renewalBias) &&
-        (!hasTouchBias || p.touchBias === site.touchBias));
+        (!hasTouchBias || p.touchBias === site.touchBias) && (!hasCoatTarget || p.coatTarget === site.coatTarget));
       else if (hasRenewalBias && typeof p.policyOrigin === 'string') check(!p.policyOrigin.startsWith('locus/'));
     }
   }

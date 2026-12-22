@@ -866,6 +866,33 @@ input[type='range'] {
   font: 12px var(--mono);
   color: #e6edf7;
 }
+#livingShell:focus { outline-offset: -3px; }
+#livingShell .sectionhead { flex-wrap: wrap; }
+#livingShell p { font-size: 12px; margin-top: 9px; }
+#coatCells {
+  max-height: 243px; /* Header and five single-line cell names with radii. */
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #415774 transparent;
+  margin-top: 10px;
+  border: 1px solid #273d55;
+  border-radius: 9px;
+  background: #0a121e;
+}
+#coatCells table { width: 100%; border-spacing: 0; text-align: right; }
+#coatCells th, #coatCells td { padding: 5px 4px; }
+#coatCells th { font-size: 12px; line-height: 17px; font-weight: 500; }
+#coatCells th:first-child { text-align: left; padding-left: 8px; }
+#coatCells tr > :last-child { padding-right: 8px; }
+#coatCells thead th { position: sticky; top: 0; color: #b9c8dc; background: #182638; }
+#coatCells tbody tr + tr > * { border-top: 1px solid #1a2b3c; }
+#coatCells small { display: block; font-size: 11px; line-height: 15px; }
+#coatCells td { font: 12px var(--mono); }
+#coatCells button { padding: 0; border: 0; background: none; color: var(--mint); font: inherit; text-align: left; cursor: pointer; }
+#coatCells button:hover { text-decoration: underline; }
+#coatCells button[aria-pressed="true"] { color: #fff7cf; }
+#coatCells tr:has([aria-pressed="true"]) { background: #213449; }
+#coatCells tr > :nth-child(3) { color: #7dc5ff; }
 .fang-inset {
   margin: 13px 0;
   padding: 10px;

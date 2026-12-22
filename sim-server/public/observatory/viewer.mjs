@@ -64,6 +64,7 @@ import { rateParent } from './siteRates.mjs';
 import { sharedTarget, sharedSupports } from './siteRelatives.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
+import { pinnedCoatCell } from './surfaceView.mjs';
 import { pinnedFeeder, feedingWatch } from './feedingWatch.mjs';
 import { feedingPanel } from './feedingPanel.mjs';
 import { rangePanel } from './rangePanel.mjs';
@@ -513,6 +514,7 @@ export function mountViewer(source) {
         !world.development?.responses?.rows.some(m => m.key === pinnedPart) &&
         !selectSite(world.development?.sites, pinnedPart) &&
         !pinnedFeeder(world, selected, pinnedPart) &&
+        !pinnedCoatCell(world, selected, pinnedPart) &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
@@ -749,7 +751,7 @@ export function mountViewer(source) {
       }
       return;
     }
-    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.feed ?? b.dataset.site;
+    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.feed ?? b.dataset.coatCell ?? b.dataset.site;
     if (part && selected && world.living.has(selected.id)) {
       pair.stop();
       const parentSite = b.dataset.site?.includes('/') ? part.split('/')[0] : null;
@@ -758,12 +760,12 @@ export function mountViewer(source) {
       // Endpoint identities survive the loss of cells elsewhere in the body.
       if (pinnedPart) {
         following = true;
-        if (b.dataset.feed) showLayer(0);
+        if (b.dataset.feed || b.dataset.coatCell) showLayer(0);
         camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
-      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], [data-feed], [data-site]'))
-        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge ?? row.dataset.response ?? row.dataset.feed ?? row.dataset.site) === pinnedPart);
+      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], [data-feed], [data-coat-cell], [data-site]'))
+        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge ?? row.dataset.response ?? row.dataset.feed ?? row.dataset.coatCell ?? row.dataset.site) === pinnedPart);
       dirty = true;
     }
     if (b.id === 'follow') {

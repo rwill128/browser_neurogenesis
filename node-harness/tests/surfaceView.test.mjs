@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { REPAIR_DELAY } from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import { makeShapeReader } from '../../sim-server/public/observatory/displayGeometry.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
-import { inspectSurface, shellFlash, surfacePanel } from '../../sim-server/public/observatory/surfaceView.mjs';
+import { inspectSurface, pinnedCoatCell, shellFlash, surfacePanel } from '../../sim-server/public/observatory/surfaceView.mjs';
 import { applyViewDetail, geometryBytes, inspectView, packView, unpackDisplay, unpackRecording } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
@@ -38,6 +38,73 @@ test('the inherited surface plan, actual shell and last damage on surviving cell
   genes.bias = 0;
   assert.match(show(inspectSurface(b, 104)), /4\+ links[\s\S]*Cell 3 · t3/);
   assert.equal(s.bias, 1);
+});
+
+test('a cell’s target sets its build cost at its current size, independently of remaining coating', () => {
+  const body = { id: 8, surfaceGenes: { coat: .98, hardness: .5, bias: 1 }, massPoints: [
+    { nodeType: 1, radius: 2, coatTarget: 0 },
+    { nodeType: 1, radius: 2, coatTarget: .5, shell: .25 },
+    { nodeType: 6, radius: 4, coatTarget: .5, shell: .001 },
+  ] };
+  const data = inspectSurface(body, 179);
+  body.massPoints[1].shell = body.massPoints[1].coatTarget = 1;
+  assert.deepEqual(data.layers, [0, 0, .5, .25, .5, .001]);
+  const show = (s, rules = 179) =>
+    surfacePanel(s, 3, 0, (k, v) => k + ' ' + v, rules, false, body);
+  const html = show(data);
+  assert.match(html, /Shared hardness 50%/);
+  assert.doesNotMatch(html, /Inherited coat|98%/);
+  assert.match(html, /1 · Mouth.*Radius 2.0.*\s*<td>0%<\/td><td>0%<\/td><td>0<\/td>/);
+  assert.match(html, /2 · Mouth.*Radius 2.0.*\s*<td>50%<\/td><td>25%<\/td><td>3.5<\/td>/);
+  assert.match(html, /3 · Eye.*Radius 4.0.*\s*<td>50%<\/td><td>&lt;1%<\/td><td>14.0<\/td>/);
+  for (const invalid of [undefined, data.layers.slice(1), [0, 0, .5, .8, .5, .001],
+    [0, 0, .5, .25, 1.1, .001], [0, 0, '<script>', .25, .5, .001]])
+    assert.equal(show({ ...data, layers: invalid }), '');
+  const legacy = inspectSurface(body, 178);
+  assert.equal(legacy.layers, undefined);
+  assert.match(show(legacy, 178), /Inherited coat 98% · Free ends/);
+  assert.equal(show(data, 178), '');
+});
+
+test('marking a shell follows the same cell through growth and clears if its cohort changes',()=>{
+  const cells=[0,1,2].map(()=>({ radius:2, nodeType:2, coatTarget:.75, shell:.5 }));
+  const body={id:0,absoluteAgeTicks:100,massPoints:cells,surfaceGenes:{coat:0,bias:0,hardness:.5}};
+  const world={buffers:[], selectedId:0, development:{ages:[100,100,50]}};
+  const html=surfacePanel(inspectSurface(body,179),3,100,()=>'',179,false,body,world.development.ages);
+  const keys=Array.from(html.matchAll(/data-coat-cell="([^"]+)"/g),m=>m[1]);
+  assert.equal(keys.length,3);
+  const chosen=cells[1];
+  assert.equal(pinnedCoatCell(world,body,keys[1]),chosen);
+  body.absoluteAgeTicks++;
+  cells.pop();
+  cells.push({ ...chosen });
+  world.development.ages=[101,101,0];
+  assert.equal(pinnedCoatCell(world,body,keys[1]),chosen);
+  assert.equal(pinnedCoatCell(world,body,keys[2]),undefined);
+  cells.shift();
+  world.development.ages.shift();
+  assert.equal(pinnedCoatCell(world,body,keys[0]),undefined);
+  assert.equal(pinnedCoatCell(world,body,keys[1]),undefined);
+});
+
+test('live and recorded coating detail must match the cell order in the rendered frame', async t => {
+  const w = await basin(t, 179);
+  await w.step();
+  const b = w.population.find(b => b.massPoints.some(p => !p.shell) && b.massPoints.some(p => p.shell > 0));
+  assert.ok(b);
+  const { packet } = packView(w, b.id, undefined, { exactGeometry:true });
+  for (const view of [unpackDisplay(packet), unpackRecording(packet)]) {
+    assert.deepEqual(view.development.surface.layers, b.massPoints.flatMap(p => [p.coatTarget, p.shell ?? 0]));
+    const wrong = structuredClone(packet.detail);
+    const { layers } = wrong.development.surface;
+    const i = layers.findIndex((v,j) => j % 2 && v > 0);
+    const j = layers.findIndex((v,j) => j % 2 && !v);
+    [layers[i],layers[j]] = [layers[j],layers[i]];
+    assert.throws(() => applyViewDetail(view, wrong), /Invalid coating detail/);
+    assert.deepEqual(view.development.surface, packet.detail.development.surface);
+    const animal = view.living.get(b.id);
+    if (animal.source) assert.equal(animal.shape, null);
+  }
 });
 
 test('eager and lazy displays retain shell and repair delay without disturbing census, form or local cell flags', async t => {
@@ -93,8 +160,8 @@ test('eager and lazy displays retain shell and repair delay without disturbing c
   assert.equal(recorded.massPoints[2].shellHit, 0);
 });
 
-test('recorded shell can be inspected after a seek and remains distinct from an earlier bare sample', async t => {
-  const w = await basin(t);
+for (const rules of [104, 179]) test('R' + rules + ' recorded shell can be inspected after a seek and remains distinct from an earlier bare sample', async t => {
+  const w = await basin(t, rules);
   const dir = await mkdtemp(join(tmpdir(), 'ng-surface-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, 'surface.ngv');
@@ -102,7 +169,7 @@ test('recorded shell can be inspected after a seek and remains distinct from an 
   t.after(() => writer.abort());
   await writer.capture(w);
   await w.step();
-  const b = w.population.find(b => b.massPoints.some(p => p.shell > 0));
+  const b = w.population.find(b => b.massPoints[0]?.shell > 0);
   assert.ok(b);
   b.massPoints[0].shellHit = w.tick;
   await writer.capture(w);

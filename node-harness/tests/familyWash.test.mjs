@@ -61,6 +61,33 @@ test('every pictured link and empty frame agree with the uninterrupted record',(
   const film={seed:24,scale:12,rules:166,follow:0,partner:7,originTick:10,frames:4,ticksPerFrame:1,
     samples:[10,11,12,13].map(tick=>({tick,exchange:{links:r.measure.links.filter(l=>l.tick===tick).map(l=>l.row)}}))};
   assert.deepEqual(checkFamilyFilm(r,film),{frames:4,links:3,last:13});
+  const control={...film,gripControl:'closed'};
+  assert.throws(()=>checkFamilyFilm(r,control));
+  assert.deepEqual(checkFamilyFilm({...r,mode:'closed'},control),{frames:4,links:3,last:13});
+  assert.throws(()=>checkFamilyFilm({...r,mode:'closed'},film));
+  assert.throws(()=>checkFamilyFilm(r,{...film,ticksPerFrame:1.5}));
   film.samples[1].exchange.links.reverse();
   assert.throws(()=>checkFamilyFilm(r,film));
+});
+
+test('the first receipt selects a motor, excluding earlier work and the first wash',()=>{
+  const r=trial(), {sites,frames,links}=r.measure;
+  Object.assign(sites[0],{body:0,slot:5,kind:'JET',locus:'new',first:11,index:0});
+  links[0].row.flow=-1;
+  links[0].row.scrubA=links[1].row.scrubA=0;
+  links[2].tick=13;
+  frames[0].cells=[{site:0,impulse:7}];
+  frames[1].cells=[{site:1,impulse:5},{site:0,impulse:2}];
+  frames[2].cells=[{site:0,impulse:3}];
+  const c=structuredClone(r);
+  c.mode='closed';
+  c.results[0].ba=0;
+  c.measure.links[0].row.flow=0;
+  c.measure.frames[1].cells[1].impulse=0;
+  const {reports}=familyReport([r,c]);
+  const motor={kind:'JET',body:0,cell:6,from:12,to:12,active:1,measured:1,impulse:2};
+  assert.deepEqual(reports.normal.openingMotors,[motor]);
+  assert.deepEqual(reports.closed.openingMotors,[{...motor,active:0,impulse:0}]);
+  c.measure.sites[0].locus='other';
+  assert.throws(()=>familyReport([r,c]));
 });

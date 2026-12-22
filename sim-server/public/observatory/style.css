@@ -3932,6 +3932,9 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   font-variant-numeric: tabular-nums;
 }
 .gb-top { color: #b7c9dd; text-align: center; }
+.gb-motor { margin-top: 9px; border-top: 1px solid var(--edge); padding-top: 8px; }
+.gb-motor strong { color: var(--mint); font-weight: 600; }
+.gb-motor small { display: block; margin-top: 6px; color: #a7bbce; font-size: 11px; line-height: 1.4; }
 .gb-cells { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin: 10px 0; }
 .gb-end { display: grid; justify-items: center; gap: 3px; color: var(--cell); }
 .gb-end b { font-family: var(--mono); color: var(--ink); font-weight: 600; }

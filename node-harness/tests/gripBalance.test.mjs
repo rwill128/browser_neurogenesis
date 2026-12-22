@@ -3,7 +3,9 @@ import test from 'node:test';
 import {ClaspPass} from '../../sim-server/public/full-sim/js/engine/clasps.mjs';
 import {gripBalance} from '../../sim-server/public/full-sim/js/engine/gripBalance.mjs';
 import {packClasp,readClasps,inspectBalances,readBalances} from '../../sim-server/public/observatory/claspState.mjs';
-import {balanceCard,workingPartner} from '../../sim-server/public/observatory/gripBalanceView.mjs';
+import {startRecoilHistory,stopRecoilHistory} from '../../sim-server/public/observatory/recoilHistory.mjs';
+import {NodeType as N} from '../../sim-server/public/full-sim/js/classes/constants.js';
+import {balanceCard,motorPartner,workingPartner} from '../../sim-server/public/observatory/gripBalanceView.mjs';
 import {claspMatch,claspIndex} from '../../sim-server/public/observatory/claspView.mjs';
 
 function grip(){
@@ -120,4 +122,83 @@ test('A paused selection sends just that pair and requires both physical endpoin
   step();
   assert.equal(detail.gripBalances[0][5].tick,w.tick-1);
   assert.throws(()=>readBalances({...display,tick:w.tick},detail),/detail/);
+});
+
+test('the receiving jet can be on either end, and a nearby transfer does not count',()=>{
+  const body={id:4,massPoints:[{nodeType:N.JET},{nodeType:N.EATER},{nodeType:N.SWIMMER}]};
+  const atA={a:4,i:0,b:7,j:1,flow:-.2};
+  const atB={a:0,i:1,b:4,j:2,flow:.3};
+  const mouth={...atA,i:1,flow:-70};
+  const w={rules:168,clasps:[atA,atB,mouth]};
+  const ix=claspIndex(w);
+  assert.equal(motorPartner(w.clasps,body),0);
+  assert(claspMatch(w,body,'claspMotorIn',ix));
+  assert.equal(motorPartner([atB,atA,mouth],body),0);
+  atB.flow=.2;
+  assert.equal(motorPartner(w.clasps,body),0);
+  atB.flow=-.3;
+  assert.equal(motorPartner(w.clasps,body),7);
+  atA.flow=0;
+  assert.equal(motorPartner(w.clasps,body),undefined);
+  assert(!claspMatch(w,body,'claspMotorIn',ix));
+  assert.equal(motorPartner([atB],{id:7}),undefined);
+});
+
+test('the previous transfer stays on the physical motor as slots shift and the flow reverses',()=>{
+  const {a,b,p,q,w,step}=grip();
+  q.nodeType=N.JET;
+  const spatialGrid={};
+  w.state={simulationStep:0,spatialGrid};
+  a.spatialGrid=b.spatialGrid=spatialGrid;
+  assert(startRecoilHistory(w));
+  const row=step(), first=row.flow;
+  assert(first>0);
+  const packet=()=>packClasp(row,w.tick,false,true,w);
+  assert.equal(packet().balance.motor,undefined);
+  w.state.simulationStep=2;
+  spatialGrid.observeRecoil(b,q,3,4,1,0,0,.1,.1);
+  b.massPoints.unshift({nodeType:N.JET});
+  p.localReserve=a.creatureEnergy=20;
+  b.creatureEnergy=q.localReserve=70;
+  step();
+  assert.equal(row.j,1);
+  assert(row.flow<0);
+  const packed=packet(),expected={flow:first,impulse:5};
+  assert.deepEqual(packed.balance.motor,expected);
+  assert.deepEqual(inspectBalances(w,b.id)[0][5].motor,expected);
+  assert.equal(packClasp(row,w.tick,false,false,w).balance,undefined);
+  assert.deepEqual(readClasps([packed],w,3),[packed]);
+  for(const change of [{impulse:-1},{impulse:NaN},{flow:0},{flow:Infinity},{flow:10+first}]){
+    const bad=structuredClone(packed);
+    Object.assign(bad.balance.motor,change);
+    assert.throws(()=>readClasps([bad],w,3),/grip balance/);
+  }
+  for(const selected of [a,b]){
+    assert.match(balanceCard(w,packed,selected.id),/#1 · Jet 2.*Received last tick.*5.000 impulse/);
+    assert.equal(balanceCard(w,packed,selected.id),balanceCard(w,row,selected.id));
+  }
+  stopRecoilHistory(w);
+  assert.equal(packet().balance.motor,undefined);
+  assert(!JSON.stringify(row).includes('impulse'));
+});
+
+test('distinguish zero push from missing observations and ignore pushes of other cells',()=>{
+  const {b,q,w,step}=grip();
+  q.nodeType=N.SWIMMER;
+  w.state={simulationStep:0,spatialGrid:{}};
+  b.spatialGrid=w.state.spatialGrid;
+  const row=step();
+  w.state.simulationStep=1;
+  assert(startRecoilHistory(w));
+  assert(!balanceCard(w,row,1).includes('Received last tick'));
+  w.state.simulationStep=2;
+  b.spatialGrid.observeRecoil(b,{},2,1,0,0,0,1,1);
+  step();
+  assert.match(balanceCard(w,row,1),/Swimmer 1.*Push this tick.*None/);
+  const copy=packClasp(row,w.tick,false,true,w);
+  assert.equal(copy.balance.motor.impulse,0);
+  w.state.simulationStep++;
+  step();
+  assert.equal(balanceCard(w,copy,1),'');
+  stopRecoilHistory(w);
 });

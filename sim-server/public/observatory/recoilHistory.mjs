@@ -22,6 +22,10 @@ function observe(session) {
     }
     const p = r.pushes[r.count] ??= {};
     ++r.count;
+    // A later shed can renumber cells. Keep the physical point private.
+    p.source=point;
+    p.rawX=x;
+    p.rawY=y;
     p.cell=body.massPoints.indexOf(point)+1;
     p.x=x*inverseMass;
     p.y=y*inverseMass;
@@ -59,6 +63,24 @@ export function inspectRecoil(body) {
   const speeds=[], pushes=[];
   for (let t=Math.max(r.first,tick-windowTicks+1); t<=tick; ++t)
     speeds.push(t>r.tick ? 0 : Math.sqrt(r.squared[t%windowTicks]));
-  if (r.tick===tick) for (let i=0; i<r.count; ++i) pushes.push({...r.pushes[i]});
+  if (r.tick===tick) for (let i=0; i<r.count; ++i) {
+    const {cell,x,y,turn}=r.pushes[i];
+    pushes.push({cell,x,y,turn});
+  }
   return { tick, pushes, speeds };
+}
+
+// Sum magnitudes of accepted impulses from this one physical cell.
+// Zero requires an observed motor pass. A newly opened view has no sample.
+export function motorImpulse(body,point,tick){
+  const grid=body.spatialGrid, session=sessions.get(grid);
+  if(!session || grid.observeRecoil!==session.observer || tick<=session.start ||
+     session.state.deref()?.simulationStep!==tick)return;
+  const r=session.animals.get(body);
+  let value=0;
+  if(r?.tick===tick)for(let i=0;i<r.count;i++){
+    const p=r.pushes[i];
+    if(p.source===point)value+=Math.hypot(p.rawX,p.rawY);
+  }
+  return value;
 }

@@ -28,7 +28,12 @@ async function report(dir,film) {
     trials.push(r);
   }
   const result=familyReport(trials);
-  if(film) result.recording=checkFamilyFilm(trials[0],await read(film));
+  if(film) {
+    const recording=await read(film);
+    const trial=trials.find(t=>t.mode===(recording.gripControl??'normal'));
+    assert(trial,'Unknown grip control');
+    result.recording={mode:trial.mode,...checkFamilyFilm(trial,recording)};
+  }
   console.log(JSON.stringify(result,null,2));
 }
 

@@ -907,7 +907,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     ...(parentGrips && { parentGrips }),
     ...(world.clasps?.length && { clasps:world.clasps.map(row =>
       packClasp(row,world.tick,pairWounded(world,row.a,row.b,row),
-        fullGripHistory||row.a===selectedId||row.b===selectedId)) }),
+        fullGripHistory||row.a===selectedId||row.b===selectedId,world)) }),
     ...(armOrigins ? { armOrigins } : {}),
     ...(multiSense && { multiSense }),
     ...(feedingTests && { feedingTests }),

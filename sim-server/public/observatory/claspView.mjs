@@ -1,6 +1,6 @@
 import { RESPONSE_RULES, validResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { surfaceCard } from './surfaceTrace.mjs';
-import { balanceCard, workingPartner } from './gripBalanceView.mjs';
+import { balanceCard, motorPartner, workingPartner } from './gripBalanceView.mjs';
 import { blockedWashes, dyeMeter, washOnLink } from './washDye.mjs';
 import { familyChoices, familyKeys, familyIndex, familyMatch } from './gripFamily.mjs';
 import { CLASP_RULES, validClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
@@ -36,6 +36,7 @@ export const claspChoices = [
   ['claspTip','Initiated a grip'],
   ['claspGiving','Sending energy now'],
   ['claspReceiving','Receiving energy now'],
+  ['claspMotorIn','Jet or swimmer receiving energy'],
   ['claspOpposing','Sending and receiving with one partner now'],
   ['claspBoth','Energy reversed on one grip'],
   ['claspCleaning','Cleaning a partner now'],
@@ -144,6 +145,7 @@ export function claspMatch(world,body,key,index) {
   if (key === 'hardened') return world.buffers ? !!body.armorState :
     body.massPoints.some(p => !p.detached && p.reactionArmor > 0);
   const links=index.get(body.id);
+  if (key==='claspMotorIn') return motorPartner(links,body)!=null;
   if (key==='claspWashBoth') return washingPartner(links,body.id)!==undefined;
   if (key==='claspWashOut'||key==='claspWashIn') return workingPartner(links,body.id,key==='claspWashOut')!=null;
   if (key==='claspOpposing') return opposingPartner(links,body.id)!=null;

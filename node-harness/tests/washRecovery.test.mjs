@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recoveryArgs,recoverySummary} from '../../scripts/wash-recovery.mjs';
+import {admittedChildren,recoveryArgs,recoverySummary} from '../../scripts/wash-recovery.mjs';
+
+test('separate earlier seeds from later conceptions and count a child who is also a grandchild once',()=>{
+  const born=[
+    {tick:101,id:8,parent:3,donor:4,fertilized:92},
+    {tick:103,id:9,parent:3},
+    {tick:112,id:10,parent:8,donor:3,fertilized:107},
+  ];
+  assert.deepEqual(admittedChildren({born,opening:{a:3,b:4},closing:[[9],[10]],start:100}),[
+    {id:3,admitted:3,formedAfter:2,alive:2,reproduced:1},
+    {id:4,admitted:1,formedAfter:0,alive:0,reproduced:1},
+  ]);
+});
 
 test('distinguishes an opening slot from an exact inherited site and an unopened grip',()=>{
   const argv='start.ngz out 2 0 8 4565 locus/52/9 --age=0 --check=end.ngz natural'.split(' ');

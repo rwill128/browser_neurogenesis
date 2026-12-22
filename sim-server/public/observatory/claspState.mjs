@@ -1,15 +1,38 @@
 import { GRIP_COMBAT_RULES, validOpenCombat } from './gripHistory.mjs';
 import { CLASP_RULES, MAX_CONDUCTANCE } from '../full-sim/js/classes/claspGenes.mjs';
 import { RESPONSE_RULES } from '../full-sim/js/classes/membraneResponse.mjs';
-import { GRIP_FLOOR, gripBalance } from '../full-sim/js/engine/gripBalance.mjs';
+import { GRIP_FLOOR, gripBalance, precedingFlow } from '../full-sim/js/engine/gripBalance.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { motorImpulse } from './recoilHistory.mjs';
 
 const fraction = x => Number.isFinite(x) && x >= 0 && x <= 1;
 const positive = x => Number.isFinite(x) && x >= 0;
 
-export function packClasp(row,tick,wounded,includeBalance=true){
+export const isMotor=p=>p?.nodeType===NodeType.JET || p?.nodeType===NodeType.SWIMMER;
+
+// Query only selected or recorded grips, never the population at large.
+// Sign is always relative to the initiating cell, independent of selection.
+export function motorReceipt(world,row){
+  const flow=precedingFlow(row,world.tick);
+  if(!flow)return;
+  const recipient=world.living.get(flow>0?row.b:row.a);
+  const point=recipient?.massPoints[flow>0?row.j:row.i];
+  if(!isMotor(point))return;
+  const impulse=motorImpulse(recipient,point,world.tick);
+  if(impulse!==undefined)return {flow,impulse};
+}
+
+function copyBalance(s,row,world){
+  const copy={...s};
+  const motor=world&&motorReceipt(world,row);
+  if(motor)copy.motor=motor;
+  return copy;
+}
+
+export function packClasp(row,tick,wounded,includeBalance=true,world){
   const copy={...row},s=includeBalance&&gripBalance(row,tick);
   if(wounded)copy.wounded=true;
-  if(s)copy.balance={...s};
+  if(s)copy.balance=copyBalance(s,row,world);
   return copy;
 }
 
@@ -20,7 +43,7 @@ export function inspectBalances(world,id){
   for(const r of world.clasps??[]){
     if(r.a!==id&&r.b!==id)continue;
     const s=gripBalance(r,world.tick);
-    if(s)(readings??=[]).push([r.a,r.i,r.b,r.j,r.age,{...s}]);
+    if(s)(readings??=[]).push([r.a,r.i,r.b,r.j,r.age,copyBalance(s,r,world)]);
   }
   return readings;
 }
@@ -44,12 +67,20 @@ export function readBalances(view,detail){
   return seen;
 }
 
+function validMotor(m,row){
+  if(m===undefined)return true;
+  if(!m || row.age<2 || !Number.isFinite(m.flow) || !m.flow || !positive(m.impulse))return false;
+  const total=m.flow>0 ? row.forward : row.backward;
+  const now=Math.sign(m.flow)===Math.sign(row.flow)?Math.abs(row.flow):0;
+  return Math.abs(m.flow)+now<=total+Number.EPSILON*total;
+}
+
 function validBalance(row,view){
   const s=row.balance;
   // Earlier recordings and the first frame straight after resuming
   // have no observation. Do not reconstruct one from end-of-tick stores.
   if(s===undefined)return true;
-  return view.rules>=RESPONSE_RULES && s && s.tick===view.tick && fraction(s.strength) &&
+  return view.rules>=RESPONSE_RULES && s && s.tick===view.tick && validMotor(s.motor,row) && fraction(s.strength) &&
     s.strength>GRIP_FLOOR && positive(s.a) && positive(s.b) &&
     positive(s.paidA) && positive(s.paidB) && !!s.paidA===!!row.scrubB && !!s.paidB===!!row.scrubA &&
     // Rounding 1 - gate may give 1 for two nearly closed pores.

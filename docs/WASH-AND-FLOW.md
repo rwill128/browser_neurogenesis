@@ -72,3 +72,56 @@ The command keeps per-encounter observations, controls and the full terminal arc
 Both 12× audits matched the complete decompressed original archives at 15,000 byte for byte. An eleven-sample recording of the dye change agreed with the film on forward and backward seeks, including before contact and when the gold ring expired. The internal reserve observations matched 3,425 recorded swimmer readings in the intact run and 3,338 with pores closed.
 
 Four short Chrome 159 WebGPU viewer runs from the same 8× save at 14,976 gave 23.57, 25.02, 24.64 and 25.22 ticks/s in previous, current, current, previous order. These tests used single-worker comparison mode while other simulations were running. All displayed about 60 frames/s with 44–49 ms between snapshots at the 95th percentile. The runs overlap in throughput. They do not measure isolated machine capacity.
+
+## A child's chloroplast supplies a parent's jet
+
+![The child at right passes energy to the parent's jet. The card shows the previous transfer and the next propulsion impulse.](images/grip-jet.jpg)
+
+Choose **Ecosystem → Find an organism → Living grips → Jet or swimmer receiving energy**. Follow a match to see the animal and the supplier. The filter selects a motor cell receiving energy right now. A transfer into a different cell on the same animal does not qualify. With several eligible partners it follows the largest incoming transfer to a motor.
+
+The two dials in **Organism → Living grips** show local reserves after cleaning and just before exchange. The arrow shows the current transfer. If a motor received energy on the preceding tick through the same grip, the card also reports its push on this tick. A push is the sum of the magnitudes of impulses actually delivered by the cell. A large impulse can turn the body or be opposed by other pushes. There is no conversion from the displayed energy to distance. The motor can draw on reserves already there, circulation or other income.
+
+The motor reading needs a complete observed step and the same living link. It follows the physical cell even when nearby tissue falls off and its number changes. Older recordings can lack this observation. In new recordings an observed zero displays **None**. An unknown value leaves out the reading. Neither measurement is written into the simulation's save.
+
+### Which changed first?
+
+In a 12× Archipelago, seed 1339, #5252 had been washed by its parent #4512. Later #5252 washed its own child #5507. We went back to 18,496, just before the second pair began holding on. We opened five copies of the complete world and varied which physical processes could occur **only between these two individuals**.
+
+1. At 18,497, chloroplast 12 on #5507 gripped jet 9 on #5252. The child sent 0.063664 energy. Neither cell washed.
+2. At 18,498, jet 9 delivered an impulse of 0.36707. With the pores closed it delivered 0.35713. The two animals had already begun to move differently.
+3. Over the next motor passes, from 18,498 through 18,667, that jet delivered 202.99 total impulse over 166 active ticks. Closing the pores gave 39.26 over 154 active ticks. The runs with and without washing still agreed exactly. In the open run the child had sent 15.24 energy by then.
+4. At 18,668, the parent's jet paid to wash dye off the child's chloroplast. Activity rose from 99.982% to 100%. Light had already been collected that tick. The first extra light came on 18,669, about 0.000092 energy.
+5. At 18,721 the ordinary pair separated. They reattached with two swimmers at 18,758. When the pores were closed the original jet and chloroplast stayed attached through 18,937. They never washed in that replay.
+
+The direction of energy transfer and the direction of washing can be opposite. Even when they coincide, the amount transferred follows reserve differences and permeability. The cleaner has no right to a payment.
+
+### Through tick 21,000
+
+| Enabled between them | Ticks attached | Energy to parent | Parent's cleaning cost | End energy, parent / child | New children of #5507 | Of those, reproduced |
+|---|---:|---:|---:|---:|---:|---:|
+| All processes | 1,326 | 116.82 | 4.10 | 440.79 / 621.06 | 3 | 2 |
+| Grip and transfer | 1,547 | 48.02 | 0 | 262.23 / 504.97 | 3 | 1 |
+| Grip and washing | 782 | 0 | 0 | 508.75 / 407.47 | 3 | 1 |
+| Grip alone | 782 | 0 | 0 | 508.75 / 407.47 | 3 | 1 |
+| No attachment | 0 | 0 | 0 | 109.67 / 428.00 | 2 | 1 |
+
+Both animals survived every run. #5252 had one more child in each. It also sent 0.038 energy back to #5507 in the ordinary run. In that run #5507 contributed pollen to a seed borne by one of its own children. That seed sprouted as #6055. It counts once among #5507's children even though it is also a grandchild.
+
+Without washing the pair spent more time attached. For 1,075 of the cell contacts counted across ticks the jet held a different chloroplast with closed pores. These trajectories changed which other animals the pair encountered and how their children grew. The first transfer directly changed propulsion. A difference in grandchildren at one endpoint cannot tell us whether selection favors helping relatives.
+
+### Replay and verify
+
+Use a complete 12× rules 168 Archipelago history as in [Following families across checkpoints](GRIP-HISTORY.md#following-families-across-checkpoints). Here `trial` contains the 18,000 checkpoint and `next` contains the independently continued 21,000 checkpoint. Use new output names. The experimental worlds never overwrite the source.
+
+```sh
+node scripts/clasp-evolution.mjs before 12 1339 18496 3000 trial/tick-18000.ngz --rules=168 > before.log
+node scripts/wash-family.mjs before/tick-18496.ngz next/tick-21000.ngz 5252 5507 2504 family > family.json
+node scripts/record-basin.mjs --resume before/tick-18496.ngz --camera follow --follow 5252 --partner 5507 --bites --span 84 --fps 20 --seconds 7 --ticks-per-frame 3 --width 1200 --height 880 --out open.mp4 --metadata open.json
+node scripts/record-basin.mjs --resume before/tick-18496.ngz --camera follow --follow 5252 --partner 5507 --bites --span 84 --fps 20 --seconds 7 --ticks-per-frame 3 --width 1200 --height 880 --grip-control closed --out closed.mp4 --metadata closed.json
+node scripts/wash-family.mjs --report family open.json
+node scripts/wash-family.mjs --report family closed.json
+```
+
+Each film covered 140 frames. The checks matched 113 open and 139 closed link observations, including their per-frame ordering and every empty frame. The two runs with closed pores produced identical detailed measurements. In the no-grip replay no physical sites registered, so there is no motor comparison for that arm. The ordinary trial and a separate 11-frame recording both matched the unrestricted tick 21,000 world with SHA-256 `46e1e7f8aefe61b019fb5f77ca7776225175e978804338b8eaeecd45ba3d794d`. Seeking the recording backward and forward restored the same jet readings and cleared them before the first transfer.
+
+Four three-worker WebGPU timing comparisons against checkpoint 416 reloaded mature 12× worlds at 24,000 in 1338 and 27,000 in 1339. With 60 warmup and 180 timed ticks each, alternating launch order, mean tick time varied from 1.58% faster to 2.19% slower. All four final saves matched byte for byte. These measurements cover the solver with other studies running. They cannot resolve a small change in cost and exclude drawing and the recording overlay.

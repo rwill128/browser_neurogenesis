@@ -133,23 +133,51 @@ export async function observeRecovery(w,{aId,from,bId,to,expectedAge,ticks,mode,
         reverse:x===a?link.scrubA:link.scrubB,tension:link.tension});
       pending=null;
     });
+    // Follow both parents even after death, plus descendants of the new
+    // admissions. Keep earlier fertilizations distinguishable from new ones.
+    const born=[],closing=[],kids=new Set([aId,bId]);
+    let next=w.state.nextSoftBodyId;
     for(let n=1;n<=ticks;n++){
       row={tick:start+n,prior:q.dyeLoad??0};
       w.step();await w.fluid.settled();
       if(w.tick!==row.tick||pending||p.cleaning!==cleaning||!w.fluid.solver)throw Error('Step failed');
       study.sample();limb.sample(w);
+      while(next<w.state.nextSoftBodyId){
+        const c=w.living.get(next++);
+        if(!c||c.observation.tick!==w.tick)throw Error('missing birth');
+        const {parent,donor,journey}=c.observation;
+        if(!kids.has(parent)&&!kids.has(donor))continue;
+        kids.add(c.id);
+        const sites=c.blueprintPoints.filter(t=>t.policyLocus===fromSite||t.policyLocus===toSite);
+        born.push({tick:w.tick,id:c.id,parent,donor,release:journey?.[0],fertilized:journey?.[3],
+          plan:c.blueprintPoints.length,sites:sites.map(p=>[p.policyLocus,tissueName(p),p.cleaning])});
+      }
       row.payer=pose(a,p);row.target=pose(b,q);
       if(mode==='paid'&&priceAt(w.tick)>0&&!row.link)
         missed.push({tick:w.tick,price:priceAt(w.tick),why:'no grip'});
       if(n===1&&expectedAge===0&&row.link?.age!==1)throw Error('Missing first attachment');
       frames.push(row);
     }
-    return {seed,mode,start,ticks,opening,frames,missed,limb:limb.summary(),study:study.summary()};
+    for(const id of kids){
+      const x=w.living.get(id);
+      if(x)closing.push([id,x.creatureEnergy,x.massPoints.length,x.observation.offspring]);
+    }
+    return {born,closing,seed,mode,start,ticks,opening,frames,missed,limb:limb.summary(),study:study.summary()};
   }finally{p.cleaning=cleaning;for(const f of undo.reverse())f()}
 }
 async function sha(stream){
   const h=createHash('sha256');for await(const bytes of stream)h.update(bytes);return h.digest('hex');
 }
+export function admittedChildren({born,opening,closing,start}){
+  const living=new Set(closing.map(([id])=>id));
+  const parents=new Set(born.flatMap(c=>[c.parent,c.donor]));
+  return [opening.a,opening.b].map(id=>{
+    const all=born.filter(c=>c.parent===id||c.donor===id);
+    return {id,admitted:all.length,formedAfter:all.filter(c=>(c.fertilized??c.tick)>start).length,
+      alive:all.filter(c=>living.has(c.id)).length,reproduced:all.filter(c=>parents.has(c.id)).length};
+  });
+}
+
 export function recoverySummary(d,n){
   const r=d.frames,l=d.study;
   const first=fn=>r.find(fn)?.tick??null;
@@ -189,6 +217,7 @@ export function recoverySummary(d,n){
     quoteDisagreements:r.filter(x=>x.fresh&&Math.abs(x.fresh.dye-x.fresh.predicted)>1e-9).length,
     lost:d.limb.cells[0].lostAt,lastDye:r.at(-1).target?.dye,closing:[l.a.closing,l.b.closing],
     deaths:[l.a.death,l.b.death],residual:[l.a.ledger.residual,l.b.ledger.residual],
+    ...(d.born && {children:admittedChildren(d)}),
     divergedGrip:n&&first(x=>!!x.link!==!!n.frames[x.tick-d.start-1].link),digest:d.digest};
 }
 
@@ -196,7 +225,7 @@ export function recoveryArgs(args){
   const [resume,dir,count,a,from,b,to,...options]=args;
   const valid=(x,floor)=>/^\d+$/.test(x)&&Number.isSafeInteger(+x)&&+x>=floor;
   const site=x=>valid(x,1)?+x:x;
-  if(!resume||!dir||!valid(count,1)||+count>3000||!valid(a,0)||!valid(b,0)||+a===+b||
+  if(!resume||!dir||!valid(count,1)||+count>3600||!valid(a,0)||!valid(b,0)||+a===+b||
      ![from,to].every(x=>valid(x,1)||x?.includes('/')))
     throw Error('Expected INPUT.ngz OUT TICKS PAYER SITE TARGET SITE [--age=N] [--check=END.ngz] [natural noWash paid]');
   const arms=[];

@@ -35,6 +35,14 @@ At **18,022** the washed chloroplast's bound load fell to 0.799666. It collected
 
 Neither link transferred energy. Both pairs survived. These examples were selected because the cells were still blocked and attached at the census. They cannot tell us the usual recovery rate, the long-term payoff to either lineage or how often other cells recover during the first wash.
 
+## What happened to the four animals?
+
+We followed the same three versions of each world through tick 21,000. In violet water the chloroplast paid 11.95 energy over another 590 attached ticks. The jet never fired while attached. The grip released at 18,591 and the recipient died at 19,058 in all three versions. The cleaner survived. Both of its new children, #9246 and #10212, carried the cleaning surface on the same chloroplast. Both were alive and neither had reproduced by the end in any version.
+
+In red water the chloroplast's eight-tick head start translated to two more ticks of life for its owner. It died at 18,595 with washing and 18,593 in both controls. The swimmer's owner died at 19,848 with washing, 19,904 with the same bill and 19,917 with neither process. Neither animal had a new child. Two encounters selected for severe dye exposure tell us little about the typical value of the trait.
+
+For a case where the largest change came **before** the first wash, see [the jet supplied by a child](WASH-AND-FLOW.md#a-childs-chloroplast-supplies-a-parents-jet).
+
 ## Reproduce the interventions
 
 Use fresh paths, three water workers and a hardware WebGPU browser. Generate the two rules 168 archives with `scripts/clasp-evolution.mjs` as in [the food-eye comparison](FOOD-EYES.md), with seeds 1338 and 1339 and 3,000-tick saves. The examples below assume those archives are in `life-1338` and `life-1339`.
@@ -46,6 +54,8 @@ node scripts/wash-recovery.mjs life-1338/tick-18000.ngz "$d/jet" 300 6325 8 5580
 node scripts/clasp-evolution.mjs "$d/fork" 12 1339 17998 17998 life-1339/tick-15000.ngz --rules=168
 node scripts/wash-recovery.mjs "$d/fork/tick-17998.ngz" "$d/check" 2 5028 locus/1055/5 4565 locus/52/9 --age=0 --check=life-1339/tick-18000.ngz natural
 node scripts/wash-recovery.mjs "$d/fork/tick-17998.ngz" "$d/red" 300 5028 locus/1055/5 4565 locus/52/9 --age=0
+node scripts/wash-recovery.mjs life-1338/tick-18000.ngz "$d/jet-long" 3000 6325 8 5580 12 --age=733 --check=life-1338/tick-21000.ngz
+node scripts/wash-recovery.mjs "$d/fork/tick-17998.ngz" "$d/red-long" 3002 5028 locus/1055/5 4565 locus/52/9 --age=0 --check=life-1339/tick-21000.ngz
 ```
 
 The harness accepts a one-based slot or a unique material origin, then follows the original physical point even if its slot changes. The controls change one direction of cleaning on that link only. A scheduled payment requires the actual attachment and sufficient local and body reserves. No scheduled payments were missed. Repeating each trial reproduced all six ending streams. The two-tick check reproduced the archived world. A nine-sample recording of the red encounter reached the same tick 18,298 stream as the ordinary run. The private browser verified both live finder selections, then sought back across the attachment and both washes.

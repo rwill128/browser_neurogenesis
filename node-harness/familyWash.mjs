@@ -38,6 +38,39 @@ function receipts(r, pair) {
   return {contacts,washes:[...washes.values()]};
 }
 
+// Select receiving motors on the *ordinary* opening tick. Later grips may
+// switch points, even on the same bodies. Follow each physical site up to
+// the ordinary pair's first wash, with the same interval for every arm.
+function openingMotors(base,trial,firstWash) {
+  const out=[];
+  if(firstWash<=base.from+2)return out;
+  for(const {tick,i,j,row} of base.measure.links){
+    if(tick!==base.from+1)break;
+    if(!row.flow)continue;
+    const seed=base.measure.sites[row.flow>0?j:i];
+    if(!['JET','SWIMMER'].includes(seed.kind))continue;
+    const site=trial.measure.sites.find(s=>s.first===tick&&s.body===seed.body&&s.slot===seed.slot);
+    if(!site)continue; // No matching contact means we have no cell trace.
+    assert.equal(site.locus,seed.locus);
+    assert.equal(site.kind,seed.kind);
+    const motor={body:seed.body,cell:seed.slot+1,kind:seed.kind,from:tick+1,to:firstWash-1,
+      measured:0,active:0,impulse:0};
+    for(const frame of trial.measure.frames){
+      if(frame.tick<=tick)continue;
+      if(frame.tick>=firstWash)break;
+      const cell=frame.cells.find(c=>c.site===site.index);
+      if(!cell)continue;
+      const value=cell.impulse??0;
+      assert(Number.isFinite(value)&&value>=0);
+      motor.measured++;
+      if(value)motor.active++;
+      motor.impulse+=value;
+    }
+    out.push(motor);
+  }
+  return out;
+}
+
 export function familyReport(trials) {
   const base=trials[0], main=base.results[0];
   assert.equal(base.mode,'normal');
@@ -80,27 +113,30 @@ export function familyReport(trials) {
     reports[r.mode]={linkedTicks:pair.attached,contacts:contacts.length,
       sameContacts:JSON.stringify(contacts)===contactOrder &&
         JSON.stringify(r.measure.sites)===JSON.stringify(base.measure.sites),
-      parentSent:pair.ab,childSent:pair.ba,people,washes};
+      parentSent:pair.ab,childSent:pair.ba,people,washes,
+      openingMotors:openingMotors(base,r,firstWash)};
   }
   return {seed:base.seed,scale:base.scale,rules:base.rules,from:base.from,to:base.to,
     parent:a.id,child:b.id,firstWash,reports};
 }
 
-export function checkFamilyFilm(normal,film) {
-  assert.equal(normal.mode,'normal');
-  const {a,b}=normal.results[0];
-  for(const k of ['seed','scale','rules'])assert.equal(film[k],normal[k]);
-  assert.deepEqual([film.follow,film.partner,film.originTick],[a.id,b.id,normal.from]);
-  assert.ok(film.samples.length && film.frames===film.samples.length && film.ticksPerFrame>=1);
+export function checkFamilyFilm(trial,film) {
+  assert(familyArms.includes(trial.mode));
+  assert.equal(film.gripControl??'normal',trial.mode);
+  const {a,b}=trial.results[0];
+  for(const k of ['seed','scale','rules'])assert.equal(film[k],trial[k]);
+  assert.deepEqual([film.follow,film.partner,film.originTick],[a.id,b.id,trial.from]);
+  assert.ok(film.samples.length && film.frames===film.samples.length &&
+    Number.isSafeInteger(film.ticksPerFrame) && film.ticksPerFrame>=1);
   const byTick=new Map();
-  for(const l of normal.measure.links){
+  for(const l of trial.measure.links){
     if(!byTick.has(l.tick))byTick.set(l.tick,[]);
     byTick.get(l.tick).push(l.row);
   }
   let links=0;
   for(const [i,f] of film.samples.entries()) {
-    assert.equal(f.tick,normal.from+i*film.ticksPerFrame);
-    assert.ok(f.tick<=normal.to);
+    assert.equal(f.tick,trial.from+i*film.ticksPerFrame);
+    assert.ok(f.tick<=trial.to);
     assert.deepEqual(f.exchange.links,byTick.get(f.tick)??[]);
     links+=f.exchange.links.length;
   }

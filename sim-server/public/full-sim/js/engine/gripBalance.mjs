@@ -4,8 +4,12 @@ const samples=new WeakMap();
 export const GRIP_FLOOR=.035;
 
 export function sampleBalance(row,tick,strength,a,p,b,q,restriction){
-  let s=samples.get(row);
-  if(!s)samples.set(row,s={});
+  let observation=samples.get(row);
+  if(!observation)samples.set(row,observation={current:{},previous:0});
+  // The same link survives changes of cell slot. At this point propulsion
+  // has finished and the solver has yet to overwrite last tick's flow.
+  observation.previous=row.age>1 ? row.flow : 0;
+  const s=observation.current;
   s.tick=tick;
   s.strength=strength;
   // Use exactly the exchange solver's denominator. The most recent
@@ -19,6 +23,11 @@ export function sampleBalance(row,tick,strength,a,p,b,q,restriction){
 }
 
 export function gripBalance(row,tick){
-  const s=samples.get(row)??row.balance;
+  const s=samples.get(row)?.current??row.balance;
   return s?.tick===tick?s:undefined;
+}
+
+export function precedingFlow(row,tick){
+  const record=samples.get(row);
+  return record?.current.tick===tick?record.previous:undefined;
 }

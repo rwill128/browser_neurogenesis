@@ -83,7 +83,7 @@ import { plotSplits, splitTarget } from './branchLossView.mjs';
 import { setupThornReplay } from './thornReplay.mjs';
 import { setupWashContrast } from './washContrast.mjs';
 import { setupExchangeReplay } from './exchangeReplay.mjs';
-import { workingPartner } from './gripBalanceView.mjs';
+import { motorPartner, workingPartner } from './gripBalanceView.mjs';
 import { blockedWashes } from './washDye.mjs';
 import { setupWashStory } from './washStory.mjs';
 import { setupFoodReplay } from './foodReplay.mjs';
@@ -823,6 +823,11 @@ export function mountViewer(source) {
         if(work){
           const partner=workingPartner(world.clasps,target.id,work.value==='claspWashOut');
           if(partner==null)return notify('That wash or transfer has ended. Try the next match.');
+          return watchGrip(target,partner);
+        }
+        if(selectors.some(p=>p.value==='claspMotorIn')){
+          const partner=motorPartner(world.clasps,target);
+          if(partner==null)return notify('That cell stopped receiving energy. Try the next match.');
           return watchGrip(target,partner);
         }
       }

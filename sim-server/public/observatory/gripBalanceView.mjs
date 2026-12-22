@@ -1,5 +1,6 @@
 import { GRIP_FLOOR, gripBalance } from '../full-sim/js/engine/gripBalance.mjs';
 import { pointColor, tissueName } from './tissues.mjs';
+import { isMotor, motorReceipt } from './claspState.mjs';
 
 const pct=n=>(n*100).toFixed(1)+'%';
 const cost=n=>n<.001?n.toPrecision(2):n.toFixed(3);
@@ -20,6 +21,34 @@ export function workingPartner(rows,id,sending){
     }
   }
   return best;
+}
+
+// A receiving motor and a receiving neighbor on the same body are
+// different cases. Read only the recipient on the link with actual flow.
+export function motorPartner(rows,body){
+  let best,largest=0;
+  for(const r of rows??[]){
+    const a=body.id===r.a;
+    if(!a && body.id!==r.b)continue;
+    const received=a?-r.flow:r.flow;
+    if(!(received>0 && received>=largest) || !isMotor(body.massPoints[a?r.i:r.j]))continue;
+    const other=a?r.b:r.a;
+    if(received>largest || other<best){largest=received;best=other}
+  }
+  return best;
+}
+
+function subsequentPush(world,row,s){
+  const m=s.motor??motorReceipt(world,row);
+  if(!m)return '';
+  const toB=m.flow>0, id=toB?row.b:row.a, slot=toB?row.j:row.i;
+  const p=world.living.get(id)?.massPoints[slot];
+  if(!isMotor(p))return '';
+  const name='#'+id+' · '+tissueName(p)+' '+(slot+1);
+  return '<div class="gb-motor"><strong>'+name+'</strong>'+
+    '<div class="gb-status"><span>Received last tick</span><b>'+cost(Math.abs(m.flow))+' energy</b></div>'+
+    '<div class="gb-status"><span>Push this tick</span><b>'+(m.impulse?cost(m.impulse)+' impulse':'None')+'</b></div>'+
+    '<small>Movement comes before the next transfer. The cell can also use its own reserves.</small></div>';
 }
 
 function endpoint(world,id,i,fraction,paid){
@@ -51,5 +80,5 @@ export function balanceCard(world,row,id){
     '"><small>Energy</small>'+summary+'</div>'+right+'</div>'+
     '<div class="gb-status"><span>Pore limits</span><b>'+gate+'</b></div>'+
     '<div class="gb-status"><span>Grip by'+owner+'</span><b'+hint+'>'+
-    (strength===GRIP_FLOOR.toFixed(4)?'&gt;'+strength:strength)+'</b></div></div>';
+    (strength===GRIP_FLOOR.toFixed(4)?'&gt;'+strength:strength)+'</b></div>'+subsequentPush(world,row,s)+'</div>';
 }

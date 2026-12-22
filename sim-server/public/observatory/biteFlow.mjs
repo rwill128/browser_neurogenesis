@@ -2,6 +2,7 @@ import { measureDrains } from './drainView.mjs';
 // An optional live observation, independent of the exchange log and saves.
 // Each of the 60 tick buckets contains only numbers.
 import { TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
@@ -9,7 +10,7 @@ import { collectCommand } from './biteCommands.mjs';
 import { watchBiteInputs, validBiteInputs } from './biteInputs.mjs';
 
 const sessions = new WeakMap();
-const span = 60, wearStride = 15, loadStride = wearStride + 6, eventStride = 8;
+const span = 60, wearStride = 15, loadStride = wearStride + 7, eventStride = 8;
 export const CONTACT_TICKS = 12;
 export const CHIP_TICKS = 24;
 const chipLimit = 64;
@@ -74,8 +75,11 @@ function observer(session) {
       if (stride === loadStride) {
         // Friction can change the final normal impulse through the joints.
         // Only the solver has the work done before that correction.
-        if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work, load.width, load.normalWork);
-        else slot.wear.push(0, 0, 0, 0, 0, 0);
+        // Zero sharpness never enters the feeding ledger. Reserve zero for
+        // a missing observation, distinct from a measured clean edge (1).
+        if (load) slot.wear.push(load.closing, load.impulse, load.friction, load.work,
+          load.width, load.normalWork, load.sharpness ?? 0);
+        else slot.wear.push(0, 0, 0, 0, 0, 0, 0);
         // Before local coating, a bite wore the whole layer uniformly.
         if (load?.patch && before > after)
           rememberChip(session, tick, slot.events.length / eventStride, attacker.id, prey.id,
@@ -90,7 +94,7 @@ function observer(session) {
     // A later bite through an already bare spot has no new wear to report.
     // Keep that payment separate from the contact that first exposed it.
     if (load?.patch && paid > 0) {
-      const other = load.patch.opposite, unit = layerWork(load.width,prey.surfaceGenes.hardness);
+      const other = load.patch.opposite, unit = layerWork(load.width,prey.surfaceGenes.hardness,load.sharpness);
       if (load.work <= unit * other)
         (slot.sides ??= []).push(slot.events.length,prey.massPoints.indexOf(target)+1,before,other,load.work,unit);
     }
@@ -224,6 +228,8 @@ export function snapshotBiteFlow(world) {
           load.work = wear[k+18];
           load.width = wear[k+19];
           load.normalWork = wear[k+20];
+          if (world.rules >= FILTER_RULES && wear[k+21]) load.sharpness = wear[k+21];
+          else if (load.sharpness !== undefined) delete load.sharpness;
         } else if (c.load) delete c.load;
       } else if (row.coatedLast) delete row.coatedLast;
     }
@@ -312,7 +318,7 @@ function validLoad(c, rules) {
   const load = c.load;
   if (load === undefined) return true;
   if (!(rules >= LOAD_RULES) || !load) return false;
-  const { closing, impulse, friction, work, width, normalWork } = load;
+  const { closing, impulse, friction, work, width, normalWork, sharpness } = load;
   // Early films stored only the sum. Never reconstruct a split from it.
   if (normalWork !== undefined && (!Number.isFinite(normalWork) ||
       normalWork <= 0 || normalWork > work || (!friction && normalWork !== work))) return false;
@@ -320,6 +326,8 @@ function validLoad(c, rules) {
       closing <= 0 || impulse <= 0 || friction < 0 || work <= 0 || width <= 0 ||
       friction > FRICTION * impulse + 1e-12 * Math.max(1, impulse) ||
       (friction ? !c.tipRatio || !c.lateral : c.after !== c.stationary)) return false;
+  if (sharpness !== undefined && (!(rules >= FILTER_RULES) || !fraction(sharpness) || sharpness === 0 ||
+      !Number.isFinite(layerWork(width, c.hardness, sharpness)))) return false;
   if (!c.pose) return true;
   if (c.tipRatio ? c.pose.first < 0 : !c.pose.x) return false;
   // The core fallback has no projection. Its own diameter takes the load.

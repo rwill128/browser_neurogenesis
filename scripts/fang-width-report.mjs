@@ -48,8 +48,8 @@ function coatingStrip(r, original) {
 // hardness. Keep the observed material price exact at the original setting.
 function hardnessTest(r, i) {
   const h=r.hit;
-  if (!(h?.before>0 && h.work>0)) return '';
-  const cost=x=>layerWork(r.diameter,x);
+  if (!(h?.before>0 && h.work>0) || h.sharpness === 0) return '';
+  const cost=x=>layerWork(r.diameter,x,h.sharpness);
   return `<fieldset data-before="${h.before}" data-closing="${h.closingWork}" data-work="${h.work}"
     data-low="${cost(0)}" data-high="${cost(1)}" data-price="${cost(h.hardness)}">
     <legend>Change hardness at this contact</legend>
@@ -122,7 +122,8 @@ export function widthReport({seed,scale,rules,rows,friction}) {
     const title=(r===original?'Original · ':'')+'Gene '+fmt(r.gene);
     const drawing=h?.pose?contactDiagram({...h,load:{friction:h.friction,width:r.diameter}},rules):'';
     const target=h?'<p>Target #'+h.victim+' · cell '+h.target+(r.core?' · Core contact':'')+'</p>':'';
-    const hit=h?.clear===null ? target+'<p>No closing load. No patch was sampled and no energy changed hands.</p>' :
+    const hit=h?.sharpness===0 ? target+drawing+'<p>The fang had no cutting edge at impact. It could neither remove coating nor feed.</p>' :
+      h?.clear===null ? target+'<p>No closing load. No patch was sampled and no energy changed hands.</p>' :
       h?target+drawing+
       (r.core?'<p>The tip is retracted. The cell’s own diameter sets the contact width. Only closing motion can cause wear here.</p>':'')+
       '<div>Measured hardness<b>'+pc(h.hardness)+'</b></div>'+

@@ -108,15 +108,16 @@ export function canvasClasps(ctx,frame,world,zoom,focus) {
 
 export function canvasArmor(ctx,p,z) {
   ctx.save();
-  ctx.globalAlpha*=.4+.6*Math.sqrt(p.reactionArmor);
+  const gain = Math.sqrt(p.reactionArmor), span = .25 + .19*gain;
+  ctx.globalAlpha*=.35+.65*gain;
   ctx.beginPath();
   for (let i=0;i<4;i++) {
     const a=i*Math.PI/2;
-    const r=p.radius*1.09;
-    ctx.moveTo(p.pos.x+r*Math.cos(a-.53),p.pos.y+r*Math.sin(a-.53));
-    ctx.arc(p.pos.x,p.pos.y,r,a-.53,a+.53);
+    const r=p.radius*(1.15-.10*gain);
+    ctx.moveTo(p.pos.x+r*Math.cos(a-span),p.pos.y+r*Math.sin(a-span));
+    ctx.arc(p.pos.x,p.pos.y,r,a-span,a+span);
   }
-  ctx.lineWidth=Math.max(.14*p.radius,1/z);
+  ctx.lineWidth=Math.max(.098*p.radius,.8/z);
   ctx.strokeStyle='#ffb06a';
   ctx.stroke();
   ctx.restore();

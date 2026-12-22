@@ -12,8 +12,9 @@ import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from '
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { thornColor } from './tissues.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
-import { packShellFlash, displayedPatchMean } from './shellPacket.mjs';
-import { cellLight, lightColors, wideStrikes } from './biteLight.mjs';
+import { canvasShell } from './shellDraw.mjs';
+import { packShellFlash } from './shellPacket.mjs';
+import { DEFENSE, LOSS, cellLight, lightColors, wideStrikes } from './biteLight.mjs';
 import { markPadding, motionLayer, particleMark, driftTint } from './particleMark.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { chart, images } from './viewImages.mjs';
@@ -27,7 +28,7 @@ import { showImpacts } from './impactView.mjs';
 import { showDyeEffects, dyeTints, showBoundDye, stainInk, stainHeight, canvasStain } from './chemistryView.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { shellByte, shellFlash } from './surfaceView.mjs';
-import { ARC_RULES, SECTORS, SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
+import { ARC_RULES, SECTORS } from '../full-sim/js/classes/shellRing.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
 import { ABUNDANCE_LAYER, abundance, leadingSource, matchesAbundance, gripBank, paintAbundance, abundanceOverview, sparseMembers } from './abundance.mjs';
@@ -1143,11 +1144,16 @@ function simpleRenderer(canvas) {
         const p = massPoints[j];
         // Canvas has no surface buffer. Keep a fine rim around the
         // physical disk at inspection scale so it cannot bury a neighbor.
-        const rim = layer === 0 ? Math.min(.35 * p.radius, 1.25 / z) : .35 * p.radius;
+        const rim = layer === 0 && !(surface && p.shell > 0)
+          ? Math.min(.35 * p.radius, 1.25 / z) : .35 * p.radius;
+        let block = 0, loss = 0;
         disk(p.pos, p.radius + rim, tint);
         if (light && massPoints[light.index]) {
           const alpha = ctx.globalAlpha;
-          ctx.globalAlpha *= cellLight(p, massPoints[light.index], light);
+          const flash = cellLight(p, massPoints[light.index], light);
+          if (j === light.index && light.role === DEFENSE) block = flash;
+          if (j === light.index && light.role === LOSS) loss = flash;
+          ctx.globalAlpha *= light.role === DEFENSE || light.role === LOSS ? flash * (1 - .8*surface) : flash;
           disk(p.pos, p.radius + rim, lightColors[light.role]);
           ctx.globalAlpha = alpha;
         }
@@ -1190,70 +1196,8 @@ function simpleRenderer(canvas) {
             if (folded || p.fangExtension === 0 || p.edgeWear || p.rootStrain || p.toxinLoad)
               canvasSocket(ctx,p,folded,z);
           }
-          if (surface && (p.shell > 0 || p.shellHit !== undefined)) {
-            const fade = shellFlash(p, world.tick);
-            const ring = p.ring;
-            const patch = displayedPatchMean(ring);
-            // Clip only the last measured cut. Neighboring portions of
-            // the same averaged sector can still have material on them.
-            if (patch !== undefined) {
-              const from = ring.angle + (ring.start-.5) * SECTOR_ANGLE;
-              const to = from + ring.count * SECTOR_ANGLE;
-              if (patch > 0) {
-                const amount = Math.sqrt(patch), width = r*(.056+.22*amount);
-                ctx.globalAlpha = alpha * surface * amount * (2 - amount);
-                ctx.beginPath();
-                ctx.arc(p.pos.x, p.pos.y, r-width/2, from, to);
-                ctx.strokeStyle = '#398aff';
-                ctx.lineWidth = width;
-                ctx.stroke();
-              }
-              ctx.save();
-              ctx.beginPath();
-              ctx.moveTo(p.pos.x,p.pos.y);
-              ctx.arc(p.pos.x,p.pos.y,1.25*r,to,from+2*Math.PI);
-              ctx.clip();
-            }
-            for (let i=0; i<(ring ? SECTORS : 1); i++) {
-              const amount = Math.sqrt(ring ? ring.thickness[i] : shellByte(p)/255);
-              if (!amount) continue;
-              const a = ring ? ring.angle + (i-.5)*SECTOR_ANGLE : 0;
-              // A hairline at the display's resolution, dimmed in
-              // proportion to the material left on this side.
-              const width = Math.max(r * (.056 + .22 * amount), Math.min(.34*r, .84/(z*d)));
-              ctx.globalAlpha = alpha * surface * amount * (2 - amount);
-              ctx.beginPath();
-              ctx.arc(p.pos.x,p.pos.y,r-width/2,a,a+(ring ? SECTOR_ANGLE : 2*Math.PI));
-              ctx.strokeStyle = '#398aff';
-              ctx.lineWidth = width;
-              ctx.stroke();
-              // A fine reflection only along surviving upper-left arcs.
-              if (r*z*d > 8 && (!ring || Math.cos(a) + Math.sin(a) < -1.1)) {
-                ctx.beginPath();
-                ctx.arc(p.pos.x,p.pos.y,r-width*.25,ring ? a : Math.PI*1.03,
-                  ring ? a+SECTOR_ANGLE : Math.PI*1.47);
-                ctx.strokeStyle = '#a9e7ff';
-                ctx.lineWidth = .24*width;
-                ctx.stroke();
-              }
-            }
-            if (patch !== undefined) ctx.restore();
-            if (fade) {
-              ctx.globalAlpha = alpha * surface * fade;
-              ctx.strokeStyle = '#ff9261';
-              ctx.lineWidth = .08 * r;
-              if (ring) {
-                const a = ring.angle + (ring.start-.5)*SECTOR_ANGLE;
-                ctx.beginPath();
-                ctx.arc(p.pos.x,p.pos.y,.925*r,a,a+ring.count*SECTOR_ANGLE);
-                ctx.stroke();
-              } else for (let i = 0; i < 8; i++) {
-                ctx.beginPath();
-                ctx.arc(p.pos.x, p.pos.y, .925 * r, (i + .25) * Math.PI / 4, (i + .75) * Math.PI / 4);
-                ctx.stroke();
-              }
-            }
-          }
+          if (surface && (p.shell > 0 || p.shellHit !== undefined || loss))
+            canvasShell(ctx,p,world.tick,z*d,alpha*surface,block,loss);
           ctx.globalAlpha = alpha;
         }
         if (stained && !surface && layer !== 0) canvasStain(ctx,p,z);

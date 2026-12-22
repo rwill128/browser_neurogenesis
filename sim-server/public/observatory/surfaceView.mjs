@@ -100,11 +100,11 @@ export function surfacePanel(data, count, tick, reading, rules, genetic = false)
     ${last ? reading('Last coating loss on live cells', 'Cell ' + cell + ' · t' + hit) : ''}
     ${rules >= RING_RULES
       ? (data.profile?.cell <= count ? rimDiagram(data.profile.ring,data.profile.cell,rules) : '') +
-        '<p>Blue rims show coating. A fang wears the part it touches. It can take energy through a gap even while the other side stays protected. Nearby joints turn the coating with the cell.</p>'
-      : '<p>Blue rims show coating. ' + (last ? 'Copper flecks mark recent wear. ' : '') +
+        '<p>Deeper blue in the outer gel means more coating remains there. The cell pays energy to build it. A fang wears the part it touches and can take energy through a gap while the other side stays protected. Nearby joints turn the coating with the cell.</p>'
+      : '<p>Blue in the outer gel shows coating. ' + (last ? 'Copper flecks mark recent wear. ' : '') +
         'Each cell has one layer. Wear on one side thins the whole layer. A bite can take energy only after the coating is gone.</p>'}
     ${rules >= LOAD_RULES
-      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell during impact. Sliding alone causes no wear. A harder coating resists both.</p><p>At the same thickness and hardness, a tip half as wide needs half the work to clear the layer. The model removes coating without cutting a hole in the cell.</p>' + biteSenses(rules, genetic)
+      ? '<p>Cell size and a gene set the width of a rounded tip. Joints aim and turn it. Closing motion can wear the coating. Friction can add wear when a projecting tip slides against a supported cell during impact. Sliding alone causes no wear. A harder coating resists both.</p><p>With equally sharp fangs at the same thickness and hardness, a tip half as wide needs half the work to clear the layer. The model removes coating without cutting a hole in the cell.</p>' + biteSenses(rules, genetic)
       : `<p>A fang gene sets the width of a rounded tip. The joints set its direction. If they give no clear direction, only the cell itself can bite.
       Wear depends on hardness, fang width, angle and how fast the cells move sideways past each other. These older rules give narrow tips extra wear against hard coating and broad tips extra wear against soft coating. Neither animal senses an attack type.</p>`}
   </section>`;

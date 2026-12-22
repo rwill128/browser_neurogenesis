@@ -18,14 +18,14 @@ function fixture() {
   const prey = { id: 9, surfaceGenes: { hardness: .5 }, massPoints: [target], creatureEnergy: 30 };
   const grid = {}, world = { rules: RING_RULES, tick: 0, state: { spatialGrid: grid }, living: new Map([[9, prey]]) };
   const film = trackSurface(world, prey, 'skin'), audit = contactLedger(world);
-  function hit(tick, id, angle, depth, { sectors = 4, full = false } = {}) {
+  function hit(tick, id, angle, depth, { sectors = 4, full = false, edgeWear = 0, closingShare = 1 } = {}) {
     world.tick = tick;
     const width = target.radius * sectors * SECTOR_ANGLE;
     const work = depth * layerWork(width, prey.surfaceGenes.hardness);
-    const load = { nx: -Math.cos(angle), ny: -Math.sin(angle), width, work, normalWork: work,
+    const load = { nx: -Math.cos(angle), ny: -Math.sin(angle), width, work, normalWork: work * closingShare,
       closing: 1, centerClosing: 1, normal: 1, signed: 0, available: target.localReserve };
     load.patch = contactPatch(target, load);
-    const fang = { policyOrigin: 'tooth', radius: 1 };
+    const fang = { policyOrigin: 'tooth', radius: 1, edgeWear };
     const body = { id, creatureEnergy: full ? 100 : 1, currentMaxEnergy: 100, energyGainedFromPredation: 0 };
     const tooth = { item: { pointRef: target, bodyRef: prey }, radius: target.radius, tip: width / 2, d2: 5 };
     const hooks = { surfaceTick: tick, observeExchange: audit.observeExchange,
@@ -77,6 +77,18 @@ test('an equal work threshold is distinct from work left for feeding on either s
   assert.equal(p.localOnlyClear, 1);
   assert.equal(p.localOnlyResidual, 0);
   assert.equal(p.paidLocalOnlyResidual, 0);
+});
+
+test('the patch audit holds the cutting edge fixed through opposite-side and friction comparisons', () => {
+  const { hit, loads } = fixture();
+  hit(1, 1, 0, .25);
+  // A quarter layer remains here and a half layer on the opposite side.
+  // A half-sharp edge can remove only 3/8 of a layer, 3/16 without friction.
+  assert.ok(hit(2, 1, 0, .75, { edgeWear: .5, closingShare: .5 }) > 0);
+  assert.equal(loads.coatedTips[2].neededFriction, 1);
+  assert.equal(loads.patches.paidLocalOnlyResidual, 1);
+  assert.equal(hit(3, 1, 0, .25, { edgeWear: 1 }), 0);
+  assert.equal(loads.patches.localOnlyResidual, 1);
 });
 
 test('matching thickness on a different face cannot redirect an earlier strike to another attacker', () => {

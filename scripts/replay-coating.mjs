@@ -85,7 +85,7 @@ async function measure(w, { attacker, fang, prey, target, at, gpu, sweep }, step
         ...(sweep && { angleAfter:cell.ring?.angle,
           thicknessAfter:cell.ring?.thickness.slice() ?? Array(SECTORS).fill(patch.meanAfter),
           ...(prior.arcs && { arcsAfter:cell.ring?.arcs.slice() ?? [SECTORS,patch.meanAfter] }) }),
-        cost: before * layerWork(load.width, hardness), gain: paid, remaining: after, meanAfter: patch.meanAfter },
+        cost: before * layerWork(load.width, hardness, load.sharpness), gain: paid, remaining: after, meanAfter: patch.meanAfter },
     };
   }
   Object.defineProperties(grid, {

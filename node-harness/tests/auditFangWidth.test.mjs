@@ -106,6 +106,26 @@ test('a rejected gene leaves the contact solver and observers intact',async()=>{
 });
 
 
+test('width reports and the live inspector price the coating with the same pre-impact edge',async t=>{
+  const w=await createBasin({rules:177,scale:1,habitat:'basin',seed:13,gpu:false});
+  t.after(()=>w.dispose());
+  startBiteFlow(w);
+  while (w.tick<39) w.step();
+  const row=await measureFang(w,39,6), {hit}=row;
+  w.biteFlow=snapshotBiteFlow(w);
+  const c=w.biteFlow.rows.find(r=>r.a===39 && r.b===26).contact;
+  assert.ok(hit.sharpness>0 && hit.sharpness<1);
+  assert.equal(hit.sharpness,c.load.sharpness);
+  const price=row.diameter*.015*(1+3*hit.hardness)/hit.sharpness;
+  assert.equal(hit.clear,hit.before*price);
+  assert.ok(recentBites(w,w.living.get(39)).includes('title="'+hit.clear+' mass'));
+  const report=()=>widthReport({seed:w.seed,scale:w.scale,rules:w.rules,rows:[row]});
+  assert.ok(report().includes('data-price="'+price+'"'));
+  Object.assign(hit,{sharpness:0,clear:null,paid:0,after:hit.before});
+  assert.match(report(),/no cutting edge/);
+  assert.doesNotMatch(report(),/No closing load|<fieldset |Infinity|NaN/);
+});
+
 test('a retracted fang reports core diameter, with no tip angle or material calculator on bare tissue',()=>{
   const hit={victim:3,target:2,hardness:.7,before:0,after:0,paid:2,work:.01,closingWork:.01,clear:0,
     tipRatio:0,normal:1,slip:.5,friction:0,pose:{fang:1,target:2,x:2.9,y:0,first:0,signed:.5}};

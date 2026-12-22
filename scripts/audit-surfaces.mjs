@@ -50,8 +50,6 @@ function patchAudit() {
 function comparePatch(totals, tick, a, prey, fang, target, load, paid, budget) {
   const { patch, width, work } = load;
   const { before, after, meanBefore, meanAfter, opposite, count } = patch;
-  const price = layerWork(width, prey.surfaceGenes.hardness);
-  const here = before * price, there = opposite * price;
   totals.contacts++;
   if (patch.continuous) {
     const arcs=totals.arcs ??= { compressed:0, maxIntervals:0, totalError:0, maxError:0, subBin:0 };
@@ -75,6 +73,10 @@ function comparePatch(totals, tick, a, prey, fang, target, load, paid, budget) {
   // in loads.totalLoss is different from the loss in whole-cell means.
   totals.cellLoss += meanBefore - meanAfter;
   assert.ok(Math.abs(meanBefore - meanAfter - (before - after) * count / SECTORS) < 1e-12);
+  // A completely dulled edge cannot cut or feed on either side.
+  if (load.sharpness === 0) return;
+  const price = layerWork(width, prey.surfaceGenes.hardness, load.sharpness);
+  const here = before * price, there = opposite * price;
   if (work >= here && work < there) totals.localOnlyClear++;
   if (work >= there && work < here) totals.oppositeOnlyClear++;
   let examples;
@@ -141,7 +143,7 @@ export function contactLedger(w) {
         ++bin.paid;
         // At equality the coating is gone but no work remains to draw
         // energy. Keep all earlier strikes and the current pose fixed.
-        if (load.normalWork<=before*layerWork(load.width,hardness)) ++bin.neededFriction;
+        if (load.normalWork<=before*layerWork(load.width,hardness,load.sharpness)) ++bin.neededFriction;
       }
     }
     if (paid > 0) loads.paid++;

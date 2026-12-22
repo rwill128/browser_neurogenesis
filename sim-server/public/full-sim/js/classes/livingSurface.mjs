@@ -183,10 +183,10 @@ export function reactArmor(body, p, work, width) {
   return paid;
 }
 
-// A full coating on one cell. Multiplying by its remaining fraction gives
-// the work needed before this contact can draw any reserve.
-export function layerWork(width, hardness) {
-  return width * LAYER_WORK * (1 + 3 * hardness);
+// Price of a full layer for a cutting edge with positive sharpness.
+// Multiply by the remaining fraction only after accounting for the edge.
+export function layerWork(width, hardness, sharpness = 1) {
+  return width * LAYER_WORK * (1 + 3 * hardness) / sharpness;
 }
 
 // Physical contact can wear material even when the attacker has no room to
@@ -199,8 +199,10 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   // A dulled edge spends a smaller fraction of its mechanical work
   // cutting. The remainder dissipates without opening the coating.
   const sharpness = (1 - (fang.fouling ?? 0)) * (1 - (fang.edgeWear ?? 0));
+  // The pass can foul or chip the edge before post-contact observers run.
+  if (grid.observeBiteFlow || grid.observeLoad || grid.observeStrike) load.sharpness = sharpness;
   if (!(sharpness > 0)) return;
-  const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) / sharpness : 0;
+  const price = before ? layerWork(load.width, prey.surfaceGenes.hardness, sharpness) : 0;
   const spent = before * price;
   // Mechanical damage uses the residual cutting work even if the
   // predator has no space left or the victim's local store is empty.

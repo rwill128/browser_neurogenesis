@@ -72,8 +72,9 @@ async function observe(w, options, omit) {
     assert.ok(initial && load, 'Expected positive closing work');
     const { width, normalWork, closing, signed, nx, ny, available, patch } = load;
     const hardness = b.surfaceGenes.hardness;
-    contact = { width, normalWork, closing, signed, nx, ny, available, hardness,
-      start: patch?.start, count: patch?.count, before, cost: before * layerWork(width, hardness) };
+    contact = { width, normalWork, closing, signed, nx, ny, available, hardness, sharpness: load.sharpness,
+      start: patch?.start, count: patch?.count, before,
+      cost: load.sharpness === 0 ? null : before * layerWork(width, hardness, load.sharpness) };
     result = { impulse: load.impulse, friction: load.friction, work: load.work,
       frictionWork: load.work - normalWork, remaining: after, paid,
       fangVelocity: velocity(f), targetVelocity: velocity(p), next };

@@ -4,6 +4,7 @@ import { biteSenses } from './surfaceView.mjs';
 import { validShellContact, validSide, moreRecentContact } from './biteFlow.mjs';
 import { exchangeDetail } from './exchanges.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
+import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { layerWork } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
@@ -46,9 +47,10 @@ const workUnit = 'mass × (world units/tick)²';
 // Both rows use the observed patch and the tip at impact. The reference
 // line is the work needed to remove that coating, not the bite's intake.
 // Old recordings without a measured normal component cannot show this.
-function clearance(c) {
-  const { normalWork, work, width } = c.load;
-  const needed = c.before * layerWork(width, c.hardness);
+function clearance(c, needed) {
+  const { normalWork, work } = c.load;
+  if (needed === undefined)
+    return `<p>${c.after > 0 ? 'Some coating remained.' : 'The coating cleared here.'} This recording lacks the fang’s sharpness at impact.</p>`;
   if (normalWork === undefined || !(needed > 0 && Number.isFinite(work / needed))) return '';
   const scale = Math.max(1.25 * needed, work);
   const label = x => {
@@ -61,8 +63,8 @@ function clearance(c) {
   const bar = (name, value) => `<span>${name}</span>
     <div aria-hidden="true"><i style="width:${100*(normalWork/scale)}%"></i><i style="width:${100*((value-normalWork)/scale)}%"></i></div>
     <b>${label(value)}</b>`;
-  const finding = normalWork > needed ? 'Closing alone cleared the coating' :
-    work < needed ? 'Some coating remained' :
+  const finding = c.after > 0 ? 'Some coating remained' :
+    normalWork > needed ? 'Closing alone cleared the coating' :
     work === needed ? 'No work left for feeding' :
     c.paid ? 'Friction made this meal possible' : 'Friction helped clear the coating';
   return `<div class="bite-work" style="--clear:${100*(needed/scale)}%">
@@ -119,8 +121,7 @@ function workSplit(load) {
 
 // Both numbers are mechanical work. Compare with the actual remaining
 // layer, using the width at impact even if the arm has since folded.
-function removalCost(c) {
-  const needed = c.before * layerWork(c.load.width, c.hardness);
+function removalCost(c, needed) {
   if (!(needed > 0 && Number.isFinite(needed))) return '';
   const balance = c.load.work - needed;
   const label = balance >= 0 ? 'Work left after wear' : 'Work shortfall';
@@ -128,13 +129,13 @@ function removalCost(c) {
     reading(label, measure(Math.abs(balance), workUnit));
 }
 
-function wearNote(c, rules, show) {
+function wearNote(c, rules, show, needed) {
   if (rules >= LOAD_RULES) {
     if (!c.load) return '';
     if (c.after === c.before) return '<p>No measurable coating loss on this strike.</p>';
     // At exact equality the patch clears, but no work is left to feed.
     // A zero reading for remaining coating cannot distinguish this case.
-    if (c.paid && c.load.normalWork === c.before * layerWork(c.load.width, c.hardness))
+    if (c.paid && needed !== undefined && c.load.normalWork === needed)
       return '<p>Closing used all its work clearing the coating. Only friction left work for feeding.</p>';
     if (c.stationary > c.after) {
       if (show(c.stationary) === show(c.after)) return '<p>Friction added less than 0.01% of a full layer in wear.</p>';
@@ -159,6 +160,10 @@ function shellContact(row, rules) {
   if (!row) return '';
   const c = row.contact;
   const load = rules >= LOAD_RULES && c.load;
+  // Before fouling existed every tip cut at full sharpness. Later films
+  // without a reading still have measured wear but no exact work threshold.
+  const needed = load && (rules < FILTER_RULES || load.sharpness !== undefined)
+    ? c.before * layerWork(load.width, c.hardness, load.sharpness) : undefined;
   const near = n => n > c.after && pct(c.after) === pct(n);
   const show = load && (near(c.before) || near(c.stationary))
     ? n => n > 0 && n < .00005 ? '&lt;0.01%' : (n*100).toFixed(2) + '%' : pct;
@@ -169,8 +174,8 @@ function shellContact(row, rules) {
     <div class="sectionhead"><h3>Last bite on coating</h3><small>Tick ${c.tick.toLocaleString()}</small></div>
     ${reading('#' + row.a + ' bit #' + row.b, c.paid ? energy(c.paid) + ' taken' : 'Blocked')}
     ${contactDiagram(c, rules)}
-    ${load ? clearance(c) : ''}
-    ${wearNote(c, rules, show)}
+    ${load ? clearance(c, needed) : ''}
+    ${wearNote(c, rules, show, needed)}
     ${load ? brainInputs(row) : ''}
     ${c.tipRatio ? reading(load ? 'Tip diameter' : 'Tip width (projected)',
       load ? width + ' · ' + pct(c.tipRatio) + ' of fang' : pct(c.tipRatio) + ' of fang cell') +
@@ -181,7 +186,8 @@ function shellContact(row, rules) {
       reading('Friction impulse', measure(load.friction, 'mass × world units/tick')) +
       reading('Motion energy lost', measure(load.work, workUnit)) + workSplit(load) : ''}
     ${reading('Target hardness', pct(c.hardness))}
-    ${load ? removalCost(c) : ''}
+    ${load?.sharpness !== undefined ? reading('Fang sharpness at impact', pct(load.sharpness)) : ''}
+    ${load ? removalCost(c, needed) : ''}
     ${reading(rules >= RING_RULES ? 'Coating at contact' : 'Target coating', show(c.before) + ' → ' + show(c.after))}
     <div class="shell-loss" aria-hidden="true"><i style="width:${100*c.after}%"></i><i style="width:${100*(c.before-c.after)}%"></i></div>
     ${load && !c.fangInput && !c.targetInput ? biteSenses(rules) : ''}
@@ -196,7 +202,7 @@ function wornSide(row) {
     ${reading('#'+row.a+' took from #'+row.b,energy(s.paid)+' energy')}
     ${reading('Cell '+s.cell+' before contact',pct(s.before))}
     ${reading('Opposite side',pct(s.opposite))}
-    <p>The same work against the opposite side of this cell would have left no energy for the attacker. This holds the angle and width of the contact fixed.</p>
+    <p>The same fang hitting the opposite side at the same angle, width and sharpness would have had no work left to draw energy.</p>
   </div>`;
 }
 

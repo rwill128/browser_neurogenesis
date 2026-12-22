@@ -1,5 +1,5 @@
 import { DEPLOYED } from '../full-sim/js/engine/filterShape.mjs';
-import { lightColors } from './biteLight.mjs';
+import { DEFENSE, LOSS, lightColors } from './biteLight.mjs';
 import { contactShader } from './contactSkin.mjs';
 import { remnantShader } from './remnantDraw.mjs';
 import { embeddedShader } from './embeddedDraw.mjs';
@@ -318,7 +318,7 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
 const vec3 strikeColors[4] = vec3[4](${lightColors.map(hex =>
   'vec3(' + [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)+'.').join(',') + ')/255.').join(',')});
 vec4 membrane(float aa) {
-  float gap=7., d=1000., q=1000., code=0., r=1.;
+  float gap=7., d=1000., q=1000., other=1000., code=0., r=1.;
   int nearest=0;
   vec2 v=vec2(0.), slope=vec2(0.);
   for(int i=0; i<int(props.w); i++) {
@@ -334,19 +334,33 @@ vec4 membrane(float aa) {
     // Blend normals across the same live union as the silhouette.
     slope=mix(slope,localPoint,clamp(.5+(d-s)/4.4,0.,1.));
     d=min(d,s)-h*h/8.80;
-    if(l/cell.z<q){q=l/cell.z;v=localPoint/cell.z;code=cell.w;r=cell.z;nearest=i;}
+    float radius=l/cell.z;
+    other=min(other,max(q,radius));
+    if(radius<q){q=radius;v=localPoint/cell.z;code=cell.w;r=cell.z;nearest=i;}
   }
   float boundary=0.;
   if(compressSkin) boundary=contactRim(gap,r,d);
   vec3 ink=color.rgb;
-  float flash=0.;
+  float flash=0., block=0., loss=0.;
   vec3 tone=vec3(0.);
   if(impact.w>0.) {
     float age=fract(impact.w);
     float radius=length(pos-impact.xy)/max(impact.z,1.5);
     float front=max(0.,1.-abs(radius-12.*age)/4.);
     flash=(1.-age)*(.62*max(0.,1.-radius/9.)+.36*front);
-    tone=strikeColors[(int(impact.w)-1)&3];
+    int eventCode=int(impact.w)-1;
+    int role=eventCode&3;
+    tone=strikeColors[role];
+    if(role==${DEFENSE} || role==${LOSS}) {
+      // Let the hit fade at the join with another cell instead of
+      // painting a hard dividing line across the shared membrane.
+      if(nearest==eventCode/4) {
+        float localHit=flash*smoothstep(0.,.34,other-q);
+        if(role==${DEFENSE}) block=localHit;
+        else loss=localHit;
+      }
+      flash*=1.-.80*shellScale;
+    }
     ink=mix(ink,tone,flash);
   }
   float px=d*camera.z;
@@ -383,9 +397,10 @@ vec4 membrane(float aa) {
   // particular predator or eater without knowing where transfer occurred.
   if(keyed) c=mix(ink,c,.34*near);
   else c+=vec3(.66,.35,.08)*color.a*glass*(.10+.85*roll);
-  // Blue follows surviving material. A separate, thinner copper mark
-  // shows recent wear, including on a side that is now completely bare.
-  if(shellScale>0. && q>.72-ar && q<1.+ar) {
+  // Project the real coating onto its cell's share of the gel. Use the
+  // compressed outer membrane, so the blue stops where two bodies meet.
+  // The organ stays identifiable even under a fully grown shell.
+  if(shellScale>0. && q>.50 && d<aa) {
     vec4 film=texelFetch(shells,ivec2(nearest,int(props.z)),0);
     float coat=sqrt(film.r), hit=film.g, patchMean=-1.;
     if(hit>=2.) {
@@ -405,20 +420,55 @@ vec4 membrane(float aa) {
       else if(patchMean>=0.) coat=sqrt(patchMean);
     }
     if(coat>0.) {
-      float halfWidth=.028+.11*coat;
-      float rim=band(q-1.+halfWidth,halfWidth,ar*.71);
-      float gloss=clamp(.48-.38*v.y-.26*v.x,0.,1.);
-      float bevel=smoothstep(1.-2.*halfWidth,1.-.55*halfWidth,q);
-      vec3 blue=mix(vec3(.035,.14,.54),vec3(.15,.56,1.),.33*gloss+.67*bevel);
-      float ice=band(q-1.+.50*halfWidth,.24*halfWidth,ar*.50);
-      blue=mix(blue,vec3(.66,.91,1.),ice*near*(.20+.80*gloss*gloss));
-      c=mix(c,blue,rim*shellScale*coat*(2.-coat));
+      // Thin deposits are common. Distinguish a trace from a bare patch
+      // while leaving thickness visible in the breadth of the inner bevel.
+      float strength=coat*(3.-coat*(3.-coat));
+      float gel=smoothstep(.50,.84,q);
+      float gloss=clamp(.49-.24*v.y-.19*v.x,0.,1.);
+      float depth=smoothstep(.79,1.48,q);
+      float bevel=band(q-.95,.038+.13*coat,ar*.67);
+      vec3 blue=mix(vec3(.022,.105,.51),vec3(.052,.44,1.),.25+.50*depth+.25*gloss);
+      blue+=vec3(.035,.14,.24)*coat;
+      blue+=vec3(.08,.21,.28)*bevel*(.6+.4*gloss);
+      // The specular edge follows the soft silhouette. The material
+      // highlight inside it follows the physical cell's radius.
+      float lip=band(d+.10*r,.036*r,aa*.74)*smoothstep(.98,1.27,q);
+      float ice=band(q-.988,.022+.019*coat,ar*.55);
+      blue=mix(blue,vec3(.66,.94,1.),max(ice,lip)*near*(.18+.75*gloss*gloss));
+      // Thick material fills the gel with blue. A thin layer leaves
+      // more inherited color showing through the outermost glass.
+      float veil=mix(strength,coat,depth*.66);
+      float opacity=shellScale*gel*veil*(1.-.65*rim);
+      c=mix(c,blue,opacity);
+      if(block>0.) {
+        // Light surviving material all around the struck organ. A gap
+        // does not light up, even on the hit that just stripped it.
+        float edge=1.-smoothstep(1.07,1.55,q);
+        float amount=gel*shellScale*block*edge;
+        vec3 glint=mix(vec3(.01,.47,1.),vec3(.71,.96,1.),.23*gloss+.67*bevel);
+        c=mix(c,glint,min(.90,amount*1.12));
+        c+=vec3(.19,.43,.68)*amount*(.20+lip+ice+.48*gloss);
+      }
+    }
+    // Only a measured transfer can put the coral wash on this cell.
+    if(loss>0.) {
+      float strength=loss*shellScale*smoothstep(.54,.87,q);
+      vec3 coral=mix(vec3(1.,.125,.05),vec3(1.,.72,.46),.72*rim+.20*sheen);
+      c=mix(c,coral,.88*strength);
     }
     if(hit>0.) {
       float arc=fract(atan(v.y,v.x)*1.27323954);
-      float fleck=band(q-.925,.04,ar*.66);
+      float fleck=band(q-.875,.106,ar*.66);
       if(film.a==0.) fleck*=band(arc-.5,.18,.09);
-      c=mix(c,vec3(1.,.57,.38),hit*fleck*shellScale);
+      else {
+        // A cut reveals the original pigment immediately. Copper recedes
+        // with the recorded wear time, even when the last layer broke.
+        float scar=smoothstep(.56,.80,q)*(.50+.31*rim);
+        if(coat==0.) c=mix(c,vec3(.22,.024,.054),scar*shellScale);
+        fleck=max(fleck,scar);
+      }
+      vec3 wear=coat>0. ? vec3(1.,.43,.24) : vec3(1.,.14,.045);
+      c=mix(c,wear,hit*fleck*shellScale);
     }
   }
   vec4 result=mix(vec4(ink,glass),vec4(c,max(glass*.90+rim*.08,glow*.27)),detail);
@@ -512,8 +562,13 @@ void main() {
   if(kind==27) {
     float r=props.z;
     float turn=mod(atan(local.y,local.x)+.78539816,1.57079633)-.78539816;
-    float plate=band(d-1.09*r,max(.07*r,.5/camera.z),aa*.72)*band(turn,.53,aa/r);
-    frag=vec4(1.,.69,.42,color.a*plate*(.4+.6*sqrt(props.w)));
+    // Four contracting copper arcs are paid hardening, separate from
+    // the local shell. Leave the worn surface visible between the arcs.
+    float gain=sqrt(props.w);
+    float arc=band(turn,.25+.19*gain,aa/r);
+    float plate=band(d-(1.15-.10*gain)*r,max(.049*r,.40/camera.z),aa*.68);
+    vec3 copper=mix(vec3(.93,.44,.19),vec3(1.,.89,.55),smoothstep(-.38,.17,turn));
+    frag=vec4(copper,color.a*plate*arc*(.35+.65*gain));
     return;
   }
   if(kind==22) {

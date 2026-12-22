@@ -69,7 +69,8 @@ async function measure(w, id, cell, gene, continuous) {
       row.rim={start,count,thickness,...(arcs && {arcs})};
     }
     row.hit={ victim:prey.id, target:prey.massPoints.indexOf(target)+1, hardness, paid,
-      ...(resolved ? { before, after, clear:before * layerWork(row.diameter,hardness) } : { clear:null }),
+      ...(resolved ? { before, after, sharpness:load?.sharpness,
+        clear:load?.sharpness === 0 ? null : before * layerWork(row.diameter,hardness,load?.sharpness) } : { clear:null }),
       ...(load?.patch && { sectors:load.patch.count, opposite:load.patch.opposite }),
       ...(load && { pose:{fang:p.radius,target:radius,first,signed:load.signed,
         x:tip?x*ux+y*uy:Math.sqrt(tooth.d2),y:tip?y*ux-x*uy:0},tipRatio:tip/p.radius,friction:load.friction,normal:load.normal }),

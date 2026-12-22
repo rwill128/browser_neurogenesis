@@ -1,3 +1,5 @@
+import { bankRecolonization, recolonization } from './recolonization.mjs';
+import { REGIONAL_RULES, climateFor } from './regionalClimate.mjs';
 import { EPOCH_RULES, epochAt, noteEpoch } from './epochs.mjs';
 import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
@@ -262,7 +264,9 @@ export async function createBasin({
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
   const epochOrigin = resume?.epochOrigin;
-  const initialEpoch = rules >= EPOCH_RULES ? epochAt(seed, resume?.world?.tick ?? 0, epochOrigin) : null;
+  const regional = rules >= REGIONAL_RULES;
+  let tracker, bankTracker;
+  const initialEpoch = !regional && rules >= EPOCH_RULES ? epochAt(seed, resume?.world?.tick ?? 0, epochOrigin) : null;
   const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
@@ -308,7 +312,7 @@ export async function createBasin({
     FLUID_REFERENCE_SIZE: 96,
     NEWBORN_STIFFNESS_WORLD_REF_DIM: 1200 * scale,
     globalLightMultiplier: rules >= EPOCH_RULES
-      ? (resume?.controls?.light ?? controls.light) / 100 * initialEpoch.light : controls.light / 100,
+      ? (resume?.controls?.light ?? controls.light) / 100 * (initialEpoch?.light ?? 1) : controls.light / 100,
     solarCompetition: 1,
     globalNutrientMultiplier: 1,
     GLOBAL_MUTATION_RATE_MODIFIER: controls.mutation / 100,
@@ -354,19 +358,20 @@ export async function createBasin({
   // Restores load the existing shade and depletion after this setup.
   const { transmission } = regions;
   let supply = initialEpoch?.food ?? 1;
-  const ambient = transmission ? particleDraws(seed) : null;
+  const ambient = transmission || regional ? particleDraws(seed) : null;
   if (transmission) {
     if (!resume) {
       advanceInitialStock(rng, width, height, size.particles, planktonSource(fluid, baseLight, baseNutrients));
       for (let i = 0; i < baseLight.length; i++) state.lightField[i] = baseLight[i] * transmission[i] / 255;
     }
     const flux = planktonFlux(seed, fluid, state.depthField, targetNutrients);
-    state.ambientFood = (x, y, draw) => draw() < flux(x, y) * supply;
+    state.ambientFood = (x, y, draw) =>
+      draw() < flux(x, y) * (fluid.climate ? fluid.climate.foodAt(x, y) : supply);
     state.ambientDraw = ambient.next;
   } else if (archipelago) state.ambientFood = planktonSource(fluid, targetLight, targetNutrients);
   fluid.setViscosityField(state.viscosityField);
   if (!resume) initializeParticles(state, {
-    config, rng, ParticleClass: Particle, count: size.particles * (ambient ? PROPOSALS : 1),
+    config, rng, ParticleClass: Particle, count: size.particles * (transmission ? PROPOSALS : 1),
   });
   if (!resume) {
     const spawnMargin = periodic ? 0 : 19;
@@ -432,6 +437,9 @@ export async function createBasin({
     ...(genetic && { controller }),
     rules,
     ...(epochOrigin !== undefined && { epochOrigin }),
+    ...(regional && resume?.regionalStart !== undefined && { regionalStart: resume.regionalStart }),
+    get recolonization() { return tracker?.report(); },
+    get bankRecolonization() { return bankTracker?.report(); },
     ...(initialEpoch && { epochCensus: resume?.epochCensus ?? [] }),
     descent,
     // Optional observation only. Pin at a complete tick boundary, without
@@ -493,6 +501,13 @@ export async function createBasin({
         if (!archipelago || rules < 78 || survey) throw new Error('Invalid crossing survey in checkpoint.');
         survey = passageSurvey(world,saved);
       },
+      restoreRecolonization(saved, bankSaved) {
+        tracker = recolonization(world, saved);
+        bankTracker = bankRecolonization(world, bankSaved);
+        if (bankSaved !== undefined && !bankTracker) throw new Error('No habitat banks for this history.');
+      },
+      bankRecolonizationSnapshot: () => bankTracker?.snapshot(),
+      recolonizationSnapshot: () => tracker?.snapshot(),
       previousIntake: [0, 0, 0],
       // Another world may be active when this one is saved or restored.
       emissionDebt: 0,
@@ -517,6 +532,16 @@ export async function createBasin({
       if (runtimeState.mutationStats === state.mutationStats) runtimeState.mutationStats = {};
     },
   };
+  if (regional) {
+    fluid.climate = climateFor(world);
+    if (resume) fluid.climate.advance(resume.world.tick);
+    // Keep the initial stock unchanged. Subsequent arrivals use the local
+    // conditions at each proposed position, including outside Archipelago.
+    if (!transmission) {
+      state.ambientDraw = ambient.next;
+      state.ambientFood = (x, y, draw) => draw() < fluid.climate.foodAt(x, y);
+    }
+  }
   if (!resume && archipelago && rules >= PASSAGE_RULES) world.startPassages();
   const opts = {
     organismDraws: local,
@@ -637,6 +662,7 @@ export async function createBasin({
   if (!resume) {
     sample();
     if (initialEpoch) noteEpoch(world, initialEpoch);
+    if (regional) world.checkpoint.restoreRecolonization();
   }
 
   // Passive inflow feeds the detritus cycle. Dead bodies return a few edible particles.
@@ -690,6 +716,7 @@ export async function createBasin({
   }
 
   function observeBody(b) {
+    const previous = b.observation?.regionId;
     if (periodic) wrapBody(b, width, height);
     if (!b.observation) register(b);
     else {
@@ -697,6 +724,8 @@ export async function createBasin({
       if (rules >= PATH_RULES && center) extendPath(b.observation.path, center, world.tick - b.observation.tick, world, b);
       if (rules >= MEAL_HISTORY_RULES) closeMealTick(world,b,world.tick - b.observation.tick);
     }
+    tracker?.observe(b, previous);
+    bankTracker?.observe(b, previous);
     const obs = b.observation;
     if (b.energyGainedFromEating > obs.eaten || b.energyGainedFromPredation > obs.prey) {
       obs.lastMeal = world.tick;
@@ -723,10 +752,11 @@ export async function createBasin({
     world.tick++;
     const t = world.tick * DT;
     config.EXPLORATION_SEED = seed >>> 0;
-    const epoch = rules >= EPOCH_RULES ? epochAt(seed, world.tick, epochOrigin) : null;
+    if (regional) fluid.climate.advance(world.tick);
+    const epoch = initialEpoch ? epochAt(seed, world.tick, epochOrigin) : null;
     config.globalLightMultiplier = controls.light / 100 * (epoch?.light ?? 1);
     supply = epoch?.food ?? 1;
-    if (epoch) {
+    if (epoch || regional) {
       settings.globalLightMultiplier = fluid.config.globalLightMultiplier = config.globalLightMultiplier;
       // An imported colony grew under unlimited diffuse light. Phase in the
       // budget without a discontinuity on its first day under the new sky.
@@ -740,7 +770,7 @@ export async function createBasin({
     config.globalNutrientMultiplier = 1;
     config.GLOBAL_MUTATION_RATE_MODIFIER = controls.mutation / 100;
     ambient?.start(world.tick);
-    config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100 * (ambient ? PROPOSALS : supply);
+    config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100 * (transmission ? PROPOSALS : supply);
     for (const { gx, gy, phase, rate, strength } of regions.currents) {
       const a = phase + rate * t,
         f = strength * controls.current * 0.002;
@@ -805,6 +835,8 @@ export async function createBasin({
     while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();
     if (world.tick % 15 === 0) sample();
     if (epoch) noteEpoch(world, epoch);
+    tracker?.finish();
+    bankTracker?.finish();
     // The next sensory pass sees the transported stock. Recovery above
     // stays local to the bed and is deliberately outside this transfer.
     if (rules >= SOLUTE_RULES && world.tick % TRANSPORT_INTERVAL === 0) {

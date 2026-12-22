@@ -1,6 +1,8 @@
 import { checkWearDetail } from './renewalView.mjs';
-import { lightPercent } from './mapLight.mjs';
-import { EPOCH_RULES, validEpochCensus } from './epochs.mjs';
+import { lightByte, lightPercent } from './mapLight.mjs';
+import { climateFor } from './regionalClimate.mjs';
+import { validRecolonization, validBankRecolonization } from './recolonization.mjs';
+import { EPOCH_RULES, REGIONAL_RULES, validEpochData } from './epochs.mjs';
 import { checkGrowthVisits } from './growthRoute.mjs';
 import { RETURN_RULES, returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
 import { checkMountDetail } from './mountView.mjs';
@@ -330,7 +332,7 @@ const cachedDepth = new WeakMap();
 function writeFields(world, { field, chemistry, labels }) {
   const { lightField, nutrientField, depthField } = world.state;
   const { densityR, densityG, densityB, Vx, Vy } = world.fluid;
-  const light = lightPercent(world);
+  const light = lightPercent(world), climate = climateFor(world);
   labels.set(world.regions.labels);
   const n = lightField.length;
   const source = depthField ?? world;
@@ -361,12 +363,12 @@ function writeFields(world, { field, chemistry, labels }) {
     }
   }
   for (let i = 0, j = 0; i < n; i++, j += 4) {
-    field[j] = (lightField[i] * 255 * light) / 100;
+    field[j] = lightByte(lightField, i, light, climate);
     field[j + 1] = nutrientField[i] * 155;
     if (trace) field[j + 2] = 255 * Math.sqrt(Math.sqrt(trace[i]));
     field[j + 3] = Math.sqrt(Vx[i] ** 2 + Vy[i] ** 2) * 430;
   }
-  world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid);
+  world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid, climate);
 }
 
 // The leading byte per body and each successive bit plane keep their
@@ -985,6 +987,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
       seed: world.seed,
       ...(world.rules >= EPOCH_RULES && world.epochOrigin !== undefined && { epochOrigin: world.epochOrigin }),
       ...(world.epochCensus && { epochCensus: world.epochCensus.slice() }),
+      ...(world.regionalStart !== undefined && { regionalStart: world.regionalStart }),
       habitat: world.habitat,
       ...(usesRhythm(world.controller) && { controller: world.controller }),
       rules: world.rules,
@@ -1020,6 +1023,9 @@ export function packView(world, selectedId = null, reusableBuffers, {
       departures: { ...a.departures },
     })),
     stats: { ...world.dispersal.stats },
+    ...(world.rules >= REGIONAL_RULES && {
+      recolonization: world.recolonization, bankRecolonization: world.bankRecolonization,
+    }),
     ...(world.rules >= 97 && { cohorts: world.cohorts }),
     ...(stock && { stock }),
     ...(world.passages ? { passages: {
@@ -1681,16 +1687,24 @@ function readBiteFlow(flow, living, rules) {
   return flow;
 }
 
-export function validEpochData({ epochOrigin, epochCensus, rules, tick }) {
-  return (epochOrigin === undefined ||
-    (rules >= EPOCH_RULES && Number.isSafeInteger(epochOrigin) && epochOrigin >= 0 && epochOrigin <= tick)) &&
-    validEpochCensus(epochCensus, rules, tick, epochOrigin);
+export { validEpochData };
+
+export function validRegionalReport({ meta, areas, recolonization, bankRecolonization, passages }) {
+  const { rules, habitat, tick, width, height } = meta;
+  if (!(rules >= REGIONAL_RULES)) return recolonization === undefined && bankRecolonization === undefined;
+  if (!validRecolonization(recolonization, tick, areas.length, width, height)) return false;
+  return bankRecolonization === undefined || (habitat === 'archipelago' && passages?.banks > 0 &&
+    validBankRecolonization(bankRecolonization, tick, passages.banks, width, height));
 }
 
 function readFrame(packet, view, recording, streamDrift = recording) {
+  if (!validRegionalReport(packet)) throw new Error('Invalid regional population record.');
   if (!validEpochData(packet.meta)) throw new Error('Invalid epoch origin in display frame.');
   if (!validDyePlane(packet.counts, packet.meta.rules)) throw new Error('Invalid bound dye plane.');
   Object.assign(view, packet.meta);
+  if (packet.meta.regionalStart === undefined && view.regionalStart !== undefined) delete view.regionalStart;
+  view.recolonization = packet.recolonization;
+  view.bankRecolonization = packet.bankRecolonization;
   if (packet.meta.epochCensus === undefined && view.epochCensus !== undefined) delete view.epochCensus;
   if (packet.meta.epochOrigin === undefined && view.epochOrigin !== undefined) delete view.epochOrigin;
   view.hasDyeLoad = packet.counts.dyeLoad !== undefined;

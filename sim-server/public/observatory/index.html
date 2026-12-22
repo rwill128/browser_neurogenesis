@@ -507,6 +507,18 @@
                   <button type="button" id="markPlace">Mark this tick</button>
                 </div>
                 <div id="placeCounts"></div>
+                <div id="epochCompare" hidden>
+                  <table aria-label="Present conditions at the two regional markers">
+                    <thead><tr><th>At marker</th><th>A</th><th>B</th></tr></thead>
+                    <tbody>
+                      <tr><th>Sunlight</th><td id="epochSunA"></td><td id="epochSunB"></td></tr>
+                      <tr><th>New plankton</th><td id="epochFoodA"></td><td id="epochFoodB"></td></tr>
+                      <tr><th>Ticks occupied</th><td id="epochTimeA"></td><td id="epochTimeB"></td></tr>
+                      <tr><th>Local births</th><td id="epochBornA"></td><td id="epochBornB"></td></tr>
+                    </tbody>
+                  </table>
+                  <small>Supply is measured at each marker. Occupancy and local births cover the whole region since settlement or the start of tracking.</small>
+                </div>
                 <div class="placeTime">
                   <h3>Lifetime intake</h3>
                   <select id="placeAge" aria-label="Age for lifetime intake">
@@ -516,6 +528,41 @@
                 </div>
                 <div id="placeDiet"></div>
                 <p>Each resident with recorded intake counts equally. Food may have come from other regions.</p>
+              </details>
+              <details id="epochReturns" hidden>
+                <summary>Recolonization <small id="epochTotal"></small></summary>
+                <div id="epochScopeGroup" hidden>
+                  <label for="epochScope">Track returns by</label>
+                  <select id="epochScope">
+                    <option value="banks">Habitat banks</option>
+                    <option value="regions">Named regions</option>
+                  </select>
+                  <small>Banks are large patches defined by light and nutrients on the starting map. Named regions cover the whole ocean. One return can appear in both counts.</small>
+                </div>
+                <p id="epochOngoing"></p>
+                <button type="button" id="epochOldest" hidden></button>
+                <p>A previously occupied area must be empty for at least 1,200 ticks, then stay occupied for 600 ticks and have a local birth.</p>
+                <p id="epochNoReturns">No confirmed returns yet.</p>
+                <div id="epochEvent" hidden>
+                  <div class="islet-pick">
+                    <select id="epochSelect" aria-label="Recent returns by location and arrival time"></select>
+                    <button id="epochVisit" type="button">Visit site</button>
+                  </div>
+                  <button id="epochWatch" type="button" hidden>Watch return</button>
+                  <p id="epochRoute"></p>
+                  <table aria-label="Local climate at the return site relative to the supply settings">
+                    <thead><tr><th>At the site</th><th>Sun</th><th>Food</th></tr></thead>
+                    <tbody>
+                      <tr><th>When empty</th><td id="epochEmptyLight"></td><td id="epochEmptyFood"></td></tr>
+                      <tr id="epochLowRow" hidden><th id="epochLowAt"></th><td id="epochLowLight"></td><td id="epochLowFood"></td></tr>
+                      <tr><th>First return</th><td id="epochReturnLight"></td><td id="epochReturnFood"></td></tr>
+                      <tr><th>First local birth</th><td id="epochBirthLight"></td><td id="epochBirthFood"></td></tr>
+                      <tr><th>Now</th><td id="epochHereLight"></td><td id="epochHereFood"></td></tr>
+                    </tbody>
+                  </table>
+                  <small>Percent of each slider setting at the first arrival site. Local food supply measures incoming plankton.</small>
+                  <p id="epochEstablished"></p>
+                </div>
               </details>
               <details id="islets" hidden>
                 <summary>Small islands <small id="isletTotal"></small></summary>
@@ -572,8 +619,10 @@
           <div id="details" hidden></div>
           <div id="tune" class="block" hidden>
             <h2>Environment</h2>
-            <p>Change the conditions for every living lineage. The effects accumulate over time.</p>
+            <p id="epochIntro">Change the conditions for every living lineage. The effects accumulate over time.</p>
             <section id="epoch" aria-labelledby="epochTitle" hidden>
+              <div id="epochLocation" hidden></div>
+              <small id="epochSync" hidden></small>
               <div class="sectionhead"><h3 id="epochTitle"></h3><span id="epochMinimum"></span></div>
               <div id="epochForecast">
                 <svg viewBox="0 0 224 40" preserveAspectRatio="none" aria-hidden="true">
@@ -583,13 +632,26 @@
                 </svg>
                 <div class="sectionhead"><span id="epochNext"></span><span id="epochTick"></span></div>
               </div>
-              <table aria-label="Global supply during this epoch">
+              <table aria-label="Supply during this epoch">
                 <thead><tr><td></td><th scope="col">Setting</th><th scope="col">Now</th></tr></thead>
                 <tbody>
                   <tr><th scope="row">Sunlight</th><td id="epochBaseLight"></td><td id="epochLight"></td></tr>
                   <tr><th scope="row">New plankton</th><td id="epochBaseFood"></td><td id="epochFood"></td></tr>
                 </tbody>
               </table>
+              <div id="epochAtlas" hidden>
+                <div class="sectionhead">
+                  <h3>Regional climate</h3>
+                  <div role="group" aria-label="Climate map time">
+                    <button type="button" id="epochLive" aria-pressed="true">Now</button>
+                    <button type="button" id="epochFuture" aria-pressed="false">+6,000 ticks</button>
+                  </div>
+                </div>
+                <canvas id="epochMap" width="540" height="396" tabindex="0"
+                  aria-label="Regional shortages. Click a location or use the arrow keys to move the camera." aria-describedby="epochMapHint"></canvas>
+                <div id="epochKey"><span>Less sun</span><span>Less food</span><span>Living now</span></div>
+                <small id="epochMapHint">Choose a spot to see its forecast. The ring marks the camera center.</small>
+              </div>
               <table id="epochHistory" aria-label="Organisms alive at the start, supply low and recovery of each epoch" hidden>
                 <thead><tr><th scope="col">Living</th><th scope="col">Start</th><th scope="col">Low</th><th scope="col">End</th></tr></thead>
                 <tbody id="epochRows"></tbody>
@@ -675,9 +737,12 @@
       <input id="loadFile" type="file" accept=".ngz,application/gzip" hidden />
       <p id="fileHelp">Resume with the same organisms, memories, water and dormant seeds. A checkpoint can be several hundred megabytes. Loading a file replaces this world and starts paused.</p>
       <details id="epochImport">
-        <summary>Try epochs on a saved world</summary>
-        <p>Choose a rules 174 save to open a separate copy. Light and plankton start at your current settings. Nearby leaves gradually begin sharing sunlight over the next 3,000 ticks. The original file stays unchanged.</p>
-        <button id="openEpochs" class="secondary">Load a copy with epochs…</button>
+        <summary>Try regional climate on a saved world</summary>
+        <p>Open a separate copy of a rules 174 or 175 save. The original file stays unchanged. A rules 175 world finishes its current epoch before the regions begin to diverge.</p>
+        <button id="openRegional" type="button" class="secondary">Load a copy with regional climate…</button>
+        <input id="regionalFile" type="file" accept=".ngz,application/gzip" hidden />
+        <p>For rules 174 saves, either option phases in shared sunlight over 3,000 ticks. Choose synchronized epochs to change the supply everywhere at once.</p>
+        <button id="openEpochs" class="secondary">Load a copy with synchronized epochs…</button>
         <input id="epochFile" type="file" accept=".ngz,application/gzip" hidden />
       </details>
       <div id="recordings">
@@ -1148,6 +1213,40 @@
     <dialog id="help">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
+      <p id="epochRegionalGuide" hidden>
+        The clock shows the sky or incoming plankton at the center of your view.
+        Different parts of the ocean enter shortages at different times.
+        Each 12,000-tick epoch covers one decline and recovery. Sunlight and
+        incoming plankton take turns.
+        A place can have a full supply while a different area is near its low.
+        Nearby leaves still share a limited supply of sunlight. Food already in
+        the water stays available.
+      </p>
+      <p id="epochAtlasGuide" hidden>
+        Open Environment in a live world. The sliders affect the whole ocean.
+        The curve shows the local supply as a fraction of its setting. The map
+        shows where the climate reduces supply now or in 6,000 ticks. Stronger
+        colors mean larger reductions. Dots always mark current residents.
+        Select a spot to move the camera and inspect the forecast there.
+      </p>
+      <p id="epochReturnGuide" hidden>
+        In Ecosystem, open Regions to compare continuous occupancy and local births.
+        Recolonization lists recent returns after a vacancy. Archipelago worlds
+        with bank records let you switch between named regions and habitat banks.
+        Banks are large, connected patches of rich water on the starting map,
+        ranked by area. Their boundaries
+        stay fixed as the seabed and climate change. A bank can span multiple
+        regions, so the two counts can include the same arrival.
+      </p>
+      <p id="epochReturnCriteria" hidden>
+        The first arrival can sprout from a seed, cross a boundary or be born
+        there. A local birth can come from any parent who stayed in the area
+        through the birth, or from a seed fertilized and released there since
+        settlement. Visit site shows the location at the current tick, even if
+        that population has since disappeared. In a recording, Watch return
+        starts playback just before the arrival if the recording includes
+        samples of both the vacancy and the new settlement.
+      </p>
       <p id="epochGuide" hidden>
         Each epoch lasts 12,000 ticks. Sunlight dims and recovers in one epoch.
         In the next, fewer wild plankton arrive, then their supply recovers.

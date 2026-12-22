@@ -1,6 +1,7 @@
 import { SOLAR_RULES } from '../full-sim/js/engine/solarBudget.mjs';
 
 export const EPOCH_RULES = SOLAR_RULES;
+export const REGIONAL_RULES = 176;
 export const EPOCH_LENGTH = 12000;
 const DECLINE = 7000;
 
@@ -22,7 +23,8 @@ export function epochAt(seed, tick, origin = 0) {
 
 export function effectiveLight(world) {
   const base = (world.controls?.light ?? 100) / 100;
-  return world.rules >= EPOCH_RULES ? base * epochAt(world.seed, world.tick, world.epochOrigin).light : base;
+  // Regional irradiance is sampled at the receiver by incidentLight.
+  return world.rules >= EPOCH_RULES && world.rules < REGIONAL_RULES ? base * epochAt(world.seed, world.tick, world.epochOrigin).light : base;
 }
 
 // The Ecosystem sparkline spans 1,800 ticks. Keep just the two previous
@@ -50,4 +52,15 @@ export function validEpochCensus(rows, rules, tick, origin = 0) {
     prev = when;
   }
   return true;
+}
+
+export function validEpochData({ epochOrigin, epochCensus, rules, tick, regionalStart }) {
+  if (rules >= REGIONAL_RULES && (!Number.isSafeInteger(tick) || tick < 0)) return false;
+  if (regionalStart !== undefined && (!(rules >= REGIONAL_RULES) || !Number.isSafeInteger(regionalStart) ||
+      regionalStart < (epochOrigin ?? 0) || regionalStart > tick + EPOCH_LENGTH ||
+      (regionalStart - (epochOrigin ?? 0)) % EPOCH_LENGTH !== 0)) return false;
+  if (rules >= REGIONAL_RULES && epochCensus !== undefined) return false;
+  return (epochOrigin === undefined ||
+    (rules >= EPOCH_RULES && Number.isSafeInteger(epochOrigin) && epochOrigin >= 0 && epochOrigin <= tick)) &&
+    validEpochCensus(epochCensus, rules, tick, epochOrigin);
 }

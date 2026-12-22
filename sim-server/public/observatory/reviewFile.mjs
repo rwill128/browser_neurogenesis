@@ -28,7 +28,7 @@ import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
 import { dimensions, MAX_HEADLESS_SCALE } from './dimensions.mjs';
-import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validDyePlane, validEpochData, validateReviewGeometry } from './viewPacket.mjs';
+import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validDyePlane, validRegionalReport, validEpochData, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
 // Each frame has independent gzip members for its description, two typed
@@ -58,6 +58,7 @@ export function identity(meta, fluid) {
     fluid.backend,
     ...(usesRhythm(meta.controller) ? [meta.controller] : []),
     ...(meta.epochOrigin !== undefined ? [meta.epochOrigin] : []),
+    ...(meta.regionalStart !== undefined ? ['regional', meta.regionalStart] : []),
   ];
 }
 
@@ -94,6 +95,7 @@ const metaKeys = new Set([
   'rules',
   'epochOrigin',
   'epochCensus',
+  'regionalStart',
   'founders',
   'fieldSize',
   'tick',
@@ -112,7 +114,7 @@ const metaKeys = new Set([
 function validate(packet, frame) {
   const { meta, fluid, counts: c, areas } = packet;
   check(Object.keys(meta).every((k) => metaKeys.has(k)));
-  check(validEpochData(meta));
+  check(validEpochData(meta) && validRegionalReport(packet));
   if (meta.controller !== undefined) check(usesRhythm(meta.controller) && meta.rules >= 147);
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);

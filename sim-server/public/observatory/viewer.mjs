@@ -98,11 +98,17 @@ import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
 import { overview, details, tune, clock } from './panels.mjs';
+import { REGIONAL_RULES } from './epochs.mjs';
 import { epochView } from './epochView.mjs';
 
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
-  const paintEpoch = epochView($, clock);
+  const paintEpoch = epochView($, clock, (x, y, detail) => {
+    camera.visit(x, y, detail);
+    dirty = true;
+    if (narrow.matches) togglePanel(false);
+  }, () => review);
+  $('epochScope').onchange = $('epochSelect').onchange = () => { dirty = true; };
   const plotJourney = journeyPlot($('journeyPlot'));
   const plotResponse = responsePlot($('responseTrace'));
   const plotFeeding = feedingWatch($('feedingTrace'));
@@ -1822,7 +1828,8 @@ export function mountViewer(source) {
       $('clock').dataset.tick = world.tick;
       $('clock').title = 'Tick ' + world.tick.toLocaleString() + ' · 60 ticks per simulated second';
       $('regionHere').textContent = world.regions.regionAt(camera.view.x, camera.view.y).name;
-      paintEpoch(world, page === 'tune' && !document.body.classList.contains('hide-panel'));
+      const panelVisible = !document.body.classList.contains('hide-panel');
+      paintEpoch(world, panelVisible && page === 'tune', camera.view, panelVisible && page === 'overview');
       const helpers = review ? null : world.fluid.helpers;
       const count = helpers ? helpers.drift + Number(helpers.flow) : 0;
       $('engine').textContent = review ? 'Recording · ' + (paused ? 'Paused' : speed + '×') :
@@ -1845,7 +1852,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal], [data-grip-trio])')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #epochReturns button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal], [data-grip-trio])')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
@@ -1880,7 +1887,8 @@ export function mountViewer(source) {
       world.tick.toLocaleString() +
       ' · ' +
       world.fluid.backend +
-      ' · ' + controllerNames[world.controller ?? 'neural'];
+      ' · ' + controllerNames[world.controller ?? 'neural'] +
+      (world.rules ? ' · rules ' + world.rules : '');
   }
   $('archive').onclick = async () => {
     if (review) return leaveRecording();
@@ -1889,12 +1897,12 @@ export function mountViewer(source) {
     $('fileStatus').textContent = '';
     $('writeWorld').disabled = true;
     $('openReview').disabled = true;
-    $('openEpochs').disabled = $('openWorld').disabled = true;
+    $('openRegional').disabled = $('openEpochs').disabled = $('openWorld').disabled = true;
     $('files').showModal();
     await syncClock();
     fileSummary();
     $('writeWorld').disabled = false;
-    $('openEpochs').disabled = $('openWorld').disabled = !!token;
+    $('openRegional').disabled = $('openEpochs').disabled = $('openWorld').disabled = !!token;
     $('openReview').disabled = !!token;
     recovery?.refresh();
   };
@@ -1931,7 +1939,8 @@ export function mountViewer(source) {
         $('fileStatus').textContent = 'Saved tick ' + tick.toLocaleString() + ' as ' + file;
         return;
       }
-      const tag = (world.controller ? '-' + world.controller : '') + (world.epochOrigin !== undefined ? '-epochs' : '');
+      const climate = world.rules >= REGIONAL_RULES ? '-regional' : world.epochOrigin !== undefined ? '-epochs' : '';
+      const tag = (world.controller ? '-' + world.controller : '') + climate;
       const name = 'neurogenesis-' + world.seed + tag + '-tick-' + world.tick + '.ngz';
       if (window.showSaveFilePicker) {
         const handle = await window.showSaveFilePicker({
@@ -1951,8 +1960,10 @@ export function mountViewer(source) {
       }
     });
   $('openWorld').onclick = () => $('loadFile').click();
+  $('openRegional').onclick = () => $('regionalFile').click();
   $('openEpochs').onclick = () => $('epochFile').click();
   $('loadFile').onchange = () => loadWorld($('loadFile'), false);
+  $('regionalFile').onchange = () => loadWorld($('regionalFile'), 'regional');
   $('epochFile').onchange = () => loadWorld($('epochFile'), true);
   function loadWorld(input, startEpochs) {
     if (token) return;
@@ -1963,7 +1974,7 @@ export function mountViewer(source) {
       await recovery.beforeReplace();
       await session.load(file, progress, startEpochs);
       recovery.reset();
-      restored(startEpochs ? 'Epochs begin at ' : undefined);
+      restored(startEpochs === 'regional' ? 'Regional copy at ' : startEpochs ? 'Epochs begin at ' : undefined);
     });
   }
 
@@ -2261,6 +2272,7 @@ export function mountViewer(source) {
       encounters.reset();
       contactWatch.reset();
       places.reset();
+      paintEpoch.reset();
       forms.reset();
       islets.reset();
       delete $('specimen').dataset.body;

@@ -2,6 +2,7 @@ import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 import { FOOD } from './displayGeometry.mjs';
 import { leadingSource } from './abundance.mjs';
 import { lightPercent } from './mapLight.mjs';
+import { climateFor } from './regionalClimate.mjs';
 import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs';
 
 export const LIGHT_FOOD_LAYER = 10;
@@ -162,9 +163,10 @@ function residentsIn(world, field, i, j) {
 
 // Packed water already includes the light control, sky and reef shadows.
 // A live world supplies the unshaded field.
-export function liveLight(world, i, light = lightPercent(world)) {
+export function liveLight(world, i, light = lightPercent(world), climate = climateFor(world)) {
   const { fluid, state, reefs } = world;
   let v = state.lightField[i] * light / 100;
+  if (climate) v *= climate.lightAtIndex(i);
   if (reefs?.light) v *= reefs.light.transmission(
     (i % fluid.size + .5) * fluid.scaleX, (Math.floor(i / fluid.size) + .5) * fluid.scaleY);
   return Math.max(0, Math.min(1, v));
@@ -174,7 +176,7 @@ export function liveLight(world, i, light = lightPercent(world)) {
 // by their overlap: neither axis spans an integer number of Light texels.
 function meanLight(world, x, y) {
   const n = world.fluid.size, packed = world.textures?.field;
-  const light = packed ? null : lightPercent(world);
+  const light = packed ? null : lightPercent(world), climate = packed ? null : climateFor(world);
   const left = x * n / world.width, top = y * n / world.height;
   const right = (x + foodWindow) * n / world.width, bottom = (y + foodWindow) * n / world.height;
   let sum = 0;
@@ -184,7 +186,7 @@ function meanLight(world, x, y) {
     for (let i = Math.floor(left); i < right; i++) {
       const dx = Math.min(i + 1, right) - Math.max(i, left);
       const k = row + (i + n) % n;
-      sum += dx * dy * (packed ? packed[4 * k] / 255 : liveLight(world, k, light));
+      sum += dx * dy * (packed ? packed[4 * k] / 255 : liveLight(world, k, light, climate));
     }
   }
   return sum / ((right - left) * (bottom - top));

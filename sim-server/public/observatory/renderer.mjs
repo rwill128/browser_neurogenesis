@@ -20,7 +20,8 @@ import { chart, images } from './viewImages.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
-import { lightPercent, waterDimmer } from './mapLight.mjs';
+import { lightByte, lightPercent, skyRaster, waterDimmer } from './mapLight.mjs';
+import { climateFor } from './regionalClimate.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
 import { showDyeEffects, dyeTints, showBoundDye, stainInk, stainHeight, canvasStain } from './chemistryView.mjs';
@@ -200,7 +201,18 @@ export function makeRenderer(canvas, fallbackSurface) {
     enhance = uniform('enhanceDye');
   const periodic = uniform('periodic');
   const hasFoodTrace = uniform('hasFoodTrace');
-  const dimmer = uniform('waterDimmer');
+  const dimmer = uniform('waterDimmer'), localSky = uniform('localSky');
+  const sky = skyRaster();
+  let skySize;
+  function uploadSky(pixels, n) {
+    gl.activeTexture(gl.TEXTURE0 + 7);
+    if (n === skySize)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      skySize = n;
+    }
+  }
   let frame, repeating = false;
   const tank = uniform('tank'), archipelago = uniform('archipelago');
   gl.enable(gl.BLEND);
@@ -224,7 +236,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     gl.uniform1i(uniform(name), slot);
   }
   // Give each sampler a complete texture even before the first use of its layer.
-  for (const [slot, name] of [[0, 'ecology'], [2, 'chemistry'], [3, 'abundanceMap']]) {
+  for (const [slot, name] of [[0, 'ecology'], [2, 'chemistry'], [3, 'abundanceMap'], [7, 'skyMap']]) {
     texture(slot, name, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   }
@@ -326,19 +338,19 @@ export function makeRenderer(canvas, fallbackSurface) {
           chemistry[j] = (state.depthField?.[i] ?? 0.5) * 255;
       } else if (!world.textures) {
         const plume = world.rules >= TRACE_RULES && fluid.foodTrace;
-        const light = lightPercent(world);
+        const light = lightPercent(world), climate = climateFor(world);
         for (let i = 0, j = 0; i < state.lightField.length; i++) {
           chemistry[j] = fluid.densityR[i];
           chemistry[j + 1] = fluid.densityG[i];
           chemistry[j + 2] = fluid.densityB[i];
           chemistry[j + 3] = (state.depthField?.[i] ?? 0.5) * 255;
-          field[j++] = (state.lightField[i] * 255 * light) / 100;
+          field[j++] = lightByte(state.lightField, i, light, climate);
           field[j++] = state.nutrientField[i] * 155;
           field[j++] = plume ? 255 * Math.sqrt(Math.sqrt(plume[i]))
             : fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
           field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
         }
-        world.reefs?.light?.shadeTexture(field, state.lightField, light, fluid);
+        world.reefs?.light?.shadeTexture(field, state.lightField, light, fluid, climate);
       }
       if (!depthOnly) gl.texSubImage2D(
         gl.TEXTURE_2D,
@@ -395,7 +407,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     if (!!frame !== repeating) {
       repeating = !!frame;
       gl.uniform1i(periodic, Number(repeating));
-      for (const slot of [0, 2, 3]) {
+      for (const slot of [0, 2, 3, 7]) {
         gl.activeTexture(gl.TEXTURE0 + slot);
         const wrap = repeating ? gl.REPEAT : gl.CLAMP_TO_EDGE;
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
@@ -407,7 +419,10 @@ export function makeRenderer(canvas, fallbackSurface) {
     gl.uniform4f(camera, x, y, z, (z * canvas.width) / w);
     gl.uniform2f(screen, w, h);
     gl.uniform1f(time, tick / 60);
-    if (layer === 0) gl.uniform1f(dimmer, waterDimmer(world));
+    if (layer === 0) {
+      gl.uniform1f(dimmer, waterDimmer(world));
+      gl.uniform1i(localSky, Number(sky(world, uploadSky)));
+    }
     gl.uniform1i(mode, layer);
     gl.uniform1i(hasFoodTrace, world.rules >= TRACE_RULES ? 1 : 0);
     gl.uniform1i(archipelago, world.habitat === 'archipelago' ? 1 : 0);
@@ -858,11 +873,12 @@ function paintMap(world, layer, pixels, boost, group) {
   const [r, g, b, endR, endG, endB] = ramps[layer];
   const packed = layer === 6 ? chemistry : textures?.field;
   const light = !packed && layer === 1 ? lightPercent(world) : null;
+  const climate = light === null ? null : climateFor(world);
   const channel = layer === 1 ? 0 : layer === 2 ? 1 : 3;
   for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
     let v;
     if (packed) v = packed[j + channel] / 255;
-    else if (layer === 1) v = liveLight(world, i, light);
+    else if (layer === 1) v = liveLight(world, i, light, climate);
     else if (layer === 2) v = (state.nutrientField[i] * 155) / 255;
     else if (layer === 3) v = (Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430) / 255;
     else v = state.depthField?.[i] ?? 0.5;
@@ -883,6 +899,18 @@ function simpleRenderer(canvas) {
   const shapeFor = makeShapeReader();
   const ctx = canvas.getContext('2d');
   let map, surface, image, lastWorld, lastLayer, lastVersion, lastGroup, lastBoost, frame;
+  const sky = skyRaster();
+  let clouds, wash, opacity;
+  function uploadSky(pixels, n) {
+    if (!clouds || clouds.width !== n) {
+      clouds = canvas.ownerDocument?.createElement('canvas') ?? new OffscreenCanvas(n, n);
+      clouds.width = clouds.height = n;
+      wash = clouds.getContext('2d');
+      opacity = wash.createImageData(n, n);
+    }
+    opacity.data.set(pixels);
+    wash.putImageData(opacity, 0, 0);
+  }
   function drawMap(world, layer, group, boost = false) {
     const heat = layer === ABUNDANCE_LAYER ? abundance(world, group) : null;
     const n = heat?.width ?? world.fluid.size;
@@ -907,13 +935,16 @@ function simpleRenderer(canvas) {
       lastLayer = layer;
       lastVersion = version;
     }
-    if (!frame) return ctx.drawImage(map, 0, 0, world.width, world.height);
+    drawRaster(world, map, n, h);
+  }
+  function drawRaster(world, raster, n, h) {
+    if (!frame) return ctx.drawImage(raster, 0, 0, world.width, world.height);
     // A repeating pattern filters across the map seam instead of drawing
     // two separately antialiased tile edges with a gap between them.
     const sx = world.width / n, sy = world.height / h;
     ctx.save();
     ctx.scale(sx, sy);
-    ctx.fillStyle = ctx.createPattern(map, 'repeat');
+    ctx.fillStyle = ctx.createPattern(raster, 'repeat');
     ctx.fillRect(frame.left / sx - 1, frame.top / sy - 1,
       (frame.right - frame.left) / sx + 2, (frame.bottom - frame.top) / sy + 2);
     ctx.restore();
@@ -973,6 +1004,8 @@ function simpleRenderer(canvas) {
     if (dim) {
       ctx.fillStyle = `rgba(0,0,0,${dim})`;
       ctx.fillRect(x - w/(2*z), y - h/(2*z), w/z, h/z);
+    } else if (layer === 0 && sky(world, uploadSky)) {
+      drawRaster(world, clouds, clouds.width, clouds.height);
     }
     function disk(item, r, color) {
       ctx.fillStyle = color;

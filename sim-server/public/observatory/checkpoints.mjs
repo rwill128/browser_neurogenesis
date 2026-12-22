@@ -1,4 +1,4 @@
-import { EPOCH_RULES, epochAt, noteEpoch, validEpochCensus } from './epochs.mjs';
+import { EPOCH_RULES, REGIONAL_RULES, epochAt, noteEpoch, validEpochData } from './epochs.mjs';
 import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
 import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, validEyePlan, validEyeRelease, validEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
@@ -163,6 +163,11 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     ...(w.rules > 1 ? { rules: w.rules } : {}),
     ...(w.epochOrigin !== undefined && { epochOrigin: w.epochOrigin }),
     ...(w.epochCensus && { epochCensus: w.epochCensus }),
+    ...(w.regionalStart !== undefined && { regionalStart: w.regionalStart }),
+    ...(w.rules >= REGIONAL_RULES && {
+      recolonization: checkpoint.recolonizationSnapshot(),
+      bankRecolonization: checkpoint.bankRecolonizationSnapshot(),
+    }),
     seed: w.seed,
     habitat: w.habitat,
     scale: w.scale,
@@ -429,10 +434,23 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         h.history.length <= 121,
     );
     check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
-    if (h.epochOrigin !== undefined)
-      check(h.rules >= EPOCH_RULES && bounded(h.epochOrigin, h.world.tick));
-    check(validEpochCensus(h.epochCensus, h.rules, h.world.tick, h.epochOrigin));
-    if (startEpochs) {
+    check(validEpochData({ rules: h.rules, tick: h.world.tick, epochOrigin: h.epochOrigin,
+      epochCensus: h.epochCensus, regionalStart: h.regionalStart }));
+    check((h.rules >= REGIONAL_RULES) === (h.recolonization !== undefined));
+    if (h.bankRecolonization !== undefined) check(h.rules >= REGIONAL_RULES && h.habitat === 'archipelago');
+    if (startEpochs === 'regional') {
+      if (h.rules !== EPOCH_RULES - 1 && h.rules !== EPOCH_RULES)
+        throw new Error('Choose a rules 174 or 175 save. Newer worlds already have regional climates.');
+      check(bounded(h.world.tick, Number.MAX_SAFE_INTEGER));
+      if (h.rules === EPOCH_RULES) {
+        // Keep the existing local solar budget. Complete an ongoing global
+        // decline and recovery before starting the first staggered epoch.
+        const phase = epochAt(h.seed, h.world.tick, h.epochOrigin);
+        h.regionalStart = h.world.tick === phase.start ? phase.start : phase.end;
+        delete h.epochCensus;
+      } else h.epochOrigin = h.world.tick;
+      h.rules = REGIONAL_RULES;
+    } else if (startEpochs) {
       // The two formats have identical anatomy, history and solver state.
       // An ordinary load, background handoff or recovery never upgrades.
       if (h.rules !== EPOCH_RULES - 1)
@@ -951,6 +969,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     checkpoint.setSurvey(h.divergence);
     check(decode.decode(await input.frame(128)) === h.version);
     await input.finish();
+    if (h.rules >= REGIONAL_RULES) checkpoint.restoreRecolonization(h.recolonization, h.bankRecolonization);
     if (w.epochCensus) noteEpoch(w, epochAt(w.seed, w.tick, w.epochOrigin));
     onProgress(1);
     if (captureReview) {

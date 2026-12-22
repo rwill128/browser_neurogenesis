@@ -1,3 +1,4 @@
+import { lightByte } from './mapLight.mjs';
 import { binRuns, wrap, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { DIFFUSE_LIGHT as DIFFUSE } from '../full-sim/js/engine/canopy.mjs';
 
@@ -96,7 +97,7 @@ export function createReefLight(rocks, width, height, periodic = false) {
   // The viewer samples the continuous field at cell centres. Touch only
   // projected footprints. Use the original incident values before 8-bit
   // clamping so overlapping shadows and sliders above 100% remain correct.
-  function shadeTexture(field, incident, light, fluid) {
+  function shadeTexture(field, incident, light, fluid, climate) {
     const { size: n, scaleX: sx, scaleY: sy } = fluid;
     for (let i = 0; i < 4 * rocks.length; i += 4) {
       const x = projected[i],
@@ -117,7 +118,7 @@ export function createReefLight(rocks, width, height, periodic = false) {
           const factor = transmit(periodic ? wrapDelta(dx, width) : dx, periodic ? wrapDelta(dy, height) : dy, projected[i + 2]);
           if (factor === 1) continue;
           const k = row * n + col;
-          field[4 * k] = Math.min(field[4 * k], ((incident[k] * 255 * light) / 100) * factor);
+          field[4 * k] = Math.min(field[4 * k], lightByte(incident, k, light, climate) * factor);
         }
       }
     }

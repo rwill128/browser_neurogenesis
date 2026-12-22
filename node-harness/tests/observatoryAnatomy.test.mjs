@@ -87,7 +87,13 @@ function painted(world, body, layer = 0, z = 8, focus = body) {
       if (arc) marks.push({ arc, color: this.fillStyle });
     },
   };
-  const renderer = makeRenderer({ width: 600, height: 440, getContext: (k) => (k === '2d' ? ctx : null) });
+  // Regional light is a separate raster beneath the anatomy being measured.
+  ctx.createPattern = () => ({});
+  const ownerDocument = { createElement: () => ({ getContext: () => ({
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {},
+  }) }) };
+  const renderer = makeRenderer({ ownerDocument, width: 600, height: 440, getContext: (k) => (k === '2d' ? ctx : null) });
   renderer.draw(world, { ...body.getAveragePosition(), w: 600, h: 440, z }, layer, focus);
   assert.equal(stack.length, 0);
   return marks;

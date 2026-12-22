@@ -79,6 +79,8 @@ uniform vec4 camera;
 uniform vec2 tank;
 uniform float time;
 uniform float waterDimmer;
+uniform sampler2D skyMap;
+uniform bool localSky;
 uniform int layer;
 uniform bool detailMap;
 uniform bool archipelago;
@@ -151,7 +153,7 @@ vec3 water() {
                      : .55*n+.30*noise(p*2.4+n)+.15*noise(p*5.2-n);
   // Dim only ambient water and relief. The red channel already measures
   // irradiance including the current sky, manual controls and reef shadows.
-  float ambient = layer==0 ? 1.-waterDimmer : 1.;
+  float ambient = layer==0 ? 1.-(localSky ? texture(skyMap,uv).a : waterDimmer) : 1.;
   vec3 col=(vec3(.013,.031,.071)+vec3(.012,.076,.115)*fog)*ambient;
   col+=vec3(.001,.067,.070)*field.r*field.g;
   col+=vec3(.037,.019,.081)*smoothstep(.3,.78,1.-field.r)*ambient;

@@ -1,3 +1,4 @@
+import { SOLAR_RULES } from './solarBudget.mjs';
 import { PERIODIC_RULES, wrap } from './topology.mjs';
 /**
  * Shared world-step pipeline used by both browser and node harnesses.
@@ -1410,6 +1411,10 @@ export function stepWorld(state, dt, options = {}) {
         spawnParticle(state, runtimeConfig, ParticleClass, rng);
         runtimeConfig.particleEmissionDebt -= 1;
       }
+      // A full pool spills any missed arrivals. Clearing space later must
+      // not release a backlog of food during a shortage.
+      if (runtimeConfig.EVOLUTION_RULES >= SOLAR_RULES && runtimeConfig.particleEmissionDebt >= 1)
+        runtimeConfig.particleEmissionDebt %= 1;
     }
   }
   stepTiming.particlesMs += (now() - t0);

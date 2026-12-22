@@ -99,7 +99,7 @@ export function installSimulationWorker(port, recoveryOptions) {
         } else {
           const next = op === 'start'
             ? await createBasin(message.options)
-            : await loadStream(message.file.stream(), progress(id), { maxScale });
+            : await loadStream(message.file.stream(), progress(id), { maxScale, startEpochs: message.startEpochs });
           if (op === 'load' && message.expected) {
             const expected = message.expected;
             if (next.tick < expected.start || (expected.tick !== undefined && next.tick !== expected.tick) ||

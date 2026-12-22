@@ -98,9 +98,11 @@ import { makeRenderer } from './renderer.mjs';
 import { createCamera } from './camera.mjs';
 import { installIcons, icon } from './icons.mjs';
 import { overview, details, tune, clock } from './panels.mjs';
+import { epochView } from './epochView.mjs';
 
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
+  const paintEpoch = epochView($, clock);
   const plotJourney = journeyPlot($('journeyPlot'));
   const plotResponse = responsePlot($('responseTrace'));
   const plotFeeding = feedingWatch($('feedingTrace'));
@@ -1820,6 +1822,7 @@ export function mountViewer(source) {
       $('clock').dataset.tick = world.tick;
       $('clock').title = 'Tick ' + world.tick.toLocaleString() + ' · 60 ticks per simulated second';
       $('regionHere').textContent = world.regions.regionAt(camera.view.x, camera.view.y).name;
+      paintEpoch(world, page === 'tune' && !document.body.classList.contains('hide-panel'));
       const helpers = review ? null : world.fluid.helpers;
       const count = helpers ? helpers.drift + Number(helpers.flow) : 0;
       $('engine').textContent = review ? 'Recording · ' + (paused ? 'Paused' : speed + '×') :
@@ -1886,12 +1889,12 @@ export function mountViewer(source) {
     $('fileStatus').textContent = '';
     $('writeWorld').disabled = true;
     $('openReview').disabled = true;
-    $('openWorld').disabled = true;
+    $('openEpochs').disabled = $('openWorld').disabled = true;
     $('files').showModal();
     await syncClock();
     fileSummary();
     $('writeWorld').disabled = false;
-    $('openWorld').disabled = !!token;
+    $('openEpochs').disabled = $('openWorld').disabled = !!token;
     $('openReview').disabled = !!token;
     recovery?.refresh();
   };
@@ -1928,7 +1931,7 @@ export function mountViewer(source) {
         $('fileStatus').textContent = 'Saved tick ' + tick.toLocaleString() + ' as ' + file;
         return;
       }
-      const tag = world.controller ? '-' + world.controller : '';
+      const tag = (world.controller ? '-' + world.controller : '') + (world.epochOrigin !== undefined ? '-epochs' : '');
       const name = 'neurogenesis-' + world.seed + tag + '-tick-' + world.tick + '.ngz';
       if (window.showSaveFilePicker) {
         const handle = await window.showSaveFilePicker({
@@ -1948,18 +1951,21 @@ export function mountViewer(source) {
       }
     });
   $('openWorld').onclick = () => $('loadFile').click();
-  $('loadFile').onchange = () => {
+  $('openEpochs').onclick = () => $('epochFile').click();
+  $('loadFile').onchange = () => loadWorld($('loadFile'), false);
+  $('epochFile').onchange = () => loadWorld($('epochFile'), true);
+  function loadWorld(input, startEpochs) {
     if (token) return;
-    const file = $('loadFile').files[0];
-    $('loadFile').value = '';
+    const file = input.files[0];
+    input.value = '';
     if (!file) return;
     fileJob('Loading', async (progress) => {
       await recovery.beforeReplace();
-      await session.load(file, progress);
+      await session.load(file, progress, startEpochs);
       recovery.reset();
-      restored();
+      restored(startEpochs ? 'Epochs begin at ' : undefined);
     });
-  };
+  }
 
   $('openReview').onclick = () => $('reviewFile').click();
   $('reviewFile').onchange = () => {
@@ -2272,7 +2278,7 @@ export function mountViewer(source) {
   }
   function prepareLink() {
     document.body.classList.add('linked');
-    for (const id of ['speed', 'restart', 'reseed', 'openWorld', 'recordings', 'research']) if ($(id)) $(id).hidden = true;
+    for (const id of ['speed', 'restart', 'reseed', 'openWorld', 'epochImport', 'recordings', 'research']) if ($(id)) $(id).hidden = true;
     $('habitat').disabled = true;
     $('runner').hidden = false;
     $('runner').title = 'Linked to a local runner. Closing this tab leaves its clock unchanged.';

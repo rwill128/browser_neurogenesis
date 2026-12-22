@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { foodLightAudit } from '../../scripts/audit-food-light.mjs';
+import { EPOCH_RULES, epochAt } from '../../sim-server/public/observatory/epochs.mjs';
 
 const animal = (id, x, tick) => ({
   id, observation: { tick, path: { x, y: 40 } },
@@ -38,6 +39,20 @@ test('incident light includes shade and particle density excludes detritus and d
   assert.equal(row.shelf.plankton.rWithLight, -1);
   assert.equal(row.shelf.visible.rWithLight, null);
   assert.equal(row.total.direct, 0);
+});
+
+test('a sun trough changes shelf exposure independently of observed food counts', () => {
+  const w = scene();
+  w.rules = EPOCH_RULES;
+  w.seed = 1321;
+  w.controls.light = 80;
+  const phase = epochAt(w.seed, 0);
+  w.tick = phase.trough;
+  const sun = .8 * epochAt(w.seed, w.tick).light;
+  const read = () => foodLightAudit(w, { foodCut: 1, boxes: true }).report().boxes.map(b => [b.light, b.plankton, b.group]);
+  assert.deepEqual(read(), [[.25 * sun, 1, 'dimRich'], [sun, 0, 'dimPoor']]);
+  w.tick = epochAt(w.seed, phase.end).trough;
+  assert.deepEqual(read(), [[.2, 1, 'dimRich'], [.8, 0, 'brightPoor']]);
 });
 
 test('attribute gains before movement, retaining final income on death and separating germination', () => {

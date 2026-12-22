@@ -8,6 +8,7 @@ import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { createBasin, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
 import { CURRENT_RULES } from '../sim-server/public/observatory/dimensions.mjs';
+import { effectiveLight } from '../sim-server/public/observatory/epochs.mjs';
 import { FOOD_LIGHT_RULES } from '../sim-server/public/observatory/foodLight.mjs';
 import { rootingLight } from '../sim-server/public/observatory/seedTravel.mjs';
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
@@ -27,7 +28,8 @@ const location = (w, b) => depthBand(w.state.depthField[index(w.fluid, b.observa
 // Snapshot only. Reproduction also needs reserves, time, physical clearance
 // and other conditions. A low light requirement is the best case for a seed.
 export function depthCensus(w) {
-  const { state, fluid, controls } = w;
+  const { state, fluid } = w;
+  const sky = effectiveLight(w);
   const { depthField, lightField, nutrientField } = state;
   const minN = config.REPRO_RESOURCE_MIN_NUTRIENT, minL = rootingLight(0);
   const rows = byBand(() => ({
@@ -38,7 +40,7 @@ export function depthCensus(w) {
     const y = (j + .5) * fluid.scaleY;
     for (let k = 0; k < fluid.size; k++) {
       const i = fluid.IX(k, j);
-      const light = incidentLight(fluid, lightField[i], (k + .5) * fluid.scaleX, y) * controls.light / 100;
+      const light = incidentLight(fluid, lightField[i], (k + .5) * fluid.scaleX, y) * sky;
       const n = nutrientField[i], r = rows[depthBand(depthField[i])];
       r.cells++;
       r.meanLight += light;
@@ -241,7 +243,7 @@ export function offshoreVisits(w, id) {
     }
     const { x, y, length } = b.observation.path;
     const i = index(w.fluid, { x, y });
-    const light = incidentLight(w.fluid, w.state.lightField[i], x, y) * w.controls.light / 100;
+    const light = incidentLight(w.fluid, w.state.lightField[i], x, y) * effectiveLight(w);
     if (!visit) {
       initial = { length, light: b.energyGainedFromPhotosynthesis, eating: b.energyGainedFromEating,
         seeds: b.observation.seedIntake ?? 0, prey: b.energyGainedFromPredation,

@@ -159,7 +159,7 @@ export function openSession(source, onFrame, onError, onRecovery) {
     get supportsAncestry() { return supportsAncestry; },
     pinAncestry: () => census('pinAncestry'),
     clearAncestry: () => census('clearAncestry'),
-    load: (file, progress) => request({ op: 'load', file }, progress),
+    load: (file, progress, startEpochs = false) => request({ op: 'load', file, startEpochs }, progress),
     resumeLocal: (file, expected, parallel, progress) =>
       request({ op: 'load', file, expected, parallel }, progress),
     listRecovery: () => request({ op: 'listRecovery' }),

@@ -138,6 +138,7 @@
         <div id="readout">
           <span class="lamp"></span><span id="clock">00:00</span><span class="slash"></span
           ><span id="seedLabel"></span><span class="slash"></span><span id="regionHere"></span>
+          <span id="epochReadout" hidden></span>
         </div>
         <button id="viewMode" class="float" aria-label="View layers" aria-controls="layers" aria-expanded="false">
           <i data-icon="layers"></i><span>Natural</span><i data-icon="down"></i>
@@ -572,6 +573,28 @@
           <div id="tune" class="block" hidden>
             <h2>Environment</h2>
             <p>Change the conditions for every living lineage. The effects accumulate over time.</p>
+            <section id="epoch" aria-labelledby="epochTitle" hidden>
+              <div class="sectionhead"><h3 id="epochTitle"></h3><span id="epochMinimum"></span></div>
+              <div id="epochForecast">
+                <svg viewBox="0 0 224 40" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M0 4H224M0 36H224" stroke="#293646" />
+                  <path id="epochCurve" fill="none" stroke="currentColor" stroke-width="1.75" />
+                  <circle id="epochNow" r="3.5" fill="currentColor" stroke="#0a1420" />
+                </svg>
+                <div class="sectionhead"><span id="epochNext"></span><span id="epochTick"></span></div>
+              </div>
+              <table aria-label="Global supply during this epoch">
+                <thead><tr><td></td><th scope="col">Setting</th><th scope="col">Now</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Sunlight</th><td id="epochBaseLight"></td><td id="epochLight"></td></tr>
+                  <tr><th scope="row">New plankton</th><td id="epochBaseFood"></td><td id="epochFood"></td></tr>
+                </tbody>
+              </table>
+              <table id="epochHistory" aria-label="Organisms alive at the start, supply low and recovery of each epoch" hidden>
+                <thead><tr><th scope="col">Living</th><th scope="col">Start</th><th scope="col">Low</th><th scope="col">End</th></tr></thead>
+                <tbody id="epochRows"></tbody>
+              </table>
+            </section>
             <div id="settings"></div>
             <button id="resetSettings" class="secondary">Restore habitat settings</button>
             <section id="research">
@@ -651,6 +674,12 @@
       <button id="openWorld" class="secondary">Load a world…</button>
       <input id="loadFile" type="file" accept=".ngz,application/gzip" hidden />
       <p id="fileHelp">Resume with the same organisms, memories, water and dormant seeds. A checkpoint can be several hundred megabytes. Loading a file replaces this world and starts paused.</p>
+      <details id="epochImport">
+        <summary>Try epochs on a saved world</summary>
+        <p>Choose a rules 174 save to open a separate copy. Light and plankton start at your current settings. Nearby leaves gradually begin sharing sunlight over the next 3,000 ticks. The original file stays unchanged.</p>
+        <button id="openEpochs" class="secondary">Load a copy with epochs…</button>
+        <input id="epochFile" type="file" accept=".ngz,application/gzip" hidden />
+      </details>
       <div id="recordings">
         <button id="openReview" class="secondary">Open recording…</button>
         <input id="reviewFile" type="file" accept=".ngv" multiple hidden />
@@ -1119,6 +1148,20 @@
     <dialog id="help">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
       <h2>Field guide</h2>
+      <p id="epochGuide" hidden>
+        Each epoch lasts 12,000 ticks. Sunlight dims and recovers in one epoch.
+        In the next, fewer wild plankton arrive, then their supply recovers.
+        Food already in the water can still be eaten. Nearby chloroplasts share a
+        limited supply of light each tick, so crowding can cut energy intake even
+        in bright water. The arrow beside the clock
+        shows the changing supply on the same scale as its slider. In a live world,
+        open Environment to see when supply will bottom out or return to your setting.
+        The dot marks the current moment on the curve. After the first low,
+        Living compares population counts at the start, the supply low and
+        the end of each recent epoch. The time beside each resource is the
+        start of that epoch. In Natural view the water
+        darkens as sunlight fades while organisms and dyes keep their colors.
+      </p>
       <p id="adaptiveGuide" hidden>
         This world uses adaptive rhythms. Each creature inherits a movement pattern that can work
         without a brain. Neural control can evolve to adjust that rhythm through experience.
@@ -2883,7 +2926,7 @@
         change in the animal’s reserve.
       </p>
       <p>
-        The Light map shows sunlight over the terrain and the shadows of rocks.
+        Light and Light &amp; food show sunlight over the terrain and the shadows of rocks.
         Watch a drifting rock uncover the water behind it. The moving
         shade affects vision, photosynthesis and whether a seed can sprout.
       </p>

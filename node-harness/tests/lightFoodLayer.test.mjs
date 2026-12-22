@@ -6,6 +6,7 @@ import { packView, unpackDisplay, unpackRecording, unpackView } from '../../sim-
 import { ABUNDANCE_LAYER, abundance } from '../../sim-server/public/observatory/abundance.mjs';
 import { LIGHT_FOOD_LAYER, foodDensity, lightFoodRaster, sampleLightFood } from '../../sim-server/public/observatory/lightFoodLayer.mjs';
 import { abundanceKey } from '../../sim-server/public/observatory/abundanceKey.mjs';
+import { EPOCH_RULES, epochAt } from '../../sim-server/public/observatory/epochs.mjs';
 
 const point = (x, y, life = 1) => ({ pos: { x, y }, size: 1, life });
 const resident = (x, y, light = 0, food = 0, prey = 0) => ({
@@ -198,6 +199,76 @@ test('same-tick seeks refresh resident counts without opening archived body geom
 const camera = { x: 300, y: 220, w: 600, h: 440, z: 1 };
 const noop = () => {};
 const mock = methods => new Proxy(methods, { get: (o, key) => o[key] ?? noop });
+
+test('sun scarcity reaches the live sky, map packets and survey once, including under reefs', async t => {
+  const w = await createBasin({ gpu: false, seed: 1321, rules: EPOCH_RULES });
+  t.after(() => w.dispose());
+  const { trough } = epochAt(w.seed, 0);
+  const sun = epochAt(w.seed, trough).light;
+  w.epochOrigin = 14300;
+  w.epochCensus = [[w.epochOrigin, w.population.length]];
+  w.tick = w.epochOrigin + trough;
+  assert.ok(sun > 0 && .875 * 1.6 * sun < 1);
+  w.controls.light = 160;
+  w.state.lightField.fill(.875);
+  const packet = packView(w).packet, view = unpackDisplay(packet);
+  const { size, scaleX, scaleY } = w.fluid;
+  let shadows = 0;
+  for (let i = 0; i < size * size; i++) {
+    const x = (i % size + .5) * scaleX, y = (Math.floor(i / size) + .5) * scaleY;
+    const through = w.reefs.light.transmission(x, y);
+    if (through < 1) shadows++;
+    assert.equal(view.textures.field[i * 4], Math.round(255 * .875 * 1.6 * sun * through));
+  }
+  assert.ok(shadows > 0);
+  const sample = sampleLightFood(w, 0, 0).light;
+  assert.ok(sample > 0 && sample <= .875 * 1.6 * sun + 1e-10);
+  for (const copy of [view, unpackView(packet), unpackRecording(packet)]) {
+    assert.equal(copy.epochOrigin, w.epochOrigin);
+    assert.deepEqual(copy.epochCensus, w.epochCensus);
+    assert.equal(copy.controls.light, 160);
+    assert.ok(Math.abs(sample - sampleLightFood(copy, 0, 0).light) <= .5 / 255);
+  }
+
+  // The direct WebGL path builds its own plane. Switching from a recording
+  // to an older world reuses the shader, but the older sky must stay clear.
+  const planes = [], dimming = [];
+  const gl = mock({
+    NO_ERROR: 0, getError: () => 0, getParameter: () => 2048,
+    getShaderParameter: () => true, getProgramParameter: () => true,
+    getUniformLocation: (_, name) => name,
+    uniform1f(name, value) { if (name === 'waterDimmer') dimming.push(value); },
+    texSubImage2D(...args) { planes.push(args.at(-1).slice()); },
+  });
+  const { draw } = makeRenderer({ width: 600, height: 440, getContext: () => gl });
+  for (const source of [w, view, { ...w, rules: EPOCH_RULES - 1 }])
+    draw(source, camera, 0, null, null, null, 0, false, true);
+  assert.deepEqual(planes[0], view.textures.field);
+  assert.deepEqual(planes[2], view.textures.field);
+  assert.ok(dimming[0] > 0 && dimming[0] === dimming[1]);
+  assert.equal(dimming[2], 0);
+  const through = w.reefs.light.transmission(scaleX / 2, scaleY / 2);
+  assert.equal(planes[4][0], Math.min(255, Math.round(255 * .875 * 1.6 * through)));
+
+  const reds = [];
+  const ctx = mock({
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h) }),
+    putImageData: ({ data }) => reds.push(data[0]),
+  });
+  const canvas = makeRenderer({
+    width: 600, height: 440, getContext: kind => kind === '2d' ? ctx : null,
+    ownerDocument: { createElement: () => ({ getContext: () => ctx }) },
+  });
+  for (const source of [w, view]) canvas.draw(source, camera, 1, null, null, null, 0, false, true);
+  assert.equal(reds[0], Math.round(8 + 120 * .875 * 1.6 * sun * through));
+  assert.equal(reds[1], Math.round(8 + 120 * view.textures.field[0] / 255));
+  const { epochOrigin, epochCensus, ...meta } = packet.meta;
+  assert.throws(() => unpackDisplay({ ...packet, meta: { ...meta, epochCensus } }), /epoch origin/);
+  assert.throws(() => unpackDisplay({ ...packet, meta: { ...meta, epochOrigin: w.tick + 1 } }), /epoch origin/);
+  unpackDisplay({ ...packet, meta }, view);
+  assert.equal(view.epochOrigin, undefined);
+  assert.equal(view.epochCensus, undefined);
+});
 
 test('the shared survey draws split square edges, zooms to that sample, then allows organism picks', () => {
   const w = {

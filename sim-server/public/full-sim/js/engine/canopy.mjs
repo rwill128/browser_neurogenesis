@@ -1,3 +1,4 @@
+import { createSolarBudget, SOLAR_RULES } from './solarBudget.mjs';
 import { NodeType } from '../classes/constants.js';
 import { binRuns, wrap, wrapDelta } from './topology.mjs';
 
@@ -27,14 +28,16 @@ function coverage(x, y, invRadius2) {
 
 // A sparse bin index. Reuse backing stores and clear only bins that actually
 // contained a shadow last tick. No rasterization, global sweep or GPU readback.
-export function createCanopy(width, height) {
+export function createCanopy(width, height, limited = false) {
   const stride = Math.ceil(width / SIDE);
   const head = new Int32Array(stride * Math.ceil(height / SIDE));
   const touched = [], runs = [], sources = [];
+  const solar = limited ? createSolarBudget(width, height, sources) : null;
   let tiles = 0, count = 0, links = 0;
   let shapes = new Float64Array(256), entries = new Int32Array(512);
 
-  function reset() {
+  function reset(competition) {
+    solar?.reset(count, competition);
     for (let i = 0; i < tiles; ++i) head[touched[i]] = 0;
     for (let i = 0; i < count; ++i) sources[i] = null;
     tiles = count = links = 0;
@@ -42,6 +45,7 @@ export function createCanopy(width, height) {
 
   function add(source, x, y, radius) {
     if (!(radius > 0 && Number.isFinite(x + y + radius))) return;
+    solar?.add(source, count, x, y, radius);
     const shift = Math.SQRT2 * radius;
     x = wrap(x + shift, width);
     y = wrap(y + shift, height);
@@ -95,7 +99,7 @@ export function createCanopy(width, height) {
     }
     return depth ? DIFFUSE_LIGHT + (incident - DIFFUSE_LIGHT) * 2 ** (-depth / UNIT) : incident;
   }
-  return { width, height, add, reset, transmission };
+  return { width, height, add, reset, transmission, solar };
 }
 
 // Point identity is used only for excluding the receiver. Geometries and
@@ -109,9 +113,10 @@ export function prepareCanopy(fluid, config) {
     return;
   }
   let canopy = fluid.canopy;
-  if (!canopy || canopy.width !== width || canopy.height !== height)
-    canopy = fluid.canopy = createCanopy(width, height);
-  else canopy.reset();
+  const limited = rules >= SOLAR_RULES;
+  if (!canopy || canopy.width !== width || canopy.height !== height || !!canopy.solar !== limited)
+    canopy = fluid.canopy = createCanopy(width, height, limited);
+  canopy.reset(config.solarCompetition);
   return canopy;
 }
 

@@ -18,6 +18,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { createBasin } from '../sim-server/public/observatory/world.mjs';
 import { CURRENT_RULES } from '../sim-server/public/observatory/dimensions.mjs';
+import { effectiveLight } from '../sim-server/public/observatory/epochs.mjs';
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 
@@ -89,6 +90,7 @@ export function foodLightAudit(w, options = {}) {
 
   function measure() {
     const dt = w.tick - lastSample || 1;
+    const sky = effectiveLight(w);
     lastSample = w.tick;
     samples++;
     for (let j = 0; j < size; j++) {
@@ -98,7 +100,7 @@ export function foodLightAudit(w, options = {}) {
         if (state.depthField[i] > maxDepth) continue;
         const x = (k + .5) * scaleX, b = bins[index(x, y)];
         b.shelf += dt;
-        b.light += dt * incidentLight(fluid, state.lightField[i], x, y) * (w.controls.light / 100);
+        b.light += dt * incidentLight(fluid, state.lightField[i], x, y) * sky;
       }
     }
     let particles = 0, plankton = 0;

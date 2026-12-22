@@ -285,6 +285,28 @@ main {
 #clock {
   color: #e3eef5;
 }
+#readout:has(#epochReadout:not([hidden])) {
+  max-width: calc(100% - 200px);
+  white-space: nowrap;
+}
+#readout:has(#epochReadout:not([hidden])) #regionHere {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#epochReadout {
+  border-left: 1px solid #364553;
+  padding-left: 11px;
+}
+:is(#epochReadout, #epoch, #epochHistory th)[data-source="light"] { --epoch-color: #ffd376; }
+:is(#epochReadout, #epoch, #epochHistory th)[data-source="food"] { --epoch-color: #89e6cf; }
+#epochReadout, #epoch h3, #epoch svg { color: var(--epoch-color); }
+@media (max-width: 480px) {
+  #readout:has(#epochReadout:not([hidden])) :is(#seedLabel, #clock + .slash) { display: none; }
+  #epochReadout { padding-left: 8px; }
+}
+@media (max-width: 375px) {
+  #readout:has(#epochReadout:not([hidden])) { gap: 5px; padding-inline: 6px; max-width: calc(100% - 168px); }
+}
 .lamp {
   border-radius: 50%;
   width: 7px;
@@ -725,6 +747,26 @@ h3 {
   margin: 21px 0 9px;
   font-weight: 550;
 }
+#epoch {
+  border-block: 1px solid var(--edge);
+  padding: 12px 0;
+  font-size: 12px;
+}
+#epoch h3 { margin: 0; }
+#epoch svg { display: block; width: 100%; height: 40px; margin: 7px 0; overflow: visible; }
+#epoch .sectionhead { flex-wrap: wrap; gap: 0 8px; color: #d4deea; }
+#epochMinimum, #epochTick { color: var(--dim); font: 11px var(--mono); }
+#epoch table { width: 100%; border-collapse: collapse; margin-top: 9px; }
+#epoch :is(th, td) { padding: 2px 0; text-align: right; font-weight: 500; }
+#epoch thead { color: var(--dim); font-size: 11px; }
+#epoch tbody th, #epochHistory thead th:first-child { text-align: left; }
+#epochHistory thead th { padding-top: 9px; border-top: 1px solid var(--edge); }
+#epochHistory tbody th { font-variant-numeric: tabular-nums; }
+#epochHistory tbody th[data-source] { color: var(--epoch-color); }
+#epoch td { font: 12px var(--mono); }
+#epoch td:nth-child(2) { color: var(--dim); }
+#epoch[data-source="light"] #epochLight,
+#epoch[data-source="food"] #epochFood { color: var(--epoch-color); }
 #settings label {
   display: block;
   margin: 21px 0;
@@ -1982,24 +2024,25 @@ dialog select,
 }
 
 #archive.recovering { color: var(--mint); }
+#epochImport { margin: 0 0 14px; }
 #recovery {
   margin: 15px 0 6px;
   padding: 13px 0 5px;
   border-top: 1px solid #2e3c4f;
 }
-#recovery summary {
+#epochImport summary, #recovery summary {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
-#recovery summary::marker { color: #879cb8; }
+#epochImport summary::marker, #recovery summary::marker { color: #879cb8; }
 #recoveryState {
   color: var(--mint);
   float: right;
   font-size: 12px;
   margin-top: 2px;
 }
-#recovery p { font-size: 12px; line-height: 1.55; margin: 8px 0; }
+#epochImport p, #recovery p { font-size: 12px; line-height: 1.55; margin: 8px 0; }
 #recoveryPrivacy { color: #c0cbd9; }
 #recoveryControls, #recoveryList article div { display: flex; gap: 8px; }
 #recoveryList article {

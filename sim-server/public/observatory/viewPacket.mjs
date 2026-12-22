@@ -1,4 +1,6 @@
 import { checkWearDetail } from './renewalView.mjs';
+import { lightPercent } from './mapLight.mjs';
+import { EPOCH_RULES, validEpochCensus } from './epochs.mjs';
 import { checkGrowthVisits } from './growthRoute.mjs';
 import { RETURN_RULES, returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
 import { checkMountDetail } from './mountView.mjs';
@@ -328,7 +330,7 @@ const cachedDepth = new WeakMap();
 function writeFields(world, { field, chemistry, labels }) {
   const { lightField, nutrientField, depthField } = world.state;
   const { densityR, densityG, densityB, Vx, Vy } = world.fluid;
-  const light = world.controls.light;
+  const light = lightPercent(world);
   labels.set(world.regions.labels);
   const n = lightField.length;
   const source = depthField ?? world;
@@ -981,6 +983,8 @@ export function packView(world, selectedId = null, reusableBuffers, {
       scale: world.scale,
       area: world.area,
       seed: world.seed,
+      ...(world.rules >= EPOCH_RULES && world.epochOrigin !== undefined && { epochOrigin: world.epochOrigin }),
+      ...(world.epochCensus && { epochCensus: world.epochCensus.slice() }),
       habitat: world.habitat,
       ...(usesRhythm(world.controller) && { controller: world.controller }),
       rules: world.rules,
@@ -1677,9 +1681,18 @@ function readBiteFlow(flow, living, rules) {
   return flow;
 }
 
+export function validEpochData({ epochOrigin, epochCensus, rules, tick }) {
+  return (epochOrigin === undefined ||
+    (rules >= EPOCH_RULES && Number.isSafeInteger(epochOrigin) && epochOrigin >= 0 && epochOrigin <= tick)) &&
+    validEpochCensus(epochCensus, rules, tick, epochOrigin);
+}
+
 function readFrame(packet, view, recording, streamDrift = recording) {
+  if (!validEpochData(packet.meta)) throw new Error('Invalid epoch origin in display frame.');
   if (!validDyePlane(packet.counts, packet.meta.rules)) throw new Error('Invalid bound dye plane.');
   Object.assign(view, packet.meta);
+  if (packet.meta.epochCensus === undefined && view.epochCensus !== undefined) delete view.epochCensus;
+  if (packet.meta.epochOrigin === undefined && view.epochOrigin !== undefined) delete view.epochOrigin;
   view.hasDyeLoad = packet.counts.dyeLoad !== undefined;
   if (!usesRhythm(packet.meta.controller)) delete view.controller;
   view.eyeBearings = packet.meta.eyeBearings === true;

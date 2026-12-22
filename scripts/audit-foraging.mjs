@@ -12,6 +12,7 @@ import { looseStock } from '../sim-server/public/full-sim/js/classes/plankton.mj
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { binRuns, wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
 import { approach } from '../sim-server/public/observatory/foodHistory.mjs';
+import { effectiveLight } from '../sim-server/public/observatory/epochs.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { depthBand } from './audit-depth.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
@@ -87,6 +88,7 @@ function start(w, b) {
 
 function expose(w, b, o, runs) {
   const { r, particles, sights, byMouth } = o;
+  const sky = effectiveLight(w);
   r.passes++;
   const room = b.currentMaxEnergy - b.creatureEnergy;
   if (room <= 0) r.fullTicks++;
@@ -96,8 +98,7 @@ function expose(w, b, o, runs) {
     if (isMouth(m)) {
       const { x, y } = m.pos;
       r.mouthTicks++;
-      r.lightSum +=
-        (incidentLight(w.fluid, w.state.lightField[tile(w.fluid, x, y)], x, y) * w.controls.light) / 100;
+      r.lightSum += incidentLight(w.fluid, w.state.lightField[tile(w.fluid, x, y)], x, y) * sky;
       let first = byMouth.get(m);
       if (!first) byMouth.set(m, (first = new WeakMap()));
       let in3 = false,

@@ -20,6 +20,7 @@ import { chart, images } from './viewImages.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from '../full-sim/js/classes/seedPigment.mjs';
 import { markedDiet, matchCoat } from './seedDietView.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
+import { lightPercent, waterDimmer } from './mapLight.mjs';
 import { makeContactSkin } from './contactSkin.mjs';
 import { showImpacts } from './impactView.mjs';
 import { showDyeEffects, dyeTints, showBoundDye, stainInk, stainHeight, canvasStain } from './chemistryView.mjs';
@@ -199,6 +200,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     enhance = uniform('enhanceDye');
   const periodic = uniform('periodic');
   const hasFoodTrace = uniform('hasFoodTrace');
+  const dimmer = uniform('waterDimmer');
   let frame, repeating = false;
   const tank = uniform('tank'), archipelago = uniform('archipelago');
   gl.enable(gl.BLEND);
@@ -324,18 +326,19 @@ export function makeRenderer(canvas, fallbackSurface) {
           chemistry[j] = (state.depthField?.[i] ?? 0.5) * 255;
       } else if (!world.textures) {
         const plume = world.rules >= TRACE_RULES && fluid.foodTrace;
+        const light = lightPercent(world);
         for (let i = 0, j = 0; i < state.lightField.length; i++) {
           chemistry[j] = fluid.densityR[i];
           chemistry[j + 1] = fluid.densityG[i];
           chemistry[j + 2] = fluid.densityB[i];
           chemistry[j + 3] = (state.depthField?.[i] ?? 0.5) * 255;
-          field[j++] = (state.lightField[i] * 255 * world.controls.light) / 100;
+          field[j++] = (state.lightField[i] * 255 * light) / 100;
           field[j++] = state.nutrientField[i] * 155;
           field[j++] = plume ? 255 * Math.sqrt(Math.sqrt(plume[i]))
             : fluid.densityR[i] + fluid.densityG[i] + fluid.densityB[i];
           field[j++] = Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430;
         }
-        world.reefs?.light?.shadeTexture(field, state.lightField, world.controls.light, fluid);
+        world.reefs?.light?.shadeTexture(field, state.lightField, light, fluid);
       }
       if (!depthOnly) gl.texSubImage2D(
         gl.TEXTURE_2D,
@@ -404,6 +407,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     gl.uniform4f(camera, x, y, z, (z * canvas.width) / w);
     gl.uniform2f(screen, w, h);
     gl.uniform1f(time, tick / 60);
+    if (layer === 0) gl.uniform1f(dimmer, waterDimmer(world));
     gl.uniform1i(mode, layer);
     gl.uniform1i(hasFoodTrace, world.rules >= TRACE_RULES ? 1 : 0);
     gl.uniform1i(archipelago, world.habitat === 'archipelago' ? 1 : 0);
@@ -853,11 +857,12 @@ function paintMap(world, layer, pixels, boost, group) {
   if (compare) layer = 1; // Reuse the exact Light calculation including reef shadows.
   const [r, g, b, endR, endG, endB] = ramps[layer];
   const packed = layer === 6 ? chemistry : textures?.field;
+  const light = !packed && layer === 1 ? lightPercent(world) : null;
   const channel = layer === 1 ? 0 : layer === 2 ? 1 : 3;
   for (let i = 0, j = 0; j < pixels.length; i++, j += 4) {
     let v;
     if (packed) v = packed[j + channel] / 255;
-    else if (layer === 1) v = liveLight(world, i);
+    else if (layer === 1) v = liveLight(world, i, light);
     else if (layer === 2) v = (state.nutrientField[i] * 155) / 255;
     else if (layer === 3) v = (Math.sqrt(fluid.Vx[i] ** 2 + fluid.Vy[i] ** 2) * 430) / 255;
     else v = state.depthField?.[i] ?? 0.5;
@@ -963,6 +968,12 @@ function simpleRenderer(canvas) {
     } else if (layer === 0 && world.habitat === 'archipelago') drawMap(world, 6);
     else if (plume || layer === 5 || ramps[layer]) drawMap(world, layer, undefined, layer === 5 && boost);
     else lastWorld = null;
+    // A wash over cached relief keeps the depth raster reusable at dusk.
+    const dim = layer === 0 && waterDimmer(world);
+    if (dim) {
+      ctx.fillStyle = `rgba(0,0,0,${dim})`;
+      ctx.fillRect(x - w/(2*z), y - h/(2*z), w/z, h/z);
+    }
     function disk(item, r, color) {
       ctx.fillStyle = color;
       ctx.beginPath();

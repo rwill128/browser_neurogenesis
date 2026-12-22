@@ -8,6 +8,9 @@ import { runInNewContext } from 'node:vm';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { dimensions } from '../../sim-server/public/observatory/dimensions.mjs';
+import { EPOCH_RULES } from '../../sim-server/public/observatory/epochs.mjs';
+import { checkpointFrames, loadFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { openRecordings, openReview, reviewMagic } from '../../sim-server/public/observatory/reviewFile.mjs';
 import { expand } from '../../sim-server/public/observatory/reviewInflate.mjs';
 import { filterMaps, mapDecoder, mapTag } from '../../sim-server/public/observatory/reviewMaps.mjs';
@@ -17,6 +20,30 @@ function pattern(n) {
   for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 97 + (i >> 3) * 67) % 256;
   return bytes;
 }
+
+test('recordings preserve the epoch start of an upgraded world and reject a change of clock', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ng-map-epoch-'));
+  const old = await createBasin({ seed: 1321, gpu: false, rules: EPOCH_RULES - 1 });
+  t.after(() => old.dispose());
+  const w = await loadFrames(checkpointFrames(old), undefined, { gpu: false, startEpochs: true });
+  const path = join(dir, 'sun.ngv');
+  const writer = await openReviewWriter(path), mixed = await openReviewWriter(join(dir, 'mixed.ngv'));
+  t.after(async () => {
+    w.dispose();
+    await writer.abort();
+    await mixed.abort();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await mixed.capture(w);
+  await writer.capture(w);
+  await writer.finish();
+  const recording = await openReview(new Blob([await readFile(path)]));
+  assert.equal((await recording.frame(0)).view.epochOrigin, 0);
+  const fresh = await createBasin({ seed: 1321, gpu: false, rules: EPOCH_RULES });
+  t.after(() => fresh.dispose());
+  fresh.step();
+  await assert.rejects(mixed.capture(fresh), /incompatible world settings/);
+});
 
 test('UP10 preserves both RGBA planes and both label bytes across arbitrary stream splits', () => {
   const cells = 7 * 7, pixels = pattern(cells), encoded = filterMaps(pixels, cells);

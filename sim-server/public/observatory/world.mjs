@@ -1,3 +1,4 @@
+import { EPOCH_RULES, epochAt, noteEpoch } from './epochs.mjs';
 import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { releaseFoodTrace } from './foodTrace.mjs';
@@ -260,6 +261,8 @@ export async function createBasin({
   const archipelago = habitat === 'archipelago';
   const { width, height, area, fieldSize } = size;
   const controls = { ...habitats[habitat] };
+  const epochOrigin = resume?.epochOrigin;
+  const initialEpoch = rules >= EPOCH_RULES ? epochAt(seed, resume?.world?.tick ?? 0, epochOrigin) : null;
   const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
@@ -304,7 +307,9 @@ export async function createBasin({
     FLUID_GRID_SIZE_CONTROL: fieldSize,
     FLUID_REFERENCE_SIZE: 96,
     NEWBORN_STIFFNESS_WORLD_REF_DIM: 1200 * scale,
-    globalLightMultiplier: controls.light / 100,
+    globalLightMultiplier: rules >= EPOCH_RULES
+      ? (resume?.controls?.light ?? controls.light) / 100 * initialEpoch.light : controls.light / 100,
+    solarCompetition: 1,
     globalNutrientMultiplier: 1,
     GLOBAL_MUTATION_RATE_MODIFIER: controls.mutation / 100,
   };
@@ -348,6 +353,7 @@ export async function createBasin({
   // Actual light includes transmission both at startup and during recovery.
   // Restores load the existing shade and depletion after this setup.
   const { transmission } = regions;
+  let supply = initialEpoch?.food ?? 1;
   const ambient = transmission ? particleDraws(seed) : null;
   if (transmission) {
     if (!resume) {
@@ -355,7 +361,7 @@ export async function createBasin({
       for (let i = 0; i < baseLight.length; i++) state.lightField[i] = baseLight[i] * transmission[i] / 255;
     }
     const flux = planktonFlux(seed, fluid, state.depthField, targetNutrients);
-    state.ambientFood = (x, y, draw) => draw() < flux(x, y);
+    state.ambientFood = (x, y, draw) => draw() < flux(x, y) * supply;
     state.ambientDraw = ambient.next;
   } else if (archipelago) state.ambientFood = planktonSource(fluid, targetLight, targetNutrients);
   fluid.setViscosityField(state.viscosityField);
@@ -425,6 +431,8 @@ export async function createBasin({
     ...(state.claspPass && { clasps: state.claspPass.rows }),
     ...(genetic && { controller }),
     rules,
+    ...(epochOrigin !== undefined && { epochOrigin }),
+    ...(initialEpoch && { epochCensus: resume?.epochCensus ?? [] }),
     descent,
     // Optional observation only. Pin at a complete tick boundary, without
     // advancing the random stream, the clock or the intervention revision.
@@ -626,7 +634,10 @@ export async function createBasin({
     history.push({ tick: world.tick, count: population.length, roots: roots.size, intake });
     if (history.length > 121) history.shift();
   }
-  if (!resume) sample();
+  if (!resume) {
+    sample();
+    if (initialEpoch) noteEpoch(world, initialEpoch);
+  }
 
   // Passive inflow feeds the detritus cycle. Dead bodies return a few edible particles.
   function feed(x, y, count, spread, source = rng) {
@@ -712,13 +723,24 @@ export async function createBasin({
     world.tick++;
     const t = world.tick * DT;
     config.EXPLORATION_SEED = seed >>> 0;
-    config.globalLightMultiplier = controls.light / 100;
+    const epoch = rules >= EPOCH_RULES ? epochAt(seed, world.tick, epochOrigin) : null;
+    config.globalLightMultiplier = controls.light / 100 * (epoch?.light ?? 1);
+    supply = epoch?.food ?? 1;
+    if (epoch) {
+      settings.globalLightMultiplier = fluid.config.globalLightMultiplier = config.globalLightMultiplier;
+      // An imported colony grew under unlimited diffuse light. Phase in the
+      // budget without a discontinuity on its first day under the new sky.
+      if (epochOrigin !== undefined) {
+        const t = Math.min(1, (world.tick - epochOrigin) / 3000);
+        config.solarCompetition = t * t * (3 - 2 * t);
+      }
+    }
     // Resource competition stays local. A crowded coast must not starve
     // communities thousands of units away.
     config.globalNutrientMultiplier = 1;
     config.GLOBAL_MUTATION_RATE_MODIFIER = controls.mutation / 100;
     ambient?.start(world.tick);
-    config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100 * (ambient ? PROPOSALS : 1);
+    config.PARTICLES_PER_SECOND = (42 * area * controls.food) / 100 * (ambient ? PROPOSALS : supply);
     for (const { gx, gy, phase, rate, strength } of regions.currents) {
       const a = phase + rate * t,
         f = strength * controls.current * 0.002;
@@ -782,6 +804,7 @@ export async function createBasin({
     survey?.retire();
     while (ripples.length && world.tick - ripples[0].tick > 48) ripples.shift();
     if (world.tick % 15 === 0) sample();
+    if (epoch) noteEpoch(world, epoch);
     // The next sensory pass sees the transported stock. Recovery above
     // stays local to the bed and is deliberately outside this transfer.
     if (rules >= SOLUTE_RULES && world.tick % TRANSPORT_INTERVAL === 0) {

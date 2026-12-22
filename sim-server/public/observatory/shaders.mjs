@@ -78,6 +78,7 @@ uniform float shellScale;
 uniform vec4 camera;
 uniform vec2 tank;
 uniform float time;
+uniform float waterDimmer;
 uniform int layer;
 uniform bool detailMap;
 uniform bool archipelago;
@@ -148,18 +149,21 @@ vec3 water() {
   float n=periodic ? seaNoise(uv,.013,field.a*.46) : noise(p + field.a*.46);
   float fog=periodic ? .55*n+.30*seaNoise(uv,.013*2.4,n)+.15*seaNoise(uv,.013*5.2,-n)
                      : .55*n+.30*noise(p*2.4+n)+.15*noise(p*5.2-n);
-  vec3 col=vec3(.013,.031,.071)+vec3(.012,.076,.115)*fog;
+  // Dim only ambient water and relief. The red channel already measures
+  // irradiance including the current sky, manual controls and reef shadows.
+  float ambient = layer==0 ? 1.-waterDimmer : 1.;
+  vec3 col=(vec3(.013,.031,.071)+vec3(.012,.076,.115)*fog)*ambient;
   col+=vec3(.001,.067,.070)*field.r*field.g;
-  col+=vec3(.037,.019,.081)*smoothstep(.3,.78,1.-field.r);
+  col+=vec3(.037,.019,.081)*smoothstep(.3,.78,1.-field.r)*ambient;
   col+=vec3(.02,.062,.095)*field.a;
-  col += mix(vec3(.01,.128,.102),vec3(.008,.004,.043),chemicals.a);
+  col += mix(vec3(.01,.128,.102),vec3(.008,.004,.043),chemicals.a)*ambient;
   // At ocean scale read the relief first. Depth defines the shelf, while
   // illumination and local nutrient depletion change its colour separately.
   if(archipelago && layer==0) {
     float shelf = 1.-chemicals.a;
     vec3 deep = vec3(.013,.030,.094)+vec3(.011,.031,.051)*fog;
     vec3 shoal = mix(vec3(.048,.26,.36),vec3(.080,.415,.407),field.g);
-    vec3 chart = mix(deep,shoal,smoothstep(.02,.88,shelf));
+    vec3 chart = mix(deep,shoal,smoothstep(.02,.88,shelf))*ambient;
     chart += vec3(.162,.077,.014)*field.r + vec3(.02,.055,.060)*field.a;
     col = mix(chart,col,smoothstep(.16,.95,camera.z));
   }

@@ -4632,7 +4632,8 @@ export class SoftBody {
                             affinityKey: 'PHOTOSYNTHETIC',
                             weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || 0.55)
                         });
-                        let energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * (point.radius / 5) * dt * photosynthesisDyeScale;
+                        const capture = fluidFieldRef.canopy?.solar?.collect(point) ?? (point.radius / 5);
+                        let energyGainThisPoint = effectiveLightValue * config.PHOTOSYNTHESIS_EFFICIENCY * capture * dt * photosynthesisDyeScale;
                         energyGainThisPoint *= feedingActivity(point);
                         if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGainThisPoint *= 1 - .28 * point.shell;
                         currentFrameEnergyGain += energyGainThisPoint;

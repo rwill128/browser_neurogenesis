@@ -1,3 +1,4 @@
+import { EPOCH_RULES, epochAt, noteEpoch, validEpochCensus } from './epochs.mjs';
 import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
 import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, validEyePlan, validEyeRelease, validEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
@@ -160,6 +161,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     ...(w.controller && { controller: w.controller }),
     ...(checkpoint.motorSamples ? { motorSamples: true } : {}),
     ...(w.rules > 1 ? { rules: w.rules } : {}),
+    ...(w.epochOrigin !== undefined && { epochOrigin: w.epochOrigin }),
+    ...(w.epochCensus && { epochCensus: w.epochCensus }),
     seed: w.seed,
     habitat: w.habitat,
     scale: w.scale,
@@ -381,7 +384,7 @@ export async function loadStream(stream, onProgress, options) {
 
 // The Node runner inflates with the same strict gzip decoder ahead of
 // parsing. Keep all frame, specimen and world checks in this one reader.
-export async function loadFrames(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true, captureReview } = {}) {
+export async function loadFrames(stream, onProgress = () => {}, { maxScale = Infinity, gpu = true, captureReview, startEpochs = false } = {}) {
   const input = readerFor(stream);
   let w, incoming, rollback;
   function discard() {
@@ -426,6 +429,18 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         h.history.length <= 121,
     );
     check(['CPU', 'WebGPU'].includes(h.backend) && h.world.tick === h.state.simulationStep);
+    if (h.epochOrigin !== undefined)
+      check(h.rules >= EPOCH_RULES && bounded(h.epochOrigin, h.world.tick));
+    check(validEpochCensus(h.epochCensus, h.rules, h.world.tick, h.epochOrigin));
+    if (startEpochs) {
+      // The two formats have identical anatomy, history and solver state.
+      // An ordinary load, background handoff or recovery never upgrades.
+      if (h.rules !== EPOCH_RULES - 1)
+        throw new Error('Choose a rules 174 checkpoint. Use Load a world for other saves.');
+      check(bounded(h.world.tick, Number.MAX_SAFE_INTEGER));
+      h.rules = EPOCH_RULES;
+      h.epochOrigin = h.world.tick;
+    }
     if (gpu?.strict && h.backend !== 'WebGPU') throw new Error('Use CPU mode to open CPU saves.');
     check(h.bodies === founders + h.world.births - h.world.deaths);
     if (h.rules >= 26) {
@@ -936,6 +951,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     checkpoint.setSurvey(h.divergence);
     check(decode.decode(await input.frame(128)) === h.version);
     await input.finish();
+    if (w.epochCensus) noteEpoch(w, epochAt(w.seed, w.tick, w.epochOrigin));
     onProgress(1);
     if (captureReview) {
       // Never return a partial simulation. The writer owns no world references

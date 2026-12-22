@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { PATH_RULES } from '../sim-server/public/observatory/lifePath.mjs';
+import { effectiveLight } from '../sim-server/public/observatory/epochs.mjs';
 import { depthBand, offshoreVisits } from './audit-depth.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
@@ -80,6 +81,7 @@ function location(w, b) {
 // nutrient here is an estimate of what was actually earned earlier.
 function recordExposure(w, b, r, here) {
   const f = w.fluid, e = r.exposure;
+  const sky = effectiveLight(w);
   e.readings++;
   if (here.offshore) e.offshore++;
   if (here.region !== r.first.region || !here.offshore) e.sameOffshoreRegion = false;
@@ -91,7 +93,7 @@ function recordExposure(w, b, r, here) {
     e.cellReadings++;
     if (depthBand(w.state.depthField[i]) === 'offshore') e.offshoreCells++;
     else all = false;
-    e.maxCellLight = Math.max(e.maxCellLight, incidentLight(f, w.state.lightField[i], x, y) * w.controls.light / 100);
+    e.maxCellLight = Math.max(e.maxCellLight, incidentLight(f, w.state.lightField[i], x, y) * sky);
     e.maxCellNutrient = Math.max(e.maxCellNutrient, w.state.nutrientField[i]);
   }
   if (all) e.allCellsOffshore++;

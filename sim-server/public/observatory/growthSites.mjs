@@ -1,3 +1,4 @@
+import { rateCaption, rateHistory } from './siteRates.mjs';
 import { inspectTipSprings, markTipSprings, tipCaption, tipPanel } from './tipSupportView.mjs';
 import { buildConnections, connectionPanel, jointColor } from './buildConnections.mjs';
 import { bracePanel, inspectBraces, markBraceArms, markSpan } from './braceView.mjs';
@@ -245,8 +246,8 @@ function siteLinks(rows, body) {
     : '';
 }
 
-export function sitePanel(rows, pin, body, route) {
-  if (!rows?.length || (rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period && rows[0].closingReach === undefined && !validStroke(rows[0].stroke)))
+export function sitePanel(rows, pin, body, route, rate) {
+  if (!rows?.length || (!rate && rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period && rows[0].closingReach === undefined && !validStroke(rows[0].stroke)))
     return '';
   const selected = selectSite(rows, pin);
   const multi = rows.length > 1;
@@ -272,6 +273,7 @@ export function sitePanel(rows, pin, body, route) {
           (row.built ? 'No traced cells left' : bypassed ? 'No path to this site' : 'No cells built yet');
         return `<button data-site="${row.key}" aria-pressed="${pressed}" class="site-choice">
         <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${bypassed ? 'Bypassed' : duration(row)}</em></span>
+        ${rateCaption(row, rate)}
         ${tipCaption(row)}
         ${timing ? '<span class="brace-count">' + timing + '</span>' : ''}
         ${multi ? '<span class="site-roles">' + roles + '</span>' : ''}
@@ -279,7 +281,7 @@ export function sitePanel(rows, pin, body, route) {
         ${row.braces?.length ? '<span class="brace-count">' + row.braces.length + (row.braces.length === 1 ? ' unequal brace' : ' unequal braces') + '</span>' : ''}
         ${creator ? '<span class="copy-origin">Copy arose in #' + creator[1] + '</span>' : ''}
         <span><i>${events(row)}${row.period ? ' · ' + row.period + '-build cycle' : ''}</i><strong>${!pressed ? 'Track' : selected.build ? 'All builds' : 'Unpin'}</strong></span>
-      </button>${pressed && row.pattern ? buildPanel(row, selected, body, links) : ''}`;
+      </button>${pressed ? rateHistory(row, rate, body) : ''}${pressed && row.pattern ? buildPanel(row, selected, body, links) : ''}`;
       })
       .join('') +
     (comparing ? siteLinks(rows, body) + growthRoutePanel(sequence, rows, siteHue) : '') +

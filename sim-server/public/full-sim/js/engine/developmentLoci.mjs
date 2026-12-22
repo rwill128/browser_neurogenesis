@@ -1,4 +1,5 @@
 import { STROKE_RULES, validStroke, varyStroke } from './growthStroke.mjs';
+import { SITE_RATE_RULES, shiftedSiteRate } from './developmentTiming.mjs';
 import { CLOSING_REACH_RULES, closingReach, newClosingReach, varyClosingReach } from './closingReach.mjs';
 import { braceSkew, copyTurns, mutateAffinity, mutateShape, mutateTurns, siteAffinity } from './growthShape.mjs';
 import config from '../config.js';
@@ -88,6 +89,17 @@ export function mutateSites(program, chance, amount, rng = Math.random) {
         mutated = true;
       if (config.EVOLUTION_RULES >= CLOSING_REACH_RULES && rng.closingReach &&
           varyClosingReach(op.site, chance, amount, rng.closingReach)) mutated = true;
+      // Named instructions survived program edits. New and duplicated
+      // instructions keep their creation rate until a later generation.
+      if (config.EVOLUTION_RULES >= SITE_RATE_RULES && op.site.id && rng.growthRate &&
+          chance > 0 && amount > 0 && rng.growthRate() < chance) {
+        const before = op.chanceScale ?? 1;
+        const after = shiftedSiteRate(before, amount, rng.growthRate() - rng.growthRate());
+        if (after !== before) {
+          op.chanceScale = after;
+          mutated = true;
+        }
+      }
       if (config.EVOLUTION_RULES >= 67 && mutateAffinity(op.site, chance, amount, rng.growthAnchor ?? rng))
         mutated = true;
       if (config.EVOLUTION_RULES >= 53 && mutateTurns(op.site, chance, amount, rng.growthTurns ?? rng))

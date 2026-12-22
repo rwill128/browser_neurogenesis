@@ -1,5 +1,22 @@
 import { validShape } from './growthShape.mjs';
 
+// Only the chance is needed until the growth roll succeeds.
+export function instructionGrowthChance(profile, patch) {
+    const chance = patch
+        ? Number(profile.growthChancePerTick || 0) * Math.max(0.1, Math.min(4, Number(patch.chanceScale) || 1))
+        : profile.growthChancePerTick;
+    return Math.max(0, Math.min(1, chance));
+}
+
+export const SITE_RATE_RULES = 163;
+
+// Swapping the two birth draws gives the reciprocal multiplier. At one,
+// neither side can clip, even with the largest mutation setting.
+export function shiftedSiteRate(rate, amount, delta) {
+  const step = Math.max(0, Math.min(1, amount)) * delta;
+  return Math.max(0.1, Math.min(4, rate * 4 ** step));
+}
+
 // One visit consumes at most this many eligible instruction ticks. A
 // terminal GROW still executes repeatedly as it did before the extension.
 const MAX = 512;
@@ -89,6 +106,9 @@ export function validGrowthTiming(body, rules) {
   if (!Array.isArray(program)) return false;
   for (const op of program) {
     if (!validShape(op, rules)) return false;
+    if (rules >= SITE_RATE_RULES && op?.chanceScale !== undefined &&
+        (op.op !== 'GROW' || !Number.isFinite(op.chanceScale) || op.chanceScale < 0.1 || op.chanceScale > 4))
+      return false;
     const n = op?.attempts;
     if (op?.patternPeriod !== undefined && (rules < 37 || op.op !== 'GROW' || !validPeriod(op.patternPeriod)))
       return false;

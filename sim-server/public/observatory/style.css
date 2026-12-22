@@ -3434,3 +3434,13 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #livingGrips .surface-trace small { color: var(--mint); font-size: 11px }
 #livingGrips .surface-trace small:first-child { color: var(--dim) }
 #livingGrips .surface-trace .relation { margin: 8px 0 0 }
+
+.site-choice .site-rate { align-items: baseline; justify-content: start; gap: 8px; color: #afc4cf; font-size: 12px; }
+.site-rate b { color: #92dfcd; font: 12px var(--mono); }
+.rate-parent {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  margin: 6px 0 10px; padding: 9px; gap: 5px; width: 100%; font-size: 12px;
+  border: 1px solid #254456; border-radius: 7px; color: #c8dbec; background: #122731;
+}
+.rate-parent b { color: var(--mint); font-weight: 500; }
+.rate-parent:hover { background: #1c3642; }

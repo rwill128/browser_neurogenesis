@@ -52,6 +52,7 @@ import { biteLayer } from './biteMarks.mjs';
 import { regionalGallery } from './regionalGallery.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
+import { rateParent } from './siteRates.mjs';
 import { sharedTarget, sharedSupports } from './siteRelatives.mjs';
 import { responsePlot } from './responseView.mjs';
 import { pairTracker } from './pairTracker.mjs';
@@ -558,11 +559,14 @@ export function mountViewer(source) {
       if(focus)$('details').querySelector('[data-peers-next]')?.focus({preventScroll:true});
       return;
     }
-    if (b.dataset.sitePeer !== undefined) {
+    if (b.dataset.sitePeer !== undefined || b.dataset.rateParent !== undefined) {
       const key=b.dataset.growthKey,from=Number(b.dataset.owner);
+      const parent=b.dataset.rateParent !== undefined;
       const target=selected?.id===from && pinnedPart?.split('/')[0]===key &&
-        sharedTarget(world,from,Number(b.dataset.sitePeer),key);
-      if(!target)return notify('These bodies no longer share a supported tip.');
+        (parent ? rateParent(world,selected,Number(b.dataset.rateParent),key) :
+          sharedTarget(world,from,Number(b.dataset.sitePeer),key));
+      if(!target)return notify(parent ? 'This parent is no longer available.' :
+        'These bodies no longer share a supported tip.');
       pair.stop();
       if(trail.length===64)trail.shift();
       trail.push(from);

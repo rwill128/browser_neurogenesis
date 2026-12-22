@@ -36,6 +36,7 @@ import { NodeType as N } from '../full-sim/js/classes/constants.js';
 export { tissueColor } from './tissues.mjs';
 import { inspectGrowthRoute } from './growthRoute.mjs';
 import { tipDiagram } from './tipSupportView.mjs';
+import { inspectRates } from './siteRates.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
 import { inspectResponses, mapDecisions } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
@@ -181,6 +182,7 @@ export function inspectDevelopment(body, rules, fluid, living) {
   if (renewal) membrane.basal.renewal = renewal;
   const provisions = inspectProvisions(body, rules, fluid);
   const sites = inspectSites(body);
+  const rateProfile = inspectRates(rules, body, sites, profile, living, receipt);
   const route = inspectGrowthRoute(body, sites);
   const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
@@ -255,6 +257,7 @@ export function inspectDevelopment(body, rules, fluid, living) {
     added,
     lost: body.blueprintPoints.length + added - body.massPoints.length,
     sites,
+    ...(rateProfile && { rateProfile }),
     ...(route ? { route } : {}),
     ...(sizes.length ? { sizes } : {}),
     attempts: Number(body.growthProgramState?.opCounts?.GROW) || 0,
@@ -594,6 +597,6 @@ export function developmentPanel(body, data, reading, pin = null, alive = true) 
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
-    ${alive ? sitePanel(data.sites, pin, body, data.route) : ''}
+    ${alive ? sitePanel(data.sites, pin, body, data.route, data.rateProfile) : ''}
     </section>`;
 }

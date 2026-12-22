@@ -43,6 +43,7 @@ import { SEED_DIET_RULES, SEED_JAW_RULES } from './seedDiet.mjs';
 import { SEED_TRAVEL_RULES } from './seedTravel.mjs';
 import { STROKE_RULES } from '../full-sim/js/engine/growthStroke.mjs';
 import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
+import { checkRates } from './siteRates.mjs';
 import { tipSpringReach, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
@@ -1343,7 +1344,10 @@ export function validClaspDetail(rules, body, sites) {
 // Keep view.version stable so that the renderer can reuse both field textures.
 export function applyViewDetail(view, detail) {
   const b = detail && view.living.get(detail.id);
-  if (detail) checkTipDetail(view,b,detail.development?.sites);
+  if (detail) {
+    checkTipDetail(view,b,detail.development?.sites);
+    checkRates(view, b, detail.development);
+  }
   let history;
   if (detail?.observation?.parentGrip!==undefined) throw Error('Invalid parental grip location.');
   if (detail?.observation?.gripHistory !== undefined) throw Error('Invalid grip history location.');

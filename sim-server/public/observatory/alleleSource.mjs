@@ -113,3 +113,15 @@ export function validSource(body, rules) {
   }
   return wanted.size === receipt.loci.length && i === receipt.loci.length;
 }
+
+// At fertilization one parent supplied the spring graph, the other the
+// growth program. Their contributions to individual frame cells can differ.
+export function programParent(body, frame) {
+  const { parentBodyId: parent, pollenParentId: donor } = body;
+  if (!id(body.id)) return;
+  if (!id(parent) || !(parent < body.id)) return;
+  if (donor == null) return frame === undefined ? parent : undefined;
+  if (!id(donor) || donor >= body.id || donor === parent) return;
+  if (frame === parent) return donor;
+  if (frame === donor) return parent;
+}

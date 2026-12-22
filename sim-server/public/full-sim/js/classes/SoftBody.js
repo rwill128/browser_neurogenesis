@@ -17,7 +17,7 @@ import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSt
 import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
 import { proposeStrokes } from '../engine/strokeField.mjs';
 import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
-import { attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
+import { instructionGrowthChance, attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { FAMILY_RULES, temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
 import { bodyPrefix, reserveBody, prepareHeader } from './bodySlots.mjs';
@@ -154,14 +154,6 @@ function varyInterval(value, amount, reference, scale) {
     if (scale >= 1) return value * (1 + (draw - 0.5) * 2 * amount);
     if (draw >= scale) return value;
     return value * (1 + (draw / scale - 0.5) * 2 * reference);
-}
-
-// Only the chance is needed until the growth roll succeeds.
-function instructionGrowthChance(profile, patch) {
-    const chance = patch
-        ? Number(profile.growthChancePerTick || 0) * Math.max(0.1, Math.min(4, Number(patch.chanceScale) || 1))
-        : profile.growthChancePerTick;
-    return Math.max(0, Math.min(1, chance));
 }
 
 function validGrowthRegister(value) {
@@ -3021,7 +3013,9 @@ export class SoftBody {
             weight: Math.max(0, Number(config.DYE_GROWTH_EFFECT_WEIGHT) || 0.7)
         });
         const growthChance = (1 - Math.pow(1 - baseChance, dtScale)) * growthScale * dyeGrowthScale;
-        if (Math.random() >= growthChance) {
+        const growthRoll = Math.random();
+        this.spatialGrid?.observeGrowthRoll?.(this, programStep, baseGrowthProfile, growthChance, growthRoll);
+        if (growthRoll >= growthChance) {
             this.growthSuppressedByChanceRoll += 1;
             if (dyeGrowthScale < 1) this.growthSuppressedByDye += 1;
             return false;

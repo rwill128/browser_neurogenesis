@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Does a faster growth instruction make a different body?
+
+[Checkpoint 395](docs/GROWTH-RATES.md) lets individual inherited growth instructions change their own rate. In new worlds, track a site under **Organism → Development** to see its multiplier, the current chance per funded attempt and, where possible, the factor in the parent who supplied it. Existing saves keep their old rules.
+
+In three separate 12× worlds, doubling one reachable site's rate per resident left more mature tissue. The number of parents with a reproducing child increased in one world and decreased in two. In two unmodified R163 runs we saw 329 changed multipliers among new admissions from tick 3,000 to 9,000. Just 190 had a funded attempt, and 14 reached a decision that would have differed at the previous rate. Compare early and late opportunities when a second instruction displaces a loop. Separately, test whether a stroke can inherit a place on a moving joint and an angle relative to it. Keep the existing edge placement available.
+
+The optional roll observer and rate inspector preserved the full R162 checkpoint in two interleaved Chrome WebGPU comparisons against 394. Seed 1336 took 73.04 → 72.54 ms/tick and 1337 took 61.60 → 61.69. Each started at tick 9,000 with 120 warmup and 320 measured ticks, alternating 20-tick blocks. Other experiments were running. These measurements check compatibility and overhead on an unchanged population.
+
 ## What did a wash change?
 
 [Checkpoint 394](docs/response-inheritance.md#what-did-the-cleaning-change) displays bound dye on individual cells in close Natural and Dye views. Its height shows activity lost to dye. The current water and each tissue's exposure can differ. In 12× Archipelago 1337, #2972 restored a fang from 26% to full activity over 444 paid washes. With the exact same payments but the dye left on, it reached 34.5%. The fang never penetrated the cleaner in that window.

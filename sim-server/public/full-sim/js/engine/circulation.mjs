@@ -76,8 +76,14 @@ export function circulate(body, scratch = {}, local = false) {
     graph[k + 2] = Math.max(degree[graph[k]], degree[graph[k + 1]]);
   // Zero terminates a filtered list. Recheck skipped links next tick, even
   // if all remaining endpoints are unchanged and an old cut has healed.
-  if (count < graph.length) graph[count + 2] = 0;
-  exchange(cells, springs, graph, delta, false);
+  if (count < graph.length) {
+    graph[count + 2] = 0;
+    // Damage belongs to the original edge even when a disused spring
+    // ahead of it was skipped. Only compact this rare incomplete mesh.
+    const live = springs.filter(({p1,p2,detached}) => !detached && p1 && p2 &&
+      p1 !== p2 && !p1.detached && !p2.detached && cells.includes(p1) && cells.includes(p2));
+    exchange(cells, live, graph, delta, false);
+  } else exchange(cells, springs, graph, delta, false);
 }
 
 // Cache only endpoint indices and the larger endpoint degree. A weak key
@@ -101,7 +107,9 @@ function exchange(cells, springs, graph, delta, verify) {
     const dx = p.pos.x - q.pos.x, dy = p.pos.y - q.pos.y;
     const r = p.radius + q.radius;
     const travel = Math.min(1, r*r / (dx*dx + dy*dy));
-    const amount = (p.localReserve - q.localReserve) * CONDUCTANCE * travel / degree;
+    let amount = (p.localReserve - q.localReserve) * CONDUCTANCE * travel / degree;
+    const fray = springs[i].fray;
+    if (fray > 0) amount *= 1-fray;
     delta[a] -= amount;
     delta[b] += amount;
   }

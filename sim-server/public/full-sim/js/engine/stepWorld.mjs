@@ -17,6 +17,9 @@ import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { FilterPass, reindexFilter } from './filterPass.mjs';
 import { CollisionPass } from './collisions.mjs';
 import { prepareCanopy, updateCanopy } from './canopy.mjs';
+import { FRACTURE_RULES, advanceWounds } from './fracture.mjs';
+import { severSpring } from './sever.mjs';
+import { rememberCut } from './regeneration.mjs';
 import { shedWound } from './woundDebris.mjs';
 import { CLASP_RULES } from '../classes/claspGenes.mjs';
 import { SURFACE_RULES } from '../classes/surfaceGenes.mjs';
@@ -1528,7 +1531,18 @@ export function stepWorld(state, dt, options = {}) {
     const tUpdate = now();
     const updateRng = organismDraws ? organismDraws.update(body.id, state.simulationStep) : rng;
     const oldCells = filters && body.filterWeb ? body.massPoints : null;
-    withRandomSource(updateRng, () => body.updateSelf(dt, state.fluidField, scatter));
+    withRandomSource(updateRng, () => {
+      // Last tick's contacts all saw one common mesh. Resolve tears before
+      // this body's next sensory and motor pass, never inside the hit loop.
+      if (runtimeConfig.EVOLUTION_RULES >= FRACTURE_RULES) {
+        const edge = advanceWounds(body, dt);
+        if (edge) {
+          const cut = severSpring(body, edge, state, runtimeConfig, scatter);
+          if (cut) rememberCut(body, edge, cut.removed, cut.lostSprings, runtimeConfig);
+        }
+      }
+      body.updateSelf(dt, state.fluidField, scatter);
+    });
     if (oldCells) reindexFilter(body,oldCells,filters);
     if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals);
     stepTiming.creatureUpdateMs += (now() - tUpdate);

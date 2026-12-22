@@ -6,7 +6,7 @@ const live = p => p && !p.detached && Number.isFinite(p.pos?.x) && Number.isFini
 // A closing link occupies the same capsule as a moving strut. The animal
 // already spans periodic seams in continuous coordinates. Only the exterior
 // queries below need periodic images.
-function blocked(body, p, q, space, reefs) {
+export function blockedSpan(body, p, q, space, reefs) {
   const a = p.pos, b = q.pos, dx = b.x - a.x, dy = b.y - a.y, d2 = dx*dx + dy*dy;
   const width = STRUT_RADIUS * Math.min(p.radius, q.radius);
   const rest = { massPoints: body.massPoints.filter(cell => cell !== p && cell !== q), springs: [] };
@@ -84,7 +84,7 @@ export function closingSpan(body, active, reach, config, reefs, report = null, s
   let first;
   for (const candidate of candidates) {
     if (report) report.tried++;
-    const code = blocked(body, candidate.p1, tip, space, reefs);
+    const code = blockedSpan(body, candidate.p1, tip, space, reefs);
     if (!code) {
       if (report) report.code = 'clear';
       return candidate;

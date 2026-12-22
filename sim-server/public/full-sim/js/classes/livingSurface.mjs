@@ -202,6 +202,9 @@ function press(tooth, body, fang, grid, sap, limit, load) {
   if (!(sharpness > 0)) return;
   const price = before ? layerWork(load.width, prey.surfaceGenes.hardness) / sharpness : 0;
   const spent = before * price;
+  // Mechanical damage uses the residual cutting work even if the
+  // predator has no space left or the victim's local store is empty.
+  if (load.structural) load.cutWork = Math.max(0,load.work-spent)*sharpness;
   let stationary = 0;
   if (before > 0) {
     const remaining = Math.min(before, Math.max(0, spent - load.work) / price);

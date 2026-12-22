@@ -76,7 +76,8 @@ import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
 import { changedCommand, hasMultipleSenses, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
-import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift, readCoating } from './displayGeometry.mjs';
+import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift, readCoating, readSpring } from './displayGeometry.mjs';
+import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { validFoodStock, writeFoodMotion } from './foodMotion.mjs';
 import { PLANKTON_RULES, looseStock } from '../full-sim/js/classes/plankton.mjs';
@@ -283,8 +284,9 @@ export function attachFeeding(rows, buffer, packet) {
 
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
-export function validateReviewGeometry({buffers, counts, areas, mixes, meta}) {
+export function validateReviewGeometry({buffers, counts, areas, mixes, meta, frays}) {
   if (!validDyePlane(counts, meta?.rules)) throw new Error('Invalid bound dye plane.');
+  validateFrays(frays, counts.springs, meta?.rules);
   const { bodies, points, links, foodStock, dyeLoad } = geometry(buffers, counts);
   if (foodStock && !validFoodStock(foodStock)) throw new Error('Invalid food energy in recording.');
   let cells=0, edges=0;
@@ -431,7 +433,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const tipSupports = world.rules >= CLOSING_REACH_RULES ? [] : undefined;
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
   const growthReturns = world.rules >= RETURN_RULES ? [] : undefined;
-  let tipReaches;
+  let tipReaches, frays;
+  const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
@@ -656,6 +659,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     // from real endpoints even when a rewiring leaves the counts unchanged.
     for (let i = 0; i < b.springs.length; i++) {
       const s = b.springs[i];
+      if (canFray && s.fray > 0) (frays ??= []).push(l / 2, Math.max(1, Math.round(255 * s.fray)));
       links[l++] = nodes.indexOf(s.p1);
       links[l++] = nodes.indexOf(s.p2);
       if (tipSupports && s.closingSite) {
@@ -672,7 +676,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -881,7 +885,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, powerRows, filterRows, fangRows, weaponRows, armorRows, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const stock = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -903,6 +907,7 @@ export function packView(world, selectedId = null, reusableBuffers, {
     counts,
     mixes,
     ...(rings && { rings }),
+    ...(frays && { frays }),
     ...(powerRows && { powerRows }),
     ...(filterRows && { filterRows }),
     ...(fangRows && { fangRows }),
@@ -1003,8 +1008,31 @@ export function packView(world, selectedId = null, reusableBuffers, {
   return { packet, transfer: buffers };
 }
 
+// Keep the two link indices intact for the anatomy readers. Only injured
+// springs cross the wire. One display byte per spring in affected frames
+// gives recorded bodies random access without materializing their shapes.
+function validateFrays(rows, count, rules) {
+  if (rows === undefined) return;
+  if (!(rules >= FRACTURE_RULES && Array.isArray(rows) && rows.length &&
+        rows.length % 2 === 0 && rows.length <= 2 * count)) throw Error('Invalid spring damage.');
+  let previous = -1;
+  for (let i = 0; i < rows.length; i += 2) {
+    const edge = rows[i], byte = rows[i + 1];
+    if (!Number.isSafeInteger(edge) || edge <= previous || edge >= count ||
+        !Number.isInteger(byte) || byte < 1 || byte > 255) throw Error('Invalid spring damage.');
+    previous = edge;
+  }
+}
+
 function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface, dyeLoad }, recording) {
   const rings = readRings(packet, surface);
+  const { frays } = packet;
+  validateFrays(frays, links.length / 2, view.rules);
+  let fray;
+  if (frays) {
+    fray = new Uint8Array(links.length / 2);
+    for (let i = 0; i < frays.length; i += 2) fray[frays[i]] = frays[i + 1];
+  }
   const { powerRows, filterRows, fangRows, weaponRows, armorRows } = packet;
   if (weaponRows !== undefined && (!(view.rules >= WEAPON_RULES) || !Array.isArray(weaponRows) ||
       !weaponRows.length || weaponRows.length > packet.counts.bodies))
@@ -1035,7 +1063,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       !powerRows.length || powerRows.length > packet.counts.bodies))
     throw new Error('Invalid cell power roster.');
   let powerIndex = 0;
-  const source = recording ? { points, links, surface, rings, dyeLoad, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
+  const source = recording ? { points, links, surface, rings, dyeLoad, fray, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   view.hasArrivals = unpackArrivals(packet);
@@ -1367,8 +1395,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.massPoints.length = cellCount;
     for (let s = 0; s < springCount; s++) {
       const spring = (b.springs[s] ??= {});
-      spring.p1 = b.massPoints[links[l++]];
-      spring.p2 = b.massPoints[links[l++]];
+      readSpring(spring, b.massPoints, links, l, fray);
+      l += 2;
     }
     b.springs.length = springCount;
   }

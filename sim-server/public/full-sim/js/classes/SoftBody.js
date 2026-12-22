@@ -8,7 +8,7 @@ import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimC
 import { PROVISION_RULES, SITE_PAYMENT_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, sitePayment, spendProvisions } from './provisions.mjs';
 import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
 import { INVESTMENT_RULES, invest } from './investment.mjs';
-import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading, anchorSurvivors } from './materialAxis.mjs';
+import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
 import { FRAME_RULES, DUPLICATION_RULES, BUD_RULES, RAY_RULES, frameSite } from '../engine/embryonicStroke.mjs';
 import { varyFrameBuds } from '../engine/frameBuds.mjs';
@@ -43,8 +43,9 @@ import { varyBrace } from '../engine/braces.mjs';
 import { varyJoints } from '../engine/intercalation.mjs';
 import { reproductionWait, roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
 import { advanceMaturation, growthReference, startMaturation } from '../engine/maturation.mjs';
+import { tryRegeneration } from '../engine/regeneration.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
-import { applyBends, bending, bindBends, shedBends, varyBending } from '../engine/bending.mjs';
+import { applyBends, bending, bindBends, varyBending } from '../engine/bending.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
@@ -68,6 +69,7 @@ import { MIN_RESPONSE, receptorGain } from './photoreceptor.mjs';
 // Shared only during synchronous local interactions. No object references.
 const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
+import { compactTissue } from '../engine/sever.mjs';
 import { noteFeeding, WAKE, TOUCH, ATE } from './firstMeals.mjs';
 import { setMotorFlow } from './motorFlow.mjs';
 import { GRIP_SWITCHED, LATCH_RULES, NODE_EVALUATED, GRIP_EVALUATED } from './gripLatch.mjs';
@@ -2818,38 +2820,7 @@ export class SoftBody {
             for (const point of toRemove) point.detached = true;
         }
 
-        if (this.primaryEyePoint && toRemove.has(this.primaryEyePoint)) {
-            this.primaryEyePoint = null;
-        }
-
-        // Unwired bodies have no policy layout yet. Preserve birth slots
-        // before compaction without adding a pass over every newborn.
-        if (config.EVOLUTION_RULES >= 4) {
-            for (let i = 0; i < this.massPoints.length; i++) {
-                if (!toRemove.has(this.massPoints[i])) ensurePolicyOrigin(this, i, false);
-            }
-        }
-        const original = this.massPoints;
-        this.massPoints = original.filter((p) => !toRemove.has(p));
-        if (bearing !== undefined) anchorSurvivors(this, bearing);
-        if (config.EVOLUTION_RULES >= 15 && !this.massPoints.length) this.lastCells = original;
-        if (config.EVOLUTION_RULES >= 9) {
-            // Older point-index links can occur alongside the policy layout.
-            // A missing organ becomes unbound, never the next organ in its slot.
-            for (const p of this.massPoints) {
-                const nd = p.neuronData;
-                if (nd?.sensorPointIndex >= 0) nd.sensorPointIndex = this.massPoints.indexOf(original[nd.sensorPointIndex]);
-                if (nd?.effectorPointIndex >= 0) nd.effectorPointIndex = this.massPoints.indexOf(original[nd.effectorPointIndex]);
-            }
-        }
-        this.springs = this.springs.filter((s) => !toRemove.has(s.p1) && !toRemove.has(s.p2));
-        if (this.bends) shedBends(this, toRemove);
-
-        if (!this.primaryEyePoint) {
-            const fallbackEye = this.massPoints.find((p) => p.isDesignatedEye) || this.massPoints[0] || null;
-            this.primaryEyePoint = fallbackEye;
-        }
-
+        compactTissue(this, toRemove, bearing, config);
         return toRemove.size;
     }
 
@@ -4152,7 +4123,9 @@ export class SoftBody {
         this._finalizeUpdateAndCheckStability(dt, scatter);
         if (this.isUnstable) return;
 
-        // Developmental growth pass (new): may add genetically guided nodes/edges.
+        // A repair uses the same construction slot as normal growth. Blocked
+        // repairs leave the ordinary developmental program free to proceed.
+        if (this.regeneration && tryRegeneration(this, config, fluidFieldRef?.reefs)) return;
         this._attemptGrowthStep(dt, fluidFieldRef);
     }
 

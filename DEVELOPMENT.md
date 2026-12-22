@@ -11,6 +11,16 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When the arm tears away
+
+[Checkpoint 444](docs/FRACTURES.md) adds structural wounds, weakened circulation and pulling strength, tensile failure, edible branch fragments and sequential paid regrowth. New worlds use rules 169. Existing worlds keep the mechanics they started with. In seed 1338 a jet and an eye grew back in the same slots. We saved during the puncture, restored using a worker and checked the complete continuation. The 420-tick CPU and parallel water runs produced identical saves.
+
+In a separate 12× Archipelago, seed 1351, adaptive rhythms, hardware WebGPU, 40 supports broke in 3,600 steps. Eighteen animals lost a total of 38 cells. Seven animals began replacing tissue, buying eleven buds. One strut was rebuilt. Seven of the eighteen animals were still alive at 3,600. The population fell from 1,584 to 439, with 398 births and zero recorded physics removals. Those counts do not establish an advantage for any shape. Check whether redundancy protects functioning tissue long enough to affect offspring, and whether detaching viable fragments could sustain independent animals without duplicating resources or learned state.
+
+A three-way 8× CPU timing check used seed 1339, adaptive rhythms and a water helper. We rotated the order through all six permutations, warmed up for 60 ticks, and measured 300 ticks. The previous build averaged 64.53 ms per tick, this build with old rules averaged 65.29 and the new rules averaged 65.85. The corresponding 95th percentiles were 86.24, 88.04 and 86.34 ms. Other workloads overlapped. Treat this as a cost check during early settlement, with different trajectories once injuries start.
+
+The application and lab runs passed 3,593 and 327 tests, with 37 skipped in the application run. The separate Chrome hardware run passed 43, with eight skipped. After the last changes to immature and repeated injuries the focused fracture, severing, rebuilding and display suites passed 21. Continue with physical tooth retention, recognizable scraps and chemical release on puncture. Keep the action visible without selecting either participant.
+
 ## When a nearby seed settles the search
 
 Checkpoint 442 lets a food eye check the seed index before repeating a local particle search over its full radius. If the small search found no visible particle, a visible seed strictly inside that radius beats every remaining particle. A miss, a boundary tie or an obstruction still allows the original search. The periodic seam path and third-party callbacks keep their original scans. A rejected ray must leave optical output unchanged. The seed bins use positions after advection.

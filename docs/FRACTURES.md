@@ -1,0 +1,30 @@
+# The arm that grew back
+
+Watch the left arm on the coral-colored animal. A tip on the blue animal punctures the base of the arm. A jet and an eye disappear together when the last connection tears. The body turns. Look on its right for the returning jet, then the eye.
+
+![A damaged joint at tick 30, the missing arm at 36, the new jet at 214 and the restored eye at 460](images/arm-49.jpg)
+
+These are four frames from the same unassisted 4× Archipelago run, seed 1338, adaptive rhythms, CPU water, rules 169. In Natural view the exposed strands turn orange as they separate. The first tear can happen in a fraction of a second. You can pause and step through the contact.
+
+## What changes after contact
+
+* A tooth or thorn spends work getting through the coating. Residual cutting work damages the nearest attachment on the struck cell, even if the attacker has a full stomach. Wider contact spreads the work. Thick, stiff supports resist the cut. Self-punctures count too.
+* Frayed links conduct less energy and exert less pulling force. The remaining fibers can part under tension. Squeezing a joint closed cannot split it. Both endpoints can spend their local reserves on mending. Their inherited renewal rates affect speed.
+* Each body can lose its most overstretched wounded link each step. An alternate connection can save the limb. Otherwise the largest connected piece stays alive. Each departing cell can release a food particle carrying its liquid and the recoverable part of its construction cost. A drained cell cannot pay out the same energy twice.
+* A new bud needs a living support, clear space, time and local energy. Repairs use the ordinary growth slot, consume construction energy and start small. An original cell uses its inherited plan. A later outgrowth keeps the local recipe it expressed. A returned organ starts without the old cell's energy, venom or learned state. One cell or support can return at a time. There is no guarantee the whole structure will ever fit again.
+
+The detached cells currently become separate food particles. A severed arm cannot live independently yet. Ordinary aging does not authorize replacement. Old saves keep their original mechanics.
+
+## Did losing the arm matter?
+
+The link on #49 was about 81% damaged at tick 30. At tick 31 the two departing cells took 58.52 energy. The animal spent 12.59 on a replacement jet at tick 68 and 13.63 on an eye at 335.
+
+We ran the same population again with joint damage suppressed only on #49. All other contact mechanics stayed on. The animal reached 12 cells and 591.84 energy at tick 420. In the original it reached 10 cells and 437.87 energy. The difference includes later encounters, growth and movement. Neither had reproduced. This single comparison says little about lifetime reproductive success.
+
+Reproduce the comparison and the film with the following commands. Both ordinary CPU runs, with and without parallel water, gave the same full save at 420.
+
+```sh
+node scripts/audit-fractures.mjs --follow 49 --ticks 420 --parallel
+node scripts/audit-fractures.mjs --follow 49 --ticks 420 --protect 49
+node scripts/record-basin.mjs --rules 169 --controller adaptive --scale 4 --seed 1338 --cpu --camera follow --follow 49 --span 93 --seconds 8 --fps 30 --ticks-per-frame 2 --out artifacts/arm.mp4
+```

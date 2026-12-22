@@ -2,6 +2,8 @@ import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
+import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
+import { validRegeneration } from '../full-sim/js/engine/regeneration.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
 import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
@@ -658,6 +660,10 @@ function decode(bytes, state, kind, rules) {
       }
       // Only a body point can carry recovered material. In particular,
       // reject even zero on nested pollen, blueprint or ancestor records.
+      if (fields.includes('fray'))
+        check(kind === BODY && proto === Spring.prototype && !(rules < FRACTURE_RULES));
+      if (fields.includes('regeneration'))
+        check(kind === BODY && (proto === SoftBody.prototype || proto === Founder.prototype) && !(rules < FRACTURE_RULES));
       if (fields.includes('lastExchange'))
         check(kind === BODY && (proto === SoftBody.prototype || proto === Founder.prototype) && !(rules < EXCHANGE_RULES));
       if (fields.includes('reclaim'))
@@ -1109,9 +1115,11 @@ export function decodeBody(bytes, state, rules) {
     ),
   );
   check(validRenewal(b, rules));
+  check(validRegeneration(b, rules, postnatalOrigin));
   check(b.springs.every((s) => s instanceof Spring && points.has(s.p1) && points.has(s.p2)));
   let supported;
   for (const edge of b.springs) {
+    if (edge.fray !== undefined) check(b.id >= 0 && Number.isFinite(edge.fray) && edge.fray >= 0 && edge.fray <= 1);
     if (edge.closingSite === undefined) continue;
     const site = closingSiteForTip(b,edge.p2);
     supported ??= new Set();

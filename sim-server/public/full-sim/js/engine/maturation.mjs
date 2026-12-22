@@ -43,10 +43,10 @@ function describe(point, links, axis) {
 function placement(item) {
   const { point, links, axis, along, across } = item;
   const a = links[0].p1,
-    d = length(a, axis);
+    d = axis ? length(a, axis) : 1;
   if (!(d > 1e-6)) return null;
-  const ux = (axis.pos.x - a.pos.x) / d,
-    uy = (axis.pos.y - a.pos.y) / d;
+  const ux = axis ? (axis.pos.x - a.pos.x) / d : 1,
+    uy = axis ? (axis.pos.y - a.pos.y) / d : 0;
   const radius = Math.min(point.radius, Math.max(0.3, point.radius * 0.35));
   let x = along,
     y = across;
@@ -117,17 +117,29 @@ function emerge(body, program, config, reefs, index = 0) {
   buildTissue([point], program.perCell);
   body.massPoints.push(point);
   body.springs.push(...links);
-  if (config.EVOLUTION_RULES >= 41) bindBudBend(body, item, rods[0].end);
+  if (config.EVOLUTION_RULES >= 41 && item.axis) bindBudBend(body, item, rods[0].end, item.material);
   program.active = { point, rods, radius, grownRadius, startMass, grownMass, seconds, elapsed: 0 };
   // A free hinge stores no bend. Sample its chosen axis here, before the
   // pending plan drops it and the living springs begin to move.
-  body.spatialGrid?.observeBud?.(body, item, program.active, program, index);
+  if (!item.repair) body.spatialGrid?.observeBud?.(body, item, program.active, program, index);
   if (index) {
     // A receipt on the cell that actually grew. It disappears with that
     // tissue and never becomes an instruction in an offspring's plan.
     if (config.EVOLUTION_RULES >= INDEPENDENT_BUD_RULES) point.deferredRole = program.pending[0].point.nodeType;
     program.pending.splice(index, 1);
   } else program.pending.shift();
+  return true;
+}
+
+// A replacement starts directly from its saved opening. A lone survivor
+// lacks a second site, so its opening is already in world coordinates.
+// The axis is never fabricated, bound as a bend or saved on a pending bud.
+export function startRegeneration(body, spring, axis, turn, material, price, config, reefs) {
+  const item = { point:spring.p2, links:[spring], axis, material, repair:true,
+    along:spring.restLength*Math.cos(turn), across:spring.restLength*Math.sin(turn) };
+  const program = { pending:[item], active:null, perCell:price, waiting:0 };
+  if (!emerge(body, program, config, reefs)) return false;
+  body.maturation = program;
   return true;
 }
 

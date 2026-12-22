@@ -18,6 +18,7 @@ import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
 import { FANG_MECHANICS_RULES, applyExtension, stressFang } from './fangMechanics.mjs';
 import { injectVenom } from '../classes/thornVenom.mjs';
+import { FRACTURE_RULES, woundJoint } from './fracture.mjs';
 import { punctureDefense } from '../classes/fangDefense.mjs';
 
 const EMPTY = [];
@@ -224,6 +225,7 @@ export class FangPass {
       if (!tooth.thorn) startLateContact(fang, config.EVOLUTION_RULES);
       const self = body === prey;
       if (mechanics && load) load.mechanics = true;
+      if (load && config.EVOLUTION_RULES >= FRACTURE_RULES) load.structural = true;
       const beforeMeal = body.creatureEnergy;
       const paid = strike(tooth, body, fang, grid, intake, self || tooth.thorn ? source.stock : Math.min(receiver.room, source.stock), load) ?? 0;
       // Only material actually removed from this footprint abrades the
@@ -243,6 +245,7 @@ export class FangPass {
       if (mechanics && load) {
         if (config.EVOLUTION_RULES >= CLASP_RULES && target.hardening > 0 && load.work > 0)
           hit.reaction = load;
+        if (load.cutWork > 0) woundJoint(prey, target, load, grid);
         if (paid > 0 && (self || tooth.thorn)) onWound?.(body,fang,prey,target,load,paid);
         if (tooth.thorn) {
           injectVenom(body,fang,prey,target,load.penetration,grid);

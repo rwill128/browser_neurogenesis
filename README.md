@@ -4,6 +4,8 @@ Watch a population of soft-bodied organisms evolve in moving water. Follow a dri
 
 ![Tidal Basin in the Observatory, captured in Chrome](docs/images/basin-1200.jpg)
 
+See [a jet and an eye grow back after an attack](docs/FRACTURES.md) in four frames from one encounter.
+
 ## Start a world
 
 On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its Terminal window open while you play. Press Control-C there to stop the server.

@@ -1,4 +1,5 @@
 import { showClasps, canvasClasps, canvasArmor } from './claspDraw.mjs';
+import { frayPose, canvasFray } from './frayDraw.mjs';
 import { displayedPower, canvasPower } from './powerView.mjs';
 import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
 import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from './toothView.mjs';
@@ -519,6 +520,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
+    const showFray = layer === 0 && z > .48;
     const anatomy = z >= .94 && !heat && layer !== 4 && layer !== CENSUS_LAYER;
     for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
       const b = slot === n ? focus : world.population[slot];
@@ -563,7 +565,10 @@ export function makeRenderer(canvas, fallbackSurface) {
           strength,
         );
       }
+      let frayed;
       for (const s of springs) {
+        const pose = showFray && s.fray > 0 && frayPose(s, z);
+        if (pose) (frayed ??= []).push(pose);
         const p = s.p1.pos,
           q = s.p2.pos;
         quad(
@@ -575,6 +580,7 @@ export function makeRenderer(canvas, fallbackSurface) {
           tint,
           background ? 0.42 : 0.9,
           Math.atan2(p.y - q.y, p.x - q.x),
+          pose ? pose.alpha * pose.amount : 0,
         );
       }
       if (layer === 0 && z >= .48 && b.filterWeb) {
@@ -588,6 +594,10 @@ export function makeRenderer(canvas, fallbackSurface) {
       const power = surface && z >= .84 && displayedPower(world,b);
       if (!frame) membrane(0, 0);
       else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
+      // The soft envelope can completely cover the link between nearby
+      // cells. Open the sheath over that span, retaining the strand inside.
+      if (frayed) for (const { x, y, angle, half, unit, amount, alpha } of frayed)
+        quad(29, x, y, half, 2.1 * unit + 1/z, tint, alpha * (background ? .47 : 1), angle, unit, amount);
       function membrane(dx, dy) {
         if (row === rows) flush(true);
         let i = row * stride * 4, bands;
@@ -1021,7 +1031,15 @@ function simpleRenderer(canvas) {
       ctx.strokeStyle = ctx.fillStyle = tint;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
+      let frayed;
       for (const s of springs) {
+        if (layer === 0 && s.fray > 0) {
+          const pose = frayPose(s, z);
+          if (pose) {
+            (frayed ??= []).push(pose);
+            continue;
+          }
+        }
         ctx.moveTo(s.p1.pos.x, s.p1.pos.y);
         ctx.lineTo(s.p2.pos.x, s.p2.pos.y);
       }
@@ -1148,6 +1166,7 @@ function simpleRenderer(canvas) {
         if (stained && !surface && layer !== 0) canvasStain(ctx,p,z);
         if (layer === 0 && z >= .84 && p.reactionArmor > 0) canvasArmor(ctx,p,z);
       }
+      if (frayed) for (const pose of frayed) canvasFray(ctx, pose, z, tint);
       if (dx || dy) ctx.translate(-dx, -dy);
     }
     ctx.globalAlpha = 1;

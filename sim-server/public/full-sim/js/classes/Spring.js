@@ -63,6 +63,9 @@ export class Spring {
         const vy = (p1.pos.y - p1.prevPos.y) - (p2.pos.y - p2.prevPos.y);
         let tension = -this.stiffness * (length - this.restLength);
         if (active) tension -= this.muscleTension;
+        // A damaged joint has less tensile stiffness and pulls less
+        // strongly when contracted. Its compressed surfaces still meet.
+        if (this.fray > 0 && tension < 0) tension *= 1 - .65*this.fray;
         const damping = -this.dampingFactor * (vx * nx + vy * ny) * steps;
 
         // Keep the two products separate to preserve the original rounding.

@@ -434,6 +434,31 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  if(kind==29) {
+    // Damaged spring. Leave one continuous fiber between the four
+    // curling ends. Their recession follows material loss, not a clock.
+    float wear=props.w, u=abs(local.x)/bounds.x, y=abs(local.y)/props.z;
+    float edge=.74*aa/props.z, side=sign(local.x*local.y);
+    float cut=.14+.21*wear+.11*side+.04*sign(local.x);
+    float t=clamp((.93-u)/(.93-cut),0.,1.);
+    float tip=.32+.07*u+t*t*(.25+wear*(.97-.24*side));
+    float thread=abs(y-tip);
+    float taper=max(.43*edge,.39-.30*t*t);
+    float torn=disk(thread,taper,edge)*smoothstep(cut-aa/bounds.x,cut+aa/bounds.x,u);
+    float waist=max(.54*edge,.5-.42*wear+.16*u*u);
+    float spine=disk(y,waist,edge);
+    float sheen=band(local.y/props.z+.4*waist,.026,edge);
+    vec3 vital=mix(vec3(.96,.55,.24),vec3(1.,.9,.66),sheen);
+    vec3 ink=mix(vec3(.13,.04,.09),vital,spine);
+    vec3 ends=mix(color.rgb*.65,vec3(1.,.26,.15),smoothstep(.1,.57,t));
+    ends=mix(ends,vec3(1.,.83,.48),t*t*t);
+    ends+=.19*disk(thread,taper*.38,edge);
+    ink=mix(ink,ends,torn);
+    float cover=max(disk(y,waist+.25+.19*u,edge+.15),torn)*(1.-smoothstep(.63,.94,u));
+    if(compressSkin) cover*=1.-.80*texelFetch(surfaces,ivec2(gl_FragCoord.xy),0).b;
+    frag=vec4(ink,color.a*cover);
+    return;
+  }
   if(kind==26) {
     // Both endpoints carry the same tint until actual energy moves.
     float unit=bounds.y*.25;
@@ -701,6 +726,7 @@ void main() {
     float e=aa/bounds.y;
     float u=local.x/max(.001,bounds.x);
     float swell=.50+.25*u*u;
+    if(props.z>0.) swell*=1.-.94*props.z*(1.-u*u);
     float cord=1.-smoothstep(swell-.07,swell+.08+e,abs(t));
     float highlight=band(t+.48*swell,.024,e);
     if(compressSkin){

@@ -108,8 +108,8 @@ export function bindBends(body, chance, rng) {
   support(body.bends);
 }
 
-export function bindBudBend(body, { point, axis, along, across, links }, end) {
-  const value = bending(body.growthGenome?.growthPlan?.bending);
+export function bindBudBend(body, { point, axis, along, across, links }, end, material) {
+  const value = bending(material ?? body.growthGenome?.growthPlan?.bending);
   if (!value || links.length !== 1) return;
   const pivot = links[0].p1;
   const source = body.springs.find(
@@ -121,8 +121,13 @@ export function bindBudBend(body, { point, axis, along, across, links }, end) {
   support(body.bends);
 }
 
-export function shedBends(body, lost) {
-  body.bends = body.bends.filter((j) => !lost.has(j.a) && !lost.has(j.c) && !lost.has(j.b));
+export function shedBends(body, lost, cut) {
+  const matches = (a, b) => (a === cut.p1 && b === cut.p2) || (b === cut.p1 && a === cut.p2);
+  // The two ends of a torn brace may still belong to the same body.
+  // A bend needs an actual rod on each side of its pivot.
+  const missing = cut && !body.springs.some(s => matches(s.p1, s.p2));
+  body.bends = body.bends.filter(({ a, c, b }) => !lost.has(a) && !lost.has(c) && !lost.has(b) &&
+    !(missing && (matches(a, c) || matches(b, c))));
   if (!body.bends.length) body.bends = null;
   support(body.bends);
 }

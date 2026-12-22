@@ -620,7 +620,7 @@ function recentWashes(world,id,reading,plan,shown) {
     '<p>During a grip, one cell can spend its own energy to wash dye, mucus, toxins or venom off the other.</p>'+out;
 }
 
-export function claspPanel(world,body,development,reading,relation,previous,rates,partner) {
+export function claspPanel(world,body,development,reading,relation,previous,rates,partner,trioTones) {
   if (!(world.rules >= CLASP_RULES)) return;
   const alive = world.living.has(body.id);
   const h = world.rules >= GRIP_HISTORY_RULES && gripHistory(body);
@@ -691,7 +691,7 @@ export function claspPanel(world,body,development,reading,relation,previous,rate
   }
   if (!detail) return;
   detail='<button class="wash-link" type="button" data-wash-story aria-haspopup="dialog">See how cleaning works <span aria-hidden="true">↗</span></button>'+detail;
-  detail=gripNetwork(rows,body.id,world.tick,partner,units,world.clasps)+detail;
+  detail=gripNetwork(rows,body.id,world.tick,partner,units,world.clasps,trioTones)+detail;
   if (supply?.larger) detail=supplyChart(supply)+detail;
   const title=alive ? 'Living grips' : 'Grips · last seen', summary=rows.length > 1 ? rows.length+' grips' :
     rows.length ? 'With #'+(rows[0].a===body.id ? rows[0].b : rows[0].a) :

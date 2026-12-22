@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Tracking three animals through a birth
+
+[Checkpoint 439](docs/GRIP-TRIOS.md#following-the-same-three) adds **Watch all three**. ID colors stay fixed as arrows reverse, a triangle becomes a chain or the viewer switches the inspected member. In a 24× world both grips on #30935 reversed during the birth of #36605. The parent’s two full cells fell to about 55% of their shares. The first began sending again eleven ticks later. In four separate replays around #47618, its direct supply from #45207 allowed it to move and wash. It died without either activity when only that route was closed.
+
+All 537 transfers over 179 replayed steps and the arrow directions in 44 consecutive video frames matched the ledger. Chrome kept labels and zoom through switching and tracked a two-link chain on reverse seek. Also checked live on a 390 px screen. In 300 updates per mode on three recorded populations, camera and arrow commands took a median 0.045 ms for the trio and 0.055 ms for a pair. This excludes compositing and simulation. Main suite 3,885 passed, 32 skipped. Hardware 46 passed, five skipped. Rules remain 168.
+
+Next show the scale of each actual wash. Check whether removing dye improves the supplier's light income enough to cover changes in what it sends. Continue direct observations at every cleaning-capable contact in #37689's family over 21,000 to 27,000 and measure the cost of sight in the newest 24× world.
+
 ## Seeing when a grip affects reproduction
 
 [Checkpoint 438](docs/GRIP-SUPPLY.md#when-sharing-costs-a-chance-to-make-a-seed) shows **Receiving pollen** in live and newly recorded organism details. It uses the solver's clock, reserve minimum and separate seed price. Older observations omit the reading. At 14,740 in 24× Archipelago 1341, #23246 missed a pollen encounter after supplying #25181. Without that exchange it made a seed but #25181 died. The supplier had three offspring admitted in each branch by 18,000. The lift in survival for the recipient and the missed grain for the supplier answer different questions.

@@ -93,7 +93,8 @@
         <div id="pairFocus" hidden>
           <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /><circle /></svg></div>
           <div class="neighbor"><button type="button"></button><svg aria-hidden="true"><path /><circle /></svg></div>
-          <button type="button" id="stopPair" aria-label="Stop following both organisms">Stop tracking ×</button>
+          <div class="neighbor" hidden><button type="button"></button><svg aria-hidden="true"><path /><circle /></svg></div>
+          <button type="button" id="stopPair" aria-label="Stop tracking">Stop tracking ×</button>
         </div>
         <div id="feedingTrace" hidden>
           <div><span></span><small></small></div>
@@ -1410,7 +1411,10 @@
         <b>Receiving from two linked suppliers now</b> finds an animal whose
         suppliers also transfer energy between them this tick. Under
         <b>Between partners</b>, violet arrows show that transfer.
-        Select the row to follow those two animals.
+        Select the row to follow those two animals or choose <b>Watch all three</b>
+        to keep the whole group in view. Each animal keeps its color. On the
+        animals, arrows take the sender’s color. Select an ID to inspect it.
+        Tracking continues while grips connect all three, even in a chain.
         Blue <b>Wash</b> arrows point toward the cleaned cells. The number adds up
         the drop in surface load on those cells this tick. A <b>Trace wash</b>
         removed less than 0.0001. Hover over a wash for the exact amount.

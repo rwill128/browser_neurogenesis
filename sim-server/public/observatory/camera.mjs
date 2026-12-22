@@ -103,10 +103,43 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
     const dy = periodic ? nearestImage(v, (left.minY + left.maxY) / 2, HEIGHT) - v : 0;
     const x0 = Math.min(left.minX, right.minX + dx), x1 = Math.max(left.maxX, right.maxX + dx);
     const y0 = Math.min(left.minY, right.minY + dy), y1 = Math.max(left.maxY, right.maxY + dy);
-    const fitPair = 0.58 * Math.min(view.w / Math.max(1, x1 - x0), view.h / Math.max(1, y1 - y0));
+    frameBounds(x0, x1, y0, y1, start);
+  }
+  // Use the three current boxes while the tracker still has a connected
+  // group. No animal has to stay in the middle as individual grips release.
+  function frameTrio(a, b, c, start) {
+    const boxes = [a.getBoundingBox(), b.getBoundingBox(), c.getBoundingBox()];
+    function interval(lo, hi, period) {
+      if (!periodic) {
+        return [Math.min(...boxes.map(box => box[lo])), Math.max(...boxes.map(box => box[hi]))];
+      }
+      // Each possible left edge is the start of a whole box. Slide the
+      // other two into that chart intact, including limbs over the seam.
+      // Cutting at the largest gap between corners could bisect a body.
+      let left = 0, span = period;
+      for (const anchor of boxes) {
+        let size = 0;
+        for (const box of boxes) {
+          const offset = wrap(box[lo] - anchor[lo], period);
+          size = Math.max(size, offset + (box[hi] - box[lo]));
+        }
+        const edge = wrap(anchor[lo], period);
+        if (size < span || (size === span && edge < left)) {
+          left = edge;
+          span = size;
+        }
+      }
+      return [left, left + span];
+    }
+    const [x0, x1] = interval('minX', 'maxX', WIDTH);
+    const [y0, y1] = interval('minY', 'maxY', HEIGHT);
+    frameBounds(x0, x1, y0, y1, start);
+  }
+  function frameBounds(x0, x1, y0, y1, start) {
+    const limit = 0.58 * Math.min(view.w / Math.max(1, x1 - x0), view.h / Math.max(1, y1 - y0));
     view.x = (x0 + x1) / 2;
     view.y = (y0 + y1) / 2;
-    view.z = Math.max(fit, Math.min(start ? base * 4.4 : view.z, fitPair));
+    view.z = Math.max(fit, Math.min(start ? base * 4.4 : view.z, limit));
     clamp();
   }
   function frameSites(sites) {
@@ -266,5 +299,5 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
     resize();
     reset();
   }
-  return { view, screenPos, worldPos, reset, focus, framePair, frameSites, visit, setWorld };
+  return { view, screenPos, worldPos, reset, focus, framePair, frameTrio, frameSites, visit, setWorld };
 }

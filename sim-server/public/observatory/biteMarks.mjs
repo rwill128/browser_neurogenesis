@@ -497,7 +497,7 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
     ctx ??= canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, v.w, v.h);
-    if(routes || fields && partners || traces && partners?.chemistry)
+    const outlined = (routes || fields && partners || traces && partners?.chemistry) &&
       shadeGripSurroundings(ctx,world,v,partners);
     const force = fields && drawFields(ctx,world,v,partners,selectedId,motion.matches);
     const fringe = bites && !pair && drawFringes(ctx, world, v, selectedId);
@@ -507,6 +507,7 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
     const punctures=thorns && drawThornHits(ctx,world,v,world.thornHits,partners??pair,selectedId,motion.matches);
     const pulses = traces && drawPulses(ctx,world,v,world.surfacePulses,partners??pair,selectedId,motion.matches);
     const wounds = own && drawSelfHits(ctx,world,v,world.selfHits,selectedId,motion.matches);
-    canvas.hidden = !(marks || punctures || wounds || arrows || pulses || reach || fringe || force);
+    canvas.hidden = !(marks || punctures || wounds || arrows || pulses || reach || fringe || force ||
+      (outlined && partners.trioIds));
   };
 }

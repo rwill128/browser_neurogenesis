@@ -24,6 +24,7 @@ export function disk(body,index){
 }
 
 export function involvesPair(r,pair){
+  if(pair.trioIds)return r.a!==r.b && pair.trioIds.includes(r.a) && pair.trioIds.includes(r.b);
   return r.a===pair.a && r.b===pair.b || r.a===pair.b && r.b===pair.a;
 }
 

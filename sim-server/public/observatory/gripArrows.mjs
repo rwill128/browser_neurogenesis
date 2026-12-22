@@ -5,20 +5,21 @@ import { disk, involvesPair } from './surfaceDraw.mjs';
 // Tracked animals keep their colors when a gradient reverses. The arrow
 // always takes the sender's color. The receiver keeps its own rim.
 export const gripColors=['#ffcd7e','#76f3ce'];
+export const trioColors=[...gripColors,'#d8bbff'];
 const ink='#08111e';
 
-// Isolate a tracked pair in a crowd. Use the two visible meshes that the
-// camera already follows. Independent circles and actual springs leave
-// gaps between limbs, so a third animal in that gap stays in the shade.
+// Use only the tracked meshes. Circles and actual springs keep other
+// animals in the shade even when they pass between the highlighted limbs.
 export function shadeGripSurroundings(ctx,world,v,pair,source){
-  const a=world.living.get(pair.a),b=world.living.get(pair.b);
-  if(!a || !b)return false;
+  const colors=pair.trioIds ? trioColors : gripColors;
+  const highlighted=pair.trioIds ? pair.trioIds.map(id=>world.living.get(id)) :
+    [world.living.get(pair.a),world.living.get(pair.b)];
+  if(highlighted.some(body=>!body))return false;
   ctx.save();
   ctx.fillStyle='rgba(1,8,23,.48)';
   ctx.fillRect(0,0,v.w,v.h);
   const x=p=>v.w/2+(nearestImage(p.pos.x,v.x,world.width)-v.x)*v.z;
   const y=p=>v.h/2+(nearestImage(p.pos.y,v.y,world.height)-v.y)*v.z;
-  const highlighted=[a,b];
   if(pair.children)for(const c of pair.children){
     const child=world.living.get(c.id);
     if(child)highlighted.push(child);
@@ -43,10 +44,10 @@ export function shadeGripSurroundings(ctx,world,v,pair,source){
     // The circles and bridges wind the same way. Restoring their union
     // removes every interior seam, leaving only the outside half-stroke.
     // Keep descendants visible without assigning them either parent color.
-    if(index<2){
+    if(index<colors.length){
       ctx.lineJoin='round';
       ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke();
-      ctx.strokeStyle=gripColors[index];ctx.lineWidth=3;ctx.stroke();
+      ctx.strokeStyle=colors[index];ctx.lineWidth=3;ctx.stroke();
     }
     ctx.clip();
     if(source)ctx.drawImage(source,0,0);
@@ -61,6 +62,7 @@ export function drawGripRoutes(ctx,world,v,pair,reduced=false){
   const rows=pair.links ?? world.clasps;
   if(!rows?.length)return false;
   const frame=chart(world,v);
+  const color=id=>pair.trioIds ? trioColors[pair.trioIds.indexOf(id)] : gripColors[Number(id!==pair.a)];
   let painted=false;
   for(const r of rows){
     if(!involvesPair(r,pair))continue;
@@ -68,8 +70,7 @@ export function drawGripRoutes(ctx,world,v,pair,reduced=false){
     if(!first || !second)continue;
     const p=disk(first,r.i),q=disk(second,r.j);
     const a=r.flow<0?q:p,b=r.flow<0?p:q;
-    const sender=r.flow<0?r.b:r.a;
-    const tint=gripColors[Number(sender!==pair.a)],other=gripColors[Number(sender===pair.a)];
+    const tint=color(r.flow<0?r.b:r.a),other=color(r.flow<0?r.a:r.b);
     const dx=nearestImage(b.x,a.x,world.width)-a.x;
     const dy=nearestImage(b.y,a.y,world.height)-a.y;
     const length=Math.hypot(dx,dy)*v.z;

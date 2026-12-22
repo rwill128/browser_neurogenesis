@@ -1,7 +1,9 @@
 import { gripLabels, gripInjuries, transferSites } from './claspView.mjs';
 import { chemistryLabels } from './chemistryView.mjs';
 import { fieldLabels } from './fieldView.mjs';
-import { gripColors } from './gripArrows.mjs';
+import { gripColors, trioColors } from './gripArrows.mjs';
+import { neighborRoutes } from './gripNetwork.mjs';
+import { involvesPair } from './surfaceDraw.mjs';
 import { involvedRows, biteBalances, biteColor, biteValue, reserveFraction } from './biteMarks.mjs';
 
 // The closest free center lies on the desired axis or an edge of a
@@ -68,7 +70,7 @@ export function pairTracker(inspect) {
     for (const marker of markers) marker.firstElementChild.onclick = null;
   }
   document.getElementById('stopPair').onclick = stop;
-  function mark(camera, index, body, above, boxes) {
+  function mark(camera, index, body, above, boxes, side = 0) {
     const marker = markers[index];
     const v = camera.view;
     const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
@@ -107,8 +109,13 @@ export function pairTracker(inspect) {
         ' 0 1 1 ' +
         2 * r +
         ',0';
-      const end = y + (above ? -r : r);
-      if (!tip || (above ? end < tip.y : end > tip.y)) tip = { x, y: end };
+      if (side) {
+        const end = x + side * r;
+        if (!tip || side * (end - tip.x) > 0) tip = { x: end, y };
+      } else {
+        const end = y + (above ? -r : r);
+        if (!tip || (above ? end < tip.y : end > tip.y)) tip = { x, y: end };
+      }
     }
     if (!tip) {
       tip = camera.screenPos(body.getAveragePosition());
@@ -117,7 +124,8 @@ export function pairTracker(inspect) {
     }
     const button = marker.firstElementChild;
     // Each seek constructs new display bodies, even if both IDs survive.
-    button.onclick = () => inspect(body, target.grip ? (index===0 ? target.b : target.a) : undefined, target.visits);
+    button.onclick = target.trioIds ? () => inspect(body) :
+      () => inspect(body, target.grip ? (index===0 ? target.b : target.a) : undefined, target.visits);
     // The plan record establishes physical presence, but does not give
     // a living index. Never guess which of two lookalike cells to ring.
     if (site && (matches !== 1 || !site.present())) marked = null;
@@ -129,19 +137,73 @@ export function pairTracker(inspect) {
       ring.setAttribute('r', marked.r + 2);
       if (contact) tip = { x: marked.x, y: marked.y + (above ? -1 : 1) * (marked.r + 2) };
     }
-    // Both silhouettes must be known before placing either label.
+    // Know all silhouettes before placing any labels.
     boxes.push(bounds);
     return () => {
-      const y = above
-        ? Math.min(boxes[0].top, boxes[1].top) - 21
-        : Math.max(boxes[0].bottom, boxes[1].bottom) + 21;
-      const [labelX, labelY] = place(v, boxes, target.layout.sizes[index], tip.x, y);
+      const size = target.layout.sizes[index];
+      const x = tip.x + side * (size[0] + 10);
+      const y = target.trioIds ? tip.y + (side ? 0 : above ? -22 : 22) :
+        above ? Math.min(boxes[0].top, boxes[1].top) - 21 : Math.max(boxes[0].bottom, boxes[1].bottom) + 21;
+      const [labelX, labelY] = place(v, boxes, size, x, y);
       button.style.left = labelX + 'px';
       button.style.top = labelY + 'px';
       d += 'M' + tip.x + ',' + tip.y + 'L' + labelX + ',' + labelY;
       marker.querySelector('path').setAttribute('d', d);
     };
   }
+
+  function updateTrio(world, camera) {
+    const group = target;
+    const bodies = group.trioIds.map(id => world.living.get(id));
+    if (bodies.some(body => !body)) return false;
+    if (group.version !== world.version || group.tick !== world.tick || group.rows !== world.clasps ||
+        bodies.some((body,i) => body !== group.bodies?.[i])) {
+      const links = [], connected = new Set();
+      for (const row of world.clasps ?? []) {
+        if (!involvesPair(row,group)) continue;
+        links.push(row);
+        connected.add(row.a);
+        connected.add(row.b);
+      }
+      // On exactly three bodies, touching every ID requires at least two
+      // distinct edges. Several cells on the same pair cannot pass this.
+      if (connected.size !== 3) return false;
+      Object.assign(group, { links, bodies, rows: world.clasps, version: world.version, tick: world.tick, key: null });
+      root.hidden = false;
+      for (const [i, body] of bodies.entries()) {
+        const button = markers[i].firstElementChild;
+        const actions = [];
+        for (const r of neighborRoutes(links,body.id)) {
+          if (r.sent) actions.push('sends energy to #' + r.other);
+          if (r.received) actions.push('receives energy from #' + r.other);
+          if (!r.sent && !r.received) actions.push('is attached to #' + r.other);
+        }
+        const label = 'Inspect organism #' + body.id + '. This tick it ' + actions.join(', ') + '.';
+        if (label !== button.title) {
+          button.title = label;
+          button.setAttribute('aria-label', label);
+        }
+      }
+    }
+    camera.frameTrio(...bodies,group.first);
+    group.first = false;
+    const { x, y, z, w, h } = camera.view;
+    const key = [x,y,z,w,h].join();
+    if (key === group.key) return true;
+    group.key = key;
+    group.layout ??= measure();
+    const boxes = [];
+    const placeTags = bodies.map((body,i) => {
+      const point = camera.screenPos(body.getAveragePosition());
+      const dx = point.x - w/2, dy = point.y - h/2;
+      const side = Math.abs(dx) > Math.abs(dy) + 15 ? Math.sign(dx) : 0;
+      return mark(camera,i,body,dy<0,boxes,side);
+    });
+    boxes.push(...group.layout.boxes);
+    for (const placeTag of placeTags) placeTag();
+    return true;
+  }
+
   return {
     get active() {
       return !!target;
@@ -149,8 +211,11 @@ export function pairTracker(inspect) {
     get bitePair() {
       return target && !target.roles && !target.feeding && !target.grip && !target.chemistry && !target.field ? target : null;
     },
+    get trio() {
+      return target?.trioIds ? target : null;
+    },
     get chemistryPair() {
-      return target && (target.grip || target.chemistry) ? target : null;
+      return target && !target.trioIds && (target.grip || target.chemistry) ? target : null;
     },
     get fieldPair() {
       return target?.field ? target : null;
@@ -167,8 +232,25 @@ export function pairTracker(inspect) {
       this.start(a,b,null,null,true);
       target.visits=true;
     },
+    startTrio(a,b,c,keepZoom = false) {
+      this.start(a,b,null,null,true);
+      target.trioIds = [a,b,c];
+      target.trioTones = new Map();
+      target.first = !keepZoom;
+      root.classList?.toggle('trio',true);
+      for (const [i,id] of target.trioIds.entries()) {
+        const tag = markers[i];
+        tag.hidden = false;
+        tag.classList?.remove('grip-wound','bite-total');
+        target.trioTones.set(id,trioColors[i]);
+        tag.style?.setProperty('--tone',trioColors[i]);
+        tag.firstElementChild.textContent = '#' + id;
+      }
+    },
     start(a, b, feeding = null, roles = null, grip = false) {
       target = { a, b, feeding, roles, grip, first: true };
+      if (markers[2]) markers[2].hidden = true;
+      root.classList?.toggle('trio',false);
       root.classList?.toggle('livingGrip', grip);
       if (observer) {
         for (const el of [root, ...controls, ...markers.map(m => m.firstElementChild)]) observer.observe(el);
@@ -176,12 +258,23 @@ export function pairTracker(inspect) {
       root.classList?.toggle('feeding', !!feeding);
       root.classList?.toggle('comparingRoles', !!roles);
       for (const [i, marker] of markers.entries()) {
+        const button = marker.firstElementChild;
+        if (button.title) {
+          button.removeAttribute('title');
+          button.textContent = '';
+        }
+        button.onclick = null;
         marker.classList?.remove('foundPosition');
         marker.classList?.toggle('roleChanged', !!roles?.[i].changed);
       }
     },
     stop,
     update(world, camera, showBites = true) {
+      if (target.trioIds) {
+        if (updateTrio(world,camera)) return true;
+        stop();
+        return false;
+      }
       const span = target.feeding;
       if (span && world.tick !== span.start && world.tick !== span.end) {
         stop();

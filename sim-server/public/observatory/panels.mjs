@@ -365,14 +365,15 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const upkeep = alive && metabolismPanel(body, development?.membrane?.basal, development?.expenses, w.rules);
   const power = alive && powerPanel(w, body);
   const encounters = el('gripPartners');
-  const focusPeer = pane.querySelector?.('[data-grip-peer]:focus-visible, [data-grip-between]:focus-visible');
+  const focusPeer = pane.querySelector?.('[data-grip-peer]:focus-visible, [data-grip-between]:focus-visible, [data-grip-trio]:focus-visible');
   const focusEater = pane.querySelector?.('[data-seed-meal]:focus-visible')?.dataset.body;
   const peer = focusPeer?.dataset.owner === String(id) ? focusPeer.dataset : null;
   const gripFocus = encounters?.dataset?.id===String(id) && encounters.querySelector('summary:focus-visible');
   const rates=el('membraneRates');
   const rateFocus=rates?.dataset?.id===String(id) && rates.querySelector('summary:focus-visible');
-  const partner = tracked?.a === body.id ? tracked.b : tracked?.b === body.id ? tracked.a : null;
-  const clasp = claspPanel(w,body,development,reading,relation,encounters,rates,partner);
+  // A tracked trio has no single preferred partner.
+  const partner = tracked?.trioTones ? null : tracked?.a === body.id ? tracked.b : tracked?.b === body.id ? tracked.a : null;
+  const clasp = claspPanel(w,body,development,reading,relation,encounters,rates,partner,tracked?.trioTones);
   const family = alive && familyPanel(w,body,portrait);
   const parentGrip = parentGripPanel(w,body,reading,relation);
   const canopy = alive && canopyPanel(canopyReport(w,body));
@@ -599,7 +600,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   if (rateFocus) el('membraneRates')?.querySelector('summary')?.focus({preventScroll:true});
   if (peer != null) {
     const panel = el('livingGrips');
-    const target = panel?.querySelector(peer.gripBetween != null ?
+    const target = panel?.querySelector(peer.gripTrio != null ? '[data-grip-trio="' + peer.gripTrio + '"]' :
+      peer.gripBetween != null ?
       '[data-grip-between="' + peer.gripBetween + '"]' : '[data-grip-peer="' + peer.gripPeer + '"]');
     (target ?? panel)?.focus({preventScroll:true});
   }

@@ -113,6 +113,22 @@ export function mountViewer(source) {
     return familyIndex(world).parents.get(a)?.some(g=>g.a===b || g.b===b);
   }
   const pair = pairTracker((body,partner,visits) => {
+    if (pair.trio) {
+      const ids = pair.trio.trioIds;
+      const member = world.living.get(body.id);
+      if (!member) return notify('This organism is gone.');
+      if (selected && selected.id !== member.id) {
+        if (trail.length === 64) trail.shift();
+        trail.push(selected.id);
+      }
+      // Opening the inspector normally stops tracking. Restore the same
+      // three identities in the original color order and keep the zoom.
+      select(member,false,true);
+      pair.startTrio(...ids,true);
+      renderDetails();
+      pendingSignal = {id:member.id,panel:'livingGrips'};
+      return revealSignal();
+    }
     if (visits) return followVisits(body,partner);
     if (partner != null) return watchGrip(body,partner,sharedChild(body.id,partner));
     if (pair.fieldPair) return watchField(body,pair.fieldPair.a===body.id?pair.fieldPair.b:pair.fieldPair.a);
@@ -428,7 +444,7 @@ export function mountViewer(source) {
     if (review || current || lastSplit?.id !== selected?.id || lastSplit?.tick > world.tick)
       lastSplit = current;
     if (meal) meal = selectedMeal(world, selected?.id, mealKey(meal), review ? undefined : meal);
-    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit, peerPage, pair.chemistryPair, meal);
+    details(world, selected, following, pinnedPart, trail.at(-1), ranges.first, trailAge, pair.fieldPair, lastSplit, peerPage, pair.chemistryPair ?? pair.trio, meal);
   }
 
   let preferredCue;
@@ -655,13 +671,21 @@ export function mountViewer(source) {
       $('finder').scrollIntoView({ block: 'center' });
       return;
     }
-    if (b.dataset.gripPeer != null || b.dataset.gripBetween != null) {
+    const between = b.dataset.gripBetween ?? b.dataset.gripTrio;
+    if (b.dataset.gripPeer != null || between != null) {
       const owner = Number(b.dataset.owner);
       if (owner !== selected?.id) return;
-      const ids = b.dataset.gripBetween != null ? currentPartnerPair(world, owner, b.dataset.gripBetween)
-        : [owner, Number(b.dataset.gripPeer)];
+      const ids = between != null ? currentPartnerPair(world, owner, between) : [owner, Number(b.dataset.gripPeer)];
       if (!ids) return notify('These three organisms are no longer all attached.');
-      watchGrip(world.living.get(ids[0]), ids[1]);
+      if (b.dataset.gripTrio != null) {
+        if (layer !== 0) showLayer(0);
+        pinnedPart = null;
+        following = false;
+        const active = pair.trio?.trioIds;
+        const next = [owner,...ids];
+        if (!active || !next.every(id => active.includes(id))) pair.startTrio(...next);
+        dirty = pendingPanel = true;
+      } else watchGrip(world.living.get(ids[0]), ids[1]);
       if (narrow.matches) togglePanel(false);
       return;
     }
@@ -1708,8 +1732,13 @@ export function mountViewer(source) {
     }
     const showBites = layer === 0 && biteToggle.checked && !pinnedPart;
     const biteId = world.living.has(selected?.id) ? selected.id : null;
-    if (pair.active && !pair.update(world, camera, showBites))
-      notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
+    const watchingThree = !!pair.trio;
+    if (pair.active && !pair.update(world, camera, showBites)) {
+      if (watchingThree) pendingPanel = true;
+      if (watchingThree) notify(review ? 'This sample does not connect all three organisms.' :
+        'Tracking ended when the three organisms lost contact.');
+      else notify(review ? 'This sample does not contain both neighbors.' : 'Tracking ended when one of the neighbors died.');
+    }
     const focus = showSelection();
     islets.draw(world, camera, page === 'overview' && !pair.active);
     const mapPin = pinnedPart === 'journey' || pinnedPart === 'life-path';
@@ -1724,6 +1753,7 @@ export function mountViewer(source) {
       pair.chemistryPair?.a,
       pair.chemistryPair?.b,
       pair.chemistryPair?.grip,
+      pair.trio?.trioIds,
       pair.fieldPair?.a,
       pair.fieldPair?.b,
       pair.active,
@@ -1763,9 +1793,10 @@ export function mountViewer(source) {
       plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
         (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
         layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null);
-      const contacts = !pair.active || !!pair.chemistryPair || !!pair.bitePair || !!pair.fieldPair;
+      const partners = pair.trio ?? pair.fieldPair ?? pair.chemistryPair;
+      const contacts = !pair.active || !!partners || !!pair.bitePair;
       plotBites(world, camera.view, feedback, biteId, pair.bitePair, layer===0 && !pinnedPart && contacts,
-        pair.fieldPair ?? pair.chemistryPair,showBites && contacts);
+        partners,showBites && contacts);
       frame.drawn = key;
     }
     if (timestamp - meterStart >= 1200) {
@@ -1800,7 +1831,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal])')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal], [data-grip-trio])')
       ) {
         pendingPanel = false;
         if (page === 'overview') {

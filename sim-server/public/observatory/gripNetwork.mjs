@@ -92,11 +92,18 @@ export function neighborRoutes(rows,id) {
   return [...routes.values()].sort((a,b)=>a.other-b.other);
 }
 
-function routeWires(id,{other,grips,sent,received,wash,washed},units) {
+// During a three-body watch, hue belongs to the organism. Keep other
+// contacts neutral and leave wash and idle links in their own palette.
+function tone(tones,id) {
+  return tones ? ' style="color:'+(tones.get(id)??'#c4d4e4')+'"' : '';
+}
+
+function routeWires(id,{other,grips,sent,received,wash,washed},units,tones) {
   let paths='';
   const text=[];
   function wire(reverse,kind,label,description,title='') {
-    paths+='<span '+(title?'title="'+title+'" ':'')+'class="gn-wire '+kind+(reverse?' gn-in':'')+'">'+label+'</span>';
+    const color=kind==='grip-sent' || kind==='grip-received' ? tone(tones,reverse?other:id) : '';
+    paths+='<span '+(title?'title="'+title+'" ':'')+'class="gn-wire '+kind+(reverse?' gn-in':'')+'"'+color+'>'+label+'</span>';
     text.push(description);
   }
   if (sent) wire(false,'grip-sent',units(sent)+' energy','sent '+units(sent)+' energy');
@@ -113,13 +120,13 @@ function routeWires(id,{other,grips,sent,received,wash,washed},units) {
   if (!paths) wire(false,'gn-idle','Attached','neither transferred energy nor washed');
   const count=grips+' grip'+(grips===1?'':'s');
   const label='Watch #'+id+' with #'+other+', '+count+'. This tick #'+id+' '+text.join(', ')+'.';
-  return {label,html:'<span class="gn-paths" aria-hidden="true">'+paths+'</span><span class="gn-peer">#'+other+
+  return {label,html:'<span class="gn-paths" aria-hidden="true">'+paths+'</span><span class="gn-peer"'+tone(tones,other)+'>#'+other+
     (grips>1?'<small>'+count+'</small>':'')+'</span>'};
 }
 
 // Only the open inspector scans the roster for connections among its
 // neighbors. The smaller ID anchors each row through changes of direction.
-function betweenPartners(rows,id,routes,units) {
+function betweenPartners(rows,id,routes,units,tones) {
   const peers=new Map(routes.map(r=>[r.other,r]));
   const groups=new Map();
   for (const r of rows) {
@@ -135,10 +142,15 @@ function betweenPartners(rows,id,routes,units) {
       const b=route.other;
       const both=peers.get(a).received && peers.get(b).received;
       const note=both?'Both supply #'+id:'';
-      const {label,html}=routeWires(a,route,units);
-      buttons+='<button type="button" data-grip-between="'+a+'-'+b+'" data-owner="'+id+
-        '" aria-label="'+label+(note?' '+note+'.':'')+'"><span class="gn-peer">#'+a+'</span>'+html+
-        '<small><span>'+note+'</span>Watch pair</small></button>';
+      const {label,html}=routeWires(a,route,units,tones);
+      const current=tones?.has(a) && tones.has(b);
+      const action=current?'Watching all three':'Watch all three';
+      const key=a+'-'+b;
+      buttons+='<div class="gn-link"><button type="button" data-grip-between="'+key+'" data-owner="'+id+
+        '" aria-label="'+label+(note?' '+note+'.':'')+'"><span class="gn-peer"'+tone(tones,a)+'>#'+a+'</span>'+html+
+        '<small><span>'+note+'</span>Watch pair</small></button>'+
+        '<button type="button" data-grip-trio="'+key+'" data-owner="'+id+'"'+(current?' aria-current="true"':'')+
+        ' aria-label="'+action+' organisms #'+id+', #'+a+' and #'+b+'"><i aria-hidden="true"></i>'+action+'</button></div>';
     }
   }
   return '<div class="gn-between"><strong>Between partners</strong>'+buttons+'</div>';
@@ -146,19 +158,21 @@ function betweenPartners(rows,id,routes,units) {
 
 // The owner stays on the left. Each branch ends in one selectable
 // partner. Two paths can refer to different cell contacts on the pair.
-export function gripNetwork(rows,id,tick,tracked,units,allRows=rows) {
+export function gripNetwork(rows,id,tick,tracked,units,allRows=rows,trioTones) {
   if (rows.length<2) return '';
   const routes=neighborRoutes(rows,id);
   if (routes.length<2) return '';
+  const tones=trioTones?.has(id) ? trioTones : null;
   let buttons='';
   for (const route of routes) {
     const {other}=route;
-    const {label,html}=routeWires(id,route,units);
+    const {label,html}=routeWires(id,route,units,tones);
     buttons+='<button type="button" data-grip-peer="'+other+'" data-owner="'+id+'"'+
       (other===tracked?' aria-current="true"':'')+' aria-label="'+label+'">'+html+'</button>';
   }
   return '<div class="grip-net"><div class="gn-heading"><strong>'+routes.length+' partners</strong>'+
     '<span>Tick '+tick.toLocaleString()+'</span></div><div class="gn-tree">'+
-    '<b>#'+id+'</b><div>'+buttons+'</div></div>'+
-    '<small>Choose a partner to watch both.</small>'+betweenPartners(allRows,id,routes,units)+'</div>';
+    '<b'+tone(tones,id)+'>#'+id+'</b><div>'+buttons+'</div></div>'+
+    '<small>'+(tones?'Energy arrows match the sender.':'Choose a partner to watch both.')+'</small>'+
+    betweenPartners(allRows,id,routes,units,tones)+'</div>';
 }

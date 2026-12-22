@@ -49,6 +49,7 @@ import { biteFinder } from './biteFinder.mjs';
 import { chemistryFinder } from './chemistryView.mjs';
 import { visionLayer } from './receptorView.mjs';
 import { biteLayer } from './biteMarks.mjs';
+import { regionalGallery } from './regionalGallery.mjs';
 import { regionalPanel } from './regionalPanel.mjs';
 import { sitePlot, selectSite } from './growthSites.mjs';
 import { sharedTarget, sharedSupports } from './siteRelatives.mjs';
@@ -173,6 +174,25 @@ export function mountViewer(source) {
     dirty = true;
   });
   const places = regionalPanel(() => world, () => camera.view);
+  const forms = regionalGallery($('regionalForms'), {
+    current: () => world,
+    syncClock,
+    seek: async (tick) => {
+      const player = review;
+      if (!player) return false;
+      const index = player.source.ticks.indexOf(tick);
+      if (index < 0) return false;
+      await player.seek(index);
+      return review === player && player.settledRevision != null && world.tick === tick;
+    },
+    select: (body) => {
+      pair.stop();
+      if (layer !== 0) showLayer(0);
+      select(body, true);
+    },
+  });
+  $('openForms').onclick = () => forms.open();
+  $('pairForms').onclick = () => forms.open([$('placeA').value, $('placeB').value]);
   const islets = isletPanel(() => world, sites => {
     pair.stop();
     camera.frameSites(sites);
@@ -2039,6 +2059,7 @@ export function mountViewer(source) {
       encounters.reset();
       contactWatch.reset();
       places.reset();
+      forms.reset();
       islets.reset();
       delete $('specimen').dataset.body;
     }

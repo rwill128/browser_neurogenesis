@@ -8,10 +8,49 @@ import { startChrome } from '../../scripts/webgpu-world.mjs';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { openWebGPUWorld, checkpointWriter } from '../../scripts/run-world.mjs';
 import { geometryBytes, unpackView } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { buildReview } from '../../scripts/build-review.mjs';
+import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
+import { regionalForms } from '../../sim-server/public/observatory/regionalForms.mjs';
 
 const chrome = {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
 };
+
+test('recording conversion selects just one WebGPU backend before opening output', async () => {
+  await assert.rejects(buildReview(['--webgpu', '--native-gpu', '--out', 'both.ngv', 'world.ngz']), /Usage/);
+});
+
+test('Chrome turns two checkpoints into exact, seekable regional samples without advancing them', chrome, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ng-browser-review-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const w = await openWebGPUWorld({ seed: 1337, habitat: 'archipelago', scale: 1, rules: 162 });
+  const inputs = [], expected = [];
+  try {
+    const save = checkpointWriter(dir, 2, 6, w.stream);
+    for (let i = 0; i < 2; i++) {
+      await w.step();
+      inputs.push((await save(w)).file);
+      const packet = await w.snapshot(null, true);
+      const view = unpackView(packet);
+      const id = view.population[0].id;
+      expected.push({ buffers: packet.buffers, gallery: regionalForms(view), id, detail: await w.inspectView(id) });
+    }
+  } finally {
+    await w.dispose();
+  }
+  const path = join(dir, 'film.ngv');
+  await buildReview(['--webgpu', '--out', path, ...inputs], () => {});
+  const movie = await openReview(new Blob([await readFile(path)]));
+  assert.deepEqual(movie.ticks, [1, 2]);
+  for (const index of [1, 0]) {
+    const { view, detail } = await movie.frame(index);
+    const row = expected[index];
+    for (const [i, bytes] of view.buffers.entries())
+      assert.equal(Buffer.compare(Buffer.from(bytes), Buffer.from(row.buffers[i])), 0);
+    assert.deepEqual(regionalForms(view), row.gallery);
+    assert.deepEqual((await detail(row.id)).development.claspSites, row.detail.development.claspSites);
+  }
+});
 
 test('a headless view transports both buffers and selected details independently of the next tick', chrome, async t => {
   // The map alone crosses the 2 MiB transport boundary at this fixture size.

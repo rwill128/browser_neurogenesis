@@ -1,0 +1,136 @@
+#openForms {
+  width: 100%;
+  margin: 10px 0 6px;
+  padding: 10px 12px;
+  color: var(--mint);
+  background: #172b35;
+  justify-content: space-between;
+}
+#openForms:hover { background: #203c44 }
+#regionalForms {
+  --columns: 8;
+  --gap: 6px;
+  width: min(1010px, 96vw);
+  max-height: 94dvh;
+  padding: 0;
+  background: #0e1927;
+}
+#regionalForms[open] { display: flex; flex-direction: column }
+#regionalForms .close { right: 12px; top: 11px }
+.forms-heading, .forms-area, .forms-tools, [data-forms-legend], [data-forms-nav] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.forms-heading { padding: 18px 52px 10px 22px; gap: 2px 18px }
+.forms-heading small, [data-forms-page] { font: 12px var(--mono); color: #adbed2 }
+.forms-tools { gap: 7px; padding: 0 22px 9px; font-size: 13px }
+.forms-tools button, #regionalForms select {
+  height: 34px;
+  margin: 0;
+  width: auto;
+  min-width: 0;
+  border: 1px solid #2d4054;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+#regionalForms select { max-width: 180px }
+.forms-tools button { background: #182a3d }
+.forms-tools [data-forms-save], .forms-tools [data-forms-compare] { color: var(--mint) }
+.forms-tools button:hover:enabled { background: #294358 }
+[data-forms-nav] { margin-left: auto; gap: 9px }
+[data-forms-nav] button { padding: 0 5px }
+[data-forms-prev] svg { transform: rotate(180deg) }
+.forms-scale, .forms-list {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--gap);
+}
+.forms-scale, [data-forms-list] {
+  padding: 0 16px 0 22px;
+  scrollbar-gutter: stable;
+}
+.forms-scale {
+  flex: none;
+  align-items: center;
+  font-size: 12px;
+  color: #acbbcc;
+  padding-block: 3px 10px;
+  overflow: hidden;
+}
+[data-forms-ruler] { font: 11px var(--mono); color: #d5e7f7 }
+[data-forms-ruler]::before {
+  content: '';
+  display: block;
+  width: var(--ruler);
+  box-sizing: border-box;
+  border: solid currentColor;
+  border-width: 0 1px 1px;
+  height: 5px;
+  margin-bottom: 2px;
+}
+[data-forms-hint] { grid-column: 2/-1 }
+[data-forms-list] {
+  background: #091421;
+  border-block: 1px solid #304055;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: min(31dvh, 148px);
+}
+[data-forms-list]:focus-visible { outline: 1px solid var(--mint); outline-offset: -2px }
+.forms-row { padding-block: 9px 9px }
+.forms-row + .forms-row { border-top: 1px solid var(--edge) }
+.forms-area { gap: 4px 14px; margin-bottom: 7px; color: #b0c4d9; font-size: 12px }
+.forms-area h3 { margin: 0; color: var(--ink); font-size: 14px; font-weight: 600 }
+.forms-area span { color: var(--mint); font: 12px var(--mono) }
+.forms-old .forms-area span, .forms-old .forms-area h3 { color: #f4cb8c }
+.forms-area b { font-weight: 500 }
+.forms-area small { font-size: 12px; margin-left: auto }
+.empty-region, .forms-empty { padding: 18px 0; color: var(--dim) }
+.form-sample {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 0 6px;
+  border-radius: 6px;
+  gap: 1px;
+  color: #8fa5bf;
+  background: #0f2031;
+  font: 11px var(--mono);
+  text-align: center;
+}
+.form-sample canvas { display: block; width: 100%; aspect-ratio: 1 }
+button.form-sample:hover, button.form-sample:focus-visible {
+  color: var(--mint);
+  background: #193849;
+  box-shadow: inset 0 0 0 1px #57baa1;
+}
+[data-forms-legend] { padding: 12px 22px; gap: 6px 13px; color: #b6c9db; font-size: 11px }
+[data-forms-legend] span::before {
+  content: '';
+  display: inline-block;
+  background: var(--tissue);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+@media (max-width: 720px) {
+  #regionalForms { --columns: 4; padding: 0 }
+  .forms-heading { padding: 11px 38px 9px 12px }
+  .forms-heading h2 { font-size: 18px }
+  .forms-heading small { font-size: 11px }
+  .forms-tools, [data-forms-legend] { padding-inline: 12px; font-size: 11px; gap: 5px 6px }
+  .forms-tools button, #regionalForms select { padding: 0 6px; height: 31px }
+  #regionalForms select { flex: 1 0 40%; max-width: calc(50% - 3px); font-size: 12px }
+  [data-forms-nav] { gap: 3px }
+  [data-forms-nav] button { padding: 0 2px }
+  [data-forms-page] { font-size: 10px }
+  [data-forms-list], .forms-scale { padding-inline: 12px }
+  .forms-scale { font-size: 11px }
+  .forms-area { gap: 4px 9px }
+  [data-forms-legend] { font-size: 10px; padding-block: 9px }
+}
+@media (max-height: 540px) {
+  #regionalForms[open] { display: block }
+  [data-forms-list] { max-height: 60dvh }
+}

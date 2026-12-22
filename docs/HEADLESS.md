@@ -73,7 +73,9 @@ run=./runs/run-XXXXXX
 node scripts/build-review.mjs --out ./observations.ngv "$run"/tick-*.ngz
 ```
 
-For WebGPU saves, add `--native-gpu` with the optional Dawn bindings installed. Give Node the same heap allowance you use for resuming the largest save. The builder restores one world at a time and never advances its clock. It refuses repeated or reversed ticks, incompatible settings and overwriting an existing recording. A seed and matching settings cannot distinguish two forks of the same run. Keep those in separate files.
+For browser-sized WebGPU saves, add `--webgpu` to use a private copy of Chrome with hardware WebGPU. This uses the same Chrome and Playwright setup as the background runner. You can keep watching your other worlds. For larger WebGPU saves, use `--native-gpu` with the optional Dawn bindings installed. Give Node the same heap allowance you use for resuming the largest save.
+
+The builder restores one world at a time and never advances its clock. It refuses repeated or reversed ticks, incompatible settings and overwriting an existing recording. A seed and matching settings cannot distinguish two forks of the same run. Keep those in separate files. Open the recording under **Worlds**. Use **Ecosystem → Regions → Compare body shapes** to compare specimens across recorded ticks.
 
 The converter clears its reference to each disposed world before starting the next restore. In a diagnostic run on Node 24.24.0 with native WebGPU and three mature 4× saves at ticks 8,400, 9,000 and 9,600, the prior population had remained reachable throughout the next load. Two explicit diagnostic garbage collections at the final restoration step showed 862 MiB of live heap and array buffers before the change and 450 MiB afterward. Both recordings had identical bytes. This measures retained data at that step. Peak process memory also includes temporary allocations. Normal conversion does not force garbage collection.
 

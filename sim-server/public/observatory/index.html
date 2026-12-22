@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="./energyTrail.css" />
     <link rel="stylesheet" href="./firstMeals.css" />
     <link rel="stylesheet" href="./trial.css" />
+    <link rel="stylesheet" href="./regionalGallery.css" />
   </head>
   <body>
     <header>
@@ -478,6 +479,7 @@
             </section>
             <section class="block">
               <div class="sectionhead"><h2>Regions</h2><small id="regionCount"></small></div>
+              <button type="button" id="openForms">Compare body shapes<i data-icon="right"></i></button>
               <details id="places">
                 <summary>Compare regions</summary>
                 <div class="placePick">
@@ -492,6 +494,7 @@
                 </div>
                 <canvas id="placeMap" width="810" height="594" aria-label="Selected regions and living organisms"></canvas>
                 <small id="placeHint"></small>
+                <button type="button" id="pairForms">See body shapes in A and B</button>
                 <div class="placeTime">
                   <span id="placeTick"></span>
                   <button type="button" id="markPlace">Mark this tick</button>
@@ -717,6 +720,31 @@
         </div>
         <button class="primary" type="submit">Start simulation</button>
       </form>
+    </dialog>
+    <dialog id="regionalForms" aria-labelledby="forms-title">
+      <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>
+      <div class="forms-heading">
+        <h2 id="forms-title">Body shapes by region</h2>
+        <small data-forms-headline></small>
+      </div>
+      <div class="forms-tools">
+        <select aria-label="First region" data-forms-a></select>
+        <select aria-label="Second region" data-forms-b></select>
+        <button type="button" data-forms-shuffle><i data-icon="shuffle"></i>Draw again</button>
+        <button type="button" data-forms-save>Keep sample</button>
+        <button type="button" data-forms-compare hidden></button>
+        <div data-forms-nav>
+          <button type="button" aria-label="Previous regions" data-forms-prev><i data-icon="right"></i></button>
+          <span data-forms-page></span>
+          <button type="button" aria-label="Next regions" data-forms-next><i data-icon="right"></i></button>
+        </div>
+      </div>
+      <div class="forms-scale">
+        <span data-forms-ruler></span>
+        <span data-forms-hint role="status"></span>
+      </div>
+      <div data-forms-list tabindex="0" aria-label="Sampled organisms"></div>
+      <div data-forms-legend></div>
     </dialog>
     <dialog id="washStory" aria-labelledby="washTitle">
       <button class="close icon" aria-label="Close"><i data-icon="close"></i></button>
@@ -2449,6 +2477,15 @@
         interval between the two ticks, always earlier to later. A round trip adds one arrival and
         one departure. Pollen and seeds travel separately and do not count as living arrivals.
         The mark stays in this viewer until you clear it or switch worlds.
+      </p>
+      <p>
+        Choose Compare body shapes to see up to eight living residents per region
+        at the same scale. The median counts cells across all residents, including
+        damaged and growing bodies. Draw again changes the sample. Keep sample
+        holds the visible page in this viewer. Close the window and return at
+        another tick to compare those same regions. The animals can change as
+        they move, reproduce and die. In a recording, selecting a gold row’s
+        specimen returns you to its recorded tick.
       </p>
       <p>
         Lifetime intake describes the current residents at the displayed tick. Each contributes its

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Where do different bodies persist?
+
+[Checkpoint 391](docs/REGIONAL-FORMS.md) adds **Ecosystem → Regions → Compare body shapes** and a shortcut from the A/B map. Keep a page and revisit the same regions later. Selecting a specimen in a recording returns to its exact tick. The [recording builder](docs/HEADLESS.md#build-a-recording-from-existing-checkpoints) accepts browser WebGPU saves via `--webgpu`. In 12× Archipelago 1333, the median body in channel 29 grew from 12 to 17 cells between 21,000 and 48,000. In channel 34 it went from seven to six.
+
+Compare inherited development and paid construction with actual survival, including single cells. At 48,000 many young animals spent their entire first growth opportunity below the required reserves. Compare a limited pause until the reserve check passes with ordinary, equally delayed and randomly spaced attempts. Preserve the original number of attempts, charge construction in full, and track lost opportunities for later instructions. Check the two R162 worlds for transmitted grip traits and separate repeated use with third parties from direct contact with kin.
+
 ## Can two mouths on one body respond differently?
 
 [Checkpoint 390](docs/GRIP-RESPONSES.md) gives each cell a heritable response to the direction of energy flow and another to its own supply while cleaning. Inspect **Living grips → Cell responses** in new R162 worlds. Both 12× studies replayed from 3,000 to 6,000 with identical saves. In #583, opening one mouth to receive energy increased its immediate reserves. The original later ate more food, survived longer and still left no recorded children by its last living tick.

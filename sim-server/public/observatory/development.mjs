@@ -248,7 +248,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
         ? linkKey(body.blueprintPoints[s.p1Index].policyLocus, body.blueprintPoints[s.p2Index].policyLocus)
         : null,
     ]),
-    motors: inspectMotors(body),
+    motors: inspectMotors(body, fluid),
     ...(motorReach && { motorReach }),
     ...(body.waterCoupling !== undefined ? { motion: inspectMotion(body) } : {}),
     muscles: inspectMuscles(body),

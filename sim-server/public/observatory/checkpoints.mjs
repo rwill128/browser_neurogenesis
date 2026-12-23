@@ -779,7 +779,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(receptors ? validEyePlan(donor.genome, live, true) : donor.genome.dyeGenes === undefined);
       if (receptors) dyeGenes.set(id, donor.genome.dyeGenes);
       if (genetic && live) check(validMotion(donor.genome.motionGene, live.motionGene, h.rules));
-      check(adaptive ? validModulationGene(donor.genome.modulationGene, live?.modulation?.gene)
+      check(adaptive ? validModulationGene(donor.genome.modulationGene, live?.modulation?.gene, h.rules)
         : donor.genome.modulationGene === undefined);
       if (live && h.rules >= OPENING_RULES)
         check(donor.genes.mobilization === live.dispersalGenes.mobilization);

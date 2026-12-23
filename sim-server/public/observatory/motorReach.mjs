@@ -8,11 +8,11 @@ import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
 const unit=x=>Number.isFinite(x) && x>=0 && x<=1;
 const gain=x=>Number.isFinite(x) && Math.abs(x)<=1;
 
-function ceiling({drive,senses,terms,neural,pulse,touch}){
+function ceiling({drive,senses,terms,neural,pulse,touch,depth=0}){
   // Leave room for roundoff in the two sums, products and normalization.
   // All inhibitory or absent senses have an exact ceiling of zero.
   const safe=senses>0?senses+8*Number.EPSILON*(terms+1):0;
-  return drive+safe+neural+pulse+touch;
+  return drive+safe+neural+pulse+touch+depth;
 }
 
 // applyGeneticMotion uses shared baseline drive for the swimmers and jets,
@@ -58,6 +58,9 @@ export function inspectMotorReach(body,rules){
   if(body.modulation && (typeof gene?.enabled!=='boolean' || !unit(gene.reliance)))return;
   const neural=neuron && gene?.enabled?gene.reliance:0;
   const report={motors,held,drive:g.drive,senses,terms,neural,pulse:g.pulse,touch};
+  // This is the best case over all tiles. An inhibitory response can
+  // disappear in the shallows, even for a motor currently in deep water.
+  if(g.depthDrive!==undefined)report.depth=Math.max(0,g.depthDrive);
   const upper=ceiling(report);
   return {...report,upper,blocked:upper<=0};
 }
@@ -68,6 +71,7 @@ const signed=x=>!x?'0':(x<0?'−':'+')+(Math.abs(x)<.001?Math.abs(x).toPrecision
 export function motorReachPanel(r){
   if(!r || !Number.isSafeInteger(r.motors) || r.motors<1 || typeof r.held!=='boolean' ||
      !gain(r.drive) || ![r.senses,r.pulse,r.touch,r.neural].every(unit) ||
+     (r.depth!==undefined && !unit(r.depth)) ||
      !Number.isSafeInteger(r.terms) || r.terms<0 || r.upper!==ceiling(r) || r.blocked!==(r.upper<=0))return '';
   const title=r.blocked?'No new stroke can start':'Drive for a new stroke';
   const detail=r.blocked?
@@ -76,6 +80,6 @@ export function motorReachPanel(r){
     'A new stroke needs positive drive. These inputs may never peak together.';
   return `<div class="motor-reach"><h3>${title}</h3>
     <div class="reading"><span>Drive upper bound</span><b>${signed(r.upper)}</b></div>
-    <p>Base ${signed(r.drive)} · Pulse ${signed(r.pulse)} · Touch ${signed(r.touch)} · Eyes and dye ${signed(r.senses)} · Brain ${signed(r.neural)}</p>
+    <p>Base ${signed(r.drive)} · Pulse ${signed(r.pulse)} · Touch ${signed(r.touch)}${r.depth===undefined?'':' · Depth '+signed(r.depth)} · Eyes and dye ${signed(r.senses)} · Brain ${signed(r.neural)}</p>
     <p>${detail}</p></div>`;
 }

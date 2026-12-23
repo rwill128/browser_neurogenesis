@@ -3021,6 +3021,19 @@
         direction. Eyes and an active brain can adjust the aim further. The motor still
         needs enough drive to fire.
       </p>
+      <p>
+        Inherited rhythm can also show a depth effect. Select a swimmer or jet to see how
+        its current depth would change its next command. A response of +0.6 adds 0.3 to
+        drive at 50% depth. Negative values reduce drive. Dry cells get zero. Each motor
+        samples its own position, so two arms can respond differently at a shelf edge.
+        A muscle uses the mean depth at its two ends.
+      </p>
+      <p>
+        This response works without a brain. An active adaptive brain can also learn from
+        the mean depth at its living neurons. Better supplied neurons contribute more.
+        With the neural controller, each jet and swimmer sends its own local depth
+        to the brain.
+      </p>
       <h3>Feeling a turn</h3>
       <p>
         In new worlds, the three bars under Motion sensed by the brain show the last readings
@@ -3058,7 +3071,9 @@
       <p>
         For genetic and adaptive rhythms, check the drive upper bound in Water impulses.
         Imagine the strongest favorable pulse, touch, sensory signal and brain response
-        all at once. If even that sum cannot exceed zero, no swimmer or jet on this
+        all at once. The bound uses the most favorable depth. A negative depth response
+        contributes zero here because it vanishes at the waterline.
+        If even that sum cannot exceed zero, no swimmer or jet on this
         body can start a new stroke. Growing or losing cells can change the limit.
         A positive limit leaves the timing, actual signals and physical push open.
       </p>

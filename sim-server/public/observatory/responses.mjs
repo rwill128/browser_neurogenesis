@@ -1,7 +1,7 @@
 import { cues, historyGroups, withoutCue } from './historyCues.mjs';
 import { gripClosed } from '../full-sim/js/classes/gripLatch.mjs';
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
-import { ORGAN_INPUTS, ORGAN_LABELS } from '../full-sim/js/classes/organSenses.mjs';
+import { ORGAN_INPUTS, ORGAN_LABELS, MOTOR_DEPTH_LABEL } from '../full-sim/js/classes/organSenses.mjs';
 import { sigmoid } from '../full-sim/js/utils.js';
 import { LOCAL_DYE, RAY_DYE, FLOW, LIGHT, CONTACT, SIGHT, IMAGE, POSE, MEMBRANE, expressedFamilies, temporalFamily } from '../full-sim/js/classes/temporal.mjs';
 import { projectProducts } from '../full-sim/js/classes/sensoryProducts.mjs';
@@ -234,6 +234,7 @@ function responseSources(nd, count) {
         : key?.endsWith('/Trace change') ? 'Trace change'
         : key?.endsWith('/Food trace') ? 'Food trace'
         : key?.endsWith('/Membrane response') ? 'Membrane response'
+        : key?.endsWith('/' + MOTOR_DEPTH_LABEL) ? MOTOR_DEPTH_LABEL
         : key?.endsWith('/Uptake') ? 'Uptake'
         : key?.endsWith('/Pressure forward') ? 'Pressure forward'
         : key?.endsWith('/Pressure lateral') ? 'Pressure lateral' : ORGAN_LABELS[slot%ORGAN_INPUTS];

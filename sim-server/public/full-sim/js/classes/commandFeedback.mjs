@@ -6,7 +6,8 @@ import { MOTION_INPUTS } from './selfMotion.mjs';
 import { BODY_MAP_RULES, mapColumns } from './bodyMap.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
-import { ORGAN_INPUTS, ORGAN_LABELS, organLabels } from './organSenses.mjs';
+import { ORGAN_INPUTS, ORGAN_LABELS, organLabels, MOTOR_DEPTH_LABEL } from './organSenses.mjs';
+import { DEPTH_DRIVE_RULES } from './motionGene.mjs';
 import { MEMBRANE_SLOT, MEMBRANE_LABEL, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from './pressureBearing.mjs';
 import { feeder, UPTAKE_RULES, UPTAKE_SLOT } from './uptake.mjs';
@@ -89,12 +90,13 @@ const feedingOutput = (s) => typeof s === 'string' && /\/(EATER|PREDATOR)\//.tes
 const tissueRoles = new Set(Object.values(N).map(String));
 // Gametes have a policy template without a body. Recover site names from
 // the independent per-organ block and require one complete, ordered map.
-function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes, traces, changes, fringes) {
+function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes, traces, changes, fringes, depths) {
   if ((inputs.length - organs) % ORGAN_INPUTS) return false;
   const targets = new Set(), sites = new Set();
   // Check even a gamete with no live mesh against the independently
   // ordered eye triplets and tissue records. Detached views can lack rules.
-  const fringed = rules >= FRINGE_RULES || fringes > 0;
+  const depthAware = rules >= DEPTH_DRIVE_RULES || depths > 0;
+  const fringed = depthAware || rules >= FRINGE_RULES || fringes > 0;
   const adapting = fringed || rules >= CHANGE_RULES || changes > 0;
   const scent = adapting || rules >= TRACE_RULES || traces > 0;
   const sensing = scent || rules >= MEMBRANE_SENSE_RULES || membranes > 0;
@@ -125,7 +127,8 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes,
       // Check the entire tissue block even for pollen without a live mesh.
       // A consistent pair on one non-eye implies that all must have it.
       if (!tissueRoles.has(role) || eye !== (nodeType === N.EYE)) return false;
-      const labels = organLabels({ nodeType }, fringed ? FRINGE_RULES : adapting ? CHANGE_RULES : scent ? TRACE_RULES : sensing ? MEMBRANE_SENSE_RULES : BEARING_RULES);
+      const labels = organLabels({ nodeType }, depthAware ? DEPTH_DRIVE_RULES : fringed ? FRINGE_RULES :
+        adapting ? CHANGE_RULES : scent ? TRACE_RULES : sensing ? MEMBRANE_SENSE_RULES : BEARING_RULES);
       const prefix = 'organ/' + tissue + '/';
       for (let k = 0; k < ORGAN_INPUTS; k++) if (inputs[j + k] !== prefix + labels[k]) return false;
       if (!eye) {
@@ -134,6 +137,7 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes,
         if (scent) traces--;
         if (adapting) changes--;
         if (fringed && nodeType === N.EATER) fringes--;
+        if (labels[UPTAKE_SLOT] === MOTOR_DEPTH_LABEL) depths--;
       }
     } else {
       const feeding = !eye && feeder(nodeType);
@@ -149,17 +153,22 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes,
     if (eye && (inputs[i++] !== 'image/'+tissue+'/forward' || inputs[i++] !== 'image/'+tissue+'/lateral'))
       return false;
   }
-  return i === end && (!retinal || slip === first) && bearings === 0 && membranes === 0 && traces === 0 && changes === 0 && fringes === 0;
+  return i === end && (!retinal || slip === first) && bearings === 0 && membranes === 0 &&
+    traces === 0 && changes === 0 && fringes === 0 && depths === 0;
 }
 
 export function validCommandColumns(layout, required, start, rules) {
   if (rules >= FANG_CONTROL_RULES) {
     if (layout.outputs.some(s => typeof s === 'string' && s.includes('/EATER/'))) return false;
   } else if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
-  let count = 0, motion = 0, slips = 0, bearings = 0, membranes = 0, traces = 0, changes = 0, fringes = 0, map;
+  let count = 0, motion = 0, slips = 0, bearings = 0, membranes = 0, traces = 0, changes = 0, fringes = 0, depths = 0, map;
   for (let i = 0; i < layout.inputs.length; i++) {
     const name = layout.inputs[i];
     if (typeof name !== 'string') return false;
+    if (name.endsWith('/' + MOTOR_DEPTH_LABEL)) {
+      if (rules < DEPTH_DRIVE_RULES) return false;
+      depths++;
+    }
     if (name.endsWith('/' + FRINGE_LABEL)) {
       if (rules < FRINGE_RULES) return false;
       fringes++;
@@ -205,8 +214,8 @@ export function validCommandColumns(layout, required, start, rules) {
   if (motion || rules >= 65) {
     if (motion !== MOTION_INPUTS.length || !layout.inputs[start + count]?.startsWith('organ/')) return false;
   }
-  if (rules >= BODY_MAP_RULES || slips || bearings || membranes || traces || changes || fringes || map !== undefined) {
-    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips,bearings,membranes,traces,changes,fringes)) return false;
+  if (rules >= BODY_MAP_RULES || slips || bearings || membranes || traces || changes || fringes || depths || map !== undefined) {
+    if (map === undefined || !motion || !checkMap(layout.inputs,map,start-motion,start+count,rules,slips,bearings,membranes,traces,changes,fringes,depths)) return false;
   }
   return !required || count * 2 === layout.outputs.length;
 }
@@ -299,6 +308,10 @@ export function validCommands(body, rules) {
       if (layout.inputs[j + FRINGE_SLOT].endsWith('/' + FRINGE_LABEL)) {
         const signal = row[j + FRINGE_SLOT];
         if (!Number.isFinite(signal) || signal < 0 || signal > 1) return false;
+      }
+      if (layout.inputs[j + UPTAKE_SLOT].endsWith('/' + MOTOR_DEPTH_LABEL)) {
+        const depth = row[j + UPTAKE_SLOT];
+        if (!Number.isFinite(depth) || depth < 0 || depth > 1) return false;
       }
       const x = row[j + PRESSURE_FORWARD], y = row[j + PRESSURE_LATERAL], pressure = row[j + 9];
       if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(pressure) || pressure < 0 || pressure > 1 ||

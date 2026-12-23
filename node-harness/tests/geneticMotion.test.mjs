@@ -5,6 +5,8 @@ import { NodeType as N } from '../../js/classes/constants.js';
 import config from '../../js/config.js';
 import { applyGeneticMotion, motionPhenotype } from '../../sim-server/public/full-sim/js/classes/geneticMotion.mjs';
 import { GRIP_SWITCHED, LATCH_RULES } from '../../sim-server/public/full-sim/js/classes/gripLatch.mjs';
+import { DEPTH_DRIVE_RULES } from '../../sim-server/public/full-sim/js/classes/motionGene.mjs';
+import { seedModulation } from '../../sim-server/public/full-sim/js/classes/modulation.mjs';
 
 // Use live channel clocks, flags and material rotation, with no brain.
 function fixture(t, types, gene) {
@@ -34,6 +36,62 @@ function issue(body, age = 0) {
   body._prepareActuationStateForTick();
   return applyGeneticMotion(body, 1 / 60, null);
 }
+
+test('a shelf edge splits one rhythm across two motors and their muscle, leaving the grip and emitter alone', t => {
+  const b = fixture(t, [N.SWIMMER, N.JET, N.EMITTER, N.PREDATOR],
+    {drive:.8125, jetOffset:.5, motionGain:.5, depthDrive:0});
+  config.EVOLUTION_RULES = DEPTH_DRIVE_RULES;
+  b.surfaceGenes = {retraction:.7};
+  const [s,j,d,f] = b.massPoints;
+  j.canBeGrabber = true;
+  j.activationIntervalGene = 2;
+  const edge = {p1:s,p2:j,activationIntervalGene:1};
+  b.muscles = [edge];
+  const fluid = {scaleX:1,scaleY:1,IX:x=>(4+x)%4,depthField:Float32Array.of(0,.75,.75,.75)};
+  function stroke() {
+    b._prepareActuationStateForTick();
+    applyGeneticMotion(b,1/60,fluid);
+    b.absoluteAgeTicks++;
+  }
+  b.absoluteAgeTicks = 0;
+  stroke();
+  assert.equal(s.currentExertionLevel,Math.tanh(.625));
+  assert.equal(j.currentExertionLevel,0);
+  assert.equal(j.jetData.currentMagnitude,0);
+  assert.equal(edge.excitation,Math.tanh(.625-.375));
+  assert.ok(j.isGrabbing);
+  const other = [d.currentExertionLevel, f.currentExertionLevel];
+  // Newly sampled commands see the changing seabed. A cooling jet holds.
+  fluid.depthField.fill(0);
+  stroke();
+  assert.equal(j.currentExertionLevel,0);
+  assert.equal(edge.excitation,Math.tanh(.625));
+  stroke();
+  assert.equal(j.currentExertionLevel,Math.tanh(.625));
+  assert.deepEqual([d.currentExertionLevel, f.currentExertionLevel],other);
+  fluid.depthField.fill(1);
+  b.motionGene.touch = 1;
+  s.feedingContact = true;
+  stroke();
+  assert.equal(s.currentExertionLevel, Math.tanh(.625));
+  assert.equal(edge.excitation,Math.tanh(.625));
+});
+
+test('a powered neuron can sense deep water and drive a shallow swimmer with neutral inherited depth response', t => {
+  const b = fixture(t, [N.SWIMMER,N.NEURON,N.NEURON], {jetOffset:.5,motionGain:.5,depthDrive:.5});
+  config.EVOLUTION_RULES = DEPTH_DRIVE_RULES;
+  const m = b.modulation = seedModulation(()=>.5,()=>.5);
+  Object.assign(m.gene,{enabled:true, reliance:1, plasticity:0});
+  m.gene.network[48] = m.gene.network[10] = 1;
+  Object.assign(b,{absoluteAgeTicks:0,creatureEnergy:10,currentMaxEnergy:20});
+  b.massPoints[2].localPower = 0;
+  const fluid = {depthField:[0,1,0],IX(){assert.fail('missed worker tile')}};
+  const plan = {fresh:false, turning:false, impaired:false, neurons:0};
+  b._prepareActuationStateForTick(plan);
+  applyGeneticMotion(b,1/60,fluid,plan,{index:i=>i,ground:()=>0});
+  assert.equal(m.state.hidden[0],.4*Math.tanh(1));
+  assert.ok(b.massPoints[0].currentExertionLevel > 0);
+});
 
 test('a rhythm survives reproduction, rotates with the mesh and leaves feeding passive', t => {
   const b = fixture(t, [N.SWIMMER, N.JET, N.EATER, N.PREDATOR], { pulse: 1 });

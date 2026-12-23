@@ -14,6 +14,7 @@ import { materialHeading } from './materialAxis.mjs';
 import { SEED_SIGHT_RULES, seedPigment } from './seedPigment.mjs';
 import { SURFACE_RULES } from './surfaceGenes.mjs';
 import { NodeType } from './constants.js';
+import { DEPTH_DRIVE_RULES } from './motionGene.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL, readPressure } from './pressureBearing.mjs';
 
 // Stable slot order for inherited neural input columns and the inspector.
@@ -42,7 +43,14 @@ const changeLabels = traceLabels.slice(), feedingChangeLabels = feedingTraceLabe
 changeLabels[CHANGE_SLOT] = feedingChangeLabels[CHANGE_SLOT] = CHANGE_LABEL;
 const fringeLabels = feedingChangeLabels.slice();
 fringeLabels[FRINGE_SLOT] = FRINGE_LABEL;
+// Jet and swimmer cells have neither a retina nor food uptake. Their
+// previously unused proximity column now measures the local seabed.
+export const MOTOR_DEPTH_LABEL = 'Local depth';
+const motor = type => type === NodeType.JET || type === NodeType.SWIMMER;
+const motorLabels = changeLabels.slice();
+motorLabels[UPTAKE_SLOT] = MOTOR_DEPTH_LABEL;
 export function organLabels(point, rules) {
+  if (rules >= DEPTH_DRIVE_RULES && motor(point.nodeType)) return motorLabels;
   if (rules >= FRINGE_RULES && point.nodeType === NodeType.EATER) return fringeLabels;
   if (rules >= CHANGE_RULES && point.nodeType !== NodeType.EYE)
     return feeder(point.nodeType) ? feedingChangeLabels : changeLabels;
@@ -293,7 +301,9 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     }
     out[offset + FRINGE_SLOT] = config.EVOLUTION_RULES >= FRINGE_RULES && point.nodeType === NodeType.EATER
       ? (power ? fringeSignal(point, body.surfaceGenes?.fringe, body.spatialGrid, config) * power : 0) : transmission;
-    out[offset + 15] = config.EVOLUTION_RULES >= UPTAKE_RULES && feeder(point.nodeType)
+    if (config.EVOLUTION_RULES >= DEPTH_DRIVE_RULES && motor(point.nodeType))
+      out[offset + UPTAKE_SLOT] = (fluid?.depthField?.[local] ?? 0) * power;
+    else out[offset + UPTAKE_SLOT] = config.EVOLUTION_RULES >= UPTAKE_RULES && feeder(point.nodeType)
       ? uptakeSignal(point.intakeLastTick ?? 0) : transmission * (1 - (point.nearestTargetMagnitude || 0));
   }
   return offset;

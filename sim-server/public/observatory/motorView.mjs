@@ -1,5 +1,5 @@
 import { TOUCH_RULES, expressedTouch, lastTouch } from '../full-sim/js/classes/touchResponse.mjs';
-import { motorOffset } from '../full-sim/js/classes/geneticMotion.mjs';
+import { motorDepth, motorOffset } from '../full-sim/js/classes/geneticMotion.mjs';
 import { pathPanel } from './lifePathView.mjs';
 import { WIDTH, HEIGHT } from './dimensions.mjs';
 import { strokeShare } from '../full-sim/js/classes/propulsion.mjs';
@@ -98,7 +98,7 @@ export function motionPanel(motion, path, pin) {
 
 // Only the selected body carries its command alongside physical output.
 // Copies keep a later tick from rewriting the inspection being displayed.
-export function inspectMotors(body) {
+export function inspectMotors(body, fluid) {
   const rows = [];
   for (let index = 0; index < body.massPoints.length; index++) {
     const p = body.massPoints[index];
@@ -120,6 +120,11 @@ export function inspectMotors(body) {
       key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index),
       jet: p.nodeType === 7,
       ...(body.motionGene && { offset: motorOffset(p, body.motionGene) }),
+      // Sample at the displayed pose. A held command may have been
+      // issued on another tile, even when its effort hasn't changed.
+      ...(body.motionGene?.depthDrive !== undefined && !p.detached && fluid?.depthField && {
+        depth: motorDepth(fluid, p),
+      }),
       ...(local && { local }),
       ...(body.motionGene && !p.detached && Number.isFinite(p.touchBias) && {
         touch: expressedTouch(2 * body.motionGene.touch - 1, p.touchBias),

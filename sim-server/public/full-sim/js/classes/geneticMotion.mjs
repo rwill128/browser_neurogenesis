@@ -17,6 +17,15 @@ import { bodyHeading } from './organSenses.mjs';
 const TAU = 2 * Math.PI;
 const signed = value => 2 * value - 1;
 
+// Use the same local terrain tile as metabolism and the actual outlet.
+// A worker can already have calculated this index for the current pose.
+// Tidelands terrain has zero depth above the waterline.
+export function motorDepth(fluid, point, index) {
+  if (!fluid?.depthField) return 0;
+  const tile = index ?? fluid.IX(Math.floor(point.pos.x / fluid.scaleX), Math.floor(point.pos.y / fluid.scaleY));
+  return fluid.depthField[tile] ?? 0;
+}
+
 // The inspector uses the same units as the motors. Faster rhythms have
 // shorter periods, with the same fractional change per step in pace.
 export function motionPhenotype(gene) {
@@ -34,6 +43,7 @@ export function motionPhenotype(gene) {
       jetOffset: Math.PI * signed(gene.jetOffset),
       motionGain: 2 * signed(gene.motionGain),
     }),
+    ...(gene.depthDrive !== undefined && { depthDrive: signed(gene.depthDrive) }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
     steer: Math.PI * signed(gene.steer),
@@ -100,10 +110,18 @@ function correction(body, phase, signal, direction, tick, scan, fluid, plan, cel
   const g = body.modulation.gene;
   if (!g.enabled || !g.reliance || plan?.neurons === 0) return;
   let impaired = false, fresh = plan?.fresh ?? false, turning = plan?.turning ?? false, touch = 0, light = 0;
+  let depth = 0, receptors = 0;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     if (!touch && touching(p, tick, fluid, cells?.ground(i))) touch = 1;
-    if (p.nodeType === N.NEURON && localPower(p) < 1) impaired = true;
+    if (p.nodeType === N.NEURON) {
+      const power = localPower(p);
+      if (power < 1) impaired = true;
+      if (!p.detached && power > 0 && body.motionGene.depthDrive !== undefined) {
+        depth += power * motorDepth(fluid, p, cells?.index(i));
+        receptors += power;
+      }
+    }
     if (p.nodeType === N.EYE) light = Math.max(light, (p.eyeIrradiance ?? 0) * localPower(p));
     if (plan) continue;
     if (p.canBeGrabber && ready(p, 'grabber')) fresh = true;
@@ -117,7 +135,7 @@ function correction(body, phase, signal, direction, tick, scan, fluid, plan, cel
   if (!fresh && !body.muscles?.some(s => ready(s, 'edge'))) return;
   const bearing = signal ? direction - bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, false) : 0;
   if (scan) scan.heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, false);
-  return modulate(body, phase, signal, bearing, touch, light, turning, scan, supply);
+  return modulate(body, phase, signal, bearing, touch, light, turning, scan, supply, receptors ? depth / receptors : 0);
 }
 
 // A signed response to the same recent motion available to the brain.
@@ -163,7 +181,8 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField, plan, cells);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
   let heading, center, count = 0, biasX = 0, biasY = 0;
-  for (const p of body.massPoints) {
+  for (let i = 0; i < body.massPoints.length; i++) {
+    const p = body.massPoints[i];
     const type = p.nodeType;
     const thrust = type === N.SWIMMER || type === N.JET;
     const issue = plan ? p.__actuationEvaluatedThisTick & NODE_EVALUATED : canDrive(p) && body._shouldEvaluatePointActuation(p, 'node');
@@ -219,10 +238,14 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         : signal * g.steer * Math.sin(direction - aim);
       const command = aim + deflection + (change?.turn ?? 0);
       const sight = localSight(scan,p);
-      const effort = p.currentExertionLevel = sight ? localEffort(body,p,drive,sight) : Math.max(0,Math.tanh(drive));
+      // This is an input to drive, before the rectifier. Weak pulses
+      // can disappear entirely, and a local touch can still raise one.
+      const depth = g.depthDrive ? g.depthDrive * motorDepth(fluidField, p, cells?.index(i)) : 0;
+      const motor = drive + depth;
+      const effort = p.currentExertionLevel = sight ? localEffort(body,p,motor,sight) : Math.max(0,Math.tanh(motor));
       if (contact && localTouch) {
-        noteTouch(p, tick, rhythm + sight, g.touch, touch, effort);
-        body.spatialGrid?.observeMotorContact?.(body, p, rhythm + sight, g.touch, touch, effort);
+        noteTouch(p, tick, rhythm + depth + sight, g.touch, touch, effort);
+        body.spatialGrid?.observeMotorContact?.(body, p, rhythm + depth + sight, g.touch, touch, effort);
       }
       if (type === N.SWIMMER) {
         p.swimmerActuation.angle = command;
@@ -255,7 +278,9 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         touch = a && b ? (left + right) / 2 : a ? left : right;
       }
       const sight = scan?.rays ? (localSight(scan,s.p1) + localSight(scan,s.p2)) / 2 : 0;
-      const drive = baseline + g.pulse * Math.sin(angle) + touch;
+      const depth = g.depthDrive ? g.depthDrive * .5 *
+        (motorDepth(fluidField, s.p1) + motorDepth(fluidField, s.p2)) : 0;
+      const drive = baseline + g.pulse * Math.sin(angle) + touch + depth;
       s.excitation = sight ? localEffort(body,s,drive,sight) : Math.max(0,Math.tanh(drive));
     }
   }

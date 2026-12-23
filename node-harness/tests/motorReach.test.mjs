@@ -13,6 +13,32 @@ function issue(body){
   body.absoluteAgeTicks++;
 }
 
+test('depth can enable a new stroke while a negative response leaves the shallow bound intact', t => {
+  const b=fixture(t,false,false,196);
+  seedEyeResponses(b,mulberry32(3),true);
+  for(const r of b.dyeReceptors)r.enabled=false;
+  Object.assign(b.motionGene,{drive:.25,jetOffset:.5,motionGain:.5,depthDrive:.875});
+  const wet={depthField:[1],IX:()=>0,scaleX:1,scaleY:1};
+  const r=inspectMotorReach(b,196);
+  assert.equal(r.depth,.75);
+  assert.equal(r.upper,.25);
+  assert.equal(r.blocked,false);
+  assert.match(motorReachPanel(r),/Depth \+0\.750/);
+  assert.equal(motorReachPanel({...r,depth:NaN}),'');
+  b._prepareActuationStateForTick();
+  applyGeneticMotion(b,1/60,wet);
+  assert.equal(b.massPoints[2].currentExertionLevel,Math.tanh(r.upper));
+  b.motionGene.depthDrive=0;
+  const shallow=inspectMotorReach(b,196);
+  assert.equal(shallow.depth,0);
+  assert.equal(shallow.upper,-.5);
+  assert.ok(shallow.held && shallow.blocked);
+  delete b.motionGene.depthDrive;
+  const legacy=inspectMotorReach(b,195);
+  assert.equal(legacy.depth,undefined);
+  assert.doesNotMatch(motorReachPanel(legacy),/Depth/);
+});
+
 test('1329 #2167 cannot start thrust even with full contact, strong learned responses and an active neuron',t=>{
   // The envelope uses the measured drive genes, one inhibitory food eye
   // and one living neuron from tick 14,976. Exercise both motor types.

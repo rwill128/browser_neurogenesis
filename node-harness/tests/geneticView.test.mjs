@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
+import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { motionPhenotype } from '../../sim-server/public/full-sim/js/classes/geneticMotion.mjs';
 import { details } from '../../sim-server/public/observatory/panels.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
@@ -19,7 +20,7 @@ test('inherited steering shows the decoded push and motion response only for the
     if (previous) globalThis.document = previous;
     else delete globalThis.document;
   });
-  for (const [controller, rules] of [['adaptive', 195], ['genetic', 195], ['genetic', 194], ['neural', 195]]) {
+  for (const [controller, rules] of [['adaptive', 195], ['genetic', 195], ['genetic', 194], ['neural', 195], ['neural', 196]]) {
     const w = await createBasin({ ...conditions, controller, rules, habitat: 'tidelands', scale: 4 });
     try {
       const b = w.population.find(b => b.numJetNodes && b.numSwimmerNodes);
@@ -28,6 +29,7 @@ test('inherited steering shows the decoded push and motion response only for the
         Object.assign(b.motionGene, { sweep: .5, jetOffset: .5 + direction * .25, motionGain: .5 + direction * .25 });
       const view = unpackDisplay(packView(w, b.id).packet);
       details(view, view.living.get(b.id));
+      assert.doesNotMatch(pane.innerHTML, /Depth effect at 100%/);
       if (controller === 'neural' || rules === 194) {
         assert.doesNotMatch(pane.innerHTML, /Jet push offset|Momentum response|Stroke sweep/);
       } else {
@@ -37,6 +39,39 @@ test('inherited steering shows the decoded push and motion response only for the
       }
     } finally { w.dispose(); }
   }
+});
+
+test('current motor depth is separate from held effort in live and packed views', async t => {
+  const pane = {}, previous = globalThis.document;
+  globalThis.document = { getElementById: id => id === 'details' ? pane : null };
+  t.after(() => {
+    if (previous) globalThis.document = previous;
+    else delete globalThis.document;
+  });
+  const w = await createBasin({ ...conditions, controller: 'adaptive', rules: 196, habitat: 'tidelands', scale: 4 });
+  t.after(() => w.dispose());
+  const b = w.population.find(b => b.numJetNodes && b.numSwimmerNodes);
+  b.motionGene.depthDrive = .25;
+  const f = w.fluid, slot = p => f.IX(Math.floor(p.pos.x/f.scaleX), Math.floor(p.pos.y/f.scaleY));
+  const first = b.massPoints.find(p => p.nodeType === N.JET);
+  f.depthField.fill(.25);
+  f.depthField[slot(first)] = .75;
+  first.currentExertionLevel = .9;
+  const view = unpackDisplay(packView(w, b.id).packet);
+  const m = view.development.motors.find(row => row.index === b.massPoints.indexOf(first));
+  assert.equal(m.depth, .75);
+  assert.equal(m.command, .9);
+  for (const v of [w, view]) {
+    details(v, v.living.get(b.id), true, m.key);
+    assert.match(pane.innerHTML, /Depth effect at 100%<\/span><b>−0\.500/);
+    assert.match(pane.innerHTML, /Jet \d+ at 75\.0% depth<\/span><b>−0\.375/);
+    assert.match(pane.innerHTML, /Held effort can reflect an earlier depth/);
+  }
+  f.depthField[slot(first)] = 0;
+  details(w, b, true, m.key);
+  assert.match(pane.innerHTML, /Jet \d+ at 0\.0% depth<\/span><b>0</);
+  assert.equal(first.currentExertionLevel, .9);
+  assert.equal(m.depth, .75);
 });
 
 test('a genetic inspector shows the actual rhythm and physical trials, then clears on a neural frame', async t => {

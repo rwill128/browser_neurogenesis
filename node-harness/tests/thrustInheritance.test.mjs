@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { checkpointFrames, loadFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { motionBearing, motionPhenotype } from '../../sim-server/public/full-sim/js/classes/geneticMotion.mjs';
-import { THRUST_RULES, seedMotion, inheritMotion, validMotion } from '../../sim-server/public/full-sim/js/classes/motionGene.mjs';
+import { DEPTH_DRIVE_RULES, THRUST_RULES, seedMotion, inheritMotion, validMotion } from '../../sim-server/public/full-sim/js/classes/motionGene.mjs';
 import { surveyThrust } from '../../scripts/survey-thrust.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
 
@@ -70,4 +70,25 @@ test('shutting a single outlet system preserves opening effort charges while rem
   assert.equal(live.cost,off.cost);
   assert.equal(off.pushes,0);
   assert.equal(off.impulse,0);
+});
+
+test('the depth response crosses with pollen, mutates within bounds and cannot appear in earlier genomes', () => {
+  const mid = () => .5;
+  const a = seedMotion(mid,mid,()=>0), b = seedMotion(mid,mid,()=>1);
+  const {depthDrive, ...old} = a;
+  assert.equal(depthDrive,0);
+  assert.ok(validMotion(old,null,THRUST_RULES));
+  assert.ok(!validMotion(old,null,DEPTH_DRIVE_RULES));
+  assert.ok(!validMotion(a,null,THRUST_RULES));
+  assert.ok(validMotion(a,null,DEPTH_DRIVE_RULES));
+  assert.ok(!validMotion(a,b,DEPTH_DRIVE_RULES));
+  assert.ok(!validMotion({...a,depthDrive:1.001},null,DEPTH_DRIVE_RULES));
+  for (const [draw,value] of [[0,1],[.75,-1]]) {
+    const child = inheritMotion(a,b,0,()=>draw);
+    assert.equal(motionPhenotype(child).depthDrive,value);
+  }
+  let n=0;
+  const change = () => [0,.75,0][n++%3];
+  assert.equal(inheritMotion(b,null,1,change).depthDrive,1);
+  assert.ok(inheritMotion(a,null,1,change).depthDrive>0);
 });

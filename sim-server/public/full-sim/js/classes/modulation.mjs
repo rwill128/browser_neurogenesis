@@ -9,8 +9,12 @@ import config from '../config.js';
 import { NodeType as N } from './constants.js';
 import { motorNoise } from '../engine/motorNoise.mjs';
 import { TRIAL } from './trialControl.mjs';
+import { DEPTH_DRIVE_RULES } from './motionGene.mjs';
 
 const UNITS = 4, STRIDE = 12, OUTPUTS = 2 * UNITS;
+// Keep the original recurrent rows and the learned motor pairs at their
+// existing addresses. Each unit owns one additional depth input at the end.
+const DEPTH = UNITS * STRIDE, EXTENDED = DEPTH + UNITS;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const zeros = n => Array(n).fill(0);
 
@@ -19,10 +23,11 @@ function newborn(gene, received) {
   return { gene, received: inherited ? received : null, inherited, samples: 0, updates: 0, total: 0, state: null };
 }
 
-export function seedModulation(draw) {
+export function seedModulation(draw, depthDraw) {
   return newborn({
     enabled: draw() < .75, reliance: draw(), plasticity: draw(), retention: draw(),
-    network: Array.from({ length: UNITS * STRIDE }, () => 2 * draw() - 1),
+    network: Array.from({ length: depthDraw ? EXTENDED : DEPTH },
+      (_, i) => 2 * (i < DEPTH ? draw() : depthDraw()) - 1),
   });
 }
 
@@ -59,7 +64,7 @@ export function inheritModulation(parent, donorGene, donorChanges, chance, draw)
   const gene = {
     enabled: chance > 0 && draw() < chance ? !switched : switched,
     reliance: fraction('reliance'), plasticity: fraction('plasticity'), retention: fraction('retention'),
-    network: zeros(UNITS * STRIDE),
+    network: zeros(a.network.length),
   };
   const local = transmitModulation(parent), received = zeros(OUTPUTS);
   // Keep an acquired readout with the sensory circuit that produced it.
@@ -68,6 +73,7 @@ export function inheritModulation(parent, donorGene, donorChanges, chance, draw)
     const row = (donor ? donorGene : a).network;
     const changes = donor ? donorChanges : local;
     for (let i = u * STRIDE; i < (u + 1) * STRIDE; i++) gene.network[i] = vary(row[i], .36, -1);
+    if (row.length === EXTENDED) gene.network[DEPTH+u] = vary(row[DEPTH+u], .36, -1);
     if (changes) {
       received[2*u] = changes[2*u];
       received[2*u+1] = changes[2*u+1];
@@ -150,7 +156,7 @@ export function interruptModulation(body) {
 
 // Called once per fresh command tick. A cooling motor keeps the previous
 // physical command. Delay and contact do not generate extra learning draws.
-export function modulate(body, phase, signal, relativeBearing, contact, light, turning, scan, supply = circuitSupply(body)) {
+export function modulate(body, phase, signal, relativeBearing, contact, light, turning, scan, supply = circuitSupply(body), depth = 0) {
   const m = body.modulation, g = m.gene;
   const width = Math.min(UNITS, 2 * neuronCount(body));
   if (!width || !g.enabled || !g.reliance) return;
@@ -169,8 +175,9 @@ export function modulate(body, phase, signal, relativeBearing, contact, light, t
     const i = STRIDE * u, k = 2 * u, h = s.hidden[u];
     const gain = supply ? (u < 2 ? supply.first : supply.second) : 1;
     if (!gain) continue;
-    const activation = Math.tanh(w[i] + w[i+1]*reserve + (eyes ? eyes.hidden[u] : w[i+2]*x + w[i+3]*y) +
-      w[i+4]*contact + w[i+5]*light + w[i+6]*s.mean + w[i+7]*sin + w[i+8]*cos + w[i+9]*h);
+    const input = w[i] + w[i+1]*reserve + (eyes ? eyes.hidden[u] : w[i+2]*x + w[i+3]*y) +
+      w[i+4]*contact + w[i+5]*light + w[i+6]*s.mean + w[i+7]*sin + w[i+8]*cos + w[i+9]*h;
+    const activation = Math.tanh(w.length === EXTENDED ? input + w[DEPTH+u]*depth : input);
     const state = s.hidden[u] = gain === 1 ? .6*h + .4*activation : h + .4*gain*(activation-h);
     const value = gain * state;
     drive += value * (w[i+10] + s.weights[k]);
@@ -209,15 +216,19 @@ export function inspectModulation(body) {
 }
 
 function boundedRow(row, n, limit) {
-  return Array.isArray(row) && row.length === n && row.every(x => Number.isFinite(x) && Math.abs(x) <= limit);
+  if (!Array.isArray(row) || row.length !== n) return false;
+  for (let i = 0; i < n; i++) if (!Number.isFinite(row[i]) || Math.abs(row[i]) > limit) return false;
+  return true;
 }
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
 
-export function validModulationGene(g, live) {
+export function validModulationGene(g, live, rules) {
+  const depth = rules === undefined ? g?.network?.length === EXTENDED : rules >= DEPTH_DRIVE_RULES;
+  const length = depth ? EXTENDED : DEPTH;
   return !!g && Object.keys(g).length === 5 && typeof g.enabled === 'boolean' &&
     fraction(g.reliance) && fraction(g.plasticity) && fraction(g.retention) &&
-    boundedRow(g.network, UNITS * STRIDE, 1) && (!live ||
-      (g.enabled === live.enabled && g.reliance === live.reliance && g.plasticity === live.plasticity &&
+    boundedRow(g.network, length, 1) && (!live ||
+      (live.network?.length === length && g.enabled === live.enabled && g.reliance === live.reliance && g.plasticity === live.plasticity &&
        g.retention === live.retention && g.network.every((v, i) => v === live.network[i])));
 }
 
@@ -225,9 +236,9 @@ export function validTransmission(deltas) {
   return deltas === null || (boundedRow(deltas, OUTPUTS, 2) && deltas.some(v => v !== 0));
 }
 
-export function validModulation(body, rules = POWER_RULES) {
+export function validModulation(body, rules) {
   const m = body.modulation, age = body.absoluteAgeTicks, life = body.observation?.experience;
-  if (!m || !validModulationGene(m.gene) || !validTransmission(m.received) ||
+  if (!m || !validModulationGene(m.gene, undefined, rules) || !validTransmission(m.received) ||
       m.inherited !== (m.received !== null) || !Number.isSafeInteger(m.samples) || m.samples < 0 ||
       m.samples > age || !Number.isSafeInteger(m.updates) || m.updates < 0 ||
       m.updates > Math.max(0, m.samples - 1) || !Number.isFinite(m.total) || m.total < 0 ||
@@ -237,7 +248,7 @@ export function validModulation(body, rules = POWER_RULES) {
   if (s === null) return true;
   return !!s && activeModulation(body) && m.samples > 0 &&
     Number.isSafeInteger(s.last) && s.last < age && Number.isFinite(s.balance) &&
-    (s.last >= 0 || (rules >= POWER_RULES && s.last === -1 && s.drive === 0 && s.turn === 0 &&
+    (s.last >= 0 || ((rules ?? POWER_RULES) >= POWER_RULES && s.last === -1 && s.drive === 0 && s.turn === 0 &&
       Array.isArray(s.trace) && !s.trace.some(Boolean))) &&
     Number.isFinite(s.mean) && Math.abs(s.mean) <= 1 &&
     Number.isFinite(s.drive) && Math.abs(s.drive) <= m.gene.reliance &&

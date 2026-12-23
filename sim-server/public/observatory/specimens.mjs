@@ -50,6 +50,8 @@ import { LATCH_RULES, validGripHistory } from '../full-sim/js/classes/gripLatch.
 import { validNeuralSupply } from '../full-sim/js/classes/neuralPower.mjs';
 import { validCommands, validCommandColumns } from '../full-sim/js/classes/commandFeedback.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
+import { DEPTH_DRIVE_RULES } from '../full-sim/js/classes/motionGene.mjs';
+import { MOTOR_DEPTH_LABEL } from '../full-sim/js/classes/organSenses.mjs';
 import { LATE_POLICY_RULES, policySize, temporalSuffix } from '../full-sim/js/classes/policySnapshot.mjs';
 import { paired } from '../full-sim/js/classes/deferredPolicy.mjs';
 import { bodyPrefix, reserveBody, bodyFields, prepareHeader } from '../full-sim/js/classes/bodySlots.mjs';
@@ -1142,7 +1144,9 @@ function restoreLatePolicy(b, state, rules) {
   const t = policy.template;
   // A dormant seed wakes from its own frame without a world header. As for
   // a live policy, the retraction gene dates the return of fang motor rows.
-  const version = rules ?? (b.surfaceGenes?.retraction !== undefined ? FANG_CONTROL_RULES : LATE_POLICY_RULES);
+  const version = rules ?? (Array.isArray(t.inputs) && t.inputs.some(key =>
+    typeof key === 'string' && key.endsWith('/' + MOTOR_DEPTH_LABEL)) ? DEPTH_DRIVE_RULES :
+    b.surfaceGenes?.retraction !== undefined ? FANG_CONTROL_RULES : LATE_POLICY_RULES);
   check(Object.getPrototypeOf(t) === Object.prototype && Object.keys(t).every(k => policyFields.has(k)) &&
     t.innate !== policy.live && t.temporal && Object.getPrototypeOf(t.temporal) === Object.prototype &&
     t.temporal.creditDecay !== undefined && t.temporal.anticipation !== undefined && t.temporal.keepCore !== undefined);

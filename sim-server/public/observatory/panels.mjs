@@ -95,6 +95,17 @@ function steeringReadings({ sweep, jetOffset, motionGain }, outlets) {
     '<small>' + response + ' Motors still need drive to fire.</small>';
 }
 
+function depthReadings(gain, motor, label) {
+  if (!Number.isFinite(gain) || Math.abs(gain) > 1) return '';
+  const signed = n => !n ? '0' : (n > 0 ? '+' : '−') +
+    (Math.abs(n) < .001 ? Math.abs(n).toPrecision(2) : Math.abs(n).toFixed(3));
+  const response = reading('Depth effect at 100%', signed(gain));
+  const z = motor?.depth;
+  if (!Number.isFinite(z) || z < 0 || z > 1) return response;
+  return response + reading(label(motor) + ' at ' + (100 * z).toFixed(1) + '% depth', signed(gain * z)) +
+    '<small>Change in drive if sampled here. Held effort can reflect an earlier depth.</small>';
+}
+
 function rhythmPanel(development, age, counts, pin) {
   if (!development?.rhythm) return '';
   const { rhythm, motors, modulation, eyeResponses } = development;
@@ -132,6 +143,7 @@ function rhythmPanel(development, age, counts, pin) {
     ${reading('Pulse amplitude', pulse.toFixed(2))}
     ${reading(outlets.some(m=>Number.isFinite(m.touch)) ? 'Shared touch response' : 'Touch response', signed(touch))}
     ${Number.isFinite(selected?.touch) ? reading(label(selected)+' touch', signed(selected.touch)) : ''}
+    ${depthReadings(rhythm.depthDrive, selected, label)}
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
     ${steeringReadings(rhythm, outlets)}

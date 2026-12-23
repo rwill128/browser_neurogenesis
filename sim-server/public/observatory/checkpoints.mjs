@@ -580,7 +580,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
     }
     function germline(body) {
-      check(genetic ? validMotion(body.motionGene) : body.motionGene === undefined);
+      check(genetic ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
       check(validGrowthTiming(body, h.rules));
       if (h.rules >= 62) {
         check(validCoupling(body.waterCoupling));
@@ -778,7 +778,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(chemistry ? validChemistry(donor.genome.chemistry, live?.chemistry) : donor.genome.chemistry === undefined);
       check(receptors ? validEyePlan(donor.genome, live, true) : donor.genome.dyeGenes === undefined);
       if (receptors) dyeGenes.set(id, donor.genome.dyeGenes);
-      if (genetic && live) check(validMotion(donor.genome.motionGene, live.motionGene));
+      if (genetic && live) check(validMotion(donor.genome.motionGene, live.motionGene, h.rules));
       check(adaptive ? validModulationGene(donor.genome.modulationGene, live?.modulation?.gene)
         : donor.genome.modulationGene === undefined);
       if (live && h.rules >= OPENING_RULES)

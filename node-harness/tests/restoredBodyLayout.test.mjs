@@ -156,6 +156,20 @@ test('repeat injuries retain the archive order from before repair plans had rese
   }
 });
 
+test('a healed wound leaves no invisible slot for another injury after a save on rules 195', () => {
+  const body = { _tempVec3: null };
+  reserveBody(body, ['_tempVec3'], 1);
+  body.regeneration = {};
+  body.maturation = null;
+  forgetRegeneration(body, 195);
+  const restored = { _tempVec3: null };
+  reserveBody(restored, bodyFields(body), 1);
+  restored.maturation = null;
+  for (const b of [body, restored]) b.regeneration = {};
+  assert.deepEqual(bodyFields(body), ['_tempVec3', 'maturation', 'regeneration']);
+  assert.deepEqual(bodyFields(body), bodyFields(restored));
+});
+
 test('unknown tail fields or early optional fields retain ordinary sparse keys and descriptors', async (t) => {
   const world = await createBasin({ seed: 19, scale: 1, gpu: false });
   t.after(() => world.dispose());

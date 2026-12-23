@@ -220,3 +220,42 @@ test('scheduled controls keep independent motor and grip clocks through held com
   }
   assert.ok(holds > 0);
 });
+
+test('a shared push can align, oppose or cant a jet without increasing drive', t => {
+  const b = fixture(t, [N.SWIMMER, N.JET], {drive:1, jetOffset:.5, motionGain:.5});
+  const [s,j] = b.massPoints;
+  for (const offset of [.5,0,.75,1]) {
+    b.motionGene.jetOffset = offset;
+    issue(b);
+    assert.equal(s.swimmerActuation.angle,0);
+    assert.equal(j.jetData.currentAngle,2*Math.PI*offset);
+    assert.equal(j.jetData.currentMagnitude,Math.tanh(1)*config.MAX_JET_OUTPUT_MAGNITUDE);
+    assert.equal(s.swimmerActuation.magnitude,Math.tanh(1)*config.MAX_SWIMMER_OUTPUT_MAGNITUDE);
+  }
+  for (const [sweep,fraction] of [[0,0],[.5,.25],[1,1]]) {
+    b.motionGene.sweep=sweep;
+    assert.equal(motionPhenotype(b.motionGene).sweep,Math.PI*fraction);
+  }
+});
+
+test('momentum can steer either way but cannot start a stroke, or supply a heading at rest', t => {
+  const b = fixture(t, [N.SWIMMER,N.JET], {drive:1, motionGain:1, jetOffset:.5});
+  const [s,j]=b.massPoints;
+  for(const p of b.massPoints) Object.assign(p,{mass:2,ageTicks:1,prevPos:{x:p.pos.x,y:-.05}});
+  issue(b);
+  const turn=Math.atan(Math.SQRT2);
+  assert.ok(Math.abs(s.swimmerActuation.angle-turn)<1e-12);
+  assert.ok(Math.abs(j.jetData.currentAngle-turn-Math.PI)<1e-12);
+  b.motionGene.motionGain=0;
+  issue(b);
+  assert.ok(Math.abs(s.swimmerActuation.angle+turn)<1e-12);
+  b.motionGene.drive=0;
+  issue(b);
+  assert.equal(s.swimmerActuation.magnitude,0);
+  assert.equal(j.jetData.currentMagnitude,0);
+  b.motionGene.drive=1;
+  for(const p of b.massPoints) p.prevPos={...p.pos};
+  issue(b);
+  assert.equal(s.swimmerActuation.angle,0);
+  assert.equal(j.jetData.currentAngle,Math.PI);
+});

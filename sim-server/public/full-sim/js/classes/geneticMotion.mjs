@@ -11,6 +11,7 @@ import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangTarget } from './fangControl.m
 import { localPower } from './tissuePower.mjs';
 import { circuitSupply } from './neuralPower.mjs';
 import { modulate, interruptModulation } from './modulation.mjs';
+import { measureSelfMotion } from './selfMotion.mjs';
 import { bodyHeading } from './organSenses.mjs';
 
 const TAU = 2 * Math.PI;
@@ -26,7 +27,13 @@ export function motionPhenotype(gene) {
     pulse: gene.pulse,
     lag: Math.PI * signed(gene.lag),
     bearing: Math.PI * signed(gene.bearing),
-    sweep: Math.PI * gene.sweep,
+    // A small change near zero can fine-tune a straight stroke. Full
+    // sweeps and counter-thrust remain available at the other extreme.
+    sweep: Math.PI * gene.sweep * (gene.jetOffset === undefined ? 1 : gene.sweep),
+    ...(gene.jetOffset !== undefined && {
+      jetOffset: Math.PI * signed(gene.jetOffset),
+      motionGain: 2 * signed(gene.motionGain),
+    }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
     steer: Math.PI * signed(gene.steer),
@@ -113,6 +120,18 @@ function correction(body, phase, signal, direction, tick, scan, fluid, plan, cel
   return modulate(body, phase, signal, bearing, touch, light, turning, scan, supply);
 }
 
+// A signed response to the same recent motion available to the brain.
+// Only the angle changes. At rest or exact cancellation keep the inherited
+// aim. No compass, destination, or knowledge of the cause of motion.
+export function motionBearing(aim, x, y) {
+  if (!x && !y) return aim;
+  x += Math.cos(aim);
+  y += Math.sin(aim);
+  return x*x + y*y < 1e-16 ? aim : Math.atan2(y,x);
+}
+
+const velocity = new Float64Array(3);
+
 // Called after the normal sensor pass. Only issue commands here. Cooldowns,
 // tissue aging, fluid recoil, latch work and spring tension stay in SoftBody.
 // The return value counts channels actually sampled on this tick.
@@ -143,7 +162,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   }
   const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField, plan, cells);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
-  let heading, center, count = 0;
+  let heading, center, count = 0, biasX = 0, biasY = 0;
   for (const p of body.massPoints) {
     const type = p.nodeType;
     const thrust = type === N.SWIMMER || type === N.JET;
@@ -185,10 +204,17 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       p.currentExertionLevel = local ? localFangTarget(body, p, config, command, localSight(scan,p))
         : fangTarget(body.surfaceGenes.retraction, command);
     } else if (thrust) {
-      heading ??= bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
-      // The angle is a swimmer stroke or a jet exhaust. The fluid solver
-      // determines the sign and magnitude of the actual reaction.
-      const aim = heading + g.bearing + g.sweep * Math.cos(angle);
+      if (heading === undefined) {
+        heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
+        if (g.motionGain) {
+          measureSelfMotion(body, velocity);
+          // World units per tick. Fade smoothly through a standstill.
+          const scale = g.motionGain / Math.sqrt(.05 ** 2 + velocity[0] ** 2 + velocity[1] ** 2);
+          biasX = velocity[0] * scale;
+          biasY = velocity[1] * scale;
+        }
+      }
+      const aim = motionBearing(heading + g.bearing + g.sweep * Math.cos(angle), biasX, biasY);
       const deflection = scan ? scan.y * Math.cos(aim) - scan.x * Math.sin(aim)
         : signal * g.steer * Math.sin(direction - aim);
       const command = aim + deflection + (change?.turn ?? 0);
@@ -202,7 +228,9 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         p.swimmerActuation.angle = command;
         p.swimmerActuation.magnitude = effort * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
       } else {
-        p.jetData.currentAngle = command;
+        // Older rhythms name the exhaust. New rhythms name physical
+        // thrust for both organs, then rotate the jet by its own offset.
+        p.jetData.currentAngle = g.jetOffset === undefined ? command : command + g.jetOffset + Math.PI;
         p.jetData.currentMagnitude = effort * config.MAX_JET_OUTPUT_MAGNITUDE;
       }
     } else {

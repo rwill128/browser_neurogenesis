@@ -10,22 +10,57 @@ import { CURRENT_RULES, browserScales } from '../sim-server/public/observatory/d
 // the same animal makes several. The origin is the last bank actually
 // visited by this body. Only a visit to deep water starts a trip, and the
 // next bank visit ends it. Record prey income at entry, before transit.
-const { values } = parseArgs({options:{travel:{type:'boolean',default:false},...Object.fromEntries(Object.entries({
+// --follow ID starts a lifetime record at the first live sample, even
+// for future offspring. --block withholds only that body's jet/swimmer
+// recoil and wakes. Run each comparison in its own disposable world.
+const { values } = parseArgs({options:{travel:{type:'boolean',default:false},
+  follow:{type:'string'},block:{type:'boolean',default:false},...Object.fromEntries(Object.entries({
   seed:'1321', scale:'4', habitat:'archipelago', ticks:'18000', interval:'3000', rules:String(CURRENT_RULES)
 }).map(([k,v])=>[k,{type:'string',default:v}]))}});
 const { habitat } = values;
+const follow = values.follow === undefined ? null : Number(values.follow);
+if (values.block && follow === null || follow !== null &&
+    (!values.follow.trim() || !Number.isSafeInteger(follow) || follow < 0)) throw Error('Specify a valid --follow ID.');
 const [seed,scale,ticks,interval,rules] = ['seed','scale','ticks','interval','rules'].map(k=>Number(values[k]));
 if (!Number.isSafeInteger(seed) || seed<0 || seed>0xffffffff || !browserScales(habitat).includes(scale) ||
     ![ticks,interval,rules].every(x=>Number.isSafeInteger(x)&&x>0) || rules<177 || rules>CURRENT_RULES)
   throw Error('Invalid survey settings.');
 const opts = { seed, scale, habitat, rules, controller:'adaptive' };
 const host = await startChrome(opts, {
-  async intervene(w, {steps,travel}) {
+  async intervene(w, {steps,travel,follow,block}) {
     if (!w.huntSurvey) {
       const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
       const { enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
       if (!await enableParallelFlow(w) || !await enableParallelDrift(w, 2)) throw Error('Three workers required.');
       w.huntSurvey = { earned:[0,0,0], losses:new Map() };
+      if (follow !== null) {
+        const { TRIAL } = await import('./full-sim/js/classes/trialControl.mjs');
+        const { wrapDelta } = await import('./full-sim/js/engine/topology.mjs');
+        const r = w.huntSurvey.subject = {id:follow, block, firstImpulse:null, firstWithheld:null, pushes:0, withheld:0,
+          start:null, last:null, dx:0, dy:0, path:0, prey:{}, births:[]};
+        const intake = b => ({light:b.energyGainedFromPhotosynthesis, food:b.energyGainedFromEating,
+          prey:b.energyGainedFromPredation, motorCost:b.energyCostFromJetNodes+b.energyCostFromSwimmerNodes});
+        w.state.spatialGrid.observeRecoil = b => {
+          if (b.id === follow) { r.firstImpulse ??= w.tick; r.pushes++; }
+        };
+        w.huntSurvey.watch = () => {
+          const b = w.living.get(follow);
+          if (!b) return;
+          const {x,y} = b.getAveragePosition();
+          if (!r.start) {
+            r.start = {tick:w.tick, x,y, energy:b.creatureEnergy, parent:b.parentBodyId,
+              jets:b.numJetNodes, swimmers:b.numSwimmerNodes};
+            if (block) b[TRIAL] = {block(){ r.firstWithheld ??= w.tick; r.withheld++; }};
+          } else {
+            const dx = wrapDelta(x-r.last.x,w.width), dy = wrapDelta(y-r.last.y,w.height);
+            r.path += Math.hypot(dx,dy);
+            r.dx += dx;
+            r.dy += dy;
+          }
+          r.last = {tick:w.tick, x,y, displacement:Math.hypot(r.dx,r.dy), ...intake(b)};
+        };
+        w.huntSurvey.watch();
+      }
     }
     if (travel && !w.huntSurvey.track) {
       if (!w.referenceBanks) throw Error('Travel needs a habitat with reference banks.');
@@ -66,7 +101,7 @@ const host = await startChrome(opts, {
       };
       w.huntSurvey.track();
     }
-    const { earned, losses, track } = w.huntSurvey;
+    const { earned, losses, track, watch, subject } = w.huntSurvey;
     const grid = w.state.spatialGrid, attacks = new Set(), meals = new Map(), pairs = new Set();
     const s = { contacts:0, loads:0, opened:0, fed:0, prey:0, potential:0, self:0, pressureCost:0, catches:0,
       held:0, heldPrey:0, closeKin:0, births:0, preyParent:0, primaryParent:0 };
@@ -84,6 +119,12 @@ const host = await startChrome(opts, {
     grid.observeEmbeddedPull = ()=>{s.held++;};
     grid.observeExchange = (a,b,n)=>{
       s.fed++; s.prey+=n;
+      if (a.id === follow) {
+        const victim = subject.prey[b.id] ??= {first:w.tick, transfers:0, energy:0};
+        victim.last = w.tick;
+        victim.transfers++;
+        victim.energy += n;
+      }
       const parents = b => [b.parentBodyId,b.pollenParentId].filter(id=>Number.isSafeInteger(id)&&id>=0);
       const bp=parents(b);
       if (bp.includes(a.id) || parents(a).some(id=>id===b.id||bp.includes(id))) s.closeKin+=n;
@@ -99,9 +140,11 @@ const host = await startChrome(opts, {
       await w.fluid.settled();
       if(!w.fluid.solver) throw Error('WebGPU lost.');
       track?.();
+      watch?.();
       if (w.births!==births) for(const b of w.population) if(b.observation.tick===w.tick){
         s.births++;
         const parent = w.living.get(b.parentBodyId);
+        if (parent?.id === follow) subject.births.push({child:b.id,...subject.last});
         if (parent?.energyGainedFromPredation>0) s.preyParent++;
         if (parent && primary(parent)) s.primaryParent++;
       }
@@ -129,12 +172,13 @@ const host = await startChrome(opts, {
     if(Math.abs(s.prey-intake[2])>1e-7*Math.max(1,s.prey)) throw Error('Unmatched prey intake');
     w.huntSurvey.earned=gross;
     for(const id of losses.keys()) if(!w.living.has(id)) losses.delete(id);
-    return {start,tick:w.tick,live,intake,...s,travelToDate:w.huntSurvey.travel,attackers:attacks.size,feeders:meals.size,pairs:pairs.size,best};
+    if (subject?.block && subject.pushes) throw Error('Blocked motor delivered recoil');
+    return {start,tick:w.tick,live,intake,...s,subject,travelToDate:w.huntSurvey.travel,attackers:attacks.size,feeders:meals.size,pairs:pairs.size,best};
   }
 });
 try {
   for(let from=0;from<ticks;from+=interval) {
-    const row=await host.intervene({steps:Math.min(ticks-from,interval),travel:values.travel});
+    const row=await host.intervene({steps:Math.min(ticks-from,interval),travel:values.travel,follow,block:values.block});
     console.log(JSON.stringify({...opts,...row}));
   }
 } finally {await host.dispose();}

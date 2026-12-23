@@ -197,6 +197,9 @@ function fedSwimmer(w,b) {
 // Branch only an in-memory experimental checkpoint. Both trials see
 // identical pre-release history, including the predator's last meal.
 async function afterFeeding(options, rules, release) {
+  // A rules 193 archive has no jet offset or momentum response. Adding
+  // either after a meal would change the subject of the comparison.
+  assert.ok(rules === 193 || rules === 194, '--fed reuses a rules 193 meal and supports rules 193 and 194 only');
   const w = await createBasin({...options,rules:193});
   try {
     while (w.tick<2400) {

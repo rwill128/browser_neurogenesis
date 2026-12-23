@@ -455,7 +455,7 @@ async function inspect(chunks, visitBody) {
   let points=0;
   for (let i = 0; i < h.bodies; i++) {
     const body = decodeBody(await frame(), h.state, h.rules ?? 1);
-    check(rhythm ? validMotion(body.motionGene) : body.motionGene === undefined);
+    check(rhythm ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
     check(adaptive ? validModulation(body, h.rules) : body.modulation === undefined);
     check(eyes ? validEyeResponses(body) : body.eyeResponses === undefined);
     check(receptors ? validEyeResponses(body, true) : body.dyeReceptors === undefined);

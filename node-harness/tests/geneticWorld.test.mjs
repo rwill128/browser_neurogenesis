@@ -83,7 +83,7 @@ test('genetic motion mutates on an independent reproducible channel, with cyclic
         if (child.motionGene[key] !== a.motionGene[key]) differences.add(key);
     }
   }
-  assert.equal(differences.size, 11);
+  assert.deepEqual(differences, new Set(Object.keys(a.motionGene)));
   let i = 0;
   const changed = inheritMotion({ ...a.motionGene, phase: 0.99, drive: 0.99 }, null, 1, () => [0, 0.9, 0][i++ % 3]);
   assert.ok(changed.phase > 0 && changed.phase < 0.18);

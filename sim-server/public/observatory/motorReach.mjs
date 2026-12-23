@@ -20,7 +20,7 @@ function ceiling({drive,senses,terms,neural,pulse,touch}){
 // coincide, even if the clocks, visibility or geometry would prevent it.
 // This bounds a NEW command. Losing an eye need not erase a held stroke.
 export function inspectMotorReach(body,rules){
-  if(!Number.isSafeInteger(rules) || rules<147 || !validMotion(body?.motionGene) || !Array.isArray(body.massPoints))return;
+  if(!Number.isSafeInteger(rules) || rules<147 || !validMotion(body?.motionGene, undefined, rules) || !Array.isArray(body.massPoints))return;
   const g=motionPhenotype(body.motionGene);
   const separate=rules>=EYE_RESPONSE_RULES, chemical=rules>=DYE_CHEMISTRY_RULES;
   if(separate!==Array.isArray(body.eyeResponses) || chemical!==Array.isArray(body.dyeReceptors))return;

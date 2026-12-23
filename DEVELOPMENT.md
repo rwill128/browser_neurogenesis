@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How much do animals propel themselves?
+
+[Checkpoint 479](docs/THRUST.md) starts fresh worlds on rules 195. Jets and swimmers can inherit compatible directions, a narrow or sweeping stroke and a response to recent motion. [Replay two recorded bodies](docs/thrust.html) with earlier steering, new steering and individual thrust blocked. In three additional Tidelands seeds, 75 of 305 motor-bearing founders finished at least two body diameters away after up to 600 ticks, up from 57. Mean motor cost rose 1.8%.
+
+Getting somewhere useful remains difficult. In three 18,000-tick runs, none of the three crossings between major banks followed a prey meal. #371 drew energy from another animal before its first push. Blocking its motors shortened the span of feeding on that victim. Next, separate how often an animal finds a second victim from how much it draws from the first one. Compare the same individuals with visual steering interrupted, with recoil withheld and with both intact.
+
 ## Deep water and travel between feeding grounds
 
 [Checkpoint 478](docs/DEEP-PASSAGE.md) starts fresh worlds on rules 194. Living tissue pays less for nutrient scarcity offshore. Depth still affects pressure tolerance and every animal still needs energy. At 82% depth, harvestable light reaches zero. Direct births, pollen release and reception, and seed germination require shallower sites. Old saves retain their rules.

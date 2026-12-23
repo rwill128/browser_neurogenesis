@@ -226,7 +226,7 @@ export function tryRegeneration(body,config,reefs) {
     bought = true;
     return false;
   });
-  if (!repair.jobs.length) forgetRegeneration(body);
+  if (!repair.jobs.length) forgetRegeneration(body, config.EVOLUTION_RULES);
   return bought;
 }
 

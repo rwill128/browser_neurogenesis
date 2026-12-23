@@ -80,6 +80,21 @@ const bar = (n, color) =>
 const reading = (key, value) => '<div class="reading"><span>' + key + '</span><b>' + value + '</b></div>';
 const metric = (label, value) => '<div>' + label + '<b>' + value + '</b></div>';
 
+function steeringReadings({ sweep, jetOffset, motionGain }, outlets) {
+  // Older rhythms describe the exhaust angle and have no momentum response.
+  if (!outlets.length || ![sweep, jetOffset, motionGain].every(Number.isFinite) ||
+      sweep < 0 || sweep > Math.PI || Math.abs(jetOffset) > Math.PI || Math.abs(motionGain) > 2) return '';
+  const degrees = radians => Math.round(radians * 180 / Math.PI);
+  const offset = degrees(jetOffset), arc = degrees(sweep);
+  const gain = Number(motionGain.toFixed(2));
+  const response = gain > 0 ? 'Aim tends to follow recent motion, including drift.' :
+    gain < 0 ? 'Aim tends to oppose recent motion, including drift.' : 'Recent motion has little or no effect on aim.';
+  return reading('Stroke sweep', (arc ? '±' : '') + arc + '°') +
+    (outlets.some(m => m.jet) ? reading('Jet push offset', (offset > 0 ? '+' : '') + offset + '°') : '') +
+    reading('Momentum response', (gain > 0 ? '+' : '') + gain) +
+    '<small>' + response + ' Motors still need drive to fire.</small>';
+}
+
 function rhythmPanel(development, age, counts, pin) {
   if (!development?.rhythm) return '';
   const { rhythm, motors, modulation, eyeResponses } = development;
@@ -119,6 +134,7 @@ function rhythmPanel(development, age, counts, pin) {
     ${Number.isFinite(selected?.touch) ? reading(label(selected)+' touch', signed(selected.touch)) : ''}
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
+    ${steeringReadings(rhythm, outlets)}
   </section>`;
 }
 

@@ -122,11 +122,13 @@ export function forgetLatePolicy(body) {
     else delete body.latePolicy;
 }
 
-// Release the job list and keep only its position when already recorded.
-export function forgetRegeneration(body) {
+// A completed repair leaves no entry in a save. From rules 195, release
+// its position too, so a later injury appends the same field on either
+// side of a save/load. Historical worlds retain their original ordering.
+export function forgetRegeneration(body, rules) {
     const values = body[state];
     if (!values) delete body.regeneration;
-    else if (!values[repairOrder]) delete values.regeneration;
+    else if (rules >= 195 || !values[repairOrder]) delete values.regeneration;
     else {
         values.regeneration = undefined;
         values[repairOrder] = finished;

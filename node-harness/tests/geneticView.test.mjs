@@ -12,6 +12,33 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const conditions = { gpu: false, seed: 1321 };
 
+test('inherited steering shows the decoded push and motion response only for the new rhythms', async t => {
+  const pane = {}, previous = globalThis.document;
+  globalThis.document = { getElementById: id => id === 'details' ? pane : null };
+  t.after(() => {
+    if (previous) globalThis.document = previous;
+    else delete globalThis.document;
+  });
+  for (const [controller, rules] of [['adaptive', 195], ['genetic', 195], ['genetic', 194], ['neural', 195]]) {
+    const w = await createBasin({ ...conditions, controller, rules, habitat: 'tidelands', scale: 4 });
+    try {
+      const b = w.population.find(b => b.numJetNodes && b.numSwimmerNodes);
+      const direction = controller === 'genetic' ? 1 : -1;
+      if (b.motionGene?.jetOffset !== undefined)
+        Object.assign(b.motionGene, { sweep: .5, jetOffset: .5 + direction * .25, motionGain: .5 + direction * .25 });
+      const view = unpackDisplay(packView(w, b.id).packet);
+      details(view, view.living.get(b.id));
+      if (controller === 'neural' || rules === 194) {
+        assert.doesNotMatch(pane.innerHTML, /Jet push offset|Momentum response|Stroke sweep/);
+      } else {
+        assert.match(pane.innerHTML, /Stroke sweep<\/span><b>±45°/);
+        assert.ok(pane.innerHTML.includes('Jet push offset</span><b>' + (direction > 0 ? '+' : '-') + '90°'));
+        assert.match(pane.innerHTML, direction > 0 ? /follow recent motion/ : /oppose recent motion/);
+      }
+    } finally { w.dispose(); }
+  }
+});
+
 test('a genetic inspector shows the actual rhythm and physical trials, then clears on a neural frame', async t => {
   const world = await createBasin({ ...conditions, controller: 'genetic' });
   t.after(() => world.dispose());

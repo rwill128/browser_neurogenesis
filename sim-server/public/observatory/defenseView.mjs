@@ -9,9 +9,16 @@ import { tissueName } from './tissues.mjs';
 import { fangInset, socketPose } from './fangInset.mjs';
 import { HIT_TICKS } from './thornHits.mjs';
 import { MOTOR_GAIN_RULES } from '../full-sim/js/classes/motorGains.mjs';
+import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
+import { FAMILY_TICKS, lastSpared, recentRelative } from '../full-sim/js/engine/kinRecognition.mjs';
 import { changedSample, inheritedInputs, inspectLocalMotor, localComparison } from './localMotorView.mjs';
 
+export const kinChoices = [
+  ['kinFang','Fang that spares kin'],
+  ['sparedRelative','Spared a relative in the last '+FAMILY_TICKS+' ticks'],
+];
 export const defenseChoices = [
+  ...kinChoices,
   ['fangBrace','Fang on a triangle'],
   ['fangWithdrawn','Fang withdrawn at least halfway'],
   ['fangWorn','Fang edge worn'],
@@ -25,6 +32,7 @@ export const defenseKeys = new Set(defenseChoices.map(([key]) => key));
 
 const read = makeShapeReader();
 const isFang = p => p.nodeType === NodeType.PREDATOR && !p.detached;
+const mobile = p => isFang(p) && !isThorn(p);
 const joins = (s,p) => s.p1 === p ? s.p2 : s.p2 === p ? s.p1 : null;
 
 // A triangle is a topological observation. Two supports can still face
@@ -64,6 +72,11 @@ function latestSelfHit(world,id) {
 
 export function defenseMatch(world,body,key) {
   if (!(world.rules >= FANG_CONTROL_RULES)) return false;
+  if (key==='kinFang' || key==='sparedRelative') {
+    if (!(world.rules>=KIN_RULES)) return false;
+    if (world.buffers) return !!body[key];
+    return body.massPoints.some(p=>mobile(p) && p.spareKin && (key==='kinFang' || recentRelative(p,world.tick)));
+  }
   if (key==='selfHit') return !!latestSelfHit(world,body.id);
   if (key === 'fangBrace') {
     const shape = read(body);
@@ -83,6 +96,24 @@ export function defenseMatch(world,body,key) {
     p.rootStrain,p.toxinLoad,p.selfWound));
 }
 
+function inspectKin(p) {
+  if (!mobile(p)) return null;
+  // Snapshot the witness. Later contacts must not rewrite a paused frame.
+  const last = p.spareKin && lastSpared(p);
+  const relative = last && recentRelative(p,last.tick);
+  return { spareKin:p.spareKin, ...(last && {last:{...last}}),
+    ...(relative && relative.tick<last.tick && {relative:{...relative}}) };
+}
+
+const kinRoles = {parent:'Parent', child:'Offspring', sibling:'Sibling', similar:'Surface match'};
+function sparedName(last,body,tick) {
+  if (!last || !Number.isSafeInteger(last.tick) || last.tick<1 || !(last.tick<=tick) ||
+      !Number.isSafeInteger(last.id) || last.id<0) return;
+  if (last.reason==='self') return last.id===body.id ? 'Own tissue' : undefined;
+  if (last.id!==body.id && typeof last.reason==='string' && Object.hasOwn(kinRoles,last.reason))
+    return kinRoles[last.reason]+' #'+last.id;
+}
+
 export function inspectDefense(body,rules) {
   if (!(rules >= FANG_CONTROL_RULES) || !body.surfaceGenes) return;
   const {toxin,resistance,retraction} = body.surfaceGenes;
@@ -90,12 +121,13 @@ export function inspectDefense(body,rules) {
   if (!capacity && !body.massPoints.some(isFang)) return;
   // Keep the inherited setting in the selected animal's detail only.
   // The physical travel already crosses the worker boundary in fangState.
-  const mobile = p => isFang(p) && !isThorn(p);
   return { capacity, resistance, retraction,
     ...(rules >= FANG_BIAS_RULES && body.massPoints.some(mobile) &&
       { fangBias:body.massPoints.map(p => mobile(p) ? p.fangBias : null) }),
     ...(rules >= MOTOR_GAIN_RULES && body.massPoints.some(mobile) &&
       { local:body.massPoints.map(p => mobile(p) ? inspectLocalMotor(p) : null) }),
+    ...(rules >= KIN_RULES && body.massPoints.some(mobile) &&
+      { kin:body.massPoints.map(inspectKin) }),
     ...(capacity && { stock:body.massPoints.map(p => p.toxinStock ?? 0) }) };
 }
 
@@ -119,6 +151,10 @@ export function defensePanel(world,body,development,reading) {
   const vision = usesRhythm(world.controller);
   const local = bias && world.rules >= MOTOR_GAIN_RULES && Array.isArray(detail?.local) &&
     detail.local.length===body.massPoints.length ? detail.local : null;
+  const kin = current && world.rules >= KIN_RULES && Array.isArray(detail?.kin) &&
+    detail.kin.length===body.massPoints.length &&
+    body.massPoints.every((p,i)=>mobile(p) ? typeof detail.kin[i]?.spareKin==='boolean' : detail.kin[i]===null)
+    ? detail.kin : null;
   let last, lastCell;
   let rows='', armed=0, triangles=0, thorns=0, poisoned=false, strained=false, envenomed=false;
   if (hit) {
@@ -155,6 +191,17 @@ export function defensePanel(world,body,development,reading) {
         rows += inheritedInputs(local[i],vision,true);
         const sample = changedSample(local[i],world.tick,vision,true);
         if (sample && (!last || sample.tick>last.tick)) { last=sample; lastCell=i+1; }
+      }
+    }
+    if (kin && !thorn) {
+      const {spareKin,last,relative} = kin[i];
+      rows += reading('Spare kin',spareKin ? 'On' : 'Off');
+      const spared = spareKin && sparedName(last,body,world.tick);
+      if (spared) rows += reading(last.tick===world.tick ? 'Spared now' : 'Last spared',spared);
+      if (spared && relative?.tick>world.tick-FAMILY_TICKS && relative.tick<last.tick &&
+          ['parent','child','sibling'].includes(relative.reason)) {
+        const name = sparedName(relative,body,world.tick);
+        if (name) rows += reading('Recently spared',name);
       }
     }
     if (world.rules >= WEAPON_RULES && p.fangAngle) {

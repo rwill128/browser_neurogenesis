@@ -40,6 +40,7 @@ import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_BIAS_RULES, FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
 import { MOTOR_GAIN_RULES, copyMotorGains } from './motorGains.mjs';
+import { KIN_RULES } from './kinGene.mjs';
 import { CLASP_RULES, seedClaspGenes, setClaspGenes } from './claspGenes.mjs';
 import { RESPONSE_RULES, copyResponse, seedResponse, validResponse } from './membraneResponse.mjs';
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
@@ -2038,6 +2039,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: rawPoint.coatTarget }),
                 ...(config.EVOLUTION_RULES >= AFFINITY_RULES && { dyeAffinity: rawPoint.dyeAffinity }),
                 ...(config.EVOLUTION_RULES >= MOTOR_GAIN_RULES && copyMotorGains({}, rawPoint)),
+                ...(config.EVOLUTION_RULES >= KIN_RULES && { spareKin: rawPoint.spareKin ?? false }),
                 // Founders can carry a latent target before a cell becomes an eye.
                 eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
@@ -2426,6 +2428,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: sourcePoint.coatTarget }),
                 ...(config.EVOLUTION_RULES >= AFFINITY_RULES && { dyeAffinity: sourcePoint.dyeAffinity }),
                 ...(config.EVOLUTION_RULES >= MOTOR_GAIN_RULES && copyMotorGains({}, sourcePoint)),
+                ...(config.EVOLUTION_RULES >= KIN_RULES && { spareKin: sourcePoint.spareKin ?? false }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(sourcePoint?.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2689,6 +2692,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: src.coatTarget }),
                 ...(config.EVOLUTION_RULES >= AFFINITY_RULES && { dyeAffinity: src.dyeAffinity }),
                 ...(config.EVOLUTION_RULES >= MOTOR_GAIN_RULES && copyMotorGains({}, src)),
+                ...(config.EVOLUTION_RULES >= KIN_RULES && { spareKin: src.spareKin ?? false }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(src.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2910,6 +2914,7 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) newPoint.coatTarget = anchor.coatTarget;
         if (config.EVOLUTION_RULES >= AFFINITY_RULES) newPoint.dyeAffinity = anchor.dyeAffinity;
         if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) copyMotorGains(newPoint, anchor);
+        if (config.EVOLUTION_RULES >= KIN_RULES) newPoint.spareKin = anchor.spareKin ?? false;
         newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
         newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
         newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
@@ -3461,6 +3466,7 @@ export class SoftBody {
                     if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) mirrorPoint.coatTarget = newPoint.coatTarget;
                     if (config.EVOLUTION_RULES >= AFFINITY_RULES) mirrorPoint.dyeAffinity = newPoint.dyeAffinity;
                     if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) copyMotorGains(mirrorPoint, newPoint);
+                    if (config.EVOLUTION_RULES >= KIN_RULES) mirrorPoint.spareKin = newPoint.spareKin;
                     mirrorPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                     mirrorPoint.swimmerActuation = { magnitude: 0, angle: 0 };
                     mirrorPoint.eyeTargetType = newPoint.eyeTargetType;
@@ -4041,6 +4047,9 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) {
             for (const site of this.blueprintPoints) copyMotorGains(site, site);
         }
+        if (config.EVOLUTION_RULES >= KIN_RULES) {
+            for (const site of this.blueprintPoints) site.spareKin ??= false;
+        }
         if (config.EVOLUTION_RULES >= CLASP_RULES) seedClaspGenes(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) seedResponse(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) {
@@ -4082,6 +4091,7 @@ export class SoftBody {
             if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) newPoint.coatTarget = bp.coatTarget;
             if (config.EVOLUTION_RULES >= AFFINITY_RULES) newPoint.dyeAffinity = bp.dyeAffinity;
             if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) copyMotorGains(newPoint, bp);
+            if (config.EVOLUTION_RULES >= KIN_RULES) newPoint.spareKin = bp.spareKin;
             newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
             newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
             newPoint.eyeTargetType = bp.eyeTargetType === undefined ? EyeTargetType.PARTICLE : bp.eyeTargetType;

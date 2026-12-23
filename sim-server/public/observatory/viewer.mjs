@@ -41,7 +41,8 @@ import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { filterChoices } from './filterView.mjs';
 import { linkKeys } from './linkView.mjs';
 import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
-import { defenseKeys } from './defenseView.mjs';
+import { defenseKeys, kinChoices } from './defenseView.mjs';
+import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
@@ -2282,6 +2283,7 @@ export function mountViewer(source) {
         ...Array.from(affinityKeys.keys(),key=>[key,affinity]),
         ...Array.from(linkKeys,key=>[key,links]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
+        ...kinChoices.map(([key])=>[key,next.hasKin ?? next.rules >= KIN_RULES]),
         ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),
         ['splitSight', splitSight],
         ['bearingShift', bearingShift],

@@ -85,6 +85,7 @@ function sequence(seed, phase) {
     draw.weapon = birthChannel(0x33000000);
     draw.fangBias = birthChannel(0x29000000);
     draw.motorGains = birthChannel(0x25000000);
+    draw.spareKin = birthChannel(0x23000000);
     draw.clasp = birthChannel(0x35000000);
     draw.response = birthChannel(0x39000000);
     draw.growthTurns = birthChannel(0x30000000);
@@ -137,6 +138,7 @@ function sequence(seed, phase) {
       draw.weapon.reset();
       draw.fangBias.reset();
       draw.motorGains.reset();
+      draw.spareKin.reset();
       draw.clasp.reset();
       draw.response.reset();
       draw.growthTurns.reset();

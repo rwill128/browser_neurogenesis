@@ -8,6 +8,7 @@ import { ORGAN_PATTERN_RULES, expressOrgan, rowOf } from '../full-sim/js/engine/
 import { seedFangBias, seedWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { MOTOR_GAIN_RULES, seedMotorGains } from '../full-sim/js/classes/motorGains.mjs';
+import { KIN_RULES, seedKin } from '../full-sim/js/classes/kinGene.mjs';
 import config from '../full-sim/js/config.js';
 import { canAttach } from '../full-sim/js/engine/inheritedGeometry.mjs';
 import {
@@ -225,6 +226,7 @@ export class Founder extends SoftBody {
       seedFangBias(this, config.EXPLORATION_SEED);
     }
     if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) seedMotorGains(this, config.EXPLORATION_SEED);
+    if (config.EVOLUTION_RULES >= KIN_RULES) seedKin(this, config.EXPLORATION_SEED);
     // Give the founding pool variation in the same contractility that
     // descendants can gain or lose. The draw knows neither birthplace
     // nor grip placement. Repeated arms share their link material.

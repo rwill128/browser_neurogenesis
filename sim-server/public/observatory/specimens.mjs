@@ -14,6 +14,7 @@ import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-
 import { validFangBias, validWeaponGenes } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { MOTOR_GAIN_FIELDS, MOTOR_GAIN_RULES, validMotorGains, sameMotorGains } from '../full-sim/js/classes/motorGains.mjs';
+import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
 import { CLASP_RULES, CLASP_FIELDS, validClaspGenes, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { RESPONSE_RULES, RESPONSE_FIELDS, validResponse, sameResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS, sameWeaponGenes, validVenomPoint } from '../full-sim/js/classes/thornVenom.mjs';
@@ -572,6 +573,7 @@ function decode(bytes, state, kind, rules) {
   let hasAffinity = rules === undefined ? undefined : rules >= AFFINITY_RULES;
   let hasFangBias = rules === undefined ? undefined : rules >= FANG_BIAS_RULES;
   let hasMotorGains = rules === undefined ? undefined : rules >= MOTOR_GAIN_RULES;
+  let hasKin = rules === undefined ? undefined : rules >= KIN_RULES;
   let hasCoatTarget = rules === undefined ? undefined : rules >= LOCAL_COAT_RULES;
   let hasRenewalBias = rules === undefined ? undefined : rules >= LOCAL_RENEWAL_RULES;
   function read(depth, inputMatrix = false, inputRow = false) {
@@ -765,6 +767,8 @@ function decode(bytes, state, kind, rules) {
       if (fangBias) check(affinity && weapon);
       const motorGains = MOTOR_GAIN_FIELDS.some(k => fields.includes(k));
       if (motorGains) check(fangBias && MOTOR_GAIN_FIELDS.every(k => fields.includes(k)));
+      const kin = fields.includes('spareKin');
+      if (kin) check(motorGains);
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
@@ -782,6 +786,8 @@ function decode(bytes, state, kind, rules) {
         check(hasFangBias === fangBias);
         hasMotorGains ??= motorGains;
         check(hasMotorGains === motorGains);
+        hasKin ??= kin;
+        check(hasKin === kin);
       }
       const nectar = fields.includes('nectar');
       if (nectar) check(kind === BODY && proto === MassPoint.prototype && !(rules < NECTAR_RULES));
@@ -878,6 +884,7 @@ function decode(bytes, state, kind, rules) {
       if (hasAffinity) check(validAffinity(v.dyeAffinity));
       if (hasFangBias) check(validFangBias(v.fangBias));
       if (hasMotorGains) check(validMotorGains(v));
+      if (hasKin) check(typeof v.spareKin === 'boolean');
       if (hasRenewalBias) check(Number.isFinite(v.renewalBias) && Math.abs(v.renewalBias) <= 1);
       if (schema.reacted) check(Number.isFinite(v.reactionArmor) && v.reactionArmor >= 0 && v.reactionArmor <= v.hardening);
       if (proto === MassPoint.prototype) (weaponPoints ??= []).push(v);
@@ -939,7 +946,8 @@ function decode(bytes, state, kind, rules) {
         (!hasCoatTarget || root.massPoints[i].coatTarget === p.coatTarget) &&
         (!hasAffinity || root.massPoints[i].dyeAffinity === p.dyeAffinity) &&
         (!hasFangBias || root.massPoints[i].fangBias === p.fangBias) &&
-        (!hasMotorGains || sameMotorGains(root.massPoints[i],p))));
+        (!hasMotorGains || sameMotorGains(root.massPoints[i],p)) &&
+        (!hasKin || root.massPoints[i].spareKin === p.spareKin)));
       else if (hasTouchBias) {
         let grown = 0;
         for (const p of root.massPoints) if (!loci.has(p?.policyOrigin))
@@ -957,7 +965,8 @@ function decode(bytes, state, kind, rules) {
         (!hasTouchBias || p.touchBias === site.touchBias) && (!hasCoatTarget || p.coatTarget === site.coatTarget) &&
         (!hasAffinity || p.dyeAffinity === site.dyeAffinity) &&
         (!hasFangBias || p.fangBias === site.fangBias) &&
-        (!hasMotorGains || sameMotorGains(p,site)));
+        (!hasMotorGains || sameMotorGains(p,site)) &&
+        (!hasKin || p.spareKin === site.spareKin));
       else if (hasRenewalBias && typeof p.policyOrigin === 'string') check(!p.policyOrigin.startsWith('locus/'));
     }
   }

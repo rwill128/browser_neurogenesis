@@ -12,6 +12,7 @@ import { LOCAL_COAT_RULES, validCoatTarget } from '../classes/surfaceGenes.mjs';
 import { validFangBias, validWeaponGenes } from '../classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../classes/fangControl.mjs';
 import { MOTOR_GAIN_RULES, MOTOR_GAIN_FIELDS, validMotorGains } from '../classes/motorGains.mjs';
+import { KIN_RULES } from '../classes/kinGene.mjs';
 import { tissueEnergy } from '../classes/tissue.mjs';
 import { invest } from '../classes/investment.mjs';
 import { availableLocal, spendLocal } from './localEnergy.mjs';
@@ -34,7 +35,9 @@ const coatTraits = [...originalTraits, 'coatTarget'];
 const affinityTraits = [...coatTraits, 'dyeAffinity'];
 const fangBiasTraits = [...affinityTraits, 'fangBias'];
 const motorTraits = [...fangBiasTraits, ...MOTOR_GAIN_FIELDS];
+const kinTraits = [...motorTraits, 'spareKin'];
 function traitsFor(rules, point) {
+  if (rules === undefined ? point?.spareKin !== undefined : rules >= KIN_RULES) return kinTraits;
   if (rules === undefined ? point?.foodGain !== undefined : rules >= MOTOR_GAIN_RULES) return motorTraits;
   if (rules === undefined ? point?.fangBias !== undefined : rules >= FANG_BIAS_RULES) return fangBiasTraits;
   if (rules === undefined) return point?.dyeAffinity !== undefined ? affinityTraits :
@@ -243,7 +246,8 @@ function validRecipe(body,job,postnatalOrigin,traits) {
     (traits === originalTraits || validCoatTarget(genes.coatTarget)) &&
     (traits.length < affinityTraits.length || validAffinity(genes.dyeAffinity)) &&
     (traits.length < fangBiasTraits.length || validFangBias(genes.fangBias)) &&
-    (traits !== motorTraits || validMotorGains(genes)) &&
+    (traits.length < motorTraits.length || validMotorGains(genes)) &&
+    (traits !== kinTraits || typeof genes.spareKin === 'boolean') &&
     positive(plan.radius) && plan.radius <= 12 && positive(plan.mass) && plan.mass <= 2.5 &&
     Number.isInteger(plan.nodeType) && plan.nodeType >= 0 && plan.nodeType <= NodeType.REPULSOR &&
     [0,1,2].includes(plan.movementType) && typeof plan.canBeGrabber === 'boolean' &&

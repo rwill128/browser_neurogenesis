@@ -13,9 +13,9 @@ export const reflected = p => (p.segmentSite ?? p.frameSite) < 0;
 const fields = ['nodeType', 'eyeTargetType', 'canBeGrabber', 'activationIntervalGene',
   'predatorRadiusGene', 'thorn', 'venom'];
 export const MOTOR_GAIN_FIELDS = Object.freeze(['foodGain', 'bodyGain', 'foldGain']);
-// Signed response strengths keep their sign on the opposite side. Old
+// Response strengths and switches stay the same on the opposite side. Old
 // plans lack these fields, so do not add undefined entries to their saves.
-const responses = ['fangBias', ...MOTOR_GAIN_FIELDS];
+const responses = ['fangBias', ...MOTOR_GAIN_FIELDS, 'spareKin'];
 
 function angleAt(from, to) {
   return from.fangAngle && reflected(from) !== reflected(to) ? -from.fangAngle : from.fangAngle;

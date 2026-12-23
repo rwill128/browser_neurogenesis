@@ -26,6 +26,8 @@ import { NECTAR_RULES, gumTip } from './nectar.mjs';
 import { RESERVOIR_RULES, ruptureDye } from './reservoir.mjs';
 import { FRACTURE_RULES, woundJoint } from './fracture.mjs';
 import { punctureDefense } from '../classes/fangDefense.mjs';
+import { KIN_RULES } from '../classes/kinGene.mjs';
+import { withholdBite } from './kinRecognition.mjs';
 
 const EMPTY = [];
 export const FANG_PASS_RULES = 105;
@@ -223,6 +225,13 @@ export class FangPass {
           }
         }
         if (!tooth) continue;
+        // Recognition happens after finding the first physical obstruction.
+        // A protected limb still screens everything behind it. Give up the
+        // stroke (including any hold) before pressure, cutting or feeding.
+        if (config.EVOLUTION_RULES >= KIN_RULES && withholdBite(body, fang, tooth, grid)) {
+          if (hold) fang.embedded = undefined;
+          continue;
+        }
         if (tooth.item.web || tooth.item.link || tooth.thorn) {
           hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length });
           continue;

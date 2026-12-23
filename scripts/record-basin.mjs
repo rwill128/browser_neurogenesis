@@ -32,6 +32,7 @@ const { values, tokens } = parseArgs({
   options: {
     habitat: { type: 'string' },
     'sight-pair': { type: 'string' }, 'mute-body-input': { type: 'boolean' },
+    'kin-pair': { type: 'string' }, 'kin-cell': { type: 'string' }, 'flip-kin': { type: 'boolean' },
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
@@ -87,6 +88,8 @@ if (values.help) {
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
   --sight-pair ID,ID    Fixed camera only. Mark an observer and a second animal in an R191 rhythms world.
   --mute-body-input     With --sight-pair, mute only the first animal's local response to tissue eyes.
+  --kin-pair ID,ID --kin-cell N    Fixed view of a fang and a relative. Cell number starts at 1 in the first frame.
+  --flip-kin            Reverse only this fang's recognition after the first frame in a private recording.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
 }
@@ -148,6 +151,16 @@ const options = {
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
 if (values.tip) Object.assign(options, {tip:values.tip, mature:integer('mature')});
+if (values['kin-pair'] !== undefined || values['kin-cell'] !== undefined || values['flip-kin']) {
+  const raw=values['kin-pair']??'';
+  const ids=raw.split(',').map(Number);
+  if (!/^\d+,\d+$/.test(raw)||!ids.every(Number.isSafeInteger)||ids[0]===ids[1]||
+      values.watch||values.camera!=='fixed'||values.bites||values.follow!==undefined||values['sight-pair']!==undefined)
+    throw Error('--kin-pair requires two distinct IDs, fixed camera and a private world without other overlays');
+  options.kinPair=ids;
+  options.kinCell=integer('kin-cell');
+  options.flipKin=!!values['flip-kin'];
+}
 if (values['sight-pair'] !== undefined || values['mute-body-input']) {
   const raw=values['sight-pair']??'';
   const ids=raw.split(',').map(Number);
@@ -288,6 +301,7 @@ try {
     const originTick = world.tick;
     const sight=opts.sightPair ? (await import('/observatory/sightFilm.mjs'))
       .sightFilm(canvas,world,opts.sightPair,opts.muteBodyInput) : null;
+    let kin;
     const contact = opts.touch ? await import('/observatory/touchFilm.mjs') : null;
     let sampleTouch;
     if (contact) {
@@ -419,6 +433,8 @@ try {
         if (i && world.tick < target) pair?.observe();
       }
       if (world.tick !== target || world.fluid.backend !== backend) throw new Error('Tick or backend changed');
+      if (opts.kinPair && !i) kin=(await import('/observatory/kinFilm.mjs'))
+        .kinFilm(canvas,world,opts.kinPair,opts.kinCell,opts.flipKin);
       const exchange = pair?.observe();
       if (exchange && !remote) exchange.strikes=wounds.splice(0);
       const view = camera(i);
@@ -445,8 +461,8 @@ try {
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
       let surface = overlay ? overlay(touch ?? tip ?? brace ?? shell ?? joint ?? command ?? growth, target, view) : canvas;
-      const encounter=sight?.draw(view);
-      if (sight) surface=sight.canvas;
+      const encounter=(sight??kin)?.draw(view);
+      if (encounter) surface=(sight??kin).canvas;
       if (pair) surface = pair.draw(view,exchange,biteFlow,drawBites);
       if (child) {
         exchange.child=child();
@@ -464,7 +480,7 @@ try {
       if (drawBites && !remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
-      const sample = remote || overlay || pair || drawBites || sight || i % opts.fps === 0 || i === opts.frames - 1 ? {
+      const sample = remote || overlay || pair || drawBites || encounter || i % opts.fps === 0 || i === opts.frames - 1 ? {
         encounter,
         growth, command, joint, shell, brace, tip, touch, biteFlow, thornHits, selfHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,

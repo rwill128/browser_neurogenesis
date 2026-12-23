@@ -11,6 +11,8 @@ import { seedState } from './seed-state.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
 import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { FANG_CONTROL_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
+import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
+import { sparesKin, kinReason } from '../full-sim/js/engine/kinRecognition.mjs';
 
 // Minimum separation of two disks swept over the SAME part of one tick.
 // Two intersecting trails do not suffice if the disks passed at different times.
@@ -189,6 +191,10 @@ export function seedMeals(motes, stats, config) {
           }
           stats.matchedContacts++;
           if (!(body.creatureEnergy < body.currentMaxEnergy)) continue;
+          // The cold seed record carries both parent IDs and the surface
+          // genes. A feeding fang can leave it intact without waking it.
+          if (fang && config.EVOLUTION_RULES >= KIN_RULES &&
+              sparesKin(p,body.spatialGrid) && kinReason(body,seedState(m))) continue;
           let slot = count++;
           const hit = hits[slot] ?? {};
           // Exact ties, including persistent overlaps, use stable mote order.

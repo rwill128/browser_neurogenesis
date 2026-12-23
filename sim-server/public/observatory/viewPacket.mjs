@@ -35,6 +35,8 @@ import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip
 import { GRIP_HISTORY_RULES, pairWounded, writeGripHistory, readGripHistory } from './gripHistory.mjs';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
+import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
+import { recentRelative } from '../full-sim/js/engine/kinRecognition.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { recordFang, readFangRow, readFangState } from './fangState.mjs';
 import { recordEmbedding, readEmbeddings } from './embeddedView.mjs';
@@ -421,11 +423,12 @@ function activityOffsets(n, rules) {
   const mixedEyes = extraRay + step;
   const dyeLoss = mixedEyes + step, dyeSignal = dyeLoss + step;
   const activeSpine = dyeSignal + step;
-  const seenMeal = rules >= FLEXION_RULES ? activeSpine + step : rules >= DYE_CHEMISTRY_RULES ? dyeSignal + step : rules >= EYE_RESPONSE_RULES ? mixedEyes + step : rules >= RAY_RULES ? extraRay + step : rules >= BUD_RULES ? armBuds + step : rules >= MEAL_HISTORY_RULES ? offshoreMeals + step : rules >= OPENING_RULES ? reserveSprout + step : rules >= OUTLOOK_RULES ? mouthOutlook + step : rules >= FRINGE_RULES ? mouthForecast + step : rules >= RETINAL_RULES ? slipChange + step : rules >= DIRECTIONAL_RULES ? splitSight + step :
+  const kinFang = activeSpine + step, sparedRelative = kinFang + step;
+  const seenMeal = rules >= KIN_RULES ? sparedRelative + step : rules >= FLEXION_RULES ? activeSpine + step : rules >= DYE_CHEMISTRY_RULES ? dyeSignal + step : rules >= EYE_RESPONSE_RULES ? mixedEyes + step : rules >= RAY_RULES ? extraRay + step : rules >= BUD_RULES ? armBuds + step : rules >= MEAL_HISTORY_RULES ? offshoreMeals + step : rules >= OPENING_RULES ? reserveSprout + step : rules >= OUTLOOK_RULES ? mouthOutlook + step : rules >= FRINGE_RULES ? mouthForecast + step : rules >= RETINAL_RULES ? slipChange + step : rules >= DIRECTIONAL_RULES ? splitSight + step :
     rules >= MAP_HISTORY_RULES ? poseChange + step : dimSight + step;
   const bearingShift = seenMeal + step, uptakeShift = bearingShift + step, pressureShift = uptakeShift + step, mealLesson = pressureShift + step;
   const grainCaught = mealLesson + step, grainMissed = grainCaught + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed };
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed };
 }
 
 // Older R111 recordings contain dim sight alone or dim sight and seen meals.
@@ -468,7 +471,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   let tipReaches, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows;
   const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -625,6 +628,10 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (clasps && p.reactionArmor > 0) (armorRow ??= [slot]).push(i,p.reactionArmor);
       if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p);
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
+      if (type===NodeType.PREDATOR && world.rules>=KIN_RULES && p.spareKin && !p.thorn && !p.detached) {
+        activities[kinFang + (slot >>> 3)] |= 1 << (slot & 7);
+        if (recentRelative(p,tick)) activities[sparedRelative + (slot >>> 3)] |= 1 << (slot & 7);
+      }
       if (type === NodeType.PREDATOR && p.embedded)
         embeddedTeeth = recordEmbedding(embeddedTeeth, world, b, i, p);
       if (type === NodeType.EMITTER && world.rules >= RESERVOIR_RULES && (p.dyeStock || p.dyeRepair))
@@ -1243,9 +1250,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (view.hasLateControllers && (!(view.rules >= LATE_POLICY_RULES) || !Array.isArray(late) ||
       late.length % 3 || late.length > 3 * packet.counts.bodies)) throw new Error('Invalid neural inheritance roster.');
   let lateIndex = 0;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasChemistry = view.rules >= DYE_CHEMISTRY_RULES && activities.length >= dyeSignal + step;
+  view.hasKin = view.rules >= KIN_RULES && activities.length >= sparedRelative + step;
   view.hasFlexion = view.rules >= FLEXION_RULES && activities.length >= activeSpine + step;
   view.hasMixedEyes = view.rules >= EYE_RESPONSE_RULES && activities.length >= mixedEyes + step;
   view.hasExtraRay = view.rules >= RAY_RULES && activities.length >= extraRay + step;
@@ -1310,6 +1318,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.dyeFlags = view.hasChemistry ? ((activities[dyeLoss + (i >>> 3)] & bit ? 1 : 0) |
       (activities[dyeSignal + (i >>> 3)] & bit ? 2 : 0)) : 0;
     b.mixedEyes = view.hasMixedEyes && !!(activities[mixedEyes + (i >>> 3)] & bit);
+    b.kinFang = view.hasKin && !!(activities[kinFang + (i >>> 3)] & bit);
+    b.sparedRelative = b.kinFang && !!(activities[sparedRelative + (i >>> 3)] & bit);
     b.activeSpine = view.hasFlexion && !!(activities[activeSpine + (i >>> 3)] & bit);
     b.splitSight = view.hasSplitSight && !!(activities[splitSight + (i >>> 3)] & bit);
     b.seenMeal = view.hasSeenMeal && !!(activities[seenMeal + (i >>> 3)] & bit);

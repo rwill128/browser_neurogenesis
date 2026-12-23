@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When a fang spares a relative
+
+[Checkpoint 473](docs/FANG-KIN.md) adds rules 192. Each feeding fang can inherit **Spare kin**. The switch covers its own tissue, parents, offspring, siblings and close matches across eight inherited surface traits. It works on dormant seeds too. Under **Fangs and defense** the finder can locate carriers or a live fang that withheld contact against an immediate relative in the last 60 ticks.
+
+In one replay, switching only the parent's cell 17 prevented it from taking 236.54 energy from its offspring. Both copies of the offspring survived to tick 4,800. The bitten one had two living children and the protected one had one. Across three 7,200-tick world seeds the inherited treatment reduced aggregate self-injury but had fewer repeat feeders than the control with recognition disabled. Follow reproduction over more generations and measure access to prey outside the immediate family before attributing a fitness advantage to restraint.
+
 ## Steering and self-injury
 
 [Checkpoint 472](docs/LOCAL-MOTOR-RESPONSES.md) adds rules 191. Jets, swimmers, muscles and feeding fangs in rhythm worlds can evolve different responses to particles and other creatures in view. A fang can adjust a stroke when its owner's tissue is in the way. Look under **Water impulses** or inspect a fang to see the last command these inputs changed. Old worlds retain their rules.

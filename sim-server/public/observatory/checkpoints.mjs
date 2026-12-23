@@ -9,6 +9,7 @@ import { restoreMeals } from './restoreMeals.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { MOTOR_GAIN_FIELDS, MOTOR_GAIN_RULES, sameMotorGains } from '../full-sim/js/classes/motorGains.mjs';
+import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
@@ -803,6 +804,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
             (h.rules < AFFINITY_RULES || p.dyeAffinity === live.blueprintPoints[i].dyeAffinity) &&
             (h.rules < FANG_BIAS_RULES || p.fangBias === live.blueprintPoints[i].fangBias) &&
             (h.rules < MOTOR_GAIN_RULES || sameMotorGains(p, live.blueprintPoints[i])) &&
+            (h.rules < KIN_RULES || p.spareKin === live.blueprintPoints[i].spareKin) &&
             (h.rules < LOCAL_RENEWAL_RULES || (p.policyLocus === live.blueprintPoints[i].policyLocus &&
               p.renewalBias === live.blueprintPoints[i].renewalBias))));
       }
@@ -883,6 +885,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           !RESPONSE_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'renewalBias') && !Object.hasOwn(m,'touchBias') &&
           !Object.hasOwn(m,'coatTarget') && !Object.hasOwn(m,'dyeAffinity') && !Object.hasOwn(m,'fangBias') &&
           !MOTOR_GAIN_FIELDS.some(key => Object.hasOwn(m,key)) &&
+          !Object.hasOwn(m,'spareKin') &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&
           m.opening === undefined && m.mobilization === undefined &&

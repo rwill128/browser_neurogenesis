@@ -15,12 +15,14 @@ const width = 7;
 
 export function watchMembranes(world) {
   if (!(world.rules >= MEMBRANE_SENSE_RULES && world.fluid?.depthField)) return;
-  const samples = new WeakMap(), f = world.fluid, state = world.state;
+  const history = {}, f = world.fluid, state = world.state;
   const trace = world.rules >= TRACE_RULES && f.foodTrace;
   const polar = trace && world.rules >= POLARITY_RULES;
   const adapted = polar && world.rules >= CHANGE_RULES;
-  histories.set(state.spatialGrid, samples);
+  histories.set(state.spatialGrid, history);
   return (brain, input) => {
+    // A rhythm-only world can run for its entire life without a sample.
+    const samples = history.samples ??= new WeakMap();
     const b = brain.softBody, points = b.massPoints, layout = brain.brainNode.neuronData.policyLayout;
     let r = samples.get(b);
     if (!r || r.layout !== layout) {
@@ -114,7 +116,7 @@ export function forgetMembranes(grid) {
 }
 
 export function lastMembraneSample(world,body) {
-  const r = histories.get(world.state?.spatialGrid)?.get(body);
+  const r = histories.get(world.state?.spatialGrid)?.samples?.get(body);
   if (!r || !(r.tick > 0 && r.tick <= world.tick)) return;
   const a = r.data, cells = [];
   for (let k = 0; k < a.length; k += width) {
@@ -145,29 +147,40 @@ export function lastMembraneSample(world,body) {
 // observed differences across one body at a single decision, with no
 // requirement that the animal ate, turned, or even moved.
 export function traceExamples(world, turns = false) {
-  if (!(world.rules >= TRACE_RULES)) return;
-  return topSamples(world,turns ? 'turn' : 'span');
+  return traceSelections(world)?.[turns ? 'turns' : 'examples'];
 }
 
 export function traceChangeExamples(world) {
-  if (!(world.rules >= CHANGE_RULES)) return;
-  return topSamples(world,'strongest');
+  return traceSelections(world)?.changes;
 }
 
-function topSamples(world, field) {
-  const samples = histories.get(world.state?.spatialGrid);
-  if (!samples) return;
-  const ids = [], spans = [];
+function rank(ids, scores, id, score) {
+  let k = scores.length;
+  // Equal scores keep population order, including at the cutoff.
+  while (k && scores[k-1] < score) k--;
+  if (k >= 12) return;
+  ids.splice(k,0,id);
+  scores.splice(k,0,score);
+  if (ids.length > 12) { ids.pop(); scores.pop(); }
+}
+
+// Rank all three shortcuts with one sample lookup per living organism.
+// Turns can persist after the tick of the latest membrane measurement.
+export function traceSelections(world) {
+  if (!(world.rules >= TRACE_RULES)) return;
+  const history = histories.get(world.state?.spatialGrid);
+  if (!history) return;
+  const { samples } = history;
+  const examples = [], turns = [], changes = world.rules >= CHANGE_RULES ? [] : undefined;
+  if (!samples) return { examples, turns, changes };
+  const spans = [], shifts = [], peaks = [];
   for (const b of world.population) {
     const r = samples.get(b);
-    if (field === 'turn' ? !recentTraceTurn(r?.turn,world.tick) : r?.tick !== world.tick || !(r[field] >= .01)) continue;
-    const score = field === 'turn' ? r.turn.shift : r[field];
-    let k = spans.length;
-    while (k && spans[k-1] < score) k--;
-    if (k >= 12) continue;
-    ids.splice(k,0,b.id);
-    spans.splice(k,0,score);
-    if (ids.length > 12) { ids.pop(); spans.pop(); }
+    if (!r) continue;
+    if (recentTraceTurn(r.turn,world.tick)) rank(turns, shifts, b.id, r.turn.shift);
+    if (r.tick !== world.tick) continue;
+    if (r.span >= .01) rank(examples, spans, b.id, r.span);
+    if (changes && r.strongest >= .01) rank(changes, peaks, b.id, r.strongest);
   }
-  return ids;
+  return { examples, turns, changes };
 }

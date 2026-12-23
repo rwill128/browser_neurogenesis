@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { CURRENT_RULES, DEFAULT_SCALE, defaultHabitatForRules, browserScales } from '../sim-server/public/observatory/dimensions.mjs';
 
 const usage =
-  'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel [--pack-every N]]';
+  'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel [--pack-every N]] [--sequential]';
 
 // Playwright serializes this function into either source tree. Keep it
 // self-contained. A numeric request is the original serial benchmark.
@@ -117,7 +117,7 @@ async function finish(world, samples) {
 }
 
 export async function compareRestored(
-  { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false, packEvery },
+  { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false, sequential = false, packEvery },
   open = launch,
 ) {
   // Match the same adaptive world in both trees, even if a
@@ -133,7 +133,7 @@ export async function compareRestored(
   } else if (!resume || scale !== undefined || rules !== undefined) throw new Error(usage);
   if (
     !base ||
-    typeof parallel !== 'boolean' ||
+    typeof parallel !== 'boolean' || typeof sequential !== 'boolean' ||
     (packEvery !== undefined && (!parallel || !Number.isSafeInteger(packEvery) || packEvery < 1 || packEvery > ticks)) ||
     !Number.isSafeInteger(warmup) ||
     warmup < 0 ||
@@ -143,36 +143,41 @@ export async function compareRestored(
     block < 1
   )
     throw new Error(usage);
-  const worlds = [],
-    samples = [[], []];
+  const roots = [base, candidate], rows = [], samples = [[], []];
   const drift = () => ({ batches: 0, missed: 0, predicted: 0 });
   const totals = [drift(), drift()];
   const packing = [{ frames: 0, packMs: 0 }, { frames: 0, packMs: 0 }];
-  try {
-    for (const root of [base, candidate]) worlds.push(await open(root, options));
-    const [a, b] = worlds;
-    for (const k of ['tick', 'scale', 'rules', 'seed', 'habitat', 'controller', 'bodyCount', 'backend']) {
-      if (a[k] !== b[k]) throw new Error('Different starting worlds at ' + k);
-    }
-    // Finish both handoffs before measuring either world, even without warmup.
-    if (parallel) for (const w of worlds) {
-      const info = await w.intervene({ count: 0, parallel, setup: true });
-      if (info.workers !== 3) throw Error('Expected three live workers in both worlds.');
-    }
-    // Reverse the order after matched blocks. A full training cycle then
-    // samples both orders. Complete each pair before scheduling another.
-    for (const measure of [false, true]) {
-      const count = measure ? ticks : warmup;
-      for (let i = 0; i < count; i += block) {
-        const first = (i / block) % 2;
-        for (const index of [first, 1 - first]) {
-          const n = Math.min(block, count - i);
-          const result = await worlds[index].intervene(parallel ? { count: n, parallel, packEvery } : n);
-          if (parallel && (result.workers !== 3 || !result.drift))
-            throw Error('Expected three live workers in both worlds.');
-          const times = parallel ? result.times : result;
-          if (times.length !== n) throw Error('Incomplete timing block.');
-          if (measure) {
+  const keys = ['tick', 'scale', 'rules', 'seed', 'habitat', 'controller', 'bodyCount', 'backend'];
+  let start;
+  // The default alternates matched blocks. Large saves can require more
+  // memory than two simultaneous browsers have available. In that case,
+  // finish and release each world before opening the next one.
+  for (const group of sequential ? [[0], [1]] : [[0, 1]]) {
+    const worlds = [];
+    try {
+      for (const index of group) {
+        const w = worlds[index] = await open(roots[index], options);
+        start ??= Object.fromEntries(keys.map(k => [k,w[k]]));
+        for (const k of keys) {
+          if (start[k] !== w[k]) throw Error('Different starting worlds at ' + k);
+        }
+      }
+      if (parallel) for (const index of group) {
+        const info = await worlds[index].intervene({ count: 0, parallel, setup: true });
+        if (info.workers !== 3) throw Error('Expected three live workers in both worlds.');
+      }
+      for (const measure of [false, true]) {
+        const count = measure ? ticks : warmup;
+        for (let i = 0; i < count; i += block) {
+          const order = !sequential && (i / block) % 2 ? [1, 0] : group;
+          for (const index of order) {
+            const n = Math.min(block, count - i);
+            const result = await worlds[index].intervene(parallel ? { count: n, parallel, packEvery } : n);
+            if (parallel && (result.workers !== 3 || !result.drift))
+              throw Error('Expected three live workers in both worlds.');
+            const times = parallel ? result.times : result;
+            if (times.length !== n) throw Error('Incomplete timing block.');
+            if (!measure) continue;
             samples[index].push(...times);
             if (packEvery) {
               packing[index].frames += result.packing.frames;
@@ -184,43 +189,44 @@ export async function compareRestored(
           }
         }
       }
+      for (const index of group) rows[index] = await finish(worlds[index], samples[index]);
+    } finally {
+      await Promise.all(worlds.map(w => w.dispose()));
     }
-    const baseline = await finish(a, samples[0]);
-    const comparison = await finish(b, samples[1]);
-    if (
-      baseline.tick !== a.tick + warmup + ticks ||
-      comparison.tick !== baseline.tick ||
-      baseline.bytes !== comparison.bytes ||
-      baseline.sha256 !== comparison.sha256
-    )
-      throw new Error('Final checkpoints differ or replay is incomplete. Discard timing.');
-    if (parallel) {
-      baseline.drift = totals[0];
-      comparison.drift = totals[1];
-    }
-    if (packEvery) {
-      const expected = Math.floor(baseline.tick / packEvery) - Math.floor((a.tick + warmup) / packEvery);
-      if (packing.some(p => p.frames !== expected || !Number.isFinite(p.packMs)))
-        throw Error('Different or incomplete frame counts. Discard timing.');
-      [baseline.packing, comparison.packing] = packing;
-    }
-    return {
-      ...(packEvery && { packEvery }),
-      ...(fresh && { habitat: options.habitat, controller: options.controller }),
-      ...(parallel && { workers: 3 }),
-      start: a.tick,
-      scale: a.scale,
-      seed: a.seed,
-      rules: a.rules,
-      warmup,
-      ticks,
-      block,
-      baseline,
-      candidate: comparison,
-    };
-  } finally {
-    await Promise.all(worlds.map((w) => w.dispose()));
   }
+  const [baseline, comparison] = rows;
+  if (
+    baseline.tick !== start.tick + warmup + ticks ||
+    comparison.tick !== baseline.tick ||
+    baseline.bytes !== comparison.bytes ||
+    baseline.sha256 !== comparison.sha256
+  )
+    throw new Error('Final checkpoints differ or replay is incomplete. Discard timing.');
+  if (parallel) {
+    baseline.drift = totals[0];
+    comparison.drift = totals[1];
+  }
+  if (packEvery) {
+    const expected = Math.floor(baseline.tick / packEvery) - Math.floor((start.tick + warmup) / packEvery);
+    if (packing.some(p => p.frames !== expected || !Number.isFinite(p.packMs)))
+      throw Error('Different or incomplete frame counts. Discard timing.');
+    [baseline.packing, comparison.packing] = packing;
+  }
+  return {
+    ...(sequential && { sequential }),
+    ...(packEvery && { packEvery }),
+    ...(fresh && { habitat: options.habitat, controller: options.controller }),
+    ...(parallel && { workers: 3 }),
+    start: start.tick,
+    scale: start.scale,
+    seed: start.seed,
+    rules: start.rules,
+    warmup,
+    ticks,
+    block,
+    baseline,
+    candidate: comparison,
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -228,6 +234,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     allowPositionals: true,
     options: {
       parallel: { type: 'boolean' },
+      sequential: { type: 'boolean' },
       'pack-every': { type: 'string' },
       seed: { type: 'string' },
       scale: { type: 'string' },
@@ -249,6 +256,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     base,
     candidate,
     parallel: values.parallel,
+    sequential: values.sequential,
     packEvery: number(values['pack-every']),
     warmup: Number(values.warmup),
     ticks: Number(values.ticks),

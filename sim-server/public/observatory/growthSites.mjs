@@ -30,28 +30,55 @@ export const siteColors = ['#ffd378', '#64e3ff', '#deabff', '#8bf1ab', '#ff96a6'
 const siteHue = (row) => siteColors[(row.number - 1) % siteColors.length];
 const phases = ['A', 'B', 'C'];
 
-// Skip the program and material scan for the vast majority of bodies.
-// A second payment can remain in the ledger after the last cell is lost.
 export function hasMultipleSites(body) {
-  if (!(body.growthProgramState?.siteUses?.size >= 2)) return false;
-  let found = false;
-  for (const row of inspectSites(body, false)) {
-    if (!row.built || !row.cells.length) continue;
-    if (found) return true;
-    found = true;
-  }
-  return false;
+  return !!buildActivity(body)?.multiSite;
 }
 
-// Only a single paid event can qualify. Site ordinals alone conflate
-// successive builds and nested supports can name unrelated sites.
 export function hasLargeBuild(body) {
-  if (!(body.growthNodesAdded >= 4) || body.massPoints.length < 4) return false;
-  for (const row of inspectSites(body, false)) {
-    if (row.cells.length < 4 || !row.pattern) continue;
-    for (let i = 3; i < row.pattern.length; i++) if (row.pattern[i - 3][0] === row.pattern[i][0]) return true;
+  return !!buildActivity(body)?.largeBuild;
+}
+
+// Check the same surviving material as the inspector, without constructing
+// its descriptions, brace measurements and sorted patterns for every site.
+export function buildActivity(body) {
+  const uses = body.growthProgramState?.siteUses;
+  if (!uses?.size) return;
+  const mayBeLarge = body.growthNodesAdded >= 4 && body.massPoints.length >= 4;
+  if (!mayBeLarge && uses.size < 2) return;
+  let sites = 0, largeBuild = false;
+  for (const op of body.growthGenome?.growthProgram ?? []) {
+    const id = op.site?.id;
+    if (op.op !== 'GROW' || !validSiteId(id)) continue;
+    const built = Number(uses.get(id));
+    if (!built) continue;
+    const prefix = 'dev/' + id + '/';
+    const cells = siteCells(body, prefix, validStroke(op.site.stroke));
+    if (!cells.length) continue;
+    sites++;
+    // Four cells must be from a single paid event, including any mirrors.
+    if (!largeBuild && mayBeLarge && cells.length >= 4) {
+      const pattern = buildCells(body, cells, prefix, built);
+      for (let i = 3; i < pattern.length; i++) if (pattern[i - 3][0] === pattern[i][0]) {
+        largeBuild = true;
+        break;
+      }
+    }
+    if ((sites >= 2 || uses.size < 2) && (largeBuild || !mayBeLarge)) break;
   }
-  return false;
+  const multiSite = uses.size >= 2 && sites >= 2;
+  if (largeBuild || multiSite) return { multiSite, largeBuild };
+}
+
+const validSiteId = id => typeof id === 'string' && /^site-[0-9]+-[0-9]+$/.test(id);
+function siteCells(body, prefix, stroke) {
+  const cells = [];
+  for (let k = 0; k < body.massPoints.length; k++) {
+    // Only the outermost developmental origin identifies the producer.
+    // A site's name can also occur inside the material references.
+    const p = body.massPoints[k];
+    if (p.policyOrigin?.startsWith(prefix) && !(stroke && p.detached)) cells.push(k);
+  }
+  return cells;
 }
 
 // Keep paid builds separate from what survives today. Never fill in missing
@@ -85,16 +112,10 @@ export function inspectSites(body, includeSupports = true) {
     const op = program[i];
     if (op.op !== 'GROW') continue;
     const id = op.site?.id;
-    if (typeof id !== 'string' || !/^site-[0-9]+-[0-9]+$/.test(id)) continue;
+    if (!validSiteId(id)) continue;
     const prefix = 'dev/' + id + '/';
     const stroke = validStroke(op.site.stroke) ? { ...op.site.stroke } : null;
-    const cells = [];
-    for (let k = 0; k < body.massPoints.length; k++) {
-      // Only the outermost developmental origin identifies the producer.
-      // A site's name can also occur inside the material references.
-      const p = body.massPoints[k];
-      if (p.policyOrigin?.startsWith(prefix) && !(stroke && p.detached)) cells.push(k);
-    }
+    const cells = siteCells(body, prefix, stroke);
     const resumeAt = includeSupports ? op.site.resumeAt : undefined;
     const terminal = i === program.length - 1 && (resumeAt === undefined || returnIndex(program) < 0);
     const active = state?.ip === i && !state.halted && !state.waitRemaining;

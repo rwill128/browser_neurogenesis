@@ -117,9 +117,9 @@ test('the water pass rejects changed grips, impulses, joint counts and velocity 
   assert.equal(pool.collect(), undefined);
 });
 
-test('worker coasting and drag match the serial motor, spring and wake pass', async t => {
+for (const rules of [181, 192]) test(`worker coasting and drag match the serial motor, spring and wake pass at R${rules}`, async t => {
   const world = await createBasin({ seed: 1321, scale: 4, habitat: 'tidelands',
-    gpu: false, controller: 'adaptive', rules: 181 });
+    gpu: false, controller: 'adaptive', rules });
   t.after(() => world.dispose());
   const copy = await loadFrames(checkpointFrames(world), undefined, { gpu: false });
   t.after(() => copy.dispose());
@@ -148,6 +148,10 @@ test('worker coasting and drag match the serial motor, spring and wake pass', as
   const mock = { stats: { workers: 2 }, launch() {}, collect() {}, close() {} };
   mock.cells = cellPool(field, [worker, worker], mock);
   copy.state.drift = mock;
+  // Older founders all carry outlets. Newer founders exercise the
+  // motorless shortcut alongside active swimmers, emitters and jets.
+  if (rules === 192) assert.ok(copy.population.some(b =>
+    !b.numJetNodes && !b.numSwimmerNodes && !b.numEmitterNodes && b.springs.length));
   for (let j = 0; j < 12; j++) {
     serial(j);
     parallel(j);

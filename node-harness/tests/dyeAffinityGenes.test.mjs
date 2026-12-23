@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AFFINITY_RULES as rules, AFFINITY_COLORS, affinityAt, setAffinity,
+import { AFFINITY_RULES as rules, AFFINITY_COLORS, affinityAt, affinityUpkeep, setAffinity,
   validAffinity, mutateAffinities, seedAffinities } from '../../sim-server/public/full-sim/js/classes/dyeAffinity.mjs';
 import { organismDraws } from '../../sim-server/public/full-sim/js/engine/organismDraws.mjs';
 import { copyTract } from '../../sim-server/public/observatory/tract.mjs';
@@ -28,6 +28,19 @@ test('each dye can be independently attracted, repelled or left alone', () => {
   assert.equal(code,0);
   assert.ok(validAffinity(2**48-1));
   for (const invalid of [-1,.5,NaN,undefined,128,128*2**40,2**48]) assert.ok(!validAffinity(invalid));
+});
+
+test('upkeep preserves the signed response and rounding of all six dye bands', () => {
+  for (let start = 0; start < 256; start++) {
+    let code = 0;
+    for (let k = 0; k < 6; k++) {
+      const byte = (start + 59 * k) & 255;
+      if (byte !== 128) code += byte * 256 ** k;
+    }
+    let cost = 0;
+    for (let k = 0; k < 6; k++) cost += affinityAt(code, k) ** 2;
+    assert.equal(affinityUpkeep(code), .12 * cost);
+  }
 });
 
 test('the same mutation can repeat along arms or affect just one organ. A pollen tract can replace that organ', () => {

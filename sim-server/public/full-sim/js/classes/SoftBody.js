@@ -946,6 +946,10 @@ export class SoftBody {
         const r = Number(fluid.densityR?.[idx]) || 0;
         const g = Number(fluid.densityG?.[idx]) || 0;
         const b = Number(fluid.densityB?.[idx]) || 0;
+        // Often the centre is still in the same water after integration.
+        // Read all channels again since a nearby outlet can change the cell
+        // in place, but only convert to hue and intensity on a change.
+        if (out && out.r === r && out.g === g && out.b === b) return out;
 
         const maxCh = Math.max(r, g, b) / 255;
         const minCh = Math.min(r, g, b) / 255;
@@ -4933,6 +4937,28 @@ export class SoftBody {
 
             if (config.EVOLUTION_RULES >= SURFACE_RULES)
                 depositShell(this, dt, this.spatialGrid?.surfaceTick, config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES, config.EVOLUTION_RULES);
+            const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
+            if (config.EVOLUTION_RULES >= STROKE_GATE_RULES && this.numSwimmerNodes)
+                swimmerDyeScale = this._swimmerDyeScale(dyeState);
+            if (config.EVOLUTION_RULES >= FLEXION_RULES) applyLinkDrag(this,fluidFieldRef,settings,coupling,!!cells);
+            const passive = cells?.matches?.(this);
+            // The worker has already included coasting and rotation. Without
+            // outlets there is no recoil frame to prepare or actuator to run.
+            // Rows for fixed and dry cells contain no usable contact result.
+            if (passive && !this.numJetNodes && !this.numSwimmerNodes && !this.numEmitterNodes) {
+                for (let i = 0; i < this.massPoints.length; i++) {
+                    const point = this.massPoints[i];
+                    if (adaptive) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
+                    if (point.isFixed) continue;
+                    const gx = cells.gridX(i), gy = cells.gridY(i), idx = cells.index(i);
+                    if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
+                    if (terrain && !submerged(terrain, point, idx, cells.ground(i))) continue;
+                    passive.apply(i, point, fluidFieldRef, gx, gy, idx);
+                }
+                passive.publish(this);
+                this.fluidCouplingSwimToFluidImpulse = 0;
+                return this._integrateSprings(dt, terrain, cells, adaptive, maxWeight, maxDegreePerMass);
+            }
             const swimmerImpulseCap = Number.isFinite(Number(config.SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP))
                 ? Math.max(0.05, Number(config.SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP))
                 : baseImpulseCap;
@@ -4955,11 +4981,6 @@ export class SoftBody {
                 return magnitude;
             };
             const safeDt = Math.max(dt, 1e-6);
-            const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
-            if (config.EVOLUTION_RULES >= STROKE_GATE_RULES && this.numSwimmerNodes)
-                swimmerDyeScale = this._swimmerDyeScale(dyeState);
-            if (config.EVOLUTION_RULES >= FLEXION_RULES) applyLinkDrag(this,fluidFieldRef,settings,coupling,!!cells);
-            const passive = cells?.matches?.(this);
             const stroke = config.EVOLUTION_RULES >= 62 && swimmerFeedback > 0 &&
                 config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 && config.MAX_JET_OUTPUT_MAGNITUDE > 0 &&
                 (coupling < 1 || this.numSwimmerNodes || this.numJetNodes)
@@ -5099,6 +5120,10 @@ export class SoftBody {
             this.fluidCouplingSamples = 0;
         }
 
+        return this._integrateSprings(dt, terrain, cells, adaptive, maxWeight, maxDegreePerMass);
+    }
+
+    _integrateSprings(dt, terrain, cells, adaptive, maxWeight, maxDegreePerMass) {
         if (config.FORCE_ALL_SPRINGS_RIGID === true) {
             // The laboratory override can invalidate the fluid pass bound.
             for (const spring of this.springs) {
@@ -5612,6 +5637,10 @@ export class SoftBody {
         if (this.numEaterNodes) grid?.observeFood?.feeding?.(this);
         for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
+            // Coupled contact is resolved for the entire mesh later. Only
+            // field organs and feeders have work here in those worlds.
+            if (coupled && p1.nodeType !== NodeType.ATTRACTOR && p1.nodeType !== NodeType.REPULSOR &&
+                p1.nodeType !== NodeType.PREDATOR && p1.nodeType !== NodeType.EATER) continue;
             const x = p1.pos.x, y = p1.pos.y;
             const p1Gx = Math.max(0, Math.min(cols - 1, Math.floor(x / size)));
             const p1Gy = Math.max(0, Math.min(rows - 1, Math.floor(y / size)));

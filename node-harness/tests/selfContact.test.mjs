@@ -76,6 +76,25 @@ test('a tangent, retreat, clear flyby and a degenerate edge exert no artificial 
   assert.equal(hit(point(0, 0), point(0, 0), point(0, 2, 0, -4)), 0);
 });
 
+test('direct and indexed swept boxes agree on impulses and rigid support order', () => {
+  for (let n = 3; n <= 7; n++) {
+    const massPoints = [point(-4, 0), point(4, 0), point(0, .5, 0, -1),
+      point(1, -.5, 0, 2), point(-1, .6, .5, -1), point(-3, 4, 1, -5), point(0, 3)].slice(0, n);
+    massPoints[0].isFixed = true;
+    const springs = massPoints.slice(1).map((p2, i) => ({ p1: massPoints[i], p2 }));
+    const small = { massPoints, springs }, indexed = structuredClone(small);
+    // Distant resting cells enlarge the index without changing sweep reach.
+    while (indexed.massPoints.length < 12) indexed.massPoints.push(point(100, 100));
+    const directFaces = [], indexedFaces = [];
+    const hits = selfContact(small, DT, 225, directFaces);
+    assert.ok(hits > 0 && directFaces.length > 0);
+    assert.equal(hits, selfContact(indexed, DT, 225, indexedFaces));
+    assert.deepEqual(massPoints, indexed.massPoints.slice(0, n));
+    assert.deepEqual(directFaces.map(f => massPoints.indexOf(f.point)),
+      indexedFaces.map(f => indexed.massPoints.indexOf(f.point)));
+  }
+});
+
 test('compression releases bounded elastic energy and leaves fixed endpoints anchored', () => {
   const a = point(-4, 0),
     b = point(4, 0),

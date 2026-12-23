@@ -125,6 +125,7 @@ function scan(body, dt, stiffness, faces) {
     edges = body.springs,
     n = points.length;
   if (n < 3 || !edges.length || !(stiffness > 0)) return 0;
+  const direct = n < 8;
   let maxStep2 = 0,
     radius = 0,
     hits = 0;
@@ -141,16 +142,35 @@ function scan(body, dt, stiffness, faces) {
         dy = p.pos.y - p.prevPos.y + p.force.y * w * dt2;
       maxStep2 = Math.max(maxStep2, dx * dx + dy * dy);
     }
-    left = Math.min(left, p.pos.x);
-    right = Math.max(right, p.pos.x);
-    bottom = Math.min(bottom, p.pos.y);
-    top = Math.max(top, p.pos.y);
+    if (!direct) {
+      left = Math.min(left, p.pos.x);
+      right = Math.max(right, p.pos.x);
+      bottom = Math.min(bottom, p.pos.y);
+      top = Math.max(top, p.pos.y);
+    }
     radius = Math.max(radius, p.radius);
   }
   const travel2 = 4 * maxStep2,
     reach = radius + Math.sqrt(travel2),
     reach2 = reach * reach;
   if (!(reach > 0 && Number.isFinite(reach2))) return 0;
+  // For a short mesh it is cheaper to test the swept box directly than to
+  // build both prefix tables. Preserve the same edge, then cell, order.
+  if (direct) {
+    for (let i = 0; i < edges.length; i++) {
+      const { p1: a, p2: b } = edges[i];
+      const x0 = Math.min(a.pos.x, b.pos.x) - reach,
+        x1 = Math.max(a.pos.x, b.pos.x) + reach;
+      const y0 = Math.min(a.pos.y, b.pos.y) - reach,
+        y1 = Math.max(a.pos.y, b.pos.y) + reach;
+      for (let j = 0; j < n; j++) {
+        const p = points[j];
+        if (p !== a && p !== b && p.pos.y >= y0 && p.pos.y <= y1 && p.pos.x >= x0 && p.pos.x <= x1)
+          hits += exchange(p, a, b, dt2, reach2, stiffness, travel2, faces);
+      }
+    }
+    return hits;
+  }
   const sx = 15 / Math.max(reach, right - left),
     sy = 15 / Math.max(reach, top - bottom);
   for (let page = 0; page < n; page += 32) {

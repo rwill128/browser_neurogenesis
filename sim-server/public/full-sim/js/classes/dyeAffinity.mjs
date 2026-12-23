@@ -89,9 +89,13 @@ export function mutateAffinities(body, rate, draw) {
 
 // Maintenance per simulated second. More selective surfaces can be
 // economical because a neutral band is free and investment is quadratic.
+// The same sign-magnitude byte has the same cost in every band. Keep the
+// six additions in band order so a restored body pays exactly the same bill.
+const squared = Float64Array.from({length:256}, (_, byte) => affinityAt(byte, 0) ** 2);
 export function affinityUpkeep(code) {
   if (!code) return 0;
-  let cost=0;
-  for (let k=0; k<6; k++) cost += affinityAt(code,k)**2;
-  return .12*cost;
+  const lo = code >>> 0, hi = (code / 2 ** 32) >>> 0;
+  return .12 * (squared[lo & 255] + squared[(lo >>> 8) & 255] +
+    squared[(lo >>> 16) & 255] + squared[lo >>> 24] +
+    squared[hi & 255] + squared[(hi >>> 8) & 255]);
 }

@@ -22,25 +22,44 @@ const sessions = new WeakMap();
 export const BEARING_WINDOW = 180;
 export const BEARING_THRESHOLD = .05;
 export const BITE_MARK_TICKS = 18;
-const recentLesson = (a,tick) => !!a && a.tick <= tick && tick - a.tick < BEARING_WINDOW;
+const recentShift = (a,tick) => !!a && a.tick <= tick && tick - a.tick < BEARING_WINDOW;
 export function hasMealLesson(world, body) {
-  return recentLesson(sessions.get(world.state?.spatialGrid)?.animals.get(body)?.lessonShift,world.tick);
+  return recentShift(sessions.get(world.state?.spatialGrid)?.animals.get(body)?.lessonShift,world.tick);
 }
-export function encounterOutcome(world, body) {
-  const clip=recentEncounter(sessions.get(world.state?.spatialGrid)?.animals.get(body),world.tick);
+function outcome(r, tick) {
+  const clip=recentEncounter(r,tick);
   return clip && (clip.reason==='ate' ? 'caught' : 'missed');
 }
+export function encounterOutcome(world, body) {
+  return outcome(sessions.get(world.state?.spatialGrid)?.animals.get(body),world.tick);
+}
 export function hasPressureShift(world, body) {
-  const a = sessions.get(world.state?.spatialGrid)?.animals.get(body)?.pressureShift;
-  return !!a && a.tick <= world.tick && world.tick - a.tick < BEARING_WINDOW;
+  return recentShift(sessions.get(world.state?.spatialGrid)?.animals.get(body)?.pressureShift,world.tick);
 }
 export function hasUptakeShift(world, body) {
-  const a = sessions.get(world.state?.spatialGrid)?.animals.get(body)?.uptakeShift;
-  return !!a && a.tick <= world.tick && world.tick - a.tick < BEARING_WINDOW;
+  return recentShift(sessions.get(world.state?.spatialGrid)?.animals.get(body)?.uptakeShift,world.tick);
 }
 export function hasBearingShift(world, body) {
-  const r = sessions.get(world.state?.spatialGrid)?.animals.get(body);
-  return !!r?.shift && r.shift.reading.tick <= world.tick && world.tick - r.shift.reading.tick < BEARING_WINDOW;
+  return recentShift(sessions.get(world.state?.spatialGrid)?.animals.get(body)?.shift?.reading,world.tick);
+}
+
+// The publisher needs every finder flag at the same tick. Look up the
+// session once per frame and the record once per body. Consume the returned
+// scratch before reading another body. No record means all bits stay clear.
+export function foodActivityReader(world) {
+  const animals = sessions.get(world.state?.spatialGrid)?.animals, tick = world.tick;
+  const flags = {};
+  return body => {
+    const r = animals?.get(body);
+    if (!r) return;
+    flags.seenMeal = r.prior > 0;
+    flags.bearingShift = recentShift(r.shift?.reading,tick);
+    flags.uptakeShift = recentShift(r.uptakeShift,tick);
+    flags.pressureShift = recentShift(r.pressureShift,tick);
+    flags.mealLesson = recentShift(r.lessonShift,tick);
+    flags.outcome = outcome(r,tick);
+    return flags;
+  };
 }
 const delta = (a,b,w) => [wrapDelta(b.x-a.x,w.width),wrapDelta(b.y-a.y,w.height)];
 const gap = (a,b,w) => Math.hypot(wrapDelta(a.x-b.x,w.width),wrapDelta(a.y-b.y,w.height));
@@ -330,7 +349,7 @@ export function foodDetail(world, body, options) {
   if (!r) return;
   const { seen, prior, same, unseen, last } = r;
   const encounter = recentEncounter(r,world.tick);
-  const lesson = !options?.latest && recentLesson(r.lessonShift,world.tick) ? r.lessonShift : r.lesson;
+  const lesson = !options?.latest && recentShift(r.lessonShift,world.tick) ? r.lessonShift : r.lesson;
   const uptake = !options?.latest && hasUptakeShift(world,body) ? r.uptakeShift : r.uptake;
   const pressure = !options?.latest && hasPressureShift(world,body) ? r.pressureShift : r.pressure;
   // The finder emphasizes a recent large shift. Offline checks can enroll
@@ -350,7 +369,7 @@ export function foodDetail(world, body, options) {
   const window = mealWindow(r.meter,!!event && r.match === event.reading);
   return { ...(window && {window}), since:Math.max(session.start, body.observation?.tick ?? 0), seen, prior, same, unseen,
     ...(encounter && {encounter:structuredClone(encounter)}),
-    ...(recentLesson(lesson,world.tick) && { lesson:{...lesson} }),
+    ...(recentShift(lesson,world.tick) && { lesson:{...lesson} }),
     ...(uptake && { uptake:{ ...uptake } }),
     ...(pressure && pressure.tick<=world.tick && world.tick-pressure.tick<BEARING_WINDOW &&
       { pressure:{ ...pressure,...(pressure.pose && {pose:{cells:pressure.pose.cells.slice(),

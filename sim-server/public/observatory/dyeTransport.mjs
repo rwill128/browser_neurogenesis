@@ -11,7 +11,7 @@ const arenas = new WeakMap();
 // Open the last completed water state including this tick's pending splats.
 // A band is a pure primary or an equal pair of primaries. The minimum of
 // all three channels is gray and never moves. At most two bands are nonzero.
-function openCell(row, i, f, q) {
+function openCell(row, i, f, q, stock) {
   let r=f.densityR[i], g=f.densityG[i], b=f.densityB[i];
   const k=q ? q.slots[i]-1 : -1;
   if (k>=0) {
@@ -20,17 +20,16 @@ function openCell(row, i, f, q) {
     g=Math.fround(retain*g+d[k+5]);
     b=Math.fround(retain*b+d[k+6]);
   }
-  const stock=row.stock;
-  stock[0]=Math.max(0,r-Math.max(g,b));
-  stock[1]=Math.max(0,Math.min(r,g)-b);
-  stock[2]=Math.max(0,g-Math.max(r,b));
-  stock[3]=Math.max(0,Math.min(g,b)-r);
-  stock[4]=Math.max(0,b-Math.max(r,g));
-  stock[5]=Math.max(0,Math.min(b,r)-g);
+  const j=row.offset;
+  stock[j]=Math.max(0,r-Math.max(g,b));
+  stock[j+1]=Math.max(0,Math.min(r,g)-b);
+  stock[j+2]=Math.max(0,g-Math.max(r,b));
+  stock[j+3]=Math.max(0,Math.min(g,b)-r);
+  stock[j+4]=Math.max(0,b-Math.max(r,g));
+  stock[j+5]=Math.max(0,Math.min(b,r)-g);
   row.i=i;
   row.r=r; row.g=g; row.b=b;
   row.dr=row.dg=row.db=row.inR=row.inG=row.inB=0;
-  row.out.fill(0);
   return row;
 }
 
@@ -57,52 +56,79 @@ export function transportDye(f, population, dt, tick, grid) {
   const q=f.solver?.inputs;
   const rate=-Math.expm1(-9*dt), limit=-Math.expm1(-36*dt);
   let scratch=arenas.get(f);
-  if (!scratch) {
-    scratch={sites:new Map(), faces:new Map(), cells:[], links:[], terms:[], owners:[]};
+  if (!scratch || scratch.sites.length!==f.densityR.length) {
+    scratch={sites:new Uint32Array(f.densityR.length), cells:[], links:[], terms:[], owners:[]};
     arenas.set(f,scratch);
   }
-  const {sites,faces,cells,links,terms,owners}=scratch;
+  const {sites,cells,links,terms,owners}=scratch;
+  // Only cells reached by a nonzero face need a row. Keep the six
+  // channels and twelve outgoing face slots contiguous across all rows.
+  let {stock,out,faces}=scratch;
+  function grow() {
+    const rows=stock ? stock.length/6 : 0;
+    const capacity=Math.min(sites.length,rows ? 2*rows : 512);
+    const next=new Float64Array(6*capacity), requested=new Float64Array(6*capacity);
+    const indices=new Uint32Array(12*capacity);
+    if (stock) {
+      // No withdrawals are recorded until all faces have been found.
+      next.set(stock);
+      indices.set(faces);
+    }
+    stock=scratch.stock=next;
+    out=scratch.out=requested;
+    faces=scratch.faces=indices;
+  }
+  if (!stock) grow();
+  else {
+    faces.fill(0,0,scratch.used*12);
+    out.fill(0,0,scratch.used*6);
+  }
   let count=0, edges=0, nterms=0, nowners=0, owner;
   let band, power, body, point;
-  // Reject absent bands before allocating either endpoint. A pending RGB
-  // blend can change the dominant channel, so defer to openCell for those.
   const R=f.densityR, G=f.densityG, B=f.densityB;
-  function possible(i) {
+  // Six low bits follow the stock entries in openCell. Bit 6 marks a
+  // classified sample, including clear water. All pressures use this
+  // same snapshot until commit. A pending color blend can change the
+  // dominant channel, so leave all six candidates for openCell then.
+  const known=scratch.known ??= new Uint8Array(sites.length);
+  known.fill(0);
+  function bands(i) {
+    if (!known[i]) known[i]=64|classify(i);
+    return known[i];
+  }
+  function classify(i) {
     const slot=q?.slots[i];
-    if (slot && (q.data[slot+3]!==q.data[slot+4] || q.data[slot+4]!==q.data[slot+5])) return true;
+    if (slot && (q.data[slot+3]!==q.data[slot+4] || q.data[slot+4]!==q.data[slot+5])) return 63;
     const r=R[i], g=G[i], b=B[i];
-    switch (band) {
-      case 0: return r>g && r>b;
-      case 1: return r>b && g>b;
-      case 2: return g>r && g>b;
-      case 3: return g>r && b>r;
-      case 4: return b>r && b>g;
-      default: return b>g && r>g;
-    }
+    return (r>g && r>b ? 1 : 0) | (r>b && g>b ? 2 : 0) |
+      (g>r && g>b ? 4 : 0) | (g>r && b>r ? 8 : 0) |
+      (b>r && b>g ? 16 : 0) | (b>g && r>g ? 32 : 0);
   }
   function read(i) {
-    let row=sites.get(i);
-    if (!row) {
-      row=cells[count++] ??= {stock:new Float64Array(6),out:new Float64Array(6)};
-      sites.set(i,openCell(row,i,f,q));
-    }
-    return row;
+    const slot=sites[i];
+    if (slot) return cells[slot-1];
+    if (count*6===stock.length) grow();
+    const row=cells[count] ??= {offset:6*count};
+    sites[i]=++count;
+    return openCell(row,i,f,q,stock);
   }
-  function face(a,b,axis,slope) {
-    if (!slope || !(possible(a) || possible(b))) return;
+  function face(a,b,axis,slope,colors) {
+    if (!slope || !(colors & (1<<band))) return;
     // An edge has one canonical direction (right or down), even at a seam.
     // Both sides can have advocates. Cancel opposing pressures before
     // looking up the source, including when the other side is empty.
-    const key=a*12+band*2+axis;
-    let edge=faces.get(key);
-    if (!edge) {
-      const left=read(a), right=read(b);
-      if (!(left.stock[band]>0 || right.stock[band]>0)) return;
-      edge=links[edges++] ??= {};
+    const left=read(a), key=(left.offset+band)*2+axis;
+    const slot=faces[key];
+    let edge;
+    if (slot) edge=links[slot-1];
+    else {
+      const right=read(b);
+      if (!(stock[left.offset+band]>0 || stock[right.offset+band]>0)) return;
+      edge=links[edges] ??= {};
+      faces[key]=++edges;
       edge.a=left; edge.b=right; edge.band=band;
       edge.sum=edge.pull=edge.push=0;
       edge.head=null;
-      faces.set(key,edge);
     }
     if (!owner) {
       owner=owners[nowners++] ??= {};
@@ -127,36 +153,57 @@ export function transportDye(f, population, dt, tick, grid) {
       // boundary the pressure changes continuously, even while stationary.
       const u=point.pos.x/f.scaleX-.5, v=point.pos.y/f.scaleY-.5;
       const x=Math.floor(u), y=Math.floor(v), dx=u-x, dy=v-y;
-      const a=f.IX(x,y), b=f.IX(x+1,y), c=f.IX(x,y+1), d=f.IX(x+1,y+1);
+      // The four bilinear samples and their outer neighbors. Only
+      // stencils at a boundary need the field's wrap or clamp rule.
+      //       ta tb
+      //    la  a  b rb
+      //    lc  c  d rd
+      //       bc bd
+      const n=f.size, inside=x>=1 && x+2<n && y>=1 && y+2<n;
+      const a=inside ? y*n+x : f.IX(x,y);
+      const b=inside ? a+1 : f.IX(x+1,y);
+      const c=inside ? a+n : f.IX(x,y+1);
+      const d=inside ? c+1 : f.IX(x+1,y+1);
+      const la=inside ? a-1 : f.IX(x-1,y), rb=inside ? b+1 : f.IX(x+2,y);
+      const lc=inside ? c-1 : f.IX(x-1,y+1), rd=inside ? d+1 : f.IX(x+2,y+1);
+      const ta=inside ? a-n : f.IX(x,y-1), bc=inside ? c+n : f.IX(x,y+2);
+      const tb=inside ? b-n : f.IX(x+1,y-1), bd=inside ? d+n : f.IX(x+1,y+2);
+      const ma=bands(a), mb=bands(b), mc=bands(c), md=bands(d);
+      const mla=bands(la), mrb=bands(rb), mlc=bands(lc), mrd=bands(rd);
+      const mta=bands(ta), mbc=bands(bc), mtb=bands(tb), mbd=bands(bd);
+      const available=ma|mb|mc|md|mla|mrb|mlc|mrd|mta|mbc|mtb|mbd;
+      if (!(available&63)) continue;
       const wa=(1-dx)*(1-dy), wb=dx*(1-dy), wc=(1-dx)*dy, wd=dx*dy;
       for (band=0;band<6;band++) {
+        if (!(available & (1<<band))) continue;
         power=affinityAt(code,band)*strength;
         if (!power) continue;
         owner=null;
-        face(a,b,0,wb-wa); face(c,d,0,wd-wc);
-        face(a,c,1,wc-wa); face(b,d,1,wd-wb);
-        face(f.IX(x-1,y),a,0,wa); face(b,f.IX(x+2,y),0,-wb);
-        face(f.IX(x-1,y+1),c,0,wc); face(d,f.IX(x+2,y+1),0,-wd);
-        face(f.IX(x,y-1),a,1,wa); face(c,f.IX(x,y+2),1,-wc);
-        face(f.IX(x+1,y-1),b,1,wb); face(d,f.IX(x+1,y+2),1,-wd);
+        face(a,b,0,wb-wa,ma|mb); face(c,d,0,wd-wc,mc|md);
+        face(a,c,1,wc-wa,ma|mc); face(b,d,1,wd-wb,mb|md);
+        face(la,a,0,wa,mla|ma); face(b,rb,0,-wb,mb|mrb);
+        face(lc,c,0,wc,mlc|mc); face(d,rd,0,-wd,md|mrd);
+        face(ta,a,1,wa,mta|ma); face(c,bc,1,-wc,mc|mbc);
+        face(tb,b,1,wb,mtb|mb); face(d,bd,1,-wd,md|mbd);
       }
     }
   }
 
+  scratch.used=count;
   // First share every finite source. Then share receiving headroom per
   // RGB channel. Use the tighter bound for both halves of a secondary hue.
   for (let i=0;i<edges;i++) {
     const e=links[i];
     e.from=e.sum>0 ? e.a : e.b;
     e.to=e.sum>0 ? e.b : e.a;
-    e.want=Math.abs(e.sum)*rate*e.from.stock[e.band];
-    e.from.out[e.band]+=e.want;
+    e.want=Math.abs(e.sum)*rate*stock[e.from.offset+e.band];
+    out[e.from.offset+e.band]+=e.want;
   }
   for (let i=0;i<edges;i++) {
     const e=links[i];
     if (!e.want) continue;
     const {from,to,band:k}=e, mask=masks[k];
-    e.want*=Math.min(1,limit*from.stock[k]/from.out[k]);
+    e.want*=Math.min(1,limit*stock[from.offset+k]/out[from.offset+k]);
     if (mask&1) to.inR+=e.want;
     if (mask&2) to.inG+=e.want;
     if (mask&4) to.inB+=e.want;
@@ -175,7 +222,11 @@ export function transportDye(f, population, dt, tick, grid) {
     for (let t=e.head;t;t=t.next)
       if (t.weight*e.sum>0) t.owner.moved+=Math.abs(t.weight)*share;
   }
-  for (let i=0;i<count;i++) commit(cells[i],f,q);
+  for (let i=0;i<count;i++) {
+    const row=cells[i];
+    sites[row.i]=0;
+    commit(row,f,q);
+  }
   for (let i=0;i<nowners;i++) {
     const a=owners[i];
     if (a.moved>0) {
@@ -184,6 +235,4 @@ export function transportDye(f, population, dt, tick, grid) {
     }
     a.body=a.p=null;
   }
-  sites.clear();
-  faces.clear();
 }

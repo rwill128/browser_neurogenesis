@@ -33,10 +33,11 @@ export function localFangTarget(body, point, config, drive, sight = 0) {
   // Adjust an attempted stroke. A limb folding past a resting tooth
   // cannot by itself switch the motor on. The additive version is retained
   // only for the offline comparison with otherwise identical worlds.
-  const scale = body.spatialGrid?.additiveFold ? 1 : fangTarget(r,drive+sight);
+  const attempt = fangTarget(r,drive+sight);
+  const scale = body.spatialGrid?.additiveFold ? 1 : attempt;
   const fold = scale && point.foldGain && !body.spatialGrid?.omitFoldSense
     ? scale * point.foldGain * foldSignal(body, point, config) : 0;
-  const target = fangTarget(r, drive + sight + fold);
-  if (sight || fold) note(body, point, sight, fold, fangTarget(r, drive), target);
+  const target = fold === 0 ? attempt : fangTarget(r, drive + sight + fold);
+  if (sight || fold) note(body, point, sight, fold, sight === 0 ? attempt : fangTarget(r, drive), target);
   return target;
 }

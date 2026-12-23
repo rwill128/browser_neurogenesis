@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How population changes the cost of a tick
+
+[Checkpoint 474](docs/CROWDED-TIDELANDS.md) keeps rules 192. On a copy of the 3,903-organism Tidelands save, the simulation advanced from 9.74 to 10.47 ticks/s with a full display packet every second tick. The same test on fresh 8× Tidelands went from 35.27 to 36.41 ticks/s. All paired final saves matched. The live 8× viewer advanced faster but drew slightly fewer frames per second.
+
+Dye movement was unusually expensive in the mature ecosystem. The solver now shares color classifications across neighboring tissue and stores active flows in reusable tables. Small bodies have cheaper self-contact and passive water updates. Continue profiling energy collection and spring integration on both young and old worlds. Use `--sequential` with the restored-world benchmark when loading two large worlds together would strain memory.
+
 ## When a fang spares a relative
 
 [Checkpoint 473](docs/FANG-KIN.md) adds rules 192. Each feeding fang can inherit **Spare kin**. The switch covers its own tissue, parents, offspring, siblings and close matches across eight inherited surface traits. It works on dormant seeds too. Under **Fangs and defense** the finder can locate carriers or a live fang that withheld contact against an immediate relative in the last 60 ticks.

@@ -207,7 +207,11 @@ export class FangPass {
         const fang = body.massPoints[index];
         if (fang.nodeType !== NodeType.PREDATOR || fang.detached || (!fang.embedded && !tissueActivity(fang))) continue;
         if (fang.thorn && grid.omitThorn?.(body,fang)) continue;
-        const tooth = contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i);
+        // A completely withdrawn socket cannot project a tip. Keep its
+        // swept box (other fangs can still hit it) and release any old
+        // hold through the same branch as a missed contact.
+        const tooth = mechanics && !fang.thorn && fang.fangExtension === 0 ? null :
+          contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i);
         // A caught tooth is physically occupied, even if its cell has
         // since run out of energy. Use the ordinary contact geometry and
         // face ordering. Never snap to another cell after compaction or

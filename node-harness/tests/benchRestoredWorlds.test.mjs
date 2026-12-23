@@ -195,3 +195,22 @@ test(
     }
   },
 );
+
+test('sequential replay frees the first world before loading the second and still checks frames and saves', async () => {
+  const options = { ...opts, sequential: true, parallel: true, packEvery: 2 };
+  const { open, log, closed } = mock();
+  const report = await compareRestored(options, name => {
+    if (name === 'B') assert.deepEqual(closed, ['A']);
+    return open(name);
+  });
+  assert.deepEqual(closed, ['A','B']);
+  assert.deepEqual(log, ['A0','A2','A1','A2','A2','A1','B0','B2','B1','B2','B2','B1']);
+  assert.equal(report.sequential, true);
+  assert.deepEqual(report.baseline, report.candidate);
+  assert.deepEqual(report.baseline.packing, { frames: 3, packMs: 9 });
+  for (const [failure,message] of [['frames',/frame counts/],['size',/starting worlds/],['digest',/checkpoints differ/]]) {
+    const pair = mock(failure);
+    await assert.rejects(compareRestored(options,pair.open),message);
+    assert.deepEqual(pair.closed, ['A','B']);
+  }
+});

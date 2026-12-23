@@ -98,7 +98,7 @@ import { packNutrientSites } from './nutrientSites.mjs';
 import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
-import { cycleActivity, hasMultipleSites, hasLargeBuild } from './growthSites.mjs';
+import { cycleActivity, buildActivity } from './growthSites.mjs';
 import { changedCommand, hasMultipleSenses, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift, readCoating, readSpring } from './displayGeometry.mjs';
@@ -119,11 +119,11 @@ import { activityFlags, dimDetection, eyeTargetBit, modulationFlags, validModula
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { inspectDevelopment } from './development.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
-import { lastMembraneSample, traceExamples, traceChangeExamples } from './membraneHistory.mjs';
+import { lastMembraneSample, traceSelections } from './membraneHistory.mjs';
 import { inspectExpectation } from './expectationView.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
-import { startFoodHistory, encounterOutcome, hasMealLesson, hasPressureShift, hasSeenMeal, hasBearingShift, hasUptakeShift, foodDetail } from './foodHistory.mjs';
+import { startFoodHistory, foodActivityReader, foodDetail } from './foodHistory.mjs';
 
 /**
  * A display frame owns two transferable buffers. Never transfer the simulation's
@@ -473,6 +473,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
+  const readFood = activities.length > seenMeal && foodActivityReader(world);
   const mixes = [],
     index = new Map();
   let j = 0,
@@ -538,23 +539,21 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       activities[mouthOutlook + (slot >>> 3)] |= 1 << (slot & 7);
     if (world.rules >= FRINGE_RULES && changedForecast(b))
       activities[mouthForecast + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > seenMeal && hasSeenMeal(world, b))
-      activities[seenMeal + (slot >>> 3)] |= 1 << (slot & 7);
     if (world.rules >= FLEXION_RULES && activeFlexion(b))
       activities[activeSpine + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > bearingShift && hasBearingShift(world, b))
-      activities[bearingShift + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > mealLesson && hasMealLesson(world, b))
-      activities[mealLesson + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > grainMissed) {
-      const outcome = encounterOutcome(world, b);
-      if (outcome === 'caught') activities[grainCaught + (slot >>> 3)] |= 1 << (slot & 7);
-      else if (outcome === 'missed') activities[grainMissed + (slot >>> 3)] |= 1 << (slot & 7);
+    const food = readFood && readFood(b);
+    if (food) {
+      const offset = slot >>> 3, bit = 1 << (slot & 7);
+      if (food.seenMeal) activities[seenMeal + offset] |= bit;
+      if (food.bearingShift) activities[bearingShift + offset] |= bit;
+      if (activities.length > uptakeShift && food.uptakeShift) activities[uptakeShift + offset] |= bit;
+      if (activities.length > pressureShift && food.pressureShift) activities[pressureShift + offset] |= bit;
+      if (activities.length > mealLesson && food.mealLesson) activities[mealLesson + offset] |= bit;
+      if (activities.length > grainMissed) {
+        if (food.outcome === 'caught') activities[grainCaught + offset] |= bit;
+        else if (food.outcome === 'missed') activities[grainMissed + offset] |= bit;
+      }
     }
-    if (activities.length > pressureShift && hasPressureShift(world, b))
-      activities[pressureShift + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > uptakeShift && hasUptakeShift(world, b))
-      activities[uptakeShift + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > duplicated && b.planChange?.duplication)
       activities[duplicated + (slot >>> 3)] |= 1 << (slot & 7);
     if (world.rules >= BUD_RULES && b.planChange?.buds)
@@ -578,8 +577,11 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (activities.length > dispersed && crossedRegion(o.journey, regions)) activities[dispersed + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > turns && hasVariedTurns(b)) activities[turns + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > unequal && hasUnequalBrace(b)) activities[unequal + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > largeBuild && hasLargeBuild(b)) activities[largeBuild + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > multisite && hasMultipleSites(b)) activities[multisite + (slot >>> 3)] |= 1 << (slot & 7);
+    if (activities.length > multisite) {
+      const built = buildActivity(b);
+      if (built?.multiSite) activities[multisite + (slot >>> 3)] |= 1 << (slot & 7);
+      if (activities.length > largeBuild && built?.largeBuild) activities[largeBuild + (slot >>> 3)] |= 1 << (slot & 7);
+    }
     if (activities.length > visits && b.growthProgramState?.growRemaining > 0) activities[visits + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > elastic && b.bends?.length) activities[elastic + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > cycles) {
@@ -978,8 +980,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
 
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.
-  const examples = traceExamples(world), turns = traceExamples(world,true);
-  const changes = traceChangeExamples(world);
+  const { examples, turns, changes } = traceSelections(world) ?? {};
   const packet = {
     buffers,
     ...(examples?.length && { traceBodies: examples }),

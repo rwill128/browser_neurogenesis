@@ -169,3 +169,34 @@ test('multi-band transport stays bounded and conservative as moving nodes cross 
   }
   f.total().forEach((v,k)=>near(v,before[k],.003));
 });
+
+test('reusing a dye field after a crowded tick preserves new deposits and transfer order',()=>{
+  const n=36;
+  function prepare(f, size, band) {
+    for (const plane of f.planes) plane.fill(0);
+    const q=(f.solver ??= {inputs:new FlowInputs(n*n)}).inputs;
+    q.reset();
+    const bodies=[];
+    for (let i=0;i<size;i++) {
+      const x=i%n, y=Math.floor(i/n);
+      const p=point(x+.25,y+.25,band,i%2 ? -.75 : 1);
+      p.dyeAffinity=setAffinity(p.dyeAffinity,5,-.3);
+      bodies.push(animal(p));
+      if (i%3) f.paint(x,y,60,0,40);
+      else q.dye(i,0,170,255,.5);
+    }
+    const seen=[];
+    transportDye(f,bodies,dt,9,{observeDyeTransport:(_,p,k,m)=>seen.push(p.pos.x,p.pos.y,k,m)});
+    return {seen,slots:q.slots,data:q.data.slice(0,q.count*8)};
+  }
+  // Cross two storage expansions. Reset to a tiny patch, then refill it
+  // with different affinities. The tick number deliberately repeats.
+  const f=field(n);
+  const busy=prepare(f,n*n,0);
+  assert.ok(busy.data.length/8>1024);
+  for (const [size,k] of [[3,3],[n*n,4],[2,0]]) {
+    const reused=prepare(f,size,k);
+    assert.ok(reused.seen.length>0);
+    assert.deepEqual(reused,prepare(field(n),size,k));
+  }
+});

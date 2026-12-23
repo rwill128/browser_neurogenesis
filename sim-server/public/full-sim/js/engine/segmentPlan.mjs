@@ -2,6 +2,7 @@
 // instructions. The sign identifies the side. Neither is a policy ID.
 export const SEGMENT_RULES = 186;
 export const LONG_SEGMENT_RULES = 187;
+export const SPINE_RECRUITMENT_RULES = 189;
 export const MAX_SECTIONS = 40;
 export const maxSections = (rules = LONG_SEGMENT_RULES) => rules >= LONG_SEGMENT_RULES ? MAX_SECTIONS : 24;
 export const sectionOf = p => Math.abs(p.segmentSite) >> 3;
@@ -29,6 +30,78 @@ export function validSegments(points, rules) {
     seen.add(p.segmentSite);
   }
   return !(groups && radial);
+}
+
+// Check inherited links, including every interval after the first hinge.
+// This says nothing about whether the corresponding tissue is still alive.
+export function hasIntactSpine({blueprintPoints, blueprintSprings}) {
+  const centers = [];
+  let count = 0;
+  for (const [i,p] of blueprintPoints.entries()) if (p.segmentSite && !depthOf(p)) {
+    centers[sectionOf(p)] = i;
+    count++;
+  }
+  if (count < 3 || centers.length !== count+1) return false;
+  for (let i=1; i<count; i++) {
+    const a = centers[i], b = centers[i+1];
+    if (a === undefined || b === undefined || !blueprintSprings?.some(({p1Index:x,p2Index:y}) =>
+      a===x && b===y || a===y && b===x)) return false;
+  }
+  return true;
+}
+
+// After pruning, a surviving section can still regulate its neighbors.
+// Extend that axis along an unbranched chain of existing joints. Never
+// dismantle a working axis or unlink a paired or repeating limb row.
+export function recruitSpine(points, springs, draw) {
+  const n = points.length;
+  if (n < 3 || n > MAX_SECTIONS || springs?.length !== n-1 ||
+      !validSegments(points, SPINE_RECRUITMENT_RULES)) return false;
+  const center = p => p.segmentSite && !depthOf(p);
+  const centers = points.filter(center);
+  if (!centers.length || centers.length > 2) return false;
+  const rows = new Set();
+  for (const p of points) if (depthOf(p)) {
+    if (points.some(q => q.segmentSite === -p.segmentSite)) return false;
+    if (!p.organRepeat) continue;
+    const row = 3*p.segmentGroup + depthOf(p);
+    if (rows.has(row)) return false;
+    rows.add(row);
+  }
+
+  const links = points.map(() => []);
+  for (const {p1Index:a, p2Index:b} of springs) {
+    if (!Number.isInteger(a) || !Number.isInteger(b) || !links[a] || !links[b] || a === b) return false;
+    links[a].push(b);
+    links[b].push(a);
+    if (links[a].length > 2 || links[b].length > 2) return false;
+  }
+  let i = links.findIndex(a => a.length === 1), prior = -1;
+  if (i === -1) return false;
+  const path = [];
+  while (i !== undefined) {
+    path.push(points[i]);
+    const next = links[i].find(j => j !== prior);
+    prior = i;
+    i = next;
+  }
+  if (path.length !== n) return false;
+  const [first, last] = path.filter(center);
+  if (last ? sectionOf(first) > sectionOf(last) : draw() < .5) path.reverse();
+
+  // Keep the surviving centers' expression groups. Newly recruited
+  // positions inherit their own organs, even when the chain bends back.
+  const used = new Set(centers.map(p => p.segmentGroup));
+  let group = 1;
+  for (const [index,p] of path.entries()) {
+    if (!center(p)) {
+      while (used.has(group)) group++;
+      p.segmentGroup = group++;
+      p.organRepeat = true;
+    }
+    p.segmentSite = (index+1)*8;
+  }
+  return true;
 }
 
 // A spoke, its extension, a diagonal support and a spinal joint are

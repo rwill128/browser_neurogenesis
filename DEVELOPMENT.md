@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When a reduced body can regain a spine
+
+[Checkpoint 470](docs/OVERNIGHT-DIVERSITY.md) introduces rules 189. In a 4× Tidelands save at generation 197, 3,013 of 3,903 animals inherited just three cells. Two or three chloroplasts were associated with higher early survival. A remnant of an older body plan could block a new axis. A regulatory mutation can now extend one or two remaining centers along an existing chain. No new tissue is supplied by this edit. Existing saves keep their rules.
+
+In a 2,700-tick trial, 12 of 16 direct offspring that rebuilt a spine used a muscle. Most were still three cells long. The next test is whether a lineage can keep and use an extra section or pair of limbs after crowding, across changes in sunlight and plankton. Compare equal-age descendants across regions and multiple worlds. The offline census now reads Adaptive and Genetic rhythms saves and reports inherited size, chloroplast counts, spinal continuity and lost tissue by region.
+
 ## Where eyes and motors develop
 
 [Checkpoint 469](docs/SEGMENTED-BODIES.md#where-eyes-and-motors-appear) introduces rules 188. Segmented founders draw organs from the same pool along the entire spine and limbs. The two ends can specialize independently. In 4× Tidelands seed 1321, a single change converted three pairs of chloroplasts to eyes. The next generation kept five of those six eyes. Across 64 seeds, fewer segmented founders started with eyes overall. Check whether particular arrangements persist and which end actually leads during swimming, controlling for the starting availability of each tissue.

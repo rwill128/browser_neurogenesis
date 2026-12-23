@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
+import { activeModulation, inspectModulation } from '../../sim-server/public/full-sim/js/classes/modulation.mjs';
 import { createCensus, censusStream } from '../ecosystemCensus.mjs';
 
 const points = (...types) => types.map((nodeType) => ({ nodeType }));
@@ -114,6 +115,41 @@ test('separates present organs, inherited roles, realized intake, mating and sha
   assert.equal(r.totalIntake.lightShare, 10 / 16);
 });
 
+test('distinguishes inherited spines, residual markers and small surviving bodies by region', () => {
+  const census = createCensus({
+    world: { tick: 1200 }, bodies: 6, motes: 0,
+    divergence: { tick: 1080 }, regions: { areas: [area(0), area(1)] },
+    state: { globalEnergyGains: { photosynthesis: 0, eating: 0, predation: 0 } },
+  });
+  function body(regionId, types, sites, edges, live = types.length) {
+    const blueprintPoints = points(...types).map((p, i) => ({ ...p, segmentSite: sites[i] }));
+    census.body({
+      ...base, blueprintPoints, massPoints: blueprintPoints.slice(0, live),
+      blueprintSprings: edges.map(([p1Index, p2Index]) => ({ p1Index, p2Index })),
+      observation: { ...base.observation, regionId },
+    });
+  }
+  // A shuffled and reversed spring still connects the inherited centers.
+  body(0, [2, 2, 3], [16, 8, 24], [[0, 1], [2, 0]], 1);
+  body(0, [2, 2, 2], [8, 16, -17], [[0, 1], [1, 2]], 2);
+  body(0, [2, 3], [], [[0, 1]]);
+  body(1, [2, 3, 3], [16, 24, 32], [[0, 1], [1, 2]]);
+  body(1, [2, 3, 3, 3], [8, 16, 24, 32], [[0, 1], [1, 2], [1, 3]]);
+  body(1, [2, 3, 3, 3], [8, 16, 24, 32], [[0, 1], [1, 2], [2, 3]]);
+  const result = census.finish();
+  assert.deepEqual(result.morphology, {
+    threeCellPlans: 3, threeCellPlansWithAtLeastTwoChloroplasts: 2, oneOrTwoCellRemnants: 2,
+    intactSpinePlans: 2, markedPlansUnderThreeCenters: 1,
+  });
+  assert.deepEqual(result.geography.areas[0].morphology, {
+    ...result.morphology, threeCellPlans: 2, intactSpinePlans: 1,
+  });
+  assert.deepEqual(result.geography.areas[1].morphology, {
+    threeCellPlans: 1, threeCellPlansWithAtLeastTwoChloroplasts: 0, oneOrTwoCellRemnants: 0,
+    intactSpinePlans: 1, markedPlansUnderThreeCenters: 0,
+  });
+});
+
 test('streams real specimens, skips dormant embryos and rejects truncation or trailing data', async (t) => {
   const w = await createBasin({ scale: 1, gpu: false, seed: 1321 });
   t.after(() => w.dispose());
@@ -125,6 +161,7 @@ test('streams real specimens, skips dormant embryos and rejects truncation or tr
   const savedTick = w.tick;
   const data = Buffer.from(await new Response(saveStream(w)).arrayBuffer());
   const r = await censusStream(Readable.from([data]));
+  assert.equal(r.controller, 'neural');
   assert.equal(r.living, w.population.length);
   assert.equal(r.grips.active,w.clasps.length);
   assert.equal(r.grips.bothWays,w.clasps.filter(row=>row.forward && row.backward).length);
@@ -175,4 +212,63 @@ test('a historical CPU checkpoint without a trace still streams its living speci
   const result = await censusStream(Readable.from([data]));
   assert.equal(result.living, w.population.length);
   assert.equal(result.points, w.population.reduce((n, b) => n + b.massPoints.length, 0));
+});
+
+for (const controller of ['adaptive', 'genetic']) {
+  test(`streams ${controller} rhythms and checks the controller, body and trailer tags`, async t => {
+    const w = await createBasin({ scale: 1, gpu: false, seed: 1321, controller });
+    t.after(() => w.dispose());
+    for (let i = 0; i < 60; i++) w.step();
+    const data = Buffer.from(await new Response(saveStream(w)).arrayBuffer());
+    const result = await censusStream(Readable.from([data]));
+    assert.equal(result.controller, controller);
+    assert.equal(result.living, w.population.length);
+    assert.equal(result.noBrain, result.living - w.population.filter(activeModulation).length);
+    assert.equal(result.trained, w.population.filter(b => b.modulation?.updates > 0).length);
+    assert.equal(result.trained > 0, controller === 'adaptive');
+    assert.equal(result.inheritedLearning, w.population.filter(b => inspectModulation(b)?.inherited).length);
+
+    const raw = gunzipSync(data);
+    const end = 4 + raw.readUInt32LE();
+    const header = JSON.parse(raw.subarray(4, end));
+    const records = raw.subarray(end, -4 - header.version.length);
+    function frame(text) {
+      const size = Buffer.alloc(4);
+      size.writeUInt32LE(Buffer.byteLength(text));
+      return Buffer.concat([size, Buffer.from(text)]);
+    }
+    function altered(patch, trailer = header.version) {
+      const changed = frame(JSON.stringify({ ...header, ...patch }));
+      return censusStream(Readable.from([gzipSync(Buffer.concat([changed, records, frame(trailer)]))]));
+    }
+    const other = controller === 'adaptive' ? 'genetic' : 'adaptive';
+    const version = `Neurogenesis/${other}-1`;
+    for (const patch of [{ controller: other }, { controller: undefined }, { rules: 146 }, { policyTemplates: 1 }]) {
+      await assert.rejects(altered(patch));
+    }
+    await assert.rejects(altered({ version, controller: other }, version));
+    await assert.rejects(altered({}, version));
+  });
+}
+
+test('adaptive inheritance includes sensory weights and counts each grain only once', () => {
+  const census = createCensus({
+    controller: 'adaptive', world: { tick: 1200 }, bodies: 1, motes: 4,
+    divergence: { tick: 1080 }, regions: { areas: [area(0)] },
+    state: { globalEnergyGains: { photosynthesis: 0, eating: 0, predation: 0 } },
+  });
+  const changes = [{ inherited: [.1] }];
+  census.body({
+    ...base, eyeResponses: changes,
+    modulation: { gene: { enabled: true, reliance: .5 }, updates: 1, inherited: false },
+  });
+  census.mote({ kind: 'pollen', modulationChanges: [.2], dyeChanges: changes });
+  census.mote({ kind: 'pollen', eyeChanges: changes });
+  census.mote({ kind: 'pollen', dyeChanges: changes });
+  census.mote({ kind: 'pollen', eyeChanges: [{ inherited: null }] });
+  const result = census.finish();
+  assert.equal(result.noBrain, 1);
+  assert.equal(result.trained, 1);
+  assert.equal(result.inheritedLearning, 1);
+  assert.deepEqual(result.neuralTransfer, { inFlight: 3, fromPollen: null, fromRecipient: null });
 });

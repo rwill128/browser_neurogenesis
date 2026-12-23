@@ -1,4 +1,4 @@
-import { segmentEdit } from '../full-sim/js/engine/segmentPlan.mjs';
+import { depthOf, hasIntactSpine, segmentEdit } from '../full-sim/js/engine/segmentPlan.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { transportDye } from './dyeTransport.mjs';
 import { islands } from './tidelands.mjs';
@@ -247,6 +247,14 @@ export function compareTraits(parent, child) {
   before.forEach((n, i) => {
     if (n) changes.push((n > 0 ? 'Gained ' : 'Lost ') + nodeNames[i].toLowerCase());
   });
+  if (child.pollenParentId==null && b.length===a.length &&
+      b.some((p,i)=>p.segmentSite && p.segmentSite!==a[i].segmentSite) && hasIntactSpine(child)) {
+    const prior = a.filter(p=>p.segmentSite && !depthOf(p)).length;
+    if (prior>0 && prior<3 && b.every(p=>p.policyLocus && a.some(q=>q.policyLocus===p.policyLocus))) {
+      const sections = b.filter(p=>p.segmentSite && !depthOf(p)).length;
+      changes.unshift('Spine formed from '+sections+' existing cells');
+    }
+  }
   if (child.pollenParentId==null && b.length!==a.length && b.some(p=>p.segmentSite)) {
     const edit=segmentEdit(a,b);
     if (edit?.kind==='axis') changes.unshift('New spine with '+edit.to+' sections');

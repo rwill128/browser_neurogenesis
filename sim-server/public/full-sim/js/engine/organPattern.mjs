@@ -1,4 +1,4 @@
-import { depthOf, sectionOf, validSegments, maxSections } from './segmentPlan.mjs';
+import { depthOf, sectionOf, validSegments, maxSections, recruitSpine, SPINE_RECRUITMENT_RULES } from './segmentPlan.mjs';
 import { MovementType, NodeType } from '../classes/constants.js';
 
 // The low four bits of a frame address identify the same position on
@@ -67,12 +67,13 @@ export function specializeSection(points, section, neighbor, rules) {
 // A regulatory mutation can release a site, join an existing group, or
 // recruit the whole row from one independent locus. A released cell keeps
 // its old identity until another mutation changes it.
-export function varyPattern(points, rate, draw, rules) {
+export function varyPattern(points, rate, draw, rules, springs) {
   if (!(rate > 0) || !points.some(p => p.frameSite || p.segmentSite) || draw() >= rate * .12) return;
   const site = points[Math.floor(draw() * points.length)];
   if (site.segmentSite && draw() < .52) {
     const n = sectionOf(site);
-    specializeSection(points, n, n + (draw()<.5 ? -1 : 1), rules);
+    const changed = specializeSection(points, n, n + (draw()<.5 ? -1 : 1), rules);
+    if (!changed && rules >= SPINE_RECRUITMENT_RULES) recruitSpine(points, springs, draw);
     return;
   }
   const row = rowOf(site);

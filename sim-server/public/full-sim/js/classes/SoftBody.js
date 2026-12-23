@@ -3603,7 +3603,8 @@ export class SoftBody {
             const branching = config.EVOLUTION_RULES >= 12;
             if (config.VARY_ANATOMY) {
                 if (config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES)
-                    varyPattern(this.blueprintPoints, config.GLOBAL_MUTATION_RATE_MODIFIER, Math.random, config.EVOLUTION_RULES);
+                    varyPattern(this.blueprintPoints, config.GLOBAL_MUTATION_RATE_MODIFIER, Math.random,
+                        config.EVOLUTION_RULES, this.blueprintSprings);
                 varyAnatomy(this, config.GLOBAL_MUTATION_RATE_MODIFIER, branching);
             }
             if (!branching) this._bumpMutationStat('mutationTriangleSiloApplied');

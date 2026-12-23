@@ -8,6 +8,8 @@
 // Regions describe current residents, not where all of their meals occurred.
 // totalIntake also includes animals that died, counting predation as a gain
 // to the recipient. It is gross intake, not new energy entering the basin.
+// Adaptive noBrain counts bodies without an active modulator. Training
+// updates survive loss of the circuit. Pure genetic rhythms never learn.
 import { dimensions, populationLimit, dispersalLimit, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -16,11 +18,18 @@ import { createGunzip } from 'node:zlib';
 import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { TRACE_RULES } from '../sim-server/public/full-sim/js/classes/foodScent.mjs';
 import { CLASP_RULES } from '../sim-server/public/full-sim/js/classes/claspGenes.mjs';
+import { DYE_CHEMISTRY_RULES } from '../sim-server/public/full-sim/js/classes/dyeChemistry.mjs';
+import { EYE_RESPONSE_RULES, validEyeResponses } from '../sim-server/public/full-sim/js/classes/eyeResponses.mjs';
+import { inspectModulation, validModulation, validTransmission } from '../sim-server/public/full-sim/js/classes/modulation.mjs';
+import { validMotion } from '../sim-server/public/full-sim/js/classes/motionGene.mjs';
+import { depthOf, hasIntactSpine } from '../sim-server/public/full-sim/js/engine/segmentPlan.mjs';
 import { decodeBody } from '../sim-server/public/observatory/specimens.mjs';
 import { descentFrameCount } from '../sim-server/public/observatory/descent.mjs';
 import { ancestralRegionFrameCount } from '../sim-server/public/observatory/ancestralRegions.mjs';
 
 const VERSION = 'Neurogenesis/1';
+const GENETIC_VERSION = 'Neurogenesis/genetic-1';
+const ADAPTIVE_VERSION = 'Neurogenesis/adaptive-1';
 const MB = 1024 ** 2;
 const roleNames = Object.fromEntries(Object.entries(N).map(([name, id]) => [id, name]));
 const ratio = (n, total) => (total ? n / total : null);
@@ -80,6 +89,26 @@ function anatomy(points) {
   };
 }
 
+// Spine counts refer to the inherited mesh. A lone marker can be a limb
+// rather than a center, and a brace can connect two nonadjacent sections.
+function recordMorphology(b, all, local) {
+  function count(key) {
+    all[key]++;
+    local[key]++;
+  }
+  const plan = b.blueprintPoints;
+  if (plan.length === 3) {
+    count('threeCellPlans');
+    if (plan.filter(p => p.nodeType === N.PHOTOSYNTHETIC).length >= 2)
+      count('threeCellPlansWithAtLeastTwoChloroplasts');
+  }
+  const live = b.massPoints.length;
+  if ((live === 1 || live === 2) && plan.length > live) count('oneOrTwoCellRemnants');
+  if (!plan.some(p => p.segmentSite)) return;
+  if (plan.filter(p => p.segmentSite && !depthOf(p)).length < 3) count('markedPlansUnderThreeCenters');
+  else if (hasIntactSpine(b)) count('intactSpinePlans');
+}
+
 function cohort() {
   return {
     living: 0,
@@ -108,6 +137,10 @@ function count(group, plan, brain) {
 function sample() {
   return {
     ...cohort(),
+    morphology: {
+      threeCellPlans: 0, threeCellPlansWithAtLeastTwoChloroplasts: 0, oneOrTwoCellRemnants: 0,
+      intactSpinePlans: 0, markedPlansUnderThreeCenters: 0,
+    },
     development: {
       sites: 0, boundedSites: 0, boundedBodies: 0, midVisit: 0, builtAtBoundedSites: 0,
       attempts: 0, grew: 0, events: 0, added: 0, energy: 0,
@@ -221,23 +254,31 @@ function summary({ ages, generations, roots, founders, mixes, gains, ...s }) {
 // between present residents. The survey boundaries impose no physical barrier.
 export function createCensus(header) {
   const { scale, seed, habitat, backend, controls, world, regions, divergence, dispersion } = header;
+  const controller = header.controller ?? 'neural';
   const all = sample(),
     local = regions.areas.map(sample);
   const recent = cohort(),
     byGeneration = new Map(),
     byStrategy = new Map();
   const motes = { pollen: 0, seeds: 0, landedSeeds: 0 };
-  const neuralTransfer = { inFlight: 0, fromPollen: 0, fromRecipient: 0 };
+  // Adaptive offspring can inherit individual weights from both parents.
+  // There is no single policy parent to credit in that mode.
+  const neuralTransfer = controller === 'adaptive'
+    ? { inFlight: 0, fromPollen: null, fromRecipient: null }
+    : { inFlight: 0, fromPollen: 0, fromRecipient: 0 };
   function body(b) {
     const plan = anatomy(b.blueprintPoints),
       actual = anatomy(b.massPoints);
-    const brain = b.brain?.brainNode?.neuronData;
-    if (b.pollenParentId != null && b.policyParentId != null && brain?.inheritedLearning > 0) {
+    const m = controller === 'adaptive' && inspectModulation(b);
+    const brain = m ? { isBrain: m.active, learningUpdates: m.updates, inheritedLearning: Number(m.inherited) }
+      : b.brain?.brainNode?.neuronData;
+    if (controller === 'neural' && b.pollenParentId != null && b.policyParentId != null && brain?.inheritedLearning > 0) {
       if (b.policyParentId === b.pollenParentId) neuralTransfer.fromPollen++;
       else if (b.policyParentId === b.parentBodyId) neuralTransfer.fromRecipient++;
     }
     const region = local[b.observation.regionId];
     check(region && Number.isSafeInteger(b.generation));
+    recordMorphology(b, all.morphology, region.morphology);
     observe(all, b, plan, actual, brain);
     observe(region, b, plan, actual, brain);
     if (b.parentBodyId != null && b.observation.tick > world.tick - 120) count(recent, plan, brain);
@@ -255,7 +296,10 @@ export function createCensus(header) {
     } else {
       check(m.kind === 'pollen');
       motes.pollen++;
-      if (m.template !== undefined || m.policy) neuralTransfer.inFlight++;
+      if (controller === 'adaptive') {
+        if (m.modulationChanges || m.eyeChanges?.some(r => r.inherited) ||
+            m.dyeChanges?.some(r => r.inherited)) neuralTransfer.inFlight++;
+      } else if (controller === 'neural' && (m.template !== undefined || m.policy)) neuralTransfer.inFlight++;
     }
   }
 
@@ -325,6 +369,7 @@ export function createCensus(header) {
       habitat,
       scale,
       backend,
+      controller,
       rules: header.rules ?? 1,
       controls,
       ...world,
@@ -352,9 +397,9 @@ export function createCensus(header) {
   return { body, mote, finish };
 }
 
-// Neurogenesis/1 length-prefixed records. Skipping a large plane, donor,
+// Length-prefixed records. Skipping a large plane, donor,
 // embryo or history consumes bytes without allocating a buffer of that size.
-async function inspect(chunks) {
+async function inspect(chunks, visitBody) {
   const input = chunks[Symbol.asyncIterator]();
   let buffer = Buffer.alloc(0);
   async function exact(n, skip = false) {
@@ -378,12 +423,17 @@ async function inspect(chunks) {
     return exact(length, skip);
   }
   const h = JSON.parse(await frame(false, 32 * MB));
+  const adaptive = h.version === ADAPTIVE_VERSION;
+  const rhythm = adaptive || h.version === GENETIC_VERSION;
+  check(rhythm ? h.controller === (adaptive ? 'adaptive' : 'genetic') && h.rules >= 147 && h.policyTemplates === 0
+    : h.version === VERSION && h.controller === undefined);
+  const eyes = rhythm && h.rules >= EYE_RESPONSE_RULES;
+  const receptors = rhythm && h.rules >= DYE_CHEMISTRY_RULES;
   const area = h.scale ** 2,
     bytes = area * 96 ** 2 * 4;
   const bounded = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   check(
-    h.version === VERSION &&
-      ['CPU', 'WebGPU'].includes(h.backend) &&
+    ['CPU', 'WebGPU'].includes(h.backend) &&
       bounded(h.scale, MAX_HEADLESS_SCALE) &&
       h.scale > 0 &&
       bounded(h.bodies, populationLimit(area, h.rules ?? 1)) &&
@@ -404,9 +454,16 @@ async function inspect(chunks) {
   for (let i = 0; i < h.particles; i += 2048) await frame(true);
   let points=0;
   for (let i = 0; i < h.bodies; i++) {
-    const body=decodeBody(await frame(), {});
+    const body = decodeBody(await frame(), h.state, h.rules ?? 1);
+    check(rhythm ? validMotion(body.motionGene) : body.motionGene === undefined);
+    check(adaptive ? validModulation(body, h.rules) : body.modulation === undefined);
+    check(eyes ? validEyeResponses(body) : body.eyeResponses === undefined);
+    check(receptors ? validEyeResponses(body, true) : body.dyeReceptors === undefined);
+    if (rhythm) check(body.brain.brainNode === null && !body.latePolicy &&
+      (adaptive || !body.observation?.experience?.updates) && body.massPoints.every(p => !p.neuronData?.isBrain));
     points+=body.massPoints.length;
     census.body(body);
+    visitBody?.(body);
   }
   const grips={active:0,transferring:0,bothWays:0,cleaning:0,oldest:0};
   check(h.rules >= CLASP_RULES ? bounded(h.clasps,Math.floor(points/2)) : h.clasps===undefined);
@@ -429,6 +486,10 @@ async function inspect(chunks) {
     const batch = JSON.parse(await frame());
     check(batch.length === Math.min(2048, h.motes - i));
     for (const m of batch) {
+      check(adaptive && m.kind === 'pollen' ? validTransmission(m.modulationChanges) : m.modulationChanges === undefined);
+      // Donor genomes are skipped, so only check the sensory release tags.
+      check(eyes && m.kind === 'pollen' ? Array.isArray(m.eyeChanges) : m.eyeChanges === undefined);
+      check(receptors && m.kind === 'pollen' ? Array.isArray(m.dyeChanges) : m.dyeChanges === undefined);
       census.mote(m);
       if (m.kind === 'seed') await frame(true);
       else if (m.template !== undefined) {
@@ -439,15 +500,17 @@ async function inspect(chunks) {
   }
   for (let i = 0; i < descentFrames; i++) await frame(true, h.descent ? 16 * MB : 192 * MB);
   for (let i = 0; i < comparisonFrames; i++) await frame(true);
-  check((await frame(false, 128)).toString() === VERSION);
+  check((await frame(false, 128)).toString() === h.version);
   check(!buffer.length && (await input.next()).done);
   const result=census.finish();
   if(h.rules >= CLASP_RULES) result.grips=grips;
   return result;
 }
 
-export function censusStream(compressed) {
-  return pipeline(compressed, createGunzip({ chunkSize: 256 * 1024 }), inspect);
+// Optional read-only visitor for sampling a bounded number of living
+// specimens without materializing a second world or waking dormant seeds.
+export function censusStream(compressed, visitBody) {
+  return pipeline(compressed, createGunzip({ chunkSize: 256 * 1024 }), chunks => inspect(chunks, visitBody));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

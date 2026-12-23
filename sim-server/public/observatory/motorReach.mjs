@@ -8,11 +8,12 @@ import { validMotion } from '../full-sim/js/classes/motionGene.mjs';
 const unit=x=>Number.isFinite(x) && x>=0 && x<=1;
 const gain=x=>Number.isFinite(x) && Math.abs(x)<=1;
 
-function ceiling({drive,senses,terms,neural,pulse,touch,depth=0}){
+function ceiling({drive,senses,terms,neural,pulse,touch,depth=0,trend=0,gradient=0}){
   // Leave room for roundoff in the two sums, products and normalization.
   // All inhibitory or absent senses have an exact ceiling of zero.
   const safe=senses>0?senses+8*Number.EPSILON*(terms+1):0;
-  return drive+safe+neural+pulse+touch+depth;
+  // Group the additions exactly as the motor does near zero drive.
+  return drive+safe+neural+pulse+touch+(depth+(trend+gradient));
 }
 
 // applyGeneticMotion uses shared baseline drive for the swimmers and jets,
@@ -61,6 +62,13 @@ export function inspectMotorReach(body,rules){
   // This is the best case over all tiles. An inhibitory response can
   // disappear in the shallows, even for a motor currently in deep water.
   if(g.depthDrive!==undefined)report.depth=Math.max(0,g.depthDrive);
+  // Both the trend and its spatial counterpart range from −1 to +1.
+  // Negative gains can raise effort on a shallowing path or a motor on
+  // the shallower side. Steering changes alone cannot start a stroke.
+  if(g.trendDrive!==undefined){
+    report.trend=Math.abs(g.trendDrive);
+    report.gradient=Math.abs(g.gradientDrive);
+  }
   const upper=ceiling(report);
   return {...report,upper,blocked:upper<=0};
 }
@@ -72,6 +80,7 @@ export function motorReachPanel(r){
   if(!r || !Number.isSafeInteger(r.motors) || r.motors<1 || typeof r.held!=='boolean' ||
      !gain(r.drive) || ![r.senses,r.pulse,r.touch,r.neural].every(unit) ||
      (r.depth!==undefined && !unit(r.depth)) ||
+     ((r.trend!==undefined || r.gradient!==undefined) && ![r.depth,r.trend,r.gradient].every(unit)) ||
      !Number.isSafeInteger(r.terms) || r.terms<0 || r.upper!==ceiling(r) || r.blocked!==(r.upper<=0))return '';
   const title=r.blocked?'No new stroke can start':'Drive for a new stroke';
   const detail=r.blocked?
@@ -80,6 +89,6 @@ export function motorReachPanel(r){
     'A new stroke needs positive drive. These inputs may never peak together.';
   return `<div class="motor-reach"><h3>${title}</h3>
     <div class="reading"><span>Drive upper bound</span><b>${signed(r.upper)}</b></div>
-    <p>Base ${signed(r.drive)} · Pulse ${signed(r.pulse)} · Touch ${signed(r.touch)}${r.depth===undefined?'':' · Depth '+signed(r.depth)} · Eyes and dye ${signed(r.senses)} · Brain ${signed(r.neural)}</p>
+    <p>Base ${signed(r.drive)} · Pulse ${signed(r.pulse)} · Touch ${signed(r.touch)}${r.depth===undefined?'':' · Depth '+signed(r.depth)}${r.trend===undefined?'':' · Trend '+signed(r.trend)+' · Gradient '+signed(r.gradient)} · Eyes and dye ${signed(r.senses)} · Brain ${signed(r.neural)}</p>
     <p>${detail}</p></div>`;
 }

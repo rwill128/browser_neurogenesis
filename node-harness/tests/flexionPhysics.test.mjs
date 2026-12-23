@@ -221,3 +221,19 @@ test('still water cannot add kinetic energy through any of the links at a heavil
   applyLinkDrag({springs},{IX:()=>0,Vx:[0],Vy:[0]},{dt,sx:1,sy:1,cap:1,epsilon:1e-8},1);
   assert.ok(kinetic()<before);
 });
+
+test('a spine without jets or swimmers can vary the pace of its hinges across a slope', () => {
+  function bent(response) {
+    const b=spine();
+    b.getAveragePosition=()=>({x:32,y:-3});
+    b.absoluteAgeTicks=0;
+    b.motionGene={depthMemory:.5,trendDrive:.5,gradientDrive:response};
+    activateFlexion(b,dt,{depthField:[0,.1,.3,.5,.7,.9,1]},{index:i=>i});
+    assert.equal(b.depthSense.trend,0);
+    assert.ok(b.energyCostFromMuscleTension>0);
+    return b.bends.map(j=>j.flexor.phase);
+  }
+  const neutral=bent(.5), positive=bent(1), negative=bent(0);
+  assert.ok(positive[0]<neutral[0] && neutral[0]<negative[0]);
+  assert.ok(positive[4]>neutral[4] && neutral[4]>negative[4]);
+});

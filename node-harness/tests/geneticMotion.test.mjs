@@ -317,3 +317,70 @@ test('momentum can steer either way but cannot start a stroke, or supply a headi
   assert.equal(s.swimmerActuation.angle,0);
   assert.equal(j.jetData.currentAngle,Math.PI);
 });
+
+test('reversing the sensed slope reverses steering while equal effort and held commands stay intact', t => {
+  const b = fixture(t,[N.SWIMMER,N.JET,N.EMITTER],{drive:.75,jetOffset:.5,motionGain:.5,depthDrive:.5,
+    trendDrive:.5,trendTurn:.5,gradientDrive:.5,gradientTurn:1,depthMemory:.5,bearing:.75});
+  config.EVOLUTION_RULES = 197;
+  const [s,j] = b.massPoints;
+  j.activationIntervalGene = 2;
+  const water={depthField:[.2,.5,.8],IX:x=>x,scaleX:1,scaleY:1};
+  const stroke=(age)=>{
+    b.absoluteAgeTicks=age;
+    b._prepareActuationStateForTick();
+    applyGeneticMotion(b,1/60,water);
+  };
+  stroke(0);
+  const first=s.swimmerActuation.angle, jet=j.jetData.currentAngle;
+  assert.ok(first>0 && first<Math.PI/4);
+  assert.equal(jet,first+Math.PI);
+  assert.equal(b.depthSense.trend,0);
+  water.depthField.reverse();
+  stroke(1);
+  assert.equal(j.jetData.currentAngle,jet);
+  assert.ok(Math.abs(s.swimmerActuation.angle+first-Math.PI)<1e-10);
+  assert.equal(s.currentExertionLevel,Math.tanh(.5));
+  b.motionGene.gradientTurn=0;
+  stroke(2);
+  assert.ok(Math.abs(j.jetData.currentAngle-jet)<1e-10);
+  b.motionGene.gradientTurn=.5;
+  stroke(3);
+  assert.equal(s.swimmerActuation.angle,Math.PI/2);
+});
+
+test('a temporal change modulates effort and sweep independently of spatial contrast', t => {
+  const b=fixture(t,[N.SWIMMER,N.EMITTER],{drive:.75,jetOffset:.5,motionGain:.5,depthDrive:.5,
+    trendDrive:1,trendTurn:0,gradientDrive:.5,gradientTurn:.5,depthMemory:.5});
+  const [p,d]=b.massPoints;
+  b.muscles=[{p1:p,p2:d,activationIntervalGene:1}];
+  const step=(age,z)=>{
+    b.absoluteAgeTicks=age;
+    b._prepareActuationStateForTick();
+    applyGeneticMotion(b,1/60,{depthField:[z],scaleX:1,scaleY:1,IX:()=>0});
+  };
+  step(0,.3);
+  const initial=d.currentExertionLevel;
+  assert.equal(p.currentExertionLevel,Math.tanh(.5));
+  step(16,.7);
+  assert.ok(p.swimmerActuation.angle<-2);
+  assert.ok(p.currentExertionLevel>.85);
+  assert.equal(b.muscles[0].excitation,p.currentExertionLevel);
+  step(32,.3);
+  assert.equal(p.currentExertionLevel,0);
+  assert.equal(b.muscles[0].excitation,0);
+  assert.equal(d.currentExertionLevel,initial);
+});
+
+test('the same drive gene can excite one side and suppress the opposite muscle without a brain', t => {
+  const b=fixture(t,[N.SWIMMER,N.EATER,N.JET],{drive:.75,jetOffset:.5,motionGain:.5,depthDrive:.5,
+    trendDrive:.5,trendTurn:.5,gradientDrive:1,gradientTurn:.5,depthMemory:.5});
+  const [s,c,j]=b.massPoints;
+  b.muscles=[{p1:s,p2:c,activationIntervalGene:1},{p1:c,p2:j,activationIntervalGene:1}];
+  b.absoluteAgeTicks=0;
+  b._prepareActuationStateForTick();
+  applyGeneticMotion(b,1/60,{depthField:[0,.5,1],scaleX:1,scaleY:1,IX:x=>x});
+  assert.equal(s.currentExertionLevel,0);
+  assert.ok(j.currentExertionLevel>Math.tanh(.5));
+  assert.ok(b.muscles[0].excitation<Math.tanh(.5));
+  assert.ok(b.muscles[1].excitation>Math.tanh(.5));
+});

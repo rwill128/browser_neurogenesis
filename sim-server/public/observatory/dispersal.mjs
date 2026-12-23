@@ -27,7 +27,7 @@ import { seedMeals } from './seedFeeding.mjs';
 import { seedModulation, inheritModulation, transmitModulation } from '../full-sim/js/classes/modulation.mjs';
 import { DYE_CHEMISTRY_RULES, seedChemistry, inheritChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes } from '../full-sim/js/classes/eyeResponses.mjs';
-import { seedMotion, inheritMotion, THRUST_RULES, DEPTH_DRIVE_RULES } from '../full-sim/js/classes/motionGene.mjs';
+import { seedMotion, inheritMotion, THRUST_RULES, DEPTH_DRIVE_RULES, DEPTH_SENSE_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { WEAPON_RULES, mutateFangBias, mutateWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
@@ -198,6 +198,8 @@ export function createDispersal({
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x44524956) : null;
   const depthSense = adaptive && depthDrive
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4453454e) : null;
+  const depthResponses = motion && config.EVOLUTION_RULES >= DEPTH_SENSE_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x47524144) : null;
   const chemistry = config.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52534953) : null;
   const receptors = chemistry && motion ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4348454d) : null;
@@ -230,7 +232,7 @@ export function createDispersal({
   const offshore = p => inDeepWater(config.EVOLUTION_RULES, state.depthField?.[index(p.pos)]);
   for (const body of state.softBodyPopulation) {
     if (motion) {
-      body.motionGene = seedMotion(motion, steering, depthDrive);
+      body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses);
       if (modulation) body.modulation = seedModulation(modulation, depthSense);
       if (eyes) seedEyeResponses(body, eyes);
       if (receptors) seedEyeResponses(body, receptors, true);

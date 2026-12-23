@@ -14,17 +14,11 @@ import { modulate, interruptModulation } from './modulation.mjs';
 import { measureSelfMotion } from './selfMotion.mjs';
 import { bodyHeading } from './organSenses.mjs';
 
+import { motorDepth, memoryTicks, senseDepth, sideDepth } from './depthSense.mjs';
+export { motorDepth };
+
 const TAU = 2 * Math.PI;
 const signed = value => 2 * value - 1;
-
-// Use the same local terrain tile as metabolism and the actual outlet.
-// A worker can already have calculated this index for the current pose.
-// Tidelands terrain has zero depth above the waterline.
-export function motorDepth(fluid, point, index) {
-  if (!fluid?.depthField) return 0;
-  const tile = index ?? fluid.IX(Math.floor(point.pos.x / fluid.scaleX), Math.floor(point.pos.y / fluid.scaleY));
-  return fluid.depthField[tile] ?? 0;
-}
 
 // The inspector uses the same units as the motors. Faster rhythms have
 // shorter periods, with the same fractional change per step in pace.
@@ -44,6 +38,13 @@ export function motionPhenotype(gene) {
       motionGain: 2 * signed(gene.motionGain),
     }),
     ...(gene.depthDrive !== undefined && { depthDrive: signed(gene.depthDrive) }),
+    ...(gene.depthMemory !== undefined && {
+      trendDrive: signed(gene.trendDrive),
+      trendTurn: Math.PI * signed(gene.trendTurn),
+      gradientDrive: signed(gene.gradientDrive),
+      gradientTurn: 2 * signed(gene.gradientTurn),
+      depthMemory: memoryTicks(gene.depthMemory),
+    }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
     steer: Math.PI * signed(gene.steer),
@@ -180,7 +181,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   }
   const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField, plan, cells);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
-  let heading, center, count = 0, biasX = 0, biasY = 0;
+  let heading, center, sense, count = 0, biasX = 0, biasY = 0, sweep = g.sweep;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     const type = p.nodeType;
@@ -233,14 +234,27 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
           biasY = velocity[1] * scale;
         }
       }
-      const aim = motionBearing(heading + g.bearing + g.sweep * Math.cos(angle), biasX, biasY);
+      if (!sense && g.depthMemory) {
+        sense = senseDepth(body, fluidField, cells, g.depthMemory);
+        if (sense) {
+          // Mix with the inherited heading and momentum before applying
+          // eye and neural corrections. Either bias can cancel the other.
+          biasX += g.gradientTurn * sense.x;
+          biasY += g.gradientTurn * sense.y;
+          sweep += g.trendTurn * sense.trend;
+          center ??= body.getAveragePosition();
+        }
+      }
+      const aim = motionBearing(heading + g.bearing + sweep * Math.cos(angle), biasX, biasY);
       const deflection = scan ? scan.y * Math.cos(aim) - scan.x * Math.sin(aim)
         : signal * g.steer * Math.sin(direction - aim);
       const command = aim + deflection + (change?.turn ?? 0);
       const sight = localSight(scan,p);
       // This is an input to drive, before the rectifier. Weak pulses
       // can disappear entirely, and a local touch can still raise one.
-      const depth = g.depthDrive ? g.depthDrive * motorDepth(fluidField, p, cells?.index(i)) : 0;
+      let depth = g.depthDrive ? g.depthDrive * motorDepth(fluidField, p, cells?.index(i)) : 0;
+      if (sense) depth += g.trendDrive * sense.trend +
+        g.gradientDrive * sideDepth(sense, center, p.pos.x, p.pos.y);
       const motor = drive + depth;
       const effort = p.currentExertionLevel = sight ? localEffort(body,p,motor,sight) : Math.max(0,Math.tanh(motor));
       if (contact && localTouch) {
@@ -278,8 +292,16 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         touch = a && b ? (left + right) / 2 : a ? left : right;
       }
       const sight = scan?.rays ? (localSight(scan,s.p1) + localSight(scan,s.p2)) / 2 : 0;
-      const depth = g.depthDrive ? g.depthDrive * .5 *
+      let depth = g.depthDrive ? g.depthDrive * .5 *
         (motorDepth(fluidField, s.p1) + motorDepth(fluidField, s.p2)) : 0;
+      if (g.depthMemory) {
+        sense ??= senseDepth(body, fluidField, cells, g.depthMemory);
+        if (sense) {
+          center ??= body.getAveragePosition();
+          depth += g.trendDrive * sense.trend + g.gradientDrive * sideDepth(sense, center,
+            (s.p1.pos.x + s.p2.pos.x) / 2, (s.p1.pos.y + s.p2.pos.y) / 2);
+        }
+      }
       const drive = baseline + g.pulse * Math.sin(angle) + touch + depth;
       s.excitation = sight ? localEffort(body,s,drive,sight) : Math.max(0,Math.tanh(drive));
     }

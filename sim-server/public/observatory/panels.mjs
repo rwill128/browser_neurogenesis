@@ -56,6 +56,7 @@ import { backcrossChild, livingKin } from './kinship.mjs';
 import { censusDetail } from './censusPanel.mjs';
 import { motorPanel, motionPanel } from './motorView.mjs';
 import { fieldPanel } from './fieldView.mjs';
+import { validDepthSense } from '../full-sim/js/classes/depthSense.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife, pastLifespan } from './activity.mjs';
 import { repeatedArmLabel } from './frameArms.mjs';
@@ -95,15 +96,61 @@ function steeringReadings({ sweep, jetOffset, motionGain }, outlets) {
     '<small>' + response + ' Motors still need drive to fire.</small>';
 }
 
+const signedDepth = (n, digits = 3) => !n ? '0' : (n > 0 ? '+' : '−') +
+  (Math.abs(n) < 10 ** -digits ? Math.abs(n).toPrecision(2) : Math.abs(n).toFixed(digits));
+
 function depthReadings(gain, motor, label) {
   if (!Number.isFinite(gain) || Math.abs(gain) > 1) return '';
-  const signed = n => !n ? '0' : (n > 0 ? '+' : '−') +
-    (Math.abs(n) < .001 ? Math.abs(n).toPrecision(2) : Math.abs(n).toFixed(3));
-  const response = reading('Depth effect at 100%', signed(gain));
+  const response = reading('Depth effect at 100%', signedDepth(gain));
   const z = motor?.depth;
   if (!Number.isFinite(z) || z < 0 || z > 1) return response;
-  return response + reading(label(motor) + ' at ' + (100 * z).toFixed(1) + '% depth', signed(gain * z)) +
+  return response + reading(label(motor) + ' at ' + (100 * z).toFixed(1) + '% depth', signedDepth(gain * z)) +
     '<small>Change in drive if sampled here. Held effort can reflect an earlier depth.</small>';
+}
+
+// Water coordinates follow the map, even when the organism turns.
+// Arrow direction is independent of how strongly the body responds.
+function depthSample({ x, y, mean, baseline, trend }) {
+  const strength = Math.hypot(x, y);
+  const angle = Math.atan2(y, x) * 180 / Math.PI;
+  const direction = strength ? Math.round(angle + 360) % 360 + ' degrees clockwise from right' : 'no gradient';
+  const arrow = strength ? `<path transform="rotate(${angle} 226 46)" d="M226 46H245M238 39L245 46L238 53"
+    fill="none" stroke="var(--mint)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : '';
+  const percent = n => Number((100 * n).toFixed(1)) + '%';
+  const gradient = strength && strength < .001 ? '&lt;0.001' : strength.toFixed(3);
+  const rows = [
+    ['Body depth', percent(mean)],
+    ['Remembered depth', percent(baseline)],
+    [trend > 0 ? 'Deepening' : trend < 0 ? 'Shallowing' : 'No change', signedDepth(trend)],
+    ['Gradient', gradient],
+  ];
+  return `<svg viewBox="0 0 264 92" role="img" aria-label="Body depth ${percent(mean)}, remembered depth ${percent(baseline)}. Trend ${signedDepth(trend)}. Gradient ${gradient}, ${direction}.">
+    <title>Direction of deeper water · ${direction}</title>
+    ${rows.map(([label, value], i) => `<g font-size="12" transform="translate(10 ${19 + 21 * i})">
+      <text fill="#b5c3d4">${label}</text><text fill="#e6edf7" text-anchor="end" x="171">${value}</text></g>`).join('')}
+    <circle cx="226" cy="46" r="26" fill="#102634" stroke="#35526b"/>
+    <path d="M200 46H252M226 20V72" stroke="#365367"/>${arrow}
+    <circle cx="226" cy="46" r="2.5" fill="#d7fff4"/>
+  </svg>`;
+}
+
+function depthCues({ rhythm, depthSense, flexion, muscles }, age, steering) {
+  const { trendDrive, trendTurn, gradientDrive, gradientTurn, depthMemory } = rhythm;
+  if (!Number.isSafeInteger(depthMemory) || depthMemory < 4 || depthMemory > 64 ||
+      ![trendDrive, trendTurn, gradientDrive, gradientTurn].every(Number.isFinite) ||
+      Math.abs(trendDrive) > 1 || Math.abs(gradientDrive) > 1 ||
+      Math.abs(trendTurn) > Math.PI || Math.abs(gradientTurn) > 2) return '';
+  const sample = validDepthSense(depthSense, age);
+  if (!sample && (depthSense || (!steering && !flexion?.length && !muscles?.length))) return '';
+  const effort = !steering && flexion?.length && !muscles?.length ? ' pace' : ' drive';
+  const aim = steering && gradientTurn ? ' Aim favors ' + (gradientTurn > 0 ? 'deeper' : 'shallower') + ' water.' : '';
+  const arrow = sample && (depthSense.x || depthSense.y) ? ' The arrow points toward deeper water.' : '';
+  return `<h3>Depth cues</h3>
+    <small>${sample ? 'Last sample at age ' + depthSense.age.toLocaleString() : 'No sample yet'} · ${depthMemory}-tick memory</small>
+    ${sample ? depthSample(depthSense) : ''}
+    ${reading('Deepening', signedDepth(trendDrive) + effort + (steering ? ' · ' + signedDepth(trendTurn * 180 / Math.PI, 1) + '° sweep' : ''))}
+    ${reading('Deeper side', signedDepth(gradientDrive) + effort + (steering ? ' · ' + signedDepth(gradientTurn) + ' aim' : ''))}
+    <p>Inherited responses at full signal. Shallowing reverses the first response. The shallower side gets the opposite change in${effort}.${arrow}${aim}${flexion?.length ? ' These cues change the pace of bending joints.' : ''}</p>`;
 }
 
 function rhythmPanel(development, age, counts, pin) {
@@ -147,6 +194,7 @@ function rhythmPanel(development, age, counts, pin) {
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
     ${steeringReadings(rhythm, outlets)}
+    ${depthCues(development, age, outlets.length)}
   </section>`;
 }
 

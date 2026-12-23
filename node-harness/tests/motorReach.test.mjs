@@ -7,9 +7,9 @@ import { seedEyeResponses, rebindEyes } from '../../sim-server/public/full-sim/j
 import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mjs';
 import { inspectMotorReach, motorReachPanel } from '../../sim-server/public/observatory/motorReach.mjs';
 
-function issue(body){
+function issue(body,fluid=null){
   body._prepareActuationStateForTick();
-  applyGeneticMotion(body,1/60,null);
+  applyGeneticMotion(body,1/60,fluid);
   body.absoluteAgeTicks++;
 }
 
@@ -21,6 +21,7 @@ test('depth can enable a new stroke while a negative response leaves the shallow
   const wet={depthField:[1],IX:()=>0,scaleX:1,scaleY:1};
   const r=inspectMotorReach(b,196);
   assert.equal(r.depth,.75);
+  assert.doesNotMatch(motorReachPanel(r),/Trend|Gradient/);
   assert.equal(r.upper,.25);
   assert.equal(r.blocked,false);
   assert.match(motorReachPanel(r),/Depth \+0\.750/);
@@ -37,6 +38,39 @@ test('depth can enable a new stroke while a negative response leaves the shallow
   const legacy=inspectMotorReach(b,195);
   assert.equal(legacy.depth,undefined);
   assert.doesNotMatch(motorReachPanel(legacy),/Depth/);
+});
+
+test('both signs of temporal and spatial contrast can lift drive above zero, steering alone cannot', t => {
+  const b=fixture(t,false,false,197), motor=b.massPoints[2];
+  seedEyeResponses(b,mulberry32(3),true);
+  for(const r of b.dyeReceptors)r.enabled=false;
+  Object.assign(b.motionGene,{drive:.125,jetOffset:.5,motionGain:.5,depthDrive:.5,
+    depthMemory:.5,trendTurn:0,gradientTurn:1});
+  for(const deepening of [false,true]){
+    delete b.depthSense;
+    const start=deepening ? 0 : 1, gain=deepening ? .875 : .125;
+    Object.assign(b.motionGene,{trendDrive:gain,gradientDrive:gain});
+    const f={depthField:[start,start,start],IX:x=>x,scaleX:1,scaleY:1};
+    issue(b,f);
+    assert.equal(motor.currentExertionLevel,0);
+    const r=inspectMotorReach(b,197);
+    assert.equal(r.upper,.75);
+    assert.equal(r.blocked,false);
+    assert.match(motorReachPanel(r),/Trend \+0\.750 · Gradient \+0\.750/);
+    for(const bad of [{trend:NaN},{gradient:undefined},{gradient:-1},{depth:undefined}])
+      assert.equal(motorReachPanel({...r,...bad}),'');
+    // The swimmer is to the right of both eyes. Reverse the slope and
+    // the change through time together. Each offset alone is too small.
+    f.depthField=[start,.5,1-start];
+    issue(b,f);
+    assert.ok(motor.currentExertionLevel>0 && motor.currentExertionLevel<=Math.tanh(r.upper));
+    Object.assign(b.motionGene,{trendDrive:.5,gradientDrive:.5});
+    const steering=inspectMotorReach(b,197);
+    assert.equal(steering.upper,-.75);
+    assert.ok(steering.blocked && steering.held);
+    issue(b,f);
+    assert.equal(motor.currentExertionLevel,0);
+  }
 });
 
 test('1329 #2167 cannot start thrust even with full contact, strong learned responses and an active neuron',t=>{

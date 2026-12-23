@@ -195,6 +195,9 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
     planChange: body.planChange ?? null,
     ...(flexion?.length && { flexion }),
     ...(body.motionGene && { rhythm: motionPhenotype(body.motionGene) }),
+    // The last sensory sample belongs to its own tick. Don't infer it
+    // from the displayed pose or keep a reference to live memory.
+    ...(body.depthSense && { depthSense: { ...body.depthSense } }),
     ...(eyeResponses && { eyeResponses }),
     ...(chemistry && { chemistry }),
     ...(body.modulation && { modulation: inspectModulation(body) }),

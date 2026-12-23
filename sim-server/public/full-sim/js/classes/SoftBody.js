@@ -4870,7 +4870,7 @@ export class SoftBody {
         if (config.CONTRACTILE_SPRINGS && this.muscles) currentFrameEnergyCost += activateMuscles(this, dt);
 
         if (config.EVOLUTION_RULES >= FLEXION_RULES && this.bends)
-            currentFrameEnergyCost += activateFlexion(this, dt);
+            currentFrameEnergyCost += activateFlexion(this, dt, fluidFieldRef, cells);
 
         // Apply poison damage after the loop, before other adjustments
         if (poisonDamageThisFrame > 0) {

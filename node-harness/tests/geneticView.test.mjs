@@ -66,12 +66,62 @@ test('current motor depth is separate from held effort in live and packed views'
     assert.match(pane.innerHTML, /Depth effect at 100%<\/span><b>−0\.500/);
     assert.match(pane.innerHTML, /Jet \d+ at 75\.0% depth<\/span><b>−0\.375/);
     assert.match(pane.innerHTML, /Held effort can reflect an earlier depth/);
+    assert.doesNotMatch(pane.innerHTML, /Depth cues/);
   }
   f.depthField[slot(first)] = 0;
   details(w, b, true, m.key);
   assert.match(pane.innerHTML, /Jet \d+ at 0\.0% depth<\/span><b>0</);
   assert.equal(first.currentExertionLevel, .9);
   assert.equal(m.depth, .75);
+});
+
+test('depth cues show the last body sample and inherited gains, even after the live water changes', async t => {
+  const pane = {}, previous = globalThis.document;
+  globalThis.document = { getElementById: id => id === 'details' ? pane : null };
+  t.after(() => {
+    if (previous) globalThis.document = previous;
+    else delete globalThis.document;
+  });
+  const w = await createBasin({ ...conditions, controller: 'adaptive', rules: 197, habitat: 'tidelands', scale: 4 });
+  t.after(() => w.dispose());
+  const b = w.population.find(b => b.numJetNodes && b.numSwimmerNodes);
+  Object.assign(b.motionGene, { depthMemory: .5, trendDrive: .25, trendTurn: .75, gradientDrive: .75, gradientTurn: .25 });
+  const show = v => {
+    details(v, v.living.get(b.id));
+    return pane.innerHTML;
+  };
+  assert.match(show(w), /No sample yet · 16-tick memory/);
+  const f = w.fluid;
+  f.depthField.fill(.75);
+  w.step();
+  assert.match(show(w), /Gradient 0.000, no gradient/);
+  f.depthField.fill(.25);
+  const center = b.getAveragePosition();
+  for (const p of b.massPoints) if (p.pos.x > center.x)
+    f.depthField[f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY))] = .5;
+  w.step();
+  const sample = { ...b.depthSense };
+  assert.ok(sample.trend < 0 && sample.x > 0 && sample.baseline === .75);
+  f.depthField.fill(1);
+  const view = unpackDisplay(packView(w, b.id).packet);
+  assert.deepEqual(view.development.depthSense, sample);
+  for (const v of [w, view]) {
+    const html = show(v);
+    assert.match(html, /Last sample at age 1 · 16-tick memory/);
+    assert.match(html, /remembered depth 75%\. Trend −/);
+    assert.match(html, /Shallowing/);
+    assert.match(html, /−0\.500 drive · \+90\.0° sweep/);
+    assert.match(html, /\+0\.500 drive · −1\.000 aim/);
+    assert.match(html, /Aim favors shallower water/);
+    const degrees = Math.round(360 + 180 * Math.atan2(sample.y, sample.x) / Math.PI) % 360;
+    assert.ok(html.includes('Direction of deeper water · ' + degrees + ' degrees clockwise from right'));
+  }
+  w.step();
+  assert.ok(b.depthSense.trend > 0);
+  assert.deepEqual(view.development.depthSense, sample);
+  view.development.depthSense.age += 100;
+  assert.doesNotMatch(show(view), /Depth cues/);
+  assert.match(show(view), /Inherited rhythm/);
 });
 
 test('a genetic inspector shows the actual rhythm and physical trials, then clears on a neural frame', async t => {
@@ -127,18 +177,21 @@ test('a recording keeps the rhythm and rejects appending a different controller 
     await mixed.abort();
     await rm(dir, { recursive: true, force: true });
   });
+  world.step();
   await writer.capture(world);
   await writer.finish();
   const recording = await openReview(new Blob([await readFile(path)]));
   const { view, detail } = await recording.frame(0);
-  const body = world.population[0];
+  const body = world.population.find(b => b.depthSense);
   applyViewDetail(view, await detail(body.id));
   assert.equal(view.controller, 'genetic');
   assert.deepEqual(view.development.rhythm, motionPhenotype(body.motionGene));
+  assert.deepEqual(view.development.depthSense, body.depthSense);
 
   await mixed.capture(world);
   const neural = await createBasin(conditions);
   t.after(() => neural.dispose());
+  neural.step();
   neural.step();
   await assert.rejects(mixed.capture(neural), /incompatible world settings/);
 });

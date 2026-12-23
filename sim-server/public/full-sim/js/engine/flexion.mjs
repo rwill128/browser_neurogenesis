@@ -2,6 +2,7 @@ import { mulberry32 } from './random.mjs';
 import { sectionOf, depthOf } from './segmentPlan.mjs';
 import { tissueActivity } from '../classes/dyeChemistry.mjs';
 import { spendLocal } from './localEnergy.mjs';
+import { memoryTicks, senseDepth, sideDepth } from '../classes/depthSense.mjs';
 
 export const FLEXION_RULES = 187;
 export const isFlexing = f=>Math.abs(f.effort)>.01;
@@ -121,10 +122,14 @@ function circuit(body) {
   return rows;
 }
 
-export function activateFlexion(body,dt) {
+export function activateFlexion(body,dt,fluid,cells) {
   if (!(dt>0) || !body.bends) return 0;
   const rows=circuit(body);
   if (!rows.length) return 0;
+  const gene=body.motionGene;
+  const sense=gene?.depthMemory !== undefined &&
+    senseDepth(body,fluid,cells,memoryTicks(gene.depthMemory));
+  const center=sense && body.getAveragePosition();
   for (const row of rows) {
     const {a,b,c}=row.j;
     row.power=row.f.gene.strength>0 && !a.detached && !b.detached && !c.detached ?
@@ -144,7 +149,14 @@ export function activateFlexion(body,dt) {
     const bx=j.b.pos.x-j.c.pos.x,by=j.b.pos.y-j.c.pos.y;
     const strain=f.sign*((ax*by-ay*bx)*j.cos-(ax*bx+ay*by)*j.sin)/
       Math.max(1e-10,Math.sqrt((ax*ax+ay*ay)*(bx*bx+by*by)));
-    const speed=TAU*(.22+1.45*g.pace)+12*g.coupling*coupling +
+    // A hinge samples the same effort response at its pivot. Only its
+    // intrinsic clock changes. Neighbor coupling and strain still matter.
+    let pace=.22+1.45*g.pace;
+    if (sense) {
+      const side=sideDepth(sense,center,j.c.pos.x,j.c.pos.y);
+      pace*=1+Math.tanh((2*gene.trendDrive-1)*sense.trend+(2*gene.gradientDrive-1)*side);
+    }
+    const speed=TAU*pace+12*g.coupling*coupling +
       8*(g.feedback-.5)*strain*Math.cos(phase);
     const next=phase+dt*speed*power;
     row.next=next-TAU*Math.floor(next/TAU);

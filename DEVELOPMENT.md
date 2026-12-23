@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Steering at the edge of a shelf
+
+[Checkpoint 481](docs/DEPTH-SENSE.md) starts new worlds on rules 197. Genetic and adaptive rhythms can respond to a change in depth over time and a difference in depth across living cells. [Replay #423 and its offspring](docs/depth-return.html) from the same saved moments with and without gradient steering. #423 returned and reproduced only with the original settings among five continuations. Its steering response can be traced to founder #172. One child collected more light with that steering disabled.
+
+In three unassisted 18,000-tick worlds, 50 of 186 motor-bearing descendants seen deep made sustained returns and 16 reproduced afterward. Many successes clustered in one family. Select future trials before departure, include failures and test unrelated animals across different slopes. Measure changes in the frequency and reproductive success of new mutations separately from the survival of an existing response.
+
 ## Conserving energy offshore
 
 [Checkpoint 480](docs/DEPTH-DRIVE.md) starts fresh worlds on rules 196. Depth can change the effort of jets, swimmers and contractile springs. Its sign and strength are inherited. Adaptive and neural circuits can also learn from depth. See [two recorded comparisons](docs/depth-drive.html) from 4× Tidelands seed 1323. #97 conserved energy without a brain. #126 spent more offshore, reached the shallows and collected 265 energy through photosynthetic links.

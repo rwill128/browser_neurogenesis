@@ -1,5 +1,7 @@
 import { wrap } from './topology.mjs';
 
+export const FOOT_RULES = 198;
+
 // Continuous contact at cell centres. An intact animal can straddle both
 // the shoreline and the periodic seam. Packet views have no fluid.IX.
 export function groundAt(fluid, x, y) {

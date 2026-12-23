@@ -1,3 +1,4 @@
+import { FOOT_RULES } from '../engine/land.mjs';
 import { FRINGE_LABEL, FRINGE_RULES, FRINGE_SLOT } from './mouthFringe.mjs';
 import { CHANGE_LABEL, CHANGE_RULES, CHANGE_SLOT } from './traceAdaptation.mjs';
 import { TRACE_RULES, TRACE_SLOT, TRACE_LABEL } from './foodScent.mjs';
@@ -29,6 +30,7 @@ export const EFFECTOR_ROLES = Object.freeze([
   'JET',
   'ATTRACTOR',
   'REPULSOR',
+  'FOOT',
   'GRABBER_TOGGLE',
 ]);
 
@@ -38,6 +40,7 @@ export function motorOutputs(body, ids, muscles = config.CONTRACTILE_SPRINGS, ru
   const points = body.massPoints,
     outputs = [];
   for (const role of EFFECTOR_ROLES) {
+    if (role === 'FOOT' && rules < FOOT_RULES) continue;
     if ((role === 'EATER' && rules >= 61) || (role === 'PREDATOR' && !hasFangOutput(rules))) continue;
     for (const p of points) {
       if (role === 'GRABBER_TOGGLE' ? !p.canBeGrabber : p.nodeType !== N[role]) continue;
@@ -126,7 +129,7 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes,
     if (directional) {
       // Check the entire tissue block even for pollen without a live mesh.
       // A consistent pair on one non-eye implies that all must have it.
-      if (!tissueRoles.has(role) || eye !== (nodeType === N.EYE)) return false;
+      if (!tissueRoles.has(role) || (nodeType === N.FOOT && rules < FOOT_RULES) || eye !== (nodeType === N.EYE)) return false;
       const labels = organLabels({ nodeType }, depthAware ? DEPTH_DRIVE_RULES : fringed ? FRINGE_RULES :
         adapting ? CHANGE_RULES : scent ? TRACE_RULES : sensing ? MEMBRANE_SENSE_RULES : BEARING_RULES);
       const prefix = 'organ/' + tissue + '/';
@@ -158,6 +161,7 @@ function checkMap(inputs, first, end, organs, rules, slips, bearings, membranes,
 }
 
 export function validCommandColumns(layout, required, start, rules) {
+  if (rules < FOOT_RULES && layout.outputs.some(name => typeof name !== 'string' || name.includes('/FOOT/'))) return false;
   if (rules >= FANG_CONTROL_RULES) {
     if (layout.outputs.some(s => typeof s === 'string' && s.includes('/EATER/'))) return false;
   } else if (rules >= 61 && layout.outputs.some(feedingOutput)) return false;
@@ -240,6 +244,7 @@ function validRetina(nd, inputs, slips) {
 }
 
 export function validCommands(body, rules) {
+  if (rules === undefined && body.numFootNodes !== undefined) rules = FOOT_RULES;
   const nd = body.brain.brainNode?.neuronData;
   if (nd?.restingThrust !== undefined && nd.restingThrust !== true) return false;
   if (nd && rules !== undefined && Boolean(nd.restingThrust) !== (rules >= 63)) return false;
@@ -341,7 +346,7 @@ export function validCommands(body, rules) {
     if (!Number.isFinite(value) || Math.abs(value) > 1) return false;
     if (key.endsWith('/GRABBER_TOGGLE/0')) {
       if (!Number.isInteger(value)) return false;
-    } else if (value < 0 && !key.includes('/JET/') && !key.includes('/SWIMMER/')) return false;
+    } else if (value < 0 && !key.includes('/JET/') && !key.includes('/SWIMMER/') && !key.includes('/FOOT/')) return false;
   }
   return true;
 }

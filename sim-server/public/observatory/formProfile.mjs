@@ -1,6 +1,9 @@
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
+
 // A world keeps the profile layout it started with, including dormant seeds.
-// The first 40 entries and their scoring are identical across generations.
-export const profileSize = (rules) => (rules >= 16 ? 56 : 40);
+// New tissue slots go at the end so the original offsets keep their meaning.
+export const profileSize = (rules) => rules >= FOOT_RULES ? 58 : rules >= 16 ? 56 : 40;
 const logRatio = (x, ratio) => (x > 0 ? Math.log(x) / Math.log(ratio) : 0);
 
 // Scales define a reproducible effect-size screen, not fitted probabilities.
@@ -30,7 +33,10 @@ export function profile(body, rules) {
   v[2] = tips / n / 0.3;
   v[3] = hubs / n / 0.3;
   v[4] = rigid / Math.max(1, edges.length) / 0.35;
-  for (const p of points) if (p.nodeType >= 0 && p.nodeType < 10) v[5 + p.nodeType] += 1 / n / 0.4;
+  for (const p of points) {
+    if (p.nodeType >= 0 && p.nodeType < 10) v[5 + p.nodeType] += 1 / n / 0.4;
+    else if (rules >= FOOT_RULES && p.nodeType === NodeType.FOOT) v[56] += 1 / n / 0.4;
+  }
 
   const g = body.growthGenome ?? {},
     plan = g.growthPlan ?? {};
@@ -44,6 +50,7 @@ export function profile(body, rules) {
   v[22] = (g.growthProgram?.length ?? 0) / 3;
   for (const e of g.newNodeTypeWeights ?? []) {
     if (e.nodeType >= 0 && e.nodeType < 10) v[23 + e.nodeType] += e.weight / 0.5;
+    else if (rules >= FOOT_RULES && e.nodeType === NodeType.FOOT) v[57] += e.weight / 0.5;
   }
   const hue = (body.dyePreferredHue ?? 0) * Math.PI * 2;
   v[33] = logRatio(body.reproductionCooldownGene, 1.4);
@@ -71,6 +78,10 @@ export function distances(a, b) {
   for (let i = 15; i < 23; i++) program = Math.max(program, Math.abs(a[i] - b[i]));
   for (let i = 23; i < 33; i++) growth += Math.abs(a[i] - b[i]);
   for (let i = 33; i < 40; i++) regulation = Math.max(regulation, Math.abs(a[i] - b[i]));
+  if (a.length > 56) {
+    tissues += Math.abs(a[56] - b[56]);
+    growth += Math.abs(a[57] - b[57]);
+  }
   if (a.length > 40) {
     for (let i = 40; i < 45; i++) mesh = Math.max(mesh, Math.abs(a[i] - b[i]));
     for (let i = 45; i < 49; i++) program = Math.max(program, Math.abs(a[i] - b[i]));

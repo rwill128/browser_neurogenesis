@@ -17,7 +17,7 @@ const optional = new Set([
     'energyCostFromMuscleTension', 'energyCostFromMuscleWork', 'preyPredatedThisTick',
     'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring', 'autonomousInvestment',
     'energyLostToShedding', 'latePolicy', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',
-    'regeneration', 'nectarEaten', 'depthSense',
+    'regeneration', 'nectarEaten', 'depthSense', 'energyCostFromFootNodes',
 ]);
 
 // A harness or editor may append an ordinary property between life events.
@@ -77,7 +77,10 @@ export function bodyPrefix(fields) {
     const gene = fields.indexOf('temporalGene');
     // Rules 41 keep the live bending joints immediately after the birth note.
     const bends = fields[8] === 'bends';
-    if (end === (bends ? 142 : 141)) {
+    // Rules 198 add a permanent motor count, even on marine bodies.
+    const feet = fields.indexOf('numFootNodes');
+    if (feet >= 0 && (!bends || fields[feet - 1] !== 'numRepulsorNodes')) return -1;
+    if (end === (feet >= 0 ? 143 : bends ? 142 : 141)) {
         if (note !== 7 || gene !== end - 6) return -1;
     } else if (gene !== -1 || !(end === 139 && note === -1 || end === 140 && note === 7)) return -1;
     if (fields[0] !== 'id' || fields[1] !== 'massPoints' || fields[2] !== 'springs' ||

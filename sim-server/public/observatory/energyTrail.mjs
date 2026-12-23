@@ -24,7 +24,7 @@ export function finishReserveSample(body) {
 // These are disjoint charges. The separate exertion/idle counters are a
 // second breakdown of the same charges and must not be added again.
 export function motionCharge(b) {
-  return b.energyCostFromSwimmerNodes + b.energyCostFromJetNodes + b.energyCostFromGrabbingNodes +
+  return (b.energyCostFromFootNodes ?? 0) + b.energyCostFromSwimmerNodes + b.energyCostFromJetNodes + b.energyCostFromGrabbingNodes +
     b.energyCostFromAttractorNodes + b.energyCostFromRepulsorNodes +
     (b.energyCostFromMuscleTension ?? 0) + (b.energyCostFromMuscleWork ?? 0);
 }

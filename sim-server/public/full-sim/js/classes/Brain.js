@@ -60,7 +60,7 @@ const actuators = EFFECTOR_ROLES.map(role => {
     const type = NodeType[role];
     const name = grab ? 'Grabber' : role[0] + role.slice(1).toLowerCase();
     const fields = grab ? ['Toggle'] : type === NodeType.EMITTER ? ['Red', 'Green', 'Blue', 'Exertion'] :
-        type === NodeType.SWIMMER || type === NodeType.JET ? ['Magnitude', 'Direction'] : ['Exertion'];
+        type === NodeType.SWIMMER || type === NodeType.JET || type === NodeType.FOOT ? ['Magnitude', 'Direction'] : ['Exertion'];
     return { grab, type, width: 'NEURAL_OUTPUTS_PER_' + role, labels: [],
         makeLabels: i => fields.map(field => name + ' @P' + i + ' ' + field) };
 });
@@ -214,7 +214,8 @@ export class Brain {
                               (numJetNodes * config.NEURAL_OUTPUTS_PER_JET) +
                               (numPotentialGrabberPoints * config.NEURAL_OUTPUTS_PER_GRABBER_TOGGLE) +
                               (numAttractorPoints * config.NEURAL_OUTPUTS_PER_ATTRACTOR) +
-                              (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR);
+                              (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR) +
+                              ((softBody.numFootNodes || 0) * config.NEURAL_OUTPUTS_PER_FOOT);
         if (config.CONTRACTILE_SPRINGS && softBody.muscles) nd.outputVectorSize += 2 * softBody.muscles.length;
         if (hasMotionFeedback()) {
             if (config.EVOLUTION_RULES >= BODY_MAP_RULES) {
@@ -774,7 +775,7 @@ export class Brain {
                     }
                     p.currentExertionLevel = drive * sigmoid(sampleAction(nd, start + 6, labels[3], body, keys));
                     if (commands) commands[start / 2 + 3] = p.currentExertionLevel;
-                } else if (type === NodeType.SWIMMER || type === NodeType.JET) {
+                } else if (type === NodeType.SWIMMER || type === NodeType.JET || type === NodeType.FOOT) {
                     const magnitude = sampleAction(nd, start, labels[0], body, keys);
                     const direction = sampleAction(nd, start + 2, labels[1], body, keys);
                     const angle = direction + (hasOrganSenses() ? this.heading : 0);
@@ -786,7 +787,9 @@ export class Brain {
                         commands[start / 2] = idle ? 0 : p.currentExertionLevel * Math.cos(direction);
                         commands[start / 2 + 1] = idle ? 0 : p.currentExertionLevel * Math.sin(direction);
                     }
-                    if (type === NodeType.SWIMMER) {
+                    if (type === NodeType.FOOT) {
+                        p.footActuation.angle = angle;
+                    } else if (type === NodeType.SWIMMER) {
                         if (!p.swimmerActuation) p.swimmerActuation = { magnitude: 0, angle: 0 };
                         p.swimmerActuation.magnitude = p.currentExertionLevel * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
                         p.swimmerActuation.angle = angle;
@@ -948,7 +951,7 @@ export class Brain {
                     for (const detail of nd.currentFrameActionDetails) {
                         if (detail.sampledAction > 0) continue;
                         const key = keys[detail.outputIndex];
-                        if (key.endsWith('/JET/0') || key.endsWith('/SWIMMER/0')) {
+                        if (key.endsWith('/JET/0') || key.endsWith('/SWIMMER/0') || key.endsWith('/FOOT/0')) {
                             actionDetails[detail.outputIndex / 2 + 1] = null;
                             samples = actionDetails;
                         }

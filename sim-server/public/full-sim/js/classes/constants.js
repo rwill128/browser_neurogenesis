@@ -8,7 +8,8 @@ export const NodeType = {
     EYE: 6,      // New: For particle detection
     JET: 7,       // New: For fluid propulsion
     ATTRACTOR: 8,
-    REPULSOR: 9
+    REPULSOR: 9,
+    FOOT: 10
     // Old types like NEUTRAL, FLOATING, FIXED_ROOT, EMITTER_SWIMMER are removed
 };
 
@@ -63,4 +64,4 @@ export const MovementType = {
     FIXED: 0,    // Fixed in place, does not interact with fluid velocity but can affect it (if Swimmer)
     FLOATING: 1, // Pushed by fluid, cannot be a Swimmer
     NEUTRAL: 2   // Standard soft body physics, only interacts with fluid if Swimmer (by pushing it)
-}; 
+};

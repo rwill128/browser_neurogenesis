@@ -5,7 +5,7 @@ import { readSevers, snapshotSevers } from './severView.mjs';
 import { LINK_RULES, MOUTH_LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { LINK_BYTES, validLinkPlane, writeLink, writeLinkMouth, readLinkMarks } from './linkPacket.mjs';
 import { startMaps } from './mapCompute.mjs';
-import { plantedFoot } from '../full-sim/js/engine/land.mjs';
+import { FOOT_RULES, plantedFoot } from '../full-sim/js/engine/land.mjs';
 import { viewLand } from './tidelands.mjs';
 import { bodyCellLimit, hasShelves } from './dimensions.mjs';
 import { checkWearDetail } from './renewalView.mjs';
@@ -95,13 +95,12 @@ import { BITE_PRESSURE_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { CONTACT_TICKS, snapshotBiteFlow, startBiteFlow, validBiteChips, validShellContact, validSide } from './biteFlow.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { packNutrientSites } from './nutrientSites.mjs';
-import { nodeNames } from './tissues.mjs';
 import { hasUnequalBrace } from './braceView.mjs';
 import { hasJoinedBuilds } from './buildConnections.mjs';
 import { cycleActivity, buildActivity } from './growthSites.mjs';
 import { changedCommand, hasMultipleSenses, inheritedCommand, mapDecisions, MAP_CHANGE_MIN } from './responses.mjs';
 import { backcrossChild } from './kinship.mjs';
-import { POINT, MOTE, FOOD, BodyView, RecordedBody, readPoint, readDrift, readCoating, readSpring } from './displayGeometry.mjs';
+import { POINT, MOTE, FOOD, BodyView, RecordedBody, packFoot, validFoot, checkFootDetail, readPoint, readDrift, readCoating, readSpring } from './displayGeometry.mjs';
 import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
 import { REMNANT_RULES, packRemnant, readRemnants } from './remnantView.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
@@ -346,9 +345,11 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta, fra
     edges+=m;
   }
   if(cells!==counts.points || edges!==counts.springs) throw new Error('Invalid recording geometry.');
+  const types = 1 + (meta?.rules >= FOOT_RULES ? NodeType.FOOT : NodeType.REPULSOR);
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
-       !validCellFlags(points[i+3], nodeNames.length, meta?.rules, meta?.frameSites === true) ||
+       !validCellFlags(points[i+3], types, meta?.rules, meta?.frameSites === true) ||
+       ((points[i+3] >> 2) === NodeType.FOOT && !validFoot(points[i+4], points[i+5])) ||
        (dyeLoad?.[i / POINT] && !dyeTarget(points[i+3] >> 2)) ||
        ((points[i+3] >> 2) === NodeType.PREDATOR && !validFangScalar(points[i+5], meta?.rules)))
       throw new Error('Invalid cell in recording.');
@@ -685,7 +686,10 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       // The two motor scalars carry the signed impulse offered to the
       // water. No extra per-cell bytes. Only a selected body needs its
       // requested exertion and the distinction between idle and unsampled.
-      if (type === 5 || type === 7) {
+      if (type === NodeType.FOOT) {
+        points[k++] = p.footActuation.angle;
+        points[k++] = packFoot(p);
+      } else if (type === 5 || type === 7) {
         const flow = motorFlow(p);
         if (flow) motorStep = true;
         points[k++] = flow?.x ?? 0;
@@ -1616,6 +1620,7 @@ export function validCoatDetail(rules, body, data, hasPlane = true) {
 export function applyViewDetail(view, detail) {
   const b = detail && view.living.get(detail.id);
   if (detail) {
+    checkFootDetail(view, b, detail.development);
     checkFlexionDetail(view, b, detail.development?.flexion);
     checkTipDetail(view,b,detail.development?.sites);
     checkMountDetail(view,b,detail.development?.sites);

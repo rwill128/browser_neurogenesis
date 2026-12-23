@@ -42,7 +42,7 @@ import { inspectRates } from './siteRates.mjs';
 import { inspectSites, sitePanel, siteColor, selectSite } from './growthSites.mjs';
 import { inspectResponses, mapDecisions } from './responses.mjs';
 import { inspectBend, inspectJoints } from './jointAngle.mjs';
-import { inspectMotors, inspectMotion } from './motorView.mjs';
+import { inspectFeet, inspectMotors, inspectMotion } from './motorView.mjs';
 import { inspectMotorReach } from './motorReach.mjs';
 import { inspectMemory } from './neuralView.mjs';
 import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
@@ -252,6 +252,9 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
         : null,
     ]),
     motors: inspectMotors(body, fluid),
+    ...((body.numFootNodes || body.energyCostFromFootNodes > 0) && {
+      feet: inspectFeet(body, fluid), footCost: body.energyCostFromFootNodes ?? 0,
+    }),
     ...(motorReach && { motorReach }),
     ...(body.waterCoupling !== undefined ? { motion: inspectMotion(body) } : {}),
     muscles: inspectMuscles(body),
@@ -502,7 +505,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
     const nodes = points
       .map(([x, y, r, role], i) => {
         const picked = ages && pin && (feedingCell === i+1 || joint?.living === i || data.memory?.some(c => c.index === i && c.key === pin) ||
-          data.motors?.some(c => c.index === i && c.key === pin));
+          data.motors?.some(c => c.index === i && c.key === pin) || data.feet?.some(c => c.index === i && c.key === pin));
         const traced = ages && tracked?.cells.includes(i);
         const marker = traced ? `<circle r="${r * 1.79}" fill="none" stroke="${siteColor(tracked, i)}" stroke-width=".7"/>` : picked ? `<circle r="${r * 1.7}" fill="none" stroke="#fff7cf" stroke-width=".65"/>` : '';
         const locus = !ages && position?.index === i && position.role === role

@@ -67,6 +67,7 @@ import { validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
 import { Founder } from './founders.mjs';
 
 export { dormantFrame } from './dormant-frame.mjs';
@@ -579,6 +580,11 @@ function decode(bytes, state, kind, rules) {
   let hasKin = rules === undefined ? undefined : rules >= KIN_RULES;
   let hasCoatTarget = rules === undefined ? undefined : rules >= LOCAL_COAT_RULES;
   let hasRenewalBias = rules === undefined ? undefined : rules >= LOCAL_RENEWAL_RULES;
+  // Headerless seeds and donor frames can wake in another world's context.
+  // The calling checkpoint already enforced its own version on import.
+  const lastRole = rules < FOOT_RULES ? NodeType.REPULSOR : NodeType.FOOT;
+  const role = value => Number.isInteger(value) && value >= 0 && value <= lastRole;
+  let pads;
   function read(depth, inputMatrix = false, inputRow = false) {
     check(depth <= MAX_DEPTH);
     const tag = byte();
@@ -815,6 +821,11 @@ function decode(bytes, state, kind, rules) {
       const advanced = fields.includes('deferredRole');
       if (advanced) check(kind === BODY && !(rules < INDEPENDENT_BUD_RULES));
       if (renewalPoint || advanced) check(proto === MassPoint.prototype);
+      if (fields.includes('footActuation')) check(kind === BODY && proto === MassPoint.prototype);
+      if (fields.includes('numFootNodes') || fields.includes('energyCostFromFootNodes'))
+        check(kind === BODY && !(rules < FOOT_RULES) && (proto === SoftBody.prototype || proto === Founder.prototype));
+      const weightedRole = fields.includes('nodeType') && fields.includes('weight');
+      const weightedPair = fields.includes('nodeTypeA') || fields.includes('nodeTypeB');
       const late = fields.includes('latePolicy'), lateAge = fields.includes('latePolicyAge');
       if (late || lateAge) check(kind === BODY && !(rules < LATE_POLICY_RULES));
       // The mouth forecast also calls its starting balance 'opening'.
@@ -823,7 +834,7 @@ function decode(bytes, state, kind, rules) {
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, link, weapon, venomPoint, reacted, reservoir, nectar };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, link, weapon, venomPoint, reacted, reservoir, nectar, weightedRole, weightedPair };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -860,11 +871,23 @@ function decode(bytes, state, kind, rules) {
     refs.push(v);
     if (kind === BODY && proto === MassPoint.prototype) {
       readPointFields(v, fields, () => read(depth + 1), rules);
+      // Older auxiliary point records can be sparse. An actual cell or
+      // a positioned bud must always have a role.
+      if (v.nodeType !== undefined || v.pos !== undefined) check(role(v.nodeType));
+      const pad = v.footActuation;
+      if (pad != null) {
+        // Two feet can share an inherited rhythm, never the mutable push.
+        pads ??= new Set();
+        check(v.nodeType === NodeType.FOOT && !pads.has(pad) &&
+          Object.getPrototypeOf(pad) === Object.prototype && Object.keys(pad).length === 2 &&
+          Number.isFinite(pad.angle) && fraction(pad.magnitude));
+        pads.add(pad);
+      }
       if (schema.defensePoint) for (const key of FANG_POINT_FIELDS)
         if (fields.includes(key)) check(v[key] !== undefined);
       if (schema.reservoir) check(v.dyeStock !== undefined && (!fields.includes('dyeRepair') || v.dyeRepair !== undefined));
-      if (schema.advanced) check(Number.isInteger(v.deferredRole) && v.deferredRole >= 0 &&
-        v.deferredRole <= NodeType.REPULSOR && typeof v.policyOrigin === 'string' && v.policyOrigin.startsWith('dev/'));
+      if (schema.advanced) check(role(v.deferredRole) &&
+        typeof v.policyOrigin === 'string' && v.policyOrigin.startsWith('dev/'));
     } else for (const field of fields) {
       if (external(proto, field)) {
         const link = byte();
@@ -877,6 +900,8 @@ function decode(bytes, state, kind, rules) {
         v[field] = read(depth + 1, packWeights && field === 'weightsIH');
       }
     }
+    if (schema.weightedRole) check(role(v.nodeType));
+    if (schema.weightedPair) check(role(v.nodeTypeA) && role(v.nodeTypeB));
     if (schema.link) {
       check(validLinkGenes(v) && (v.coat === undefined || fraction(v.coat, v.armor)) &&
         (v.venomStock === undefined || fraction(v.venomStock, v.venom)) &&
@@ -938,7 +963,7 @@ function decode(bytes, state, kind, rules) {
     const loci = new Map();
     const embryo = kind === BODY && root.id === -1;
     for (const p of plan) {
-      check(weaponPlans.delete(p));
+      check(weaponPlans.delete(p) && role(p.nodeType));
       if (hasRenewalBias) check(p.policyLocus == null ? embryo :
         typeof p.policyLocus === 'string' && p.policyLocus.startsWith('locus/') && !loci.has(p.policyLocus));
       if (p.policyLocus != null) loci.set(p.policyLocus, p);
@@ -1144,7 +1169,7 @@ function restoreLatePolicy(b, state, rules) {
   const t = policy.template;
   // A dormant seed wakes from its own frame without a world header. As for
   // a live policy, the retraction gene dates the return of fang motor rows.
-  const version = rules ?? (Array.isArray(t.inputs) && t.inputs.some(key =>
+  const version = rules ?? (b.numFootNodes !== undefined ? FOOT_RULES : Array.isArray(t.inputs) && t.inputs.some(key =>
     typeof key === 'string' && key.endsWith('/' + MOTOR_DEPTH_LABEL)) ? DEPTH_DRIVE_RULES :
     b.surfaceGenes?.retraction !== undefined ? FANG_CONTROL_RULES : LATE_POLICY_RULES);
   check(Object.getPrototypeOf(t) === Object.prototype && Object.keys(t).every(k => policyFields.has(k)) &&
@@ -1169,6 +1194,17 @@ export function decodeBody(bytes, state, rules) {
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
   const cells = bodyCellLimit(rules);
   check(b.massPoints.length <= cells && (b.blueprintPoints?.length ?? 0) <= cells);
+  if (rules >= FOOT_RULES || b.numFootNodes !== undefined || b.energyCostFromFootNodes !== undefined) {
+    let feet = 0;
+    for (const p of b.massPoints) if (p?.nodeType === NodeType.FOOT) {
+      feet++;
+      check(p.footActuation != null && fraction(p.currentExertionLevel));
+      if (b.id < 0) check(!p.footActuation.magnitude && !p.footActuation.angle && !p.currentExertionLevel);
+    }
+    check(b.numFootNodes === feet);
+    const cost = b.energyCostFromFootNodes;
+    if (cost !== undefined) check(Number.isFinite(cost) && cost >= 0 && (!cost || b.id >= 0));
+  }
   checkTemporalPlan(b.temporalGene, rules);
   check(validFrame(b, rules) && validFlexion(b, rules));
   check(validAxis(b, rules));

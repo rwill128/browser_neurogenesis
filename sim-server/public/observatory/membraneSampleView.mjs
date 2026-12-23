@@ -1,3 +1,4 @@
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
 import { POLARITY_RULES, TRACE_RULES, traceResponse } from '../full-sim/js/classes/foodScent.mjs';
 import { traceHalfLife } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { arc, percent, placement, signal, validChanges, validSites } from './traceSiteView.mjs';
@@ -58,6 +59,7 @@ export function membraneSignals(data, rules, tick, id, previous) {
     const [type, x, y, r, response, nutrient, depth] = cell;
     if (!(Number.isInteger(type) && nodeNames[type] && Number.isFinite(x) && Number.isFinite(y) &&
           Number.isFinite(r) && r > 0)) return;
+    if (type === NodeType.FOOT && rules < FOOT_RULES) return;
     if (type === NodeType.EYE) {
       if (response !== null || nutrient !== null || depth !== null) return;
     } else {

@@ -239,3 +239,14 @@ test('tract size cannot shift mutation, placement, controller choice or other gr
   assert.deepEqual(sequence(f.fertilize(id, tick), 12), [...first, ...next]);
   assert.deepEqual(sequence(at(id, tick)), a);
 });
+
+test('either parent may supply a foot at a disputed locus in a tidal cross',()=>{
+  const child={id:369,parentBodyId:316,pollenParentId:317,blueprintPoints:[{policyLocus:'locus/10/2'}]};
+  for(const choices of [[0,10,2],[0,2,10]]){
+    child.alleleSource={frame:316,loci:['locus/10/2'],choices};
+    assert.equal(validSource(child,197),false);
+    assert.equal(validSource(child,198),true);
+    choices[1]=11;
+    assert.equal(validSource(child,198),false);
+  }
+});

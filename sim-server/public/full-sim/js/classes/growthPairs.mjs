@@ -1,12 +1,27 @@
-// An ordinary profile has every unordered pair of the ten cell types.
-// Keep just the 55 numbers in that order until a caller needs to edit
-// them. Each profile owns its weights, including after a birth or load.
+import { FOOT_RULES } from '../engine/land.mjs';
+import { NodeType } from './constants.js';
+
+// Both growth and functional mutation draw from this pool. Do not let
+// additions to the role enum alter the probabilities or old random stream.
+const marine = Object.freeze(Array.from({length: NodeType.REPULSOR + 1}, (_,i)=>i));
+const tidal = Object.freeze([...marine, NodeType.FOOT]);
+export function growthNodeTypes(config) {
+  return config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES ? tidal : marine;
+}
+
+// Keep one number per unordered pair. Infer the schema from the profile
+// itself, since detached seeds or saved bodies can outlive their world.
 const field = 'anchorEdgeNodePairWeights';
 const data = new WeakMap();
-const order = [];
-for (let a = 0; a < 10; a++) for (let b = a; b < 10; b++) order.push({ nodeTypeA: a, nodeTypeB: b });
+const orders = new Map();
+for (const pool of [marine, tidal]) {
+  const pairs = [];
+  for (const a of pool) for (const b of pool) if (a <= b) pairs.push({ nodeTypeA: a, nodeTypeB: b });
+  orders.set(pairs.length, pairs);
+}
 
 function expand(values) {
+  const order = orders.get(values.length);
   const out = new Array(order.length);
   for (let i = 0; i < order.length; i++) {
     const { nodeTypeA, nodeTypeB } = order[i];
@@ -45,11 +60,11 @@ function packed(profile) {
 }
 
 // Only the weights are private to each profile. The codec can walk the
-// canonical order directly without allocating a list and 55 temporary rows.
+// canonical order directly without allocating temporary rows.
 export function writePackedPairs(profile, write, depth) {
   const values = packed(profile);
   if (!values) return false;
-  write(order, values, depth);
+  write(orders.get(values.length), values, depth);
   return true;
 }
 
@@ -75,7 +90,9 @@ function pack(profile, shared) {
   )
     return profile;
   const entries = profile[field];
-  if (!Array.isArray(entries) || entries.length !== order.length || shared?.has(entries)) return profile;
+  if (!Array.isArray(entries) || shared?.has(entries)) return profile;
+  const order = orders.get(entries.length);
+  if (!order) return profile;
   const values = new Array(order.length);
   for (let k = 0; k < order.length; k++) {
     const { nodeTypeA: a, nodeTypeB: b } = order[k];

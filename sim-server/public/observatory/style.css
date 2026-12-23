@@ -4427,7 +4427,7 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #shoreLife b { color: var(--ink); font-weight: 600; }
 #shoreLife [data-zone="shore"] { color: #86e3cf; }
 #shoreLife [data-zone="land"], small.footing { color: #ebcb99; }
-#shoreLife [data-zone="planted"] {
+#shoreLife :is([data-zone="planted"], [data-zone="pushing"]) {
   width: 100%;
   margin-top: 5px;
   background: #192b32;
@@ -4435,7 +4435,12 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
   justify-content: start;
   padding-inline: 10px;
 }
-#shoreLife [data-zone="planted"] b { margin-left: auto; }
+#shoreLife [data-zone="pushing"] { color: #ffbf69; background: #33271f; }
+#shoreLife :is([data-zone="planted"], [data-zone="pushing"]) b { margin-left: auto; }
 #shoreLife svg { width: 15px; height: 15px; }
 #shoreLife button:disabled { opacity: .58; cursor: default; }
 #shoreLife button:enabled:hover { background: #224055; }
+#footForces { width: 100%; background: #14202d; border-radius: 9px; padding: 5px; text-align: left; }
+#footForces .motor-sample strong, #footForces .motor-sample span:first-child { color: #ffbf69; }
+#footForces .motor-sample svg { stroke: #ffbf69; }
+#footForces small { display: block; padding: 3px 6px; line-height: 1.4; }

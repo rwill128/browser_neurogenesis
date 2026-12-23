@@ -1,5 +1,7 @@
 import { expressOrgan, rowOf } from './organPattern.mjs';
-import { NodeType } from '../classes/constants.js';
+import { NodeType, MovementType } from '../classes/constants.js';
+import { growthNodeTypes } from '../classes/growthPairs.mjs';
+import config from '../config.js';
 
 /**
  * Reflexes for uninnervated swimmers. Stroke direction comes from the physical
@@ -41,8 +43,9 @@ export function varyAnatomy(body, rate, allowLeaves = false) {
   const links = body.blueprintSprings;
   if (Math.random() < Math.min(0.8, rate * 0.35)) {
     const p = points[Math.floor(Math.random() * points.length)];
-    const types = Object.values(NodeType).filter((type) => type !== p.nodeType);
+    const types = growthNodeTypes(config).filter((type) => type !== p.nodeType);
     p.nodeType = types[Math.floor(Math.random() * types.length)];
+    if (p.nodeType === NodeType.FOOT) p.movementType = MovementType.NEUTRAL;
     p.neuronDataBlueprint = p.nodeType === NodeType.NEURON ? { hiddenLayerSize: 8 } : null;
     if (p.organRepeat) {
       for (const other of points) {

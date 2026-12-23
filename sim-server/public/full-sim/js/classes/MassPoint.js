@@ -44,7 +44,7 @@ const optional = new Set([
     // A late bud or a charged gland keeps the ordinary point layout.
     'deferredRole', 'dyeStock', 'dyeRepair', 'dyeBlend',
     // Keep optional contact slots in wire order. Omit unused slots.
-    'embedded', 'nectar',
+    'embedded', 'nectar', 'footActuation',
 ]);
 
 // Reserve one layout for advanced buds and cells with reduced power.

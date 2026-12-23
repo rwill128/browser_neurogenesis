@@ -4,7 +4,7 @@ import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
 import { refreshFlexion } from './flexionView.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
-import { shoreGroups, placeName } from './shoreLife.mjs';
+import { watchShore, placeName, supportsFeet } from './shoreLife.mjs';
 import { hasShelves } from './dimensions.mjs';
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
 import { currentPartnerPair, receivesFromLinkedSuppliers } from './gripNetwork.mjs';
@@ -532,6 +532,7 @@ export function mountViewer(source) {
         !pinnedFeeder(world, selected, pinnedPart) &&
         !pinnedCoatCell(world, selected, pinnedPart) &&
         !pinnedSegment(selected, pinnedPart) &&
+        !world.development?.feet?.some(c => c.key === pinnedPart) &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
@@ -779,7 +780,7 @@ export function mountViewer(source) {
       // Endpoint identities survive the loss of cells elsewhere in the body.
       if (pinnedPart) {
         following = true;
-        if (b.dataset.feed || b.dataset.coatCell || b.dataset.segment) showLayer(0);
+        if (b.dataset.feed || b.dataset.coatCell || b.dataset.segment || b.closest('#footForces')) showLayer(0);
         camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
@@ -975,6 +976,10 @@ export function mountViewer(source) {
         if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
           pendingSignal = {id:target.id, meals:true};
         else if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => p.value === 'hasFoot' || p.value === 'footPush')) {
+          showLayer(0);
+          camera.focus(target, 'part');
+        }
         else if (selectors.some(p => filterChoices.some(([key]) => key === p.value)))
           pendingSignal = {id:target.id, panel:'filterFeeding'};
         else if (selectors.some(p => parentGripKeys.has(p.value)))
@@ -1314,13 +1319,12 @@ export function mountViewer(source) {
     const { zone } = button.dataset;
     button.onclick = () => {
       if (!world?.fluid.land) return;
-      const candidates = shoreGroups(world)[zone];
-      if (!candidates.length) return;
-      const i = candidates.findIndex(b => b.id === lastSeen[zone]);
-      const next = candidates[(i + 1) % candidates.length];
+      const next = watchShore(world,zone,lastSeen[zone]);
+      if (!next) return;
       lastSeen[zone] = next.id;
       showLayer(0);
       select(next, true);
+      if (zone === 'pushing') camera.focus(next, 'part');
     };
   }
   const encounters = biteFinder($('watchBite'), {
@@ -1447,7 +1451,7 @@ export function mountViewer(source) {
   const descriptions = {
     basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
     archipelago: 'Rocky coves shelter some shoals. Open channels cross deep water between feeding grounds. Ridges rise and sink over generations.',
-    tidelands: 'Swim through channels or crawl ashore. Grippers can plant on dry ground and muscles can pull. Coating limits water loss. Plankton grows in the sea.',
+    tidelands: 'Swim through channels or crawl ashore. Feet push against the ground. Grippers hold while muscles pull. Coating limits water loss. Plankton grows in the sea.',
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };
@@ -1577,6 +1581,7 @@ export function mountViewer(source) {
   $('guideAngle').onclick = setupAngleReplay($('angleReplay'),syncClock);
   $('guide').onclick = () => {
     $('shoreGuide').hidden = !world?.fluid.land;
+    $('footGuide').hidden = !supportsFeet(world);
     $('touchGuide').hidden = !(world?.rules >= TOUCH_RULES && usesRhythm(world?.controller));
     $('adaptiveGuide').hidden = world?.controller !== 'adaptive';
     $('geneticGuide').hidden = world?.controller !== 'genetic';
@@ -2205,7 +2210,8 @@ export function mountViewer(source) {
         lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData ||
-        next.hasFlexion !== world.hasFlexion || next.hasLinkMouth !== world.hasLinkMouth) {
+        next.hasFlexion !== world.hasFlexion || next.hasLinkMouth !== world.hasLinkMouth ||
+        supportsFeet(world) !== supportsFeet(next)) {
       controllerOption = controller;
       $('controllerLabel').textContent = controllerNames[controller];
       $('controllerLabel').hidden = controller === 'neural';
@@ -2266,6 +2272,7 @@ export function mountViewer(source) {
         ['armBuds', next.hasArmBuds ?? next.rules >= BUD_RULES],
         ['pastLifespan', renewal],
         ['oppositeTouch', touch],
+        ['hasFoot', supportsFeet(next)], ['footPush', supportsFeet(next)],
         ['extraRenewal', localRenewal],
         ['advancedBud', advancedBuds],
         ['tipSupport', tipSupports],

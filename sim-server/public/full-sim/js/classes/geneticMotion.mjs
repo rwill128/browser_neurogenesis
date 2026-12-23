@@ -76,7 +76,7 @@ export function motorOffset(point, gene) {
 function touching(p, tick, fluid, ground) {
   // An open pad can feel the ground before choosing whether to close.
   return p.reefContact || p.feedingContact || p.impactLoad !== undefined ||
-    (p.canBeGrabber && (ground ?? groundAt(fluid, p.pos.x, p.pos.y)) > 0) ||
+    ((p.canBeGrabber || p.nodeType === N.FOOT) && (ground ?? groundAt(fluid, p.pos.x, p.pos.y)) > 0) ||
     (p.shellHit !== undefined && tick >= p.shellHit && tick - p.shellHit <= 1);
 }
 
@@ -88,7 +88,7 @@ function ready(p, channel) {
 }
 function canDrive(p) {
   const type = p.nodeType;
-  return type === N.SWIMMER || type === N.JET || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR ||
+  return type === N.SWIMMER || type === N.JET || type === N.FOOT || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR ||
     (type === N.PREDATOR && !p.thorn && config.EVOLUTION_RULES >= FANG_CONTROL_RULES);
 }
 
@@ -102,7 +102,7 @@ export function scheduleMotor(body, p, plan) {
   }
   if (canDrive(p) && body._shouldEvaluatePointActuation(p, 'node')) {
     plan.fresh = true;
-    if (p.nodeType === N.SWIMMER || p.nodeType === N.JET) plan.turning = true;
+    if (p.nodeType === N.SWIMMER || p.nodeType === N.JET || p.nodeType === N.FOOT) plan.turning = true;
   }
   if (p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber')) plan.fresh = true;
 }
@@ -128,7 +128,7 @@ function correction(body, phase, signal, direction, tick, scan, fluid, plan, cel
     if (p.canBeGrabber && ready(p, 'grabber')) fresh = true;
     if (canDrive(p) && ready(p, 'node')) {
       fresh = true;
-      if (p.nodeType === N.SWIMMER || p.nodeType === N.JET) turning = true;
+      if (p.nodeType === N.SWIMMER || p.nodeType === N.JET || p.nodeType === N.FOOT) turning = true;
     }
   }
   const supply = impaired ? circuitSupply(body) : null;
@@ -185,7 +185,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     const type = p.nodeType;
-    const thrust = type === N.SWIMMER || type === N.JET;
+    const thrust = type === N.SWIMMER || type === N.JET || type === N.FOOT;
     const issue = plan ? p.__actuationEvaluatedThisTick & NODE_EVALUATED : canDrive(p) && body._shouldEvaluatePointActuation(p, 'node');
     const grip = plan ? p.__actuationEvaluatedThisTick & GRIP_EVALUATED : p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber');
     if (!issue && !grip) continue;
@@ -261,7 +261,9 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         noteTouch(p, tick, rhythm + depth + sight, g.touch, touch, effort);
         body.spatialGrid?.observeMotorContact?.(body, p, rhythm + depth + sight, g.touch, touch, effort);
       }
-      if (type === N.SWIMMER) {
+      if (type === N.FOOT) {
+        p.footActuation.angle = command;
+      } else if (type === N.SWIMMER) {
         p.swimmerActuation.angle = command;
         p.swimmerActuation.magnitude = effort * config.MAX_SWIMMER_OUTPUT_MAGNITUDE;
       } else {

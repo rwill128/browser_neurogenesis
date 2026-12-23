@@ -46,7 +46,7 @@ fringeLabels[FRINGE_SLOT] = FRINGE_LABEL;
 // Jet and swimmer cells have neither a retina nor food uptake. Their
 // previously unused proximity column now measures the local seabed.
 export const MOTOR_DEPTH_LABEL = 'Local depth';
-const motor = type => type === NodeType.JET || type === NodeType.SWIMMER;
+const motor = type => type === NodeType.JET || type === NodeType.SWIMMER || type === NodeType.FOOT;
 const motorLabels = changeLabels.slice();
 motorLabels[UPTAKE_SLOT] = MOTOR_DEPTH_LABEL;
 export function organLabels(point, rules) {
@@ -249,7 +249,7 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
     // A tooth can reach the coating before the solid cores collide. Hold
     // the local touch through the following step whichever animal ran first.
     const touched = point.shellHit !== undefined && surfaceTick >= point.shellHit && surfaceTick - point.shellHit <= 1;
-    const floor = point.canBeGrabber && groundAt(fluid, point.pos.x, point.pos.y) > 0;
+    const floor = (point.canBeGrabber || point.nodeType === NodeType.FOOT) && groundAt(fluid, point.pos.x, point.pos.y) > 0;
     out[offset + 6] = point.reefContact || feeding || load !== undefined || touched || floor ? 1 : 0;
     out[offset + 7] = Math.tanh((vx * cos + vy * sin) / scale);
     out[offset + 8] = Math.tanh((vy * cos - vx * sin) / scale);

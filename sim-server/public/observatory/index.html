@@ -327,7 +327,8 @@
                   <button type="button" data-zone="shore" title="Follow an organism in the surf or straddling the waterline">Shore<b></b></button>
                   <button type="button" data-zone="land" title="Follow an organism entirely on dry ground">Land<b></b></button>
                 </div>
-                <button type="button" data-zone="planted" title="Follow an organism gripping the ground"><i data-icon="follow"></i>Watch planted feet<b></b></button>
+                <button type="button" data-zone="pushing" hidden title="Follow an organism whose foot pushed against ground this tick"><i data-icon="follow"></i>Watch feet push<b></b></button>
+                <button type="button" data-zone="planted" title="Follow an organism gripping the ground"><i data-icon="follow"></i>Watch ground grips<b></b></button>
               </div>
               <details id="birthHistory" hidden>
                 <summary>Time to first child <small></small></summary>
@@ -1225,12 +1226,19 @@
       <h2>Field guide</h2>
       <div id="shoreGuide" hidden>
         <h3>How does a creature crawl ashore?</h3>
+        <p id="footGuide" hidden>
+          Choose Watch feet push in Ecosystem. An amber split pad is a foot.
+          Its arrow shows the push on the body. A foot needs ground to push
+          against and loses traction as it enters the sea. A foot with a
+          closed gripper cannot push until it lets go. Select a foot in
+          Organism to compare the effort it requested with the push it delivered.
+        </p>
         <p>
-          Choose Watch planted feet in Ecosystem. Three ivory pads light up where
+          Choose Watch ground grips in Ecosystem. Three ivory dots light up where
           a closed gripper touches ground. They brighten as the ground takes more
           of the load. Watch the coral links contract. A planted cell can hold
           one end while a muscle draws the other closer. A hard pull can make
-          the foot slip. A grip on a rock occupies that foot.
+          the grip slip. A gripper holding a rock cannot also grip the ground.
         </p>
         <p>
           Sea and Land count organisms with every cell in water or on dry ground.
@@ -1301,9 +1309,9 @@
       </p>
       <p id="touchGuide" hidden>
         Each cell can inherit its own reaction to touch. Pressure, contact with a rock or food,
-        and a recent hit to its coating can change its drive when it next samples. Two swimmers
+        and a recent hit to its coating can change its drive when it next samples. Two motors
         on one animal can respond in opposite ways. Use Find an organism → Opposite touch responses
-        and select a swimmer or jet to locate it. The signs show how contact changes drive.
+        and select a motor under Inherited rhythm to locate it. The signs show how contact changes drive.
         A motor can still stay idle if total drive is too low.
       </p>
       <p id="geneticGuide" hidden>
@@ -3370,6 +3378,7 @@
       <p>
         From rules 149, prolonged exposure to cyan weakens fangs, amber slows mouths,
         red suppresses photosynthesis and violet weakens swimmers, jets and muscles.
+        In Tidelands from rules 198, violet also weakens the push from feet.
         Blue speeds recovery. Green has no direct chemical effect. Any dense plume
         can obscure vision. An organism can suffer from its own dye. Resistance
         evolves separately for each color and costs energy in the tissue it protects.

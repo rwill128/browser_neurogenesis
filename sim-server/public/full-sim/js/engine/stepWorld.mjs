@@ -1043,6 +1043,8 @@ function accumulateRemovedBodyEnergy(state, body) {
   state.globalEnergyCosts.eaterNodes += body.energyCostFromEaterNodes || 0;
   state.globalEnergyCosts.predatorNodes += body.energyCostFromPredatorNodes || 0;
   state.globalEnergyCosts.neuronNodes += body.energyCostFromNeuronNodes || 0;
+  if (body.energyCostFromFootNodes) state.globalEnergyCosts.footNodes =
+    (state.globalEnergyCosts.footNodes || 0) + body.energyCostFromFootNodes;
   state.globalEnergyCosts.swimmerNodes += body.energyCostFromSwimmerNodes || 0;
   state.globalEnergyCosts.photosyntheticNodes += body.energyCostFromPhotosyntheticNodes || 0;
   state.globalEnergyCosts.grabbingNodes += body.energyCostFromGrabbingNodes || 0;

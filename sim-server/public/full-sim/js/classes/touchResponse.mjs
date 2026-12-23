@@ -26,14 +26,17 @@ export function mutateTouchBias(body, rate, draw) {
 export function oppositeMotors(body) {
   if (!body.motionGene) return false;
   const base = 2 * body.motionGene.touch - 1;
-  let jet = 0, swimmer = 0;
+  let jet = 0, swimmer = 0, foot = 0;
   for (const p of body.massPoints) {
-    if (p.detached || (p.nodeType !== N.SWIMMER && p.nodeType !== N.JET)) continue;
+    if (p.detached || (p.nodeType !== N.SWIMMER && p.nodeType !== N.JET && p.nodeType !== N.FOOT)) continue;
     const touch = expressedTouch(base, p.touchBias);
     if (!touch) continue;
     if (p.nodeType === N.JET) {
       if (touch * jet < 0) return true;
       jet = touch;
+    } else if (p.nodeType === N.FOOT) {
+      if (touch * foot < 0) return true;
+      foot = touch;
     } else {
       if (touch * swimmer < 0) return true;
       swimmer = touch;

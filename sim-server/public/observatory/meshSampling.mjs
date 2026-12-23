@@ -60,6 +60,12 @@ function commands(body, d, plan) {
   if (body.numSwimmerNodes || body.numJetNodes || plan.feet) {
     for (const p of body.massPoints) {
       if (plan.feet) d[j+19] = foot(p);
+      // Dry traction and aquatic exhaust are mutually exclusive. Reuse
+      // the same two command slots without scheduling any fluid wake.
+      if (p.nodeType === N.FOOT) {
+        d[j+10] = p.footActuation.magnitude;
+        d[j+11] = p.footActuation.angle;
+      }
       if (motor(p)) {
         const jet = p.nodeType === N.JET;
         d[j+10] = jet ? p.jetData.currentMagnitude : p.swimmerActuation?.magnitude ?? 0;
@@ -166,7 +172,7 @@ export class MeshBatch {
     let j = start + HEADER;
     for (const p of points) {
       if (p.isFixed || p.detached || !(p.invMass > 0)) return;
-      feet ||= !!p.canBeGrabber;
+      feet ||= !!p.canBeGrabber || p.nodeType === N.FOOT;
       d[j+19] = 0;
       d[j] = p.radius;
       d[j+1] = p.invMass;
@@ -282,6 +288,8 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
         p.mass !== v[k+8] || p.movementType !== v[k+10] || p.radius !== d[j] || p.invMass !== d[j+1] ||
         p.linkCount * 256 + p.rigidLinkCount !== d[j+6] || p.force.x !== 0 || p.force.y !== 0 ||
         p.planted !== undefined || (p.isGrabbing && p.isFixed) || p.detached || (p.nodeType ?? -1) !== d[j+9]) return false;
+    if (p.nodeType === N.FOOT &&
+        (p.footActuation.magnitude !== d[j+10] || p.footActuation.angle !== d[j+11])) return false;
     if (foot(p) !== d[j+19] || (d[j+19] && motor(p))) return false;
     if (hasMotor && motor(p)) {
       const jet = p.nodeType === N.JET;
@@ -392,6 +400,7 @@ function decode(d,start,n) {
       // Emission stays with the host's paid reservoir.
       nodeType:d[j+9] === N.EMITTER ? -1 : d[j+9],
     });
+    if (p.nodeType === N.FOOT) p.footActuation = {};
     if (p.nodeType === N.JET) { p.jetData = {}; body.numJetNodes++; }
     if (p.nodeType === N.SWIMMER) { p.swimmerActuation = {}; body.numSwimmerNodes++; }
     points.push(p);
@@ -473,6 +482,10 @@ export function sampleMeshes(field, job, stride, bodyStride) {
       p.force.x=p.force.y=0;
       p.isGrabbing = d[j+19] > 0;
       if (p.isGrabbing) p.localPower=d[j+19];
+      if (p.nodeType === N.FOOT) {
+        p.footActuation.magnitude=d[j+10];
+        p.footActuation.angle=d[j+11];
+      }
       if (motor(p)) {
         p.localPower=d[j+12];
         p.currentExertionLevel=d[j+13];

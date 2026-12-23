@@ -18,6 +18,7 @@ import { invest } from '../classes/investment.mjs';
 import { availableLocal, spendLocal } from './localEnergy.mjs';
 import { computeGrowthSizeCostMultiplier } from './growthControls.mjs';
 import { bodyCellLimit } from './bodyCapacity.mjs';
+import { FOOT_RULES } from './land.mjs';
 import { LINK_RULES, copyLinkGenes, linkCost } from './linkGenes.mjs';
 import { startRegeneration } from './maturation.mjs';
 import { blockedSpan } from './closingSpan.mjs';
@@ -232,7 +233,7 @@ export function tryRegeneration(body,config,reefs) {
 
 const positive = n => Number.isFinite(n) && n > 0;
 const site = s => typeof s === 'string' && s.length <= 216 && /^(locus|grown|dev)\//.test(s);
-function validRecipe(body,job,postnatalOrigin,traits) {
+function validRecipe(body,job,postnatalOrigin,traits,rules) {
   const plan = job.bud.recipe;
   if (!plan) return plan === undefined && !!template(body,job.b);
   if (template(body,job.b) || !Array.isArray(plan.traits) || plan.traits.length !== traits.length) return false;
@@ -249,7 +250,8 @@ function validRecipe(body,job,postnatalOrigin,traits) {
     (traits.length < motorTraits.length || validMotorGains(genes)) &&
     (traits !== kinTraits || typeof genes.spareKin === 'boolean') &&
     positive(plan.radius) && plan.radius <= 12 && positive(plan.mass) && plan.mass <= 2.5 &&
-    Number.isInteger(plan.nodeType) && plan.nodeType >= 0 && plan.nodeType <= NodeType.REPULSOR &&
+    Number.isInteger(plan.nodeType) && plan.nodeType >= 0 &&
+    plan.nodeType <= (rules < FOOT_RULES ? NodeType.REPULSOR : NodeType.FOOT) &&
     [0,1,2].includes(plan.movementType) && typeof plan.canBeGrabber === 'boolean' &&
     [0,1].includes(plan.eyeTargetType) && positive(plan.activationIntervalGene) &&
     positive(plan.predatorRadiusGene) && Array.isArray(plan.dyeColor) && plan.dyeColor.length === 3 &&
@@ -278,7 +280,7 @@ export function validRegeneration(body,rules,postnatalOrigin) {
         !(j.bud.axis === undefined || site(j.bud.axis) && j.bud.axis !== j.a && j.bud.axis !== j.b) ||
         !(Number.isFinite(j.bud.turn) &&
         Math.abs(j.bud.turn) <= 2*Math.PI && Number.isFinite(j.bud.jet) && j.bud.jet >= 0) ||
-        !validRecipe(body,j,postnatalOrigin,traits)) return false;
+        !validRecipe(body,j,postnatalOrigin,traits,rules)) return false;
     buds.add(j.b);
   }
   return true;

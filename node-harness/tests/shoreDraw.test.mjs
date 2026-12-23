@@ -73,7 +73,19 @@ test('Natural view follows the periodic beach, shows planted feet and leaves the
         const held = pixel(50,74);
         p.planted = false;
         draw(0, camera, false);
-        samples[renderer.backend] = { soil, wet, depth, noLandDepth, ocean, held, released:pixel(50,74) };
+        const released = pixel(50,74);
+        // A dedicated foot points along the push on the body. Effort
+        // alone cannot light the arrow, and the bearing can wrap.
+        Object.assign(p, { nodeType:10, currentExertionLevel:1, footActuation:{ angle:0, magnitude:0 } });
+        draw(0, camera, false);
+        const idle = pixel(82,50);
+        p.footActuation.magnitude=1;
+        draw(0, camera, false);
+        const east = pixel(82,50);
+        p.footActuation.angle=3*Math.PI;
+        draw(0, camera, false);
+        samples[renderer.backend] = { soil, wet, depth, noLandDepth, ocean, held, released,
+          idle, east, west:pixel(18,50), after:pixel(82,50) };
       }
       return samples;
     },
@@ -81,10 +93,12 @@ test('Natural view follows the periodic beach, shows planted feet and leaves the
   t.after(() => host.dispose());
   const samples = await host.intervene();
   assert.equal(Object.keys(samples).length, 2);
-  for (const [name, { soil, wet, depth, noLandDepth, ocean, held, released }] of Object.entries(samples)) {
+  for (const [name, { soil, wet, depth, noLandDepth, ocean, held, released, idle, east, west, after }] of Object.entries(samples)) {
     assert.ok(wet[2] > wet[0] && ocean[2] > ocean[0], name+' clear water');
     assert.ok(soil[0] > soil[2], name+' exposed sand');
     assert.deepEqual(depth, noLandDepth, name+' unchanged depth');
     assert.ok(held[0] > 220 && held[0] > released[0] + 35, name+' ivory pad');
+    assert.ok(east[0] > 215 && east[0] > idle[0] + 35, name+' east foot arrow');
+    assert.ok(west[0] > 215 && west[0] > after[0] + 35, name+' west foot arrow');
   }
 });

@@ -1,3 +1,54 @@
+// Draw only delivered ground force. A foot can command full effort while
+// submerged and still produce no arrow. Its bearing is in world space.
+export function footArrow(p, z) {
+  const a = p.footActuation;
+  if (!(a?.magnitude > 0) || !Number.isFinite(a.angle) || p.detached) return;
+  const unit = Math.min(1.3, Math.max(.62, .09 * z * p.radius)) / z;
+  const start = 1.05 * p.radius, length = unit * (8 + 15 * Math.sqrt(a.magnitude));
+  return { unit, start, length, angle:a.angle };
+}
+
+// A paired amber pad marks a motor even while it is resting. The three
+// ivory contact spots belong to a gripper, which can coexist with it.
+export function canvasFoot(ctx,p) {
+  const r=p.radius, a=p.footActuation;
+  ctx.save();
+  ctx.translate(p.pos.x,p.pos.y);
+  if (a?.magnitude>0) ctx.rotate(a.angle);
+  ctx.fillStyle='#622b1b';
+  ctx.beginPath();
+  ctx.arc(0,0,.71*r,0,2*Math.PI);
+  ctx.fill();
+  ctx.fillStyle=a?.magnitude>0?'#ffda78':'#ffac46';
+  for (const side of [-1,1]) {
+    ctx.beginPath();
+    ctx.ellipse(.02*r,.278*side*r,.54*r,.197*r,-.13*side,0,2*Math.PI);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function canvasFootArrow(ctx,p,{angle,start,length,unit}) {
+  ctx.save();
+  ctx.translate(p.pos.x,p.pos.y);
+  ctx.rotate(angle);
+  const end=start+length;
+  ctx.beginPath();
+  ctx.moveTo(start,0);
+  ctx.lineTo(end,0);
+  ctx.moveTo(end-5*unit,-5*unit);
+  ctx.lineTo(end,0);
+  ctx.lineTo(end-5*unit,5*unit);
+  ctx.lineJoin=ctx.lineCap='round';
+  ctx.strokeStyle='#081426';
+  ctx.lineWidth=4*unit;
+  ctx.stroke();
+  ctx.strokeStyle='#ffbc51';
+  ctx.lineWidth=2*unit;
+  ctx.stroke();
+  ctx.restore();
+}
+
 // One stationary, periodic map. Use the grounded fraction that governs
 // traction for the waterline, and actual elevation for the shaded relief.
 // The shader samples between cell centres on the same grid as the solver.

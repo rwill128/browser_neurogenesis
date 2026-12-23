@@ -1,4 +1,5 @@
 import { validLinkPlane } from './linkPacket.mjs';
+import { checkFootDetail } from './displayGeometry.mjs';
 import { checkWearDetail } from './renewalView.mjs';
 import { checkFlexionDetail } from './flexionView.mjs';
 import { checkGrowthVisits } from './growthRoute.mjs';
@@ -331,6 +332,7 @@ export async function openRecordings(files) {
               data.development,
           );
           const animal = view.living.get(id);
+          checkFootDetail(view, animal, data.development);
           check(validClaspDetail(view.rules,animal,data.development.claspSites));
           check(validCoatDetail(view.rules,animal,data.development.surface));
           check(validParentSurfaces(view,animal,data.development));

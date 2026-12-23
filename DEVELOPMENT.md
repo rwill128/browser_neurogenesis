@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## A foot can push against land
+
+[Checkpoint 482](docs/FEET.md) adds a foot cell to new Tidelands worlds on rules 198. Use **Ecosystem → Watch feet push** to follow the amber pads. [Replay seven animals from matched saves](docs/feet.html). #161 pushed into the sea. #183, a four-cell descendant, traveled 36.0 units across dry land and 2.5 with its foot force removed.
+
+In three 9,000-tick worlds, 155 of 780 descendants used feet. Only two moved a body span within four seconds with an unchanged set of cells on firm ground. Compare parent and offspring travel at matched ground contact, and check whether a successful trip improves feeding or reproduction.
+
 ## Steering at the edge of a shelf
 
 [Checkpoint 481](docs/DEPTH-SENSE.md) starts new worlds on rules 197. Genetic and adaptive rhythms can respond to a change in depth over time and a difference in depth across living cells. [Replay #423 and its offspring](docs/depth-return.html) from the same saved moments with and without gradient steering. #423 returned and reproduced only with the original settings among five continuations. Its steering response can be traced to founder #172. One child collected more light with that steering disabled.

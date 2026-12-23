@@ -13,6 +13,7 @@ export const nodeNames = [
   'Jet',
   'Attractor',
   'Repulsor',
+  'Foot',
 ];
 
 const colors = [
@@ -26,6 +27,7 @@ const colors = [
   '#779bff',
   '#f1b78d',
   '#d8def0',
+  '#ffac46',
 ];
 
 export function tissueColor(role) {

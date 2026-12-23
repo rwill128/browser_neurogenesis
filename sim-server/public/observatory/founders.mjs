@@ -11,6 +11,7 @@ import { MOTOR_GAIN_RULES, seedMotorGains } from '../full-sim/js/classes/motorGa
 import { KIN_RULES, seedKin } from '../full-sim/js/classes/kinGene.mjs';
 import config from '../full-sim/js/config.js';
 import { canAttach } from '../full-sim/js/engine/inheritedGeometry.mjs';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
 import {
   NodeType as N,
   MovementType as M,
@@ -176,13 +177,19 @@ export class Founder extends SoftBody {
     const uptake = [N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER, N.PREDATOR];
     const primary = patterned ? null : pick(uptake);
     const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET, N.EYE, ...uptake];
+    // On mixed land and water maps give a foot the same total weight
+    // as both water motors. Repeated rows draw once, including trunk
+    // and tip sites. No site, birthplace, muscle or rhythm is required.
+    const tidal = config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES;
+    if (tidal) organs.push(N.FOOT, N.FOOT);
     // Adaptive bodies have no reserved neural site. Neurons draw with
     // the same weight as emitters in the spare tissue pool, including
     // the axial site on a repeated frame. Older controllers keep their
     // original single neuron and consume no extra random draws.
     if (config.ADAPTIVE_RHYTHMS) organs.push(N.NEURON, N.NEURON);
     const first = config.ADAPTIVE_RHYTHMS ? pick(organs) : N.NEURON;
-    const roles = patterned ? null : [first, N.EYE, pick([N.SWIMMER, N.JET]), primary, rand() < 0.7 ? primary : pick(uptake)];
+    const motors = tidal ? [N.SWIMMER, N.JET, N.FOOT, N.FOOT] : [N.SWIMMER, N.JET];
+    const roles = patterned ? null : [first, N.EYE, pick(motors), primary, rand() < 0.7 ? primary : pick(uptake)];
     while (roles && roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
     const sites = mesh.sites;
@@ -209,7 +216,7 @@ export class Founder extends SoftBody {
               radius: size * (0.205 + rand() * 0.117),
               mass: 0.38 + rand() * 0.32,
             }),
-        movementType: nodeType === N.SWIMMER ? M.NEUTRAL : M.FLOATING,
+        movementType: nodeType === N.SWIMMER || nodeType === N.FOOT ? M.NEUTRAL : M.FLOATING,
         dyeColor: [...pigment],
         canBeGrabber: rand() < 0.16,
         neuronDataBlueprint: nodeType === N.NEURON ? { hiddenLayerSize: 7 + Math.floor(rand() * 10) } : null,

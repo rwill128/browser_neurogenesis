@@ -1,5 +1,6 @@
 import { WaterContact, waterSettings, publishContact, clipWake, rigidShare } from './waterContact.mjs';
-import { exposedRate, footing, submerged } from '../engine/footing.mjs';
+import { FOOT_RULES } from '../engine/land.mjs';
+import { exposedRate, footing, footStroke, submerged } from '../engine/footing.mjs';
 import { TOUCH_RULES } from './touchResponse.mjs';
 import { localPower, setLocalPower } from './tissuePower.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal, spendLocal, availableLocal, openLocal } from '../engine/localEnergy.mjs';
@@ -22,7 +23,7 @@ import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
 import { MOUNT_RULES } from '../engine/mountGene.mjs';
 import { RETURN_RULES, returnIndex } from '../engine/growthReturn.mjs';
 import { proposeStrokes } from '../engine/strokeField.mjs';
-import { compactGrowth, growthPairs, copyProfile } from './growthPairs.mjs';
+import { compactGrowth, growthPairs, copyProfile, growthNodeTypes } from './growthPairs.mjs';
 import { instructionGrowthChance, attempts, planGrowCopy, editProgram, varyAttempts, validPeriod, varyPeriods } from '../engine/developmentTiming.mjs';
 import { FAMILY_RULES, temporalUnits, initialGene, varyGene } from './temporal.mjs';
 import { contactCandidates } from './contactCandidates.mjs';
@@ -109,19 +110,6 @@ import {
 const nodeKeys = [];
 for (const type of Object.values(NodeType)) nodeKeys[type] = `node_${type}`;
 
-const DEFAULT_GROWTH_NODE_TYPES = [
-    NodeType.PREDATOR,
-    NodeType.EATER,
-    NodeType.PHOTOSYNTHETIC,
-    NodeType.NEURON,
-    NodeType.EMITTER,
-    NodeType.SWIMMER,
-    NodeType.EYE,
-    NodeType.JET,
-    NodeType.ATTRACTOR,
-    NodeType.REPULSOR
-];
-
 function reproductionTile(fluid, x, y) {
     return fluid.IX(Math.floor(x / fluid.scaleX), Math.floor(y / fluid.scaleY));
 }
@@ -129,7 +117,7 @@ function reproductionTile(fluid, x, y) {
 // Older archives coerced null to 0, favoring fangs even for an untargeted GROW.
 function growthTarget(value) {
     if (config.EVOLUTION_RULES >= 7) {
-        return DEFAULT_GROWTH_NODE_TYPES.includes(value) ? value : null;
+        return growthNodeTypes(config).includes(value) ? value : null;
     }
     return Number.isFinite(Number(value)) ? Math.floor(Number(value)) : null;
 }
@@ -154,7 +142,8 @@ function prepareGrowthMutation(genome) {
 function randomGrowthTarget() {
     if (Math.random() >= 0.5) return null;
     if (config.EVOLUTION_RULES >= 7) {
-        return DEFAULT_GROWTH_NODE_TYPES[Math.floor(Math.random() * DEFAULT_GROWTH_NODE_TYPES.length)];
+        const types = growthNodeTypes(config);
+        return types[Math.floor(Math.random() * types.length)];
     }
     return Math.floor(Math.random() * 11);
 }
@@ -297,6 +286,7 @@ export class SoftBody {
         this.numPotentialGrabberNodes = 0;
         this.numAttractorNodes = 0;
         this.numRepulsorNodes = 0;
+        if (config.EVOLUTION_RULES >= FOOT_RULES) this.numFootNodes = 0;
 
         this.failedReproductionCooldown = 0; // New: Cooldown after a failed reproduction attempt
         this.energyGainedFromPhotosynthesisThisTick = 0; // New: Photosynthesis gain in the current tick
@@ -1056,6 +1046,7 @@ export class SoftBody {
         switch (point?.nodeType) {
             case NodeType.EMITTER:
                 return Math.max(0.05, Number(config.ACTUATION_COOLDOWN_MULTIPLIER_EMITTER) || 1);
+            case NodeType.FOOT:
             case NodeType.SWIMMER:
                 return Math.max(0.05, Number(config.ACTUATION_COOLDOWN_MULTIPLIER_SWIMMER) || 1);
             case NodeType.EATER:
@@ -1172,10 +1163,11 @@ export class SoftBody {
 
     _createRandomGrowthEdgePairWeights() {
         const entries = [];
-        for (let i = 0; i < DEFAULT_GROWTH_NODE_TYPES.length; i++) {
-            const a = DEFAULT_GROWTH_NODE_TYPES[i];
-            for (let j = i; j < DEFAULT_GROWTH_NODE_TYPES.length; j++) {
-                const b = DEFAULT_GROWTH_NODE_TYPES[j];
+        const types = growthNodeTypes(config);
+        for (let i = 0; i < types.length; i++) {
+            const a = types[i];
+            for (let j = i; j < types.length; j++) {
+                const b = types[j];
                 entries.push({
                     nodeTypeA: a,
                     nodeTypeB: b,
@@ -1239,8 +1231,8 @@ export class SoftBody {
                 { count: 2, weight: randomWeight() },
                 { count: 3, weight: randomWeight() }
             ],
-            newNodeTypeWeights: DEFAULT_GROWTH_NODE_TYPES.map((nodeType) => ({ nodeType, weight: randomWeight() })),
-            anchorNodeTypeWeights: DEFAULT_GROWTH_NODE_TYPES.map((nodeType) => ({ nodeType, weight: randomWeight() })),
+            newNodeTypeWeights: growthNodeTypes(config).map((nodeType) => ({ nodeType, weight: randomWeight() })),
+            anchorNodeTypeWeights: growthNodeTypes(config).map((nodeType) => ({ nodeType, weight: randomWeight() })),
             anchorEdgeNodePairWeights: this._createRandomGrowthEdgePairWeights(),
             distanceRangeWeights: [
                 { key: 'near', min: config.GROWTH_DISTANCE_MIN, max: midStart, weight: randomWeight() },
@@ -1334,8 +1326,8 @@ export class SoftBody {
                 minEnergyRatioToGrow: config.GROWTH_MIN_ENERGY_RATIO_MIN,
                 growthCooldownTicks: config.GROWTH_COOLDOWN_MIN,
                 nodesPerGrowthWeights: [{ count: 1, weight: 1 }],
-                newNodeTypeWeights: DEFAULT_GROWTH_NODE_TYPES.map((nodeType) => ({ nodeType, weight: 1 })),
-                anchorNodeTypeWeights: DEFAULT_GROWTH_NODE_TYPES.map((nodeType) => ({ nodeType, weight: 1 })),
+                newNodeTypeWeights: growthNodeTypes(config).map((nodeType) => ({ nodeType, weight: 1 })),
+                anchorNodeTypeWeights: growthNodeTypes(config).map((nodeType) => ({ nodeType, weight: 1 })),
                 anchorEdgeNodePairWeights: this._createRandomGrowthEdgePairWeights(),
                 distanceRangeWeights: [{ key: 'near', min: config.GROWTH_DISTANCE_MIN, max: config.GROWTH_DISTANCE_MAX, weight: 1 }],
                 edgeTypeWeights: [{ type: 'soft', weight: 1 }],
@@ -1516,8 +1508,8 @@ export class SoftBody {
             };
 
             if (sanitized.nodesPerGrowthWeights.length === 0) sanitized.nodesPerGrowthWeights = [{ count: 1, weight: 1 }];
-            if (sanitized.newNodeTypeWeights.length === 0) sanitized.newNodeTypeWeights = DEFAULT_GROWTH_NODE_TYPES.map((nodeType) => ({ nodeType, weight: 1 / DEFAULT_GROWTH_NODE_TYPES.length }));
-            if (sanitized.anchorNodeTypeWeights.length === 0) sanitized.anchorNodeTypeWeights = DEFAULT_GROWTH_NODE_TYPES.map((nodeType) => ({ nodeType, weight: 1 / DEFAULT_GROWTH_NODE_TYPES.length }));
+            if (sanitized.newNodeTypeWeights.length === 0) sanitized.newNodeTypeWeights = growthNodeTypes(config).map((nodeType) => ({ nodeType, weight: 1 / growthNodeTypes(config).length }));
+            if (sanitized.anchorNodeTypeWeights.length === 0) sanitized.anchorNodeTypeWeights = growthNodeTypes(config).map((nodeType) => ({ nodeType, weight: 1 / growthNodeTypes(config).length }));
             if (sanitized.anchorEdgeNodePairWeights.length === 0) {
                 const fallback = this._createRandomGrowthEdgePairWeights();
                 sanitized.anchorEdgeNodePairWeights = normalizePairWeights(fallback);
@@ -1985,13 +1977,13 @@ export class SoftBody {
             if (!rawPoint || typeof rawPoint !== 'object') continue;
 
             const nodeType = Number.isFinite(Number(rawPoint.nodeType))
-                ? Math.max(NodeType.PREDATOR, Math.min(NodeType.REPULSOR, Math.floor(Number(rawPoint.nodeType))))
+                ? Math.max(NodeType.PREDATOR, Math.min(growthNodeTypes(config).at(-1), Math.floor(Number(rawPoint.nodeType))))
                 : NodeType.EATER;
 
             let movementType = Number.isFinite(Number(rawPoint.movementType))
                 ? Math.max(MovementType.FIXED, Math.min(MovementType.NEUTRAL, Math.floor(Number(rawPoint.movementType))))
                 : MovementType.NEUTRAL;
-            if (nodeType === NodeType.SWIMMER) movementType = MovementType.NEUTRAL;
+            if (nodeType === NodeType.SWIMMER || nodeType === NodeType.FOOT) movementType = MovementType.NEUTRAL;
 
             const dyeColor = Array.isArray(rawPoint.dyeColor) && rawPoint.dyeColor.length >= 3
                 ? rawPoint.dyeColor.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.floor(Number(v) || 0))))
@@ -2379,12 +2371,12 @@ export class SoftBody {
             )) continue;
             const sourcePoint = Math.random() < 0.5 ? pA : pB;
             const nodeType = Number.isFinite(Number(sourcePoint?.nodeType))
-                ? Math.max(NodeType.PREDATOR, Math.min(NodeType.REPULSOR, Math.floor(Number(sourcePoint.nodeType))))
+                ? Math.max(NodeType.PREDATOR, Math.min(growthNodeTypes(config).at(-1), Math.floor(Number(sourcePoint.nodeType))))
                 : NodeType.EATER;
             let movementType = Number.isFinite(Number(sourcePoint?.movementType))
                 ? Math.max(MovementType.FIXED, Math.min(MovementType.NEUTRAL, Math.floor(Number(sourcePoint.movementType))))
                 : MovementType.NEUTRAL;
-            if (nodeType === NodeType.SWIMMER) movementType = MovementType.NEUTRAL;
+            if (nodeType === NodeType.SWIMMER || nodeType === NodeType.FOOT) movementType = MovementType.NEUTRAL;
 
             const dyeA = Array.isArray(pA.dyeColor) ? pA.dyeColor : [200, 50, 50];
             const dyeB = Array.isArray(pB.dyeColor) ? pB.dyeColor : [200, 50, 50];
@@ -2523,7 +2515,7 @@ export class SoftBody {
         }
 
         const harvestTypes = new Set([NodeType.EATER, NodeType.PHOTOSYNTHETIC, NodeType.PREDATOR]);
-        const actuatorTypes = new Set([NodeType.SWIMMER, NodeType.EMITTER, NodeType.JET, NodeType.ATTRACTOR, NodeType.REPULSOR]);
+        const actuatorTypes = new Set([NodeType.SWIMMER, NodeType.EMITTER, NodeType.JET, NodeType.ATTRACTOR, NodeType.REPULSOR, NodeType.FOOT]);
 
         const hasHarvestNode = points.some((p) => harvestTypes.has(p?.nodeType)) ||
             (config.EVOLUTION_RULES >= MOUTH_LINK_RULES && springs.some(s => s.mouth > 0 || s.photo > 0));
@@ -2662,12 +2654,12 @@ export class SoftBody {
             if (!src) continue;
 
             const nodeType = Number.isFinite(Number(src.nodeType))
-                ? Math.max(NodeType.PREDATOR, Math.min(NodeType.REPULSOR, Math.floor(Number(src.nodeType))))
+                ? Math.max(NodeType.PREDATOR, Math.min(growthNodeTypes(config).at(-1), Math.floor(Number(src.nodeType))))
                 : NodeType.EATER;
             let movementType = Number.isFinite(Number(src.movementType))
                 ? Math.max(MovementType.FIXED, Math.min(MovementType.NEUTRAL, Math.floor(Number(src.movementType))))
                 : MovementType.NEUTRAL;
-            if (nodeType === NodeType.SWIMMER) movementType = MovementType.NEUTRAL;
+            if (nodeType === NodeType.SWIMMER || nodeType === NodeType.FOOT) movementType = MovementType.NEUTRAL;
 
             const point = {
                 relX: (Number(src.relX) || 0) + tx,
@@ -2798,8 +2790,16 @@ export class SoftBody {
         this.numAttractorNodes = 0;
         this.numRepulsorNodes = 0;
 
+        const landMotion = config.EVOLUTION_RULES >= FOOT_RULES;
+        if (landMotion) this.numFootNodes = 0;
         this.primaryEyePoint = null;
         for (const p of this.massPoints) {
+            if (landMotion) {
+                if (p.nodeType === NodeType.FOOT) {
+                    this.numFootNodes++;
+                    p.footActuation ??= { angle: 0, magnitude: 0 };
+                } else if (p.footActuation) p.footActuation = undefined;
+            }
             p.isDesignatedEye = false;
 
             if (p.nodeType === NodeType.EMITTER) this.numEmitterNodes++;
@@ -2890,7 +2890,7 @@ export class SoftBody {
     _createGrowthPoint({ x, y, mass, radius, nodeType, anchor, growthProfile, development, movementChoices }) {
         const newPoint = new MassPoint(x, y, mass, radius);
         newPoint.nodeType = nodeType;
-        newPoint.movementType = nodeType === NodeType.SWIMMER
+        newPoint.movementType = nodeType === NodeType.SWIMMER || nodeType === NodeType.FOOT
             ? MovementType.NEUTRAL
             : movementChoices[Math.floor(Math.random() * movementChoices.length)];
         newPoint.dyeColor = [
@@ -3578,7 +3578,7 @@ export class SoftBody {
         this.blueprintSprings = [];// Clear any previous blueprint
 
         const baseRadius = 1 + Math.random() * 1; 
-        const availableFunctionalNodeTypes = [NodeType.PREDATOR, NodeType.EATER, NodeType.PHOTOSYNTHETIC, NodeType.NEURON, NodeType.EMITTER, NodeType.SWIMMER, NodeType.EYE, NodeType.JET, NodeType.ATTRACTOR, NodeType.REPULSOR];
+        const availableFunctionalNodeTypes = growthNodeTypes(config);
         const dyeColorChoices = [config.DYE_COLORS.RED, config.DYE_COLORS.GREEN, config.DYE_COLORS.BLUE];
 
         const edgeStiffnessMin = Number.isFinite(Number(config.NEW_EDGE_STIFFNESS_MIN)) ? Number(config.NEW_EDGE_STIFFNESS_MIN) : 500;
@@ -3951,7 +3951,7 @@ export class SoftBody {
 
                 const availableMovementTypes = [MovementType.FIXED, MovementType.FLOATING, MovementType.NEUTRAL];
                 let chosenMovementType = availableMovementTypes[Math.floor(Math.random() * availableMovementTypes.length)];
-                if (chosenNodeType === NodeType.SWIMMER) {
+                if (chosenNodeType === NodeType.SWIMMER || chosenNodeType === NodeType.FOOT) {
                     chosenMovementType = MovementType.NEUTRAL;
                 }
                 const canBeGrabberInitial = Math.random() < config.GRABBER_GENE_MUTATION_CHANCE;
@@ -4695,7 +4695,7 @@ export class SoftBody {
             }
             // An idle cell still pays for maintenance, but has no effort to scale.
             let exertionSq = 0;
-            if (command) {
+            if (command && point.nodeType !== NodeType.FOOT) {
                 const capacityNow = point.nodeType === NodeType.SWIMMER || point.nodeType === NodeType.JET
                     ? motorCapacity(this, point) : this._getNodeSenescenceScale(point) * localPower(point);
                 const exertion = command * capacityNow;
@@ -4707,6 +4707,16 @@ export class SoftBody {
                     const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
                     currentFrameEnergyCost += emitterCostThisFrame;
                     this.energyCostFromEmitterNodes += emitterCostThisFrame * dt;
+                    break;
+                }
+                case NodeType.FOOT: {
+                    const cost = footStroke(point, fluidFieldRef, cells?.ground(i), motorCapacity(this, point),
+                        dt, workBudget, costMultiplier);
+                    if (cost) {
+                        currentFrameEnergyCost += cost;
+                        this.energyCostFromFootNodes = (this.energyCostFromFootNodes ?? 0) + cost * dt;
+                        this.energyCostFromActuationUpkeep += cost * dt;
+                    }
                     break;
                 }
                 case NodeType.SWIMMER: {
@@ -6630,7 +6640,8 @@ export class SoftBody {
                               (numJetNodes * config.NEURAL_OUTPUTS_PER_JET) +
                               (numPotentialGrabberPoints * config.NEURAL_OUTPUTS_PER_GRABBER_TOGGLE) +
                               (numAttractorPoints * config.NEURAL_OUTPUTS_PER_ATTRACTOR) +
-                              (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR);
+                              (numRepulsorPoints * config.NEURAL_OUTPUTS_PER_REPULSOR) +
+                              ((this.numFootNodes || 0) * config.NEURAL_OUTPUTS_PER_FOOT);
         // console.log(`Body ${this.id} _calculateBrainVectorSizes: Calculated nd.outputVectorSize = ${nd.outputVectorSize}`);
     }
 

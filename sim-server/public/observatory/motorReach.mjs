@@ -82,9 +82,9 @@ export function motorReachPanel(r){
      (r.depth!==undefined && !unit(r.depth)) ||
      ((r.trend!==undefined || r.gradient!==undefined) && ![r.depth,r.trend,r.gradient].every(unit)) ||
      !Number.isSafeInteger(r.terms) || r.terms<0 || r.upper!==ceiling(r) || r.blocked!==(r.upper<=0))return '';
-  const title=r.blocked?'No new stroke can start':'Drive for a new stroke';
+  const title=r.blocked?'Water motors cannot start a stroke':'Drive for a new water stroke';
   const detail=r.blocked?
-    'Even together, the strongest inputs cannot push drive above zero with these cells.'+
+    'Even together, the strongest inputs cannot push drive above zero for these swimmers and jets.'+
       (r.held?' An earlier command can still run.':''):
     'A new stroke needs positive drive. These inputs may never peak together.';
   return `<div class="motor-reach"><h3>${title}</h3>

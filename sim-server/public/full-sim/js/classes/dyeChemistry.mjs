@@ -11,7 +11,7 @@ const colors = ['Cyan', 'Amber', 'Violet', 'Red'];
 const roles = [];
 roles[N.PREDATOR] = 'Cyan';
 roles[N.EATER] = 'Amber';
-roles[N.SWIMMER] = roles[N.JET] = 'Violet';
+roles[N.SWIMMER] = roles[N.JET] = roles[N.FOOT] = 'Violet';
 roles[N.PHOTOSYNTHETIC] = 'Red';
 export const dyeTarget = nodeType => roles[nodeType];
 const unit = v => Number.isFinite(v) && v >= 0 && v <= 1;

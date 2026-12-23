@@ -28,7 +28,7 @@ export function sameOrgan(a, b) {
 
 export function expressOrgan(to, from) {
   for (const key of fields) to[key] = from[key];
-  if (to.nodeType === NodeType.SWIMMER) to.movementType = MovementType.NEUTRAL;
+  if (to.nodeType === NodeType.SWIMMER || to.nodeType === NodeType.FOOT) to.movementType = MovementType.NEUTRAL;
   to.fangAngle = angleAt(from, to);
   for (const k of responses) if (from[k] !== undefined) to[k] = from[k];
   to.neuronDataBlueprint = from.neuronDataBlueprint ? { ...from.neuronDataBlueprint } : null;

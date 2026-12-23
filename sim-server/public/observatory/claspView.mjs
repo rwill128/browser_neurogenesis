@@ -424,8 +424,9 @@ function followBoth(world,id,partner,offered) {
 
 // The tissue codes describe the moment of washing. A point number in the
 // current body could refer to different tissue, or no longer exist.
-const washName = role => role === 10 ? 'Thorn' : nodeNames[role];
-const washColor = role => role === 10 ? '#ffefcb' : tissueColor(role);
+// Wash records already used 10 for a thorn before feet evolved.
+const washName = role => role === 10 ? 'Thorn' : nodeNames[role === 11 ? 10 : role];
+const washColor = role => role === 10 ? '#ffefcb' : tissueColor(role === 11 ? 10 : role);
 const washMaterials = ['venom','toxin','dye','mucus'];
 function washDirection(s, payer, target, reverse) {
   const from = washName(s.from), to = washName(s.to);
@@ -575,6 +576,7 @@ const washEffects = {
   Thorn: 'This thorn could do more damage if it pierces a cell.',
   Swimmer: 'The same swimming stroke could push harder.',
   Jet: 'The same jet command could produce more thrust.',
+  Foot: 'The same foot command could push harder against the ground.',
 };
 
 function washActivity(r,label){

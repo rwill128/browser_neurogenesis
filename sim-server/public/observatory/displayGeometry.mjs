@@ -10,6 +10,8 @@ import { readShell } from './surfaceView.mjs';
 import { readFoodMotion } from './foodMotion.mjs';
 import { readRemnant } from './remnantView.mjs';
 import { setMotorFlow, forgetMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
 
 export const POINT = 6,
   MOTE = 7,
@@ -19,6 +21,56 @@ export const POINT = 6,
 export function pointRole(b,i){
   if(!b || !Number.isSafeInteger(i) || i<0 || i>=(b.cellCount??b.massPoints.length))return;
   return b.source?.points ? b.source.points[b.pointOffset+i*POINT+3]>>2 : b.massPoints[i].nodeType;
+}
+
+// A float32 stores each 24-bit integer exactly. Split one scalar between
+// effort and actual traction. Reserve zero for no push, even at the shore
+// where muscular effort can produce an arbitrarily small positive force.
+// The selected inspector and the simulation checkpoint retain full precision.
+const quantize = x => x > 0 ? Math.max(1, Math.round(x * 4095)) : 0;
+export function packFoot(p) {
+  return 4096 * quantize(p.currentExertionLevel) + quantize(p.footActuation.magnitude);
+}
+
+export function validFoot(angle, packed) {
+  return Number.isFinite(angle) && Number.isInteger(packed) && packed >= 0 && packed < 0x1000000;
+}
+
+// The recording finder can inspect traction without materializing a mesh.
+export function footPush(body, i) {
+  if (pointRole(body, i) !== NodeType.FOOT) return 0;
+  return body.source?.points
+    ? (body.source.points[body.pointOffset + i * POINT + 5] & 4095) / 4095
+    : body.massPoints[i].footActuation?.magnitude ?? 0;
+}
+
+// An inspector entry carries the original doubles. Check it against the
+// displayed frame, including idle pads. Prior costs can outlive the last foot.
+export function checkFootDetail(view, body, detail) {
+  const { feet, footCost } = detail ?? {};
+  const history = feet !== undefined || footCost !== undefined;
+  const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;
+  const invalid = () => { throw Error('Invalid foot detail.'); };
+  if (history && (!body || !(view.rules >= FOOT_RULES) || !Array.isArray(feet) ||
+      !Number.isFinite(footCost) || footCost < 0 || (!feet.length && !footCost))) invalid();
+  if (!body || !(view.rules >= FOOT_RULES)) return;
+  let j = 0;
+  const points = body.source?.points;
+  for (let i = 0, n = body.cellCount ?? body.massPoints.length; i < n; i++) {
+    if (pointRole(body, i) !== NodeType.FOOT) continue;
+    const row = feet?.[j++];
+    if (row?.index !== i || row.foot !== true || typeof row.key !== 'string' || !/^motor-[\w.%~-]+$/.test(row.key) ||
+        (row.offset !== undefined && !(Number.isFinite(row.offset) && Math.abs(row.offset) <= Math.PI)) ||
+        (row.touch !== undefined && !(Number.isFinite(row.touch) && Math.abs(row.touch) <= 1)) ||
+        (row.depth !== undefined && !unit(row.depth)) ||
+        !Number.isFinite(row.angle) || !unit(row.effort) || !unit(row.magnitude)) invalid();
+    const k = body.pointOffset + i * POINT;
+    const p = points ? null : body.massPoints[i];
+    const angle = points ? points[k + 4] : p.footActuation.angle;
+    const packed = points ? points[k + 5] : packFoot(p);
+    if (Math.fround(row.angle) !== angle || packed !== quantize(row.effort) * 4096 + quantize(row.magnitude)) invalid();
+  }
+  if (j !== (feet?.length ?? 0)) invalid();
 }
 
 const gripped = Object.freeze({ gripped: true });
@@ -53,6 +105,7 @@ export function readPoint(p, x, y, radius, flags, first, second, eyeBearings, mo
   p.pos.y = y;
   p.radius = radius;
   const type = flags >> 2;
+  if (p.nodeType === NodeType.FOOT && type !== NodeType.FOOT) p.footActuation = undefined;
   if ((p.nodeType === 5 || p.nodeType === 7) && type !== p.nodeType) forgetMotorFlow(p);
   if (type === 6 || p.nodeType === 6) {
     // Float32 conversion can put the endpoints a fraction past ±π.
@@ -70,7 +123,12 @@ export function readPoint(p, x, y, radius, flags, first, second, eyeBearings, mo
   p.nodeType = type;
   p.neuronData = flags & 2 ? activeBrain : null;
   p.reefContact = flags & 1 ? gripped : null;
-  if (type === 5 || type === 7) {
+  if (type === NodeType.FOOT) {
+    const foot = p.footActuation ??= {};
+    foot.angle = first;
+    foot.magnitude = (second & 4095) / 4095;
+    p.currentExertionLevel = (second >>> 12) / 4095;
+  } else if (type === 5 || type === 7) {
     // A legacy angle and exertion cannot establish that a jet fired.
     if (motorVectors) setMotorFlow(p, first, second);
     else forgetMotorFlow(p);

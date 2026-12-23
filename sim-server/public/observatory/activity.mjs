@@ -45,7 +45,8 @@ import { MAP_HISTORY_RULES } from '../full-sim/js/classes/temporal.mjs';
 import { hasBend } from './jointAngle.mjs';
 import { backcrossChild } from './kinship.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
-import { POINT } from './displayGeometry.mjs';
+import { POINT, pointRole, footPush } from './displayGeometry.mjs';
+import { supportsFeet } from './shoreLife.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
 import { chemistryFlags, DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
@@ -166,6 +167,8 @@ export const filterGroups = [
     ['oppositeTouch', 'Opposite touch responses'],
     ['jet', 'Discharging a jet'],
     ['paddle', 'Pushing water with a swimmer'],
+    ['hasFoot', 'Has a foot'],
+    ['footPush', 'Pushing against ground with a foot'],
     ['impact', 'Touching another body'],
     ['biteInputs', 'Both brains after a bite'],
     ['biteCommands', 'Motor test after a bite'],
@@ -510,6 +513,15 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&
       (b.advancedBud ?? b.massPoints.some(p => !p.detached && p.deferredRole !== undefined));
     if (key === 'deepWater') return inDeepWater(world, b);
+    if (key === 'hasFoot' || key === 'footPush') {
+      if (!supportsFeet(world)) return false;
+      const n = b.cellCount ?? b.massPoints.length;
+      for (let i = 0; i < n; i++) {
+        if (!b.source && b.massPoints[i].detached) continue;
+        if (key === 'hasFoot' ? pointRole(b,i) === NodeType.FOOT : footPush(b,i) > 0) return true;
+      }
+      return false;
+    }
     if (key === 'grainCaught' || key === 'grainMissed')
       return world.rules >= CHANGE_RULES && (b[key] ?? encounterOutcome(world,b) === (key === 'grainCaught' ? 'caught' : 'missed'));
     if (key === 'mouthOutlook') return world.rules >= OUTLOOK_RULES && (b.mouthOutlook ?? completedOutlook(b));

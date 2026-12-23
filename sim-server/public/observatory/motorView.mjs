@@ -1,4 +1,5 @@
 import { TOUCH_RULES, expressedTouch, lastTouch } from '../full-sim/js/classes/touchResponse.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 import { motorDepth, motorOffset } from '../full-sim/js/classes/geneticMotion.mjs';
 import { pathPanel } from './lifePathView.mjs';
 import { WIDTH, HEIGHT } from './dimensions.mjs';
@@ -137,12 +138,33 @@ export function inspectMotors(body, fluid) {
   return rows;
 }
 
+// A foot can request effort while submerged. That command has no traction or stroke bill.
+// Preserve both values independently of the water discharge diagnostics.
+export function inspectFeet(body, fluid) {
+  const rows = [];
+  for (let index = 0; index < body.massPoints.length; index++) {
+    const p = body.massPoints[index];
+    if (p.nodeType !== NodeType.FOOT || !p.footActuation) continue;
+    const { angle, magnitude } = p.footActuation;
+    rows.push({
+      index, key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index), foot: true,
+      angle, magnitude, effort: p.currentExertionLevel ?? 0,
+      ...(body.motionGene && {
+        offset: motorOffset(p, body.motionGene),
+        touch: expressedTouch(2 * body.motionGene.touch - 1, p.touchBias),
+        ...(fluid?.depthField && !p.detached && { depth: motorDepth(fluid, p) }),
+      }),
+    });
+  }
+  return rows;
+}
+
 export function pinnedMotor(world, body, pin) {
-  if (!body || !pin?.startsWith('motor-')) return null;
-  const rows = world.buffers
-    ? world.selectedId === body.id && world.development?.motors
-    : inspectMotors(body);
-  const row = rows && rows.find((m) => m.key === pin);
+  if (!body || !pin?.startsWith('motor-') || (world.buffers && world.selectedId !== body.id)) return null;
+  const match = m => m.key === pin;
+  const row = world.buffers
+    ? world.development?.motors?.find(match) ?? world.development?.feet?.find(match)
+    : inspectMotors(body).find(match) ?? inspectFeet(body).find(match);
   return row ? body.massPoints[row.index] : null;
 }
 

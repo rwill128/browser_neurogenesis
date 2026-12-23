@@ -1,5 +1,5 @@
 import { affinityPanel } from './affinityView.mjs';
-import { footingLabel, showShore } from './shoreLife.mjs';
+import { footingLabel, showShore, footPanel } from './shoreLife.mjs';
 import { familyPanel, familyFilter, familyTarget } from './gripFamily.mjs';
 import { mountedKey } from './mountFinder.mjs';
 import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
@@ -155,15 +155,17 @@ function depthCues({ rhythm, depthSense, flexion, muscles }, age, steering) {
 
 function rhythmPanel(development, age, counts, pin) {
   if (!development?.rhythm) return '';
-  const { rhythm, motors, modulation, eyeResponses } = development;
+  const { rhythm, motors, feet, modulation, eyeResponses } = development;
   const { period, phase, drive, pulse, touch, sight } = rhythm;
   if (!Number.isSafeInteger(period) || period < 1 || ![phase, drive, pulse, touch, age].every(Number.isFinite) ||
       (!eyeResponses && !Number.isFinite(sight))) return '';
   const signed = n => (n > 0 ? '+' : '') + n.toFixed(2);
-  const outlets = (motors ?? []).filter(m => Number.isSafeInteger(m.index) && Number.isFinite(m.command) &&
+  const effort = m => m.foot ? m.effort : m.command;
+  const all = Array.isArray(feet) && feet.length ? [...(motors ?? []), ...feet] : motors ?? [];
+  const outlets = all.filter(m => Number.isSafeInteger(m?.index) && Number.isFinite(effort(m)) &&
     Number.isFinite(m.offset) && typeof m.key === 'string' && /^motor-[a-zA-Z0-9%_.!~*'()-]+$/.test(m.key));
   const selected = outlets.find(m => m.key === pin);
-  const label = m => (m.jet ? 'Jet ' : 'Swimmer ') + (m.index + 1);
+  const label = m => (m.foot ? 'Foot ' : m.jet ? 'Jet ' : 'Swimmer ') + (m.index + 1);
   // Age increments after actuation. Plot the drive at the last simulated
   // tick. A motor's actual effort can still reflect an earlier command.
   const t = (Math.max(0, age - 1) % period) / period;
@@ -184,7 +186,7 @@ function rhythmPanel(development, age, counts, pin) {
     </svg>
     <small>Mint shows one cycle before sensory input.${selected ? ' Gold shows the timing of ' + label(selected) + '.' : ''}</small>
     ${outlets.length ? `<div class="rhythm-effort">${outlets.map(m =>
-      `<button data-motor="${m.key}" aria-pressed="${m === selected}">${label(m)} <b>${Math.round(100*m.command)}%</b></button>`).join('')}</div>
+      `<button data-motor="${m.key}" aria-pressed="${m === selected}">${label(m)} <b>${Math.round(100*effort(m))}%</b></button>`).join('')}</div>
       <small>Choose a motor to see its timing and location. Effort can hold between commands.</small>` : ''}
     ${reading('Base drive', signed(drive))}
     ${reading('Pulse amplitude', pulse.toFixed(2))}
@@ -526,6 +528,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     <h2 style="color:${formColor(body)}">Organism #${id}</h2>
     <small>${alive ? 'Generation ' + body.generation + ' · ' + control : !body.unstableReason ? 'Last seen · no longer living' : 'Died · ' + (body.unstableReason === 'energy_depleted' ? 'Energy depleted' : body.unstableReason === 'node_old_age_exhaustion' ? 'Old age' : 'Unstable body')}</small>
     ${alive && w.fluid.land ? '<small class="footing">' + footingLabel(w,body) + '</small>' : ''}
+    ${alive && w.fluid.land ? footPanel(body, development, pin) : ''}
     ${feeding ? feeding.map : ''}
     ${alive ? `<button class="secondary" id="follow">${icon('follow')}${follow ? 'Stop following' : 'Follow organism'}</button>` : ''}
     ${alive ? encounterButton(w, body) : ''}

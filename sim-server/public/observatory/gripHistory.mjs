@@ -1,4 +1,6 @@
 import { offerBirthTurn } from './birthTurns.mjs';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 
 // A receipt belongs to an individual. It never enters the controller,
@@ -54,8 +56,11 @@ function remember(body, id, side, tick, from, to, mask, cost, before, after) {
   s.after = after;
 }
 
+// Wash recordings reserved 10 for thorns before the foot was introduced.
+const washRole = p => isThorn(p) ? 10 : p.nodeType === NodeType.FOOT ? 11 : p.nodeType;
+
 export function recordWash(tick, a, p, b, q, mask, cost, before, after) {
-  const from = isThorn(p) ? 10 : p.nodeType, to = isThorn(q) ? 10 : q.nodeType;
+  const from = washRole(p), to = washRole(q);
   remember(a, b.id, 'out', tick, from, to, mask, cost, before, after);
   remember(b, a.id, 'in', tick, from, to, mask, cost, before, after);
 }
@@ -137,7 +142,7 @@ function validWashes(h,id,tick,born,nextId,rules) {
     for (const side of ['out','in']) {
       const s = pair[side];
       if (s === undefined) continue;
-      if (!plain(s) || !count(s.tick,latest) || s.tick <= born || !count(s.from,10) || !count(s.to,10) ||
+      if (!plain(s) || !count(s.tick,latest) || s.tick <= born || !count(s.from,rules >= FOOT_RULES ? 11 : 10) || !count(s.to,rules >= FOOT_RULES ? 11 : 10) ||
           !count(s.mask,15) || !s.mask || !amount(s.cost) || !s.cost ||
           !amount(s.before) || !amount(s.after) || s.before > s.after || s.after > 1) return false;
     }

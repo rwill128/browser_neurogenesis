@@ -1,6 +1,7 @@
 // One decision immediately after a loaded contact. Each omission starts
 // from the same trained network. Neither reaches the live controller.
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD, PRESSURE_LATERAL } from '../full-sim/js/classes/pressureBearing.mjs';
 import { UPTAKE_SLOT } from '../full-sim/js/classes/uptake.mjs';
@@ -82,8 +83,9 @@ function validTrial(t, row, since, rules, tick, attacking) {
   const j = (t.source-1)*4;
   if (cells[j] === N.EYE || (attacking && cells[j] !== N.PREDATOR) || cells[j+1] !== 0 || cells[j+2] !== 0 ||
       cells[(t.cell-1)*4] !== (t.jet ? N.JET : N.SWIMMER)) return false;
+  const maxRole = rules >= FOOT_RULES ? N.FOOT : N.REPULSOR;
   for (let i=0; i<cells.length; i+=4) {
-    if (!Number.isInteger(cells[i]) || cells[i]<0 || cells[i]>N.REPULSOR || !(cells[i+3]>0)) return false;
+    if (!Number.isInteger(cells[i]) || cells[i]<0 || cells[i]>maxRole || !(cells[i+3]>0)) return false;
     for (let k=1; k<=3; k++) if (!Number.isFinite(cells[i+k]) || Math.abs(cells[i+k])>=1e7) return false;
   }
   return true;

@@ -890,6 +890,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           !RESPONSE_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'renewalBias') && !Object.hasOwn(m,'touchBias') &&
           !Object.hasOwn(m,'coatTarget') && !Object.hasOwn(m,'dyeAffinity') && !Object.hasOwn(m,'fangBias') &&
           !MOTOR_GAIN_FIELDS.some(key => Object.hasOwn(m,key)) &&
+          m.footActuation === undefined && m.numFootNodes === undefined && m.energyCostFromFootNodes === undefined &&
           !Object.hasOwn(m,'spareKin') &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&

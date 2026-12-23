@@ -51,7 +51,8 @@ import { pinnedNeuron } from './neuralView.mjs';
 import { inspectMuscles, tissueColor } from './development.mjs';
 import { hasShelves } from './dimensions.mjs';
 import { groundAt, plantedFoot } from '../full-sim/js/engine/land.mjs';
-import { paintShore, shoreTexture } from './shoreDraw.mjs';
+import { paintShore, shoreTexture, footArrow, canvasFoot, canvasFootArrow } from './shoreDraw.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 import { vertex, fragment, TRACE_LAYER, traceRamp } from './shaders.mjs';
 import { palette, formColor } from './pigment.mjs';
 
@@ -67,6 +68,7 @@ const rgb = new Map(
   ]),
 );
 const white = [0.7, 0.96, 1],
+  amber = [1, .74, .32],
   food = [0.96, 0.82, 0.47];
 
 // Only mark the actual source position. A velocity tail on this map
@@ -144,6 +146,11 @@ function showMuscles(world, focus, zoom, pin, stroke) {
 function cellCode(p, rules) {
   const type = p.nodeType;
   if (type === 6) return p.seesTarget ? type + .5 + p.nearestTargetDirection * (.375 / Math.PI) : type;
+  if (type === NodeType.FOOT) {
+    const a = p.footActuation;
+    // A commanded bearing can span several turns of the oscillator.
+    return a?.magnitude > 0 ? type + .5 + Math.atan2(Math.sin(a.angle),Math.cos(a.angle)) * (.375 / Math.PI) : type;
+  }
   if (type === 5 || type === 7) {
     const flow = motorFlow(p);
     return flow && (flow.x || flow.y) ? type + .5 + dischargeBearing(flow, rules) * (.375 / Math.PI) : type;
@@ -165,7 +172,7 @@ function showGrips(world, focus, zoom, draw) {
   }
 }
 
-// The fringe of a beach can support a closed foot weakly. Brightness
+// The fringe of a beach can support a closed gripper weakly. Brightness
 // tracks the ground fraction, without claiming that it prevented slip.
 function padOpacity(fluid, p) {
   return .26 + .74 * Math.sqrt(groundAt(fluid, p.pos.x, p.pos.y));
@@ -703,6 +710,14 @@ export function makeRenderer(canvas, fallbackSurface) {
           massPoints.length,
         );
         if (shore && z >= 1) for (const p of massPoints) {
+          if (p.nodeType === NodeType.FOOT && (b === focus || (!focus && z >= 1.6))) {
+            const arrow = footArrow(p,z);
+            if (arrow) {
+              const { unit, start, length, angle } = arrow, center = start + length/2;
+              emit(13,p.pos.x+dx+Math.cos(angle)*center,p.pos.y+dy+Math.sin(angle)*center,
+                length/2+3*unit,9*unit,amber,1,angle,unit);
+            }
+          }
           if (!plantedFoot(fluid,p)) continue;
           const r = Math.max(p.radius, 2.4/z);
           emit(36,p.pos.x+dx,p.pos.y+dy,r,r*1.6,white,padOpacity(fluid,p)*(background ? .47 : 1),0,r);
@@ -1224,6 +1239,7 @@ function simpleRenderer(canvas) {
           disk(p.pos, r, '#0c2238');
           disk(p.pos, .76 * r, isThorn(p) ? thornColor(p) : p.nodeType === 0 ? '#ff4055' : tissueColor(p.nodeType));
           if (p.nodeType === 1) disk(p.pos, (p.fedLastTick ? .55 : .41) * r, '#060c19');
+          if (p.nodeType === NodeType.FOOT && r*z*d > 3.6) canvasFoot(ctx,p);
           if (isThorn(p)) {
             ctx.fillStyle = '#352547';
             ctx.beginPath();
@@ -1258,6 +1274,10 @@ function simpleRenderer(canvas) {
         if (stained && !surface && layer !== 0) canvasStain(ctx,p,z);
         if (nectar?.[j]) canvasNectar(ctx,p,nectar[j],z);
         if (layer === 0 && z >= .84 && p.reactionArmor > 0) canvasArmor(ctx,p,z);
+        if (layer === 0 && p.nodeType === NodeType.FOOT && z >= 1 && (b === focus || (!focus && z >= 1.6))) {
+          const arrow = footArrow(p,z);
+          if (arrow) canvasFootArrow(ctx,p,arrow);
+        }
         if (layer === 0 && world.fluid.land && z >= 1 && plantedFoot(world.fluid,p)) {
           const r = Math.max(p.radius, 2.4/z), alpha = ctx.globalAlpha;
           ctx.globalAlpha = alpha * padOpacity(world.fluid,p);

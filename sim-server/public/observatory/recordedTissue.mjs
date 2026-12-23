@@ -1,4 +1,6 @@
 import { TRACTS, validSource } from './alleleSource.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
 
 // Observation only. Each row corresponds to one entry of recordedParents in
 // population order. Count followed by pairs (source body, slot*32 + role*2 +
@@ -12,6 +14,7 @@ const check = (ok) => {
 };
 const integer = (x) => Number.isSafeInteger(x) && x >= 0;
 const slot = (code) => code >>> 5;
+const lastRole = rules => rules >= FOOT_RULES ? NodeType.FOOT : NodeType.REPULSOR;
 
 // V2 gives each cross an explicit frame parent and flags inherited roles
 // copied from the other parent. Direct births and founders have no receipt.
@@ -50,7 +53,7 @@ export function extractTissue(population, rules = 24) {
       seen.add(p.policyLocus);
       const origin = Number(match[1]),
         index = Number(match[2]);
-      check(integer(origin) && origin <= b.id && index < LIMIT && integer(p.nodeType) && p.nodeType <= 9);
+      check(integer(origin) && origin <= b.id && index < LIMIT && integer(p.nodeType) && p.nodeType <= lastRole(rules));
       const present = b.massPoints.some((q) => q.policyOrigin === p.policyLocus && q.nodeType === p.nodeType);
       // A receipt lists surviving imports in final blueprint order. New
       // positions created during mutation belong to this child alone.
@@ -101,7 +104,7 @@ export function attachTissue(rows, data, rules = 24) {
         code -= IMPORTED;
       }
       if (v2 && origin !== row.id) check(origin <= (row.alleles?.frame ?? row.parent));
-      check(origin <= row.id && code < IMPORTED && (code & 31) < 20 && findLocus(cells, origin, code) === -1);
+      check(origin <= row.id && code < IMPORTED && ((code & 31) >> 1) <= lastRole(rules) && findLocus(cells, origin, code) === -1);
       cells.push(origin, code);
     }
     row.cells = cells;

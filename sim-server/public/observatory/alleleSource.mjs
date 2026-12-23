@@ -1,3 +1,6 @@
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { FOOT_RULES } from '../full-sim/js/engine/land.mjs';
+
 // Describe germline origin, independent of present-day organ function,
 // subsequent mutation and which controller was received. This is evidence
 // about one conception only. It is never part of an exported gamete.
@@ -88,6 +91,7 @@ export function validSource(body, rules) {
   }
   if (receipt.choices !== undefined) {
     const a = receipt.choices;
+    const last = rules >= FOOT_RULES ? NodeType.FOOT : NodeType.REPULSOR;
     if (!Array.isArray(a) || a.length % 3 || a.length > 3 * body.blueprintPoints.length) return false;
     for (let i = 0; i < a.length; i += 3) {
       if (
@@ -95,9 +99,9 @@ export function validSource(body, rules) {
         a[i] >= body.blueprintPoints.length ||
         (i && a[i] <= a[i - 3]) ||
         !id(a[i + 1]) ||
-        a[i + 1] > 9 ||
+        a[i + 1] > last ||
         !id(a[i + 2]) ||
-        a[i + 2] > 9 ||
+        a[i + 2] > last ||
         a[i + 1] === a[i + 2]
       )
         return false;

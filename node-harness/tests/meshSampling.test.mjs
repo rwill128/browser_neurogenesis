@@ -454,3 +454,24 @@ test('water arriving during sensing still feeds motion once, but a missed final 
   assert.equal(pool.stats.missed,1);
   assert.equal(pool.stats.predicted,3);
 });
+
+test('resident feet respond to each paid stroke, idle, lose ground and reject stale commands without wakes', t => {
+  const env = setup(t), pair = [mesh(2),mesh(2)];
+  config.EVOLUTION_RULES = 198;
+  env.field.land.fill(1);
+  for (const b of pair) {
+    b.numFootNodes=1;
+    Object.assign(b.massPoints[0], {nodeType:N.FOOT, movementType:2, footActuation:{magnitude:.5,angle:0}});
+  }
+  compareTurn(env,[pair]);
+  for(const b of pair)b.massPoints[0].footActuation.angle = -Math.PI/2;
+  compareTurn(env,[pair]);
+  assert.equal(env.pool.stats.meshResumed,1);
+  for(const b of pair)b.massPoints[0].footActuation.magnitude = 0;
+  compareTurn(env,[pair]);
+  env.field.land.fill(0);
+  compareTurn(env,[pair]);
+  env.field.land.fill(1);
+  compareTurn(env,[pair],env.pool,b=>b.massPoints[0].footActuation.magnitude=.75);
+  compareTurn(env,[pair],env.pool,b=>b.massPoints[0].footActuation.angle=1);
+});

@@ -306,6 +306,19 @@ vec3 organ(vec2 p, float type, float q, float ar, float detail, float sense, vec
       c+=vec3(.47,.81,.95)*max(.74*canal,band(q-.45,.049,ar)*(.40+.50*glow))*detail;
       c+=vec3(.16,.29,.64)*disk(q,.18,ar);
     }
+  } else if(type==10.) {
+    // Two amber lobes face along the actual ground push. Keep the
+    // resting pad distinct from both a mouth and a planted gripper.
+    bool pushing=sense>.05;
+    if(pushing) {
+      float a=(sense-.5)*8.37758041;
+      u=mat2(cos(a),-sin(a),sin(a),cos(a))*p;
+    }
+    float toe=length(vec2((u.x-.02)*.365,abs(u.y)-.278+.13*u.x));
+    vec3 pad=mix(vec3(1.,.67,.27),vec3(1.,.85,.47),pushing?1.:0.);
+    c=mix(pad,vec3(.33,.117,.07),detail);
+    c=mix(c,pad*(.87+.36*glow),disk(toe,.197,ar)*detail);
+    c+=vec3(.24,.16,.06)*band(toe-.17,.026,ar)*glow*detail;
   } else {
     // Opposite curved fibers mark the sign of the field.
     bool pull=type==8.;

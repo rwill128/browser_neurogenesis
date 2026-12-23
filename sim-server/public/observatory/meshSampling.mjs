@@ -1,14 +1,18 @@
-// Predict one free mesh trajectory alongside the coasting pass. The world
-// retains ownership of the living cells and commits only if their mechanical
-// inputs still agree at the body's turn. No result survives the current tick.
+// The worker owns a persistent mechanical body for each plan. The world
+// settles energy, interactions and growth. Shared coordinates are also the
+// recovery image when a plan changes lanes or misses a deadline.
 import config from '../full-sim/js/config.js';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { MassPoint } from '../full-sim/js/classes/MassPoint.js';
 import { Spring } from '../full-sim/js/classes/Spring.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
-import { applyLinkDrag } from '../full-sim/js/engine/linkDrag.mjs';
-import { FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
+import { NodeType as N } from '../full-sim/js/classes/constants.js';
+import { motorCapacity } from '../full-sim/js/classes/propulsion.mjs';
+import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
+import { WAKE as DISCHARGE, noteFeeding } from '../full-sim/js/classes/firstMeals.mjs';
+import { TRIAL } from '../full-sim/js/classes/trialControl.mjs';
 import { depositShell } from '../full-sim/js/classes/livingSurface.mjs';
+import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 
 const parameters = [
   'EVOLUTION_RULES', 'IS_WORLD_WRAPPING', 'FORCE_ALL_SPRINGS_RIGID',
@@ -18,51 +22,136 @@ const parameters = [
   'PHYSICS_MAX_ACCELERATION_MAGNITUDE', 'PHYSICS_MAX_IMPLICIT_VELOCITY_PER_STEP',
   'RIGID_CONSTRAINT_PROJECTION_ENABLED', 'RIGID_CONSTRAINT_PROJECTION_ITERATIONS',
   'RIGID_CONSTRAINT_MAX_RELATIVE_ERROR', 'MAX_PIXELS_PER_FRAME_DISPLACEMENT',
+  'CONTRACTILE_SPRINGS', 'DYE_ECOLOGY_ENABLED', 'MAX_SWIMMER_OUTPUT_MAGNITUDE',
+  'MAX_JET_OUTPUT_MAGNITUDE', 'JET_NODE_ENERGY_COST', 'SWIMMER_NODE_ENERGY_COST',
+  'SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP', 'JET_TO_FLUID_IMPULSE_COMPONENT_CAP',
 ];
-// One record per candidate: spring and joint counts, wake count, rigid
-// correction totals and final solver scratch. Each point supplies its radius
-// and inverse mass, and receives four coordinates. Each link can emit one wake.
-const HEADER = 7, POINT = 7, EDGE = 8, BEND = 7, WAKE = 5;
+// Header: edges, bends, link wake count, two projection totals, scratch x/y,
+// motor impulse cap, swimmer exhaust, cache hit, clean input, last solve,
+// starting and final common stock and joint work.
+// Point: radius, inverse mass, current/previous pose, degree, mass, movement,
+// type, drive magnitude, angle, capacity, effort, jet cutoff and exhaust x/y,
+// followed by the recoil actually applied to the body and foot power.
+// Each flexing hinge also gets a sign, effort and two pivot balances.
+const HEADER = 16, POINT = 20, EDGE = 10, BEND = 11, WAKE = 5;
 const shared = n => new Float64Array(new SharedArrayBuffer(8 * n));
+const motor = p => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
+// The opening pass handles EARLY bodies. The second job consumes PENDING
+// commands. Only the worker publishes READY, after the last write. LOCAL
+// leaves a wounded or otherwise ineligible body to the world in turn.
+const EARLY = 0, PENDING = 1, READY = 2, LOCAL = 3;
+let generation = 0;
+
+// A closed grip can reach land during a later mechanical substep.
+const foot = p => p.canBeGrabber && p.isGrabbing && !p.reefContact?.gripped ? p.localPower ?? 1 : 0;
+
+function commands(body, d, plan) {
+  const { start, flexors } = plan;
+  if (flexors) {
+    d[start+12] = body.creatureEnergy;
+    d[start+13] = body.energyCostFromMuscleWork ?? 0;
+    for (const {bend,at} of flexors) {
+      d[at+8] = bend.flexor.effort;
+      d[at+9] = bend.c.localReserve;
+    }
+  }
+  d[start+7] = body.motorImpulseMagnitudeCap ?? 1;
+  let j = start + HEADER;
+  if (body.numSwimmerNodes || body.numJetNodes || plan.feet) {
+    for (const p of body.massPoints) {
+      if (plan.feet) d[j+19] = foot(p);
+      if (motor(p)) {
+        const jet = p.nodeType === N.JET;
+        d[j+10] = jet ? p.jetData.currentMagnitude : p.swimmerActuation?.magnitude ?? 0;
+        d[j+11] = (jet ? p.jetData.currentAngle : p.swimmerActuation?.angle) || 0;
+        d[j+12] = motorCapacity(body,p);
+        d[j+13] = p.currentExertionLevel || 0;
+        d[j+14] = jet ? p.maxEffectiveJetVelocity : 0;
+      }
+      j += POINT;
+    }
+  } else j += body.massPoints.length * POINT;
+  if (body.muscles) for (const s of body.springs) {
+    d[j+8] = s.muscleTension || 0;
+    j += EDGE;
+  }
+}
 
 export class MeshBatch {
   plans = new WeakMap();
+  owners = [];
+  generation = ++generation;
+  step = 0;
   next = 0;
   used = 0;
-  begin(population, settings) {
-    // The mechanical plan is immutable after a bud has matured. Pack it
-    // once, release dead owners weakly and compact when holes exceed a
-    // third of the arena. No historical mesh references travel to workers.
+
+  begin(population, settings, stage = false) {
     if (this.next > Math.max(16384, this.used * 1.5)) {
       this.plans = new WeakMap();
+      this.generation = ++generation;
       this.next = 0;
     }
-    this.used = this.count = 0;
+    this.step++;
+    this.stage = stage;
+    this.owners.length = population.length;
+    this.used = this.count = this.pending = 0;
     this.settings = settings;
-    if (!this.offsets || this.offsets.length < population.length)
-      this.offsets = new Int32Array(new SharedArrayBuffer(4 * (population.length + 256)));
+    if (!this.offsets || this.offsets.length < population.length) {
+      const size = 4 * (population.length + 256);
+      this.offsets = new Int32Array(new SharedArrayBuffer(size));
+      this.status = new Int32Array(new SharedArrayBuffer(size));
+    }
   }
 
   pack(body, slot) {
+    this.status[slot] = EARLY;
     this.offsets[slot] = -1;
+    this.owners[slot] = null;
     const points = body.massPoints, n = points.length;
-    if (n < 2 || n > 10 || !body.springs?.length || body.numSwimmerNodes || body.numJetNodes ||
-        body.numEmitterNodes || body.muscles?.[0]?.muscleTension > 0) return;
+    if (n < 2 || !body.springs?.length) return;
     if (body.maturation?.active) {
       this.plans.delete(body);
       return;
     }
     const edges = body.springs, joints = body.bends, m = edges.length, l = joints?.length ?? 0;
-    const plan = this.plans.get(body);
-    if (plan && plan.points === points && plan.edges === edges && plan.joints === joints &&
-        plan.n === n && plan.m === m && plan.l === l) {
-      this.data[plan.start+2] = -1;
-      this.offsets[slot] = plan.start;
-      this.used += plan.size;
-      this.count++;
-      return;
+    let plan = this.plans.get(body);
+    if (!plan || plan.points !== points || plan.edges !== edges || plan.joints !== joints ||
+        plan.n !== n || plan.m !== m || plan.l !== l) {
+      plan = this.create(body,points,edges,joints,n,m,l);
+      if (!plan) return;
     }
-    if (body._integrateSprings !== SoftBody.prototype._integrateSprings) return;
+    if (plan.flexors && !(this.stage && body.motionGene)) return;
+    const d = this.data, start = plan.start;
+    let clean = d[start+11] === this.step - 1;
+    for (let i=0,j=start+HEADER; i<n; i++,j+=POINT) {
+      const p = points[i];
+      if (p.isFixed || p.detached || p.radius !== d[j] || p.invMass !== d[j+1] ||
+          p.mass !== d[j+7] || p.movementType !== d[j+8] || (p.nodeType ?? -1) !== d[j+9]) {
+        this.plans.delete(body);
+        return;
+      }
+      if (clean && (p.pos.x !== d[j+2] || p.pos.y !== d[j+3] || p.prevPos.x !== d[j+4] ||
+          p.prevPos.y !== d[j+5] || p.linkCount * 256 + p.rigidLinkCount !== d[j+6])) clean = false;
+    }
+    d[start+10] = +clean;
+    d[start+2] = -1;
+    this.offsets[slot] = start;
+    this.owners[slot] = plan;
+    if (plan.active) {
+      if (this.stage) {
+        this.status[slot] = PENDING;
+        this.pending++;
+      } else commands(body,d,plan);
+    }
+    this.used += plan.size;
+    this.count++;
+    return clean;
+  }
+
+  create(body,points,edges,joints,n,m,l) {
+    if (body._integrateSprings !== SoftBody.prototype._integrateSprings ||
+        (body.numJetNodes || body.numSwimmerNodes) && this.settings.DYE_ECOLOGY_ENABLED) return;
+    let flexors, feet = false;
     const start = this.next, end = start + HEADER + POINT * n + (EDGE + WAKE) * m + BEND * l;
     if (!this.data || end > this.data.length) {
       const bigger = shared(Math.max(16384, 2 * end));
@@ -72,17 +161,23 @@ export class MeshBatch {
     const d = this.data;
     d[start] = m;
     d[start+1] = l;
-    d[start+2] = -1;
+    d[start+7] = 1;
+    d[start+11] = -1;
     let j = start + HEADER;
     for (const p of points) {
       if (p.isFixed || p.detached || !(p.invMass > 0)) return;
+      feet ||= !!p.canBeGrabber;
+      d[j+19] = 0;
       d[j] = p.radius;
       d[j+1] = p.invMass;
       d[j+6] = 0;
+      d[j+7] = p.mass;
+      d[j+8] = p.movementType;
+      d[j+9] = p.nodeType ?? -1;
       j += POINT;
     }
     for (const s of edges) {
-      if (s.detached || s.fray || s.muscleTension > 0 || s.girth === undefined) return;
+      if (s.detached || s.fray || s.girth === undefined) return;
       const a = points.indexOf(s.p1), b = points.indexOf(s.p2);
       if (a < 0 || b < 0) return;
       d[j] = a;
@@ -93,6 +188,7 @@ export class MeshBatch {
       d[j+5] = s.restLength;
       d[j+6] = s.girth;
       d[j+7] = s.flex;
+      d[j+8] = 0;
       const degree = 256 + +s.isRigid;
       d[start+HEADER+POINT*a+6] += degree;
       d[start+HEADER+POINT*b+6] += degree;
@@ -100,7 +196,6 @@ export class MeshBatch {
     }
     for (let i = 0; i < l; i++) {
       const bend = joints[i];
-      if (bend.flexor) return;
       const a = points.indexOf(bend.a), b = points.indexOf(bend.b), c = points.indexOf(bend.c);
       if (a < 0 || b < 0 || c < 0) return;
       d[j] = a;
@@ -110,56 +205,130 @@ export class MeshBatch {
       d[j+4] = bend.sin;
       d[j+5] = bend.k;
       d[j+6] = bend.count;
+      d[j+7] = bend.flexor?.sign ?? 0;
+      if (bend.flexor) (flexors ??= []).push({bend,at:j});
       j += BEND;
     }
-    this.offsets[slot] = start;
-    this.plans.set(body, { points, edges, joints, n, m, l, start, size:end-start });
-    this.used += end - start;
+    const active = !!(feet || flexors || body.numSwimmerNodes || body.numJetNodes || body.muscles?.length);
+    const plan = { body, points, edges, joints, n, m, l, start, size:end-start, active, flexors, feet };
+    this.plans.set(body, plan);
     this.next = end;
-    this.count++;
+    return plan;
   }
 
   job(stats) {
     stats.meshCandidates = (stats.meshCandidates ?? 0) + this.count;
     stats.meshBodies ??= 0;
     stats.meshPoints ??= 0;
+    stats.meshReused ??= 0;
+    stats.meshResumed ??= 0;
+    stats.meshResumedPoints ??= 0;
+    stats.meshLate ??= 0;
+    stats.meshFlexed ??= 0;
     if (!this.count) return;
     const parametersForStep = {};
     for (const key of parameters) parametersForStep[key] = this.settings[key];
-    return { offsets:this.offsets, data:this.data, parametersForStep };
+    return { offsets:this.offsets, data:this.data, parametersForStep,
+      generation:this.generation, step:this.step, status:this.status };
   }
 }
 
-// Material constants, maturity and connectivity are frozen between the
-// launch and the turn, except for cuts (which reduce the number of links).
-// Check dynamic changes before emitting ANY wake or touching the live mesh.
-export function commitMesh(batch, body, fluid, waterStride, dt) {
-  const mesh = batch.mesh, start = mesh.offsets[batch.slot], d = mesh.data;
-  if (start < 0 || d[start+2] < 0 || body.springs.length !== d[start] ||
-      (body.bends?.length ?? 0) !== d[start+1]) return false;
+// The host never rewrites water inputs for a clean mesh. Unpack on the
+// reader's lane, including the short interval when a body changes lanes.
+export function restoreWater(mesh, slot, v, first, end, stride) {
+  const start = mesh.offsets[slot], d = mesh.data;
+  if (start < 0 || !d[start+10]) return;
+  for (let j=start+HEADER,k=first; k<end; j+=POINT,k+=stride) {
+    v[k] = d[j+2];
+    v[k+1] = d[j+3];
+    v[k+6] = d[j+4];
+    v[k+7] = d[j+5];
+    v[k+8] = d[j+7];
+    const degree = d[j+6];
+    v[k+9] = degree >= 256 ? (degree & 255) / (degree >> 8) : 0;
+    v[k+10] = d[j+8];
+  }
+}
+
+function matchesPlan(body,plan) {
+  return body === plan.body && body.massPoints === plan.points && body.springs === plan.edges &&
+    body.bends === plan.joints && body.massPoints.length === plan.n && body.springs.length === plan.m &&
+    (body.bends?.length ?? 0) === plan.l && !body.maturation?.active;
+}
+
+// Never commit half a prediction. Validate all inputs before settling
+// mechanical work or publishing discharge observations and fluid wakes.
+// A flexor's coating was already paid before its command was sent.
+export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
+  const mesh = batch.mesh, slot = batch.slot, start = mesh.offsets[slot], d = mesh.data;
+  if (start < 0) return false;
+  const plan = batch.owners[slot];
+  if (!matchesPlan(body,plan)) return false;
+  if (Atomics.load(mesh.status,slot) === PENDING) {
+    batch.stats.meshLate++;
+    return false;
+  }
+  if (d[start+2] < 0) return false;
   const v = batch.values, b = batch.meta, h = batch.offset;
   if (b[h+1] !== body.fluidEntrainment || b[h+2] !== body.fluidCurrentStrength ||
       b[h+3] !== (body.waterCoupling ?? 1) || dt !== batch.settings.dt) return false;
+  const hasMotor = body.numSwimmerNodes || body.numJetNodes;
+  if (hasMotor && ((body.motorImpulseMagnitudeCap ?? 1) !== d[start+7] || body[TRIAL]?.block)) return false;
   const points = body.massPoints, n = points.length;
   let j = start + HEADER;
-  for (let i = 0, k = batch.start; i < n; i++, j += POINT, k += waterStride) {
+  for (let i = 0, k = batch.start; i < n; i++, j += POINT, k += stride) {
     const p = points[i];
-    // Require the live joint counters to agree with the static incidence
-    // before trusting the worker's drag. The first tick after growth or
-    // surgery rebuilds those counters on the ordinary path.
-    if (p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] || p.mass !== v[k+8] ||
-        p.movementType !== v[k+10] || p.radius !== d[j] || p.invMass !== d[j+1] ||
+    if (p.pos.x !== v[k] || p.pos.y !== v[k+1] || p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] ||
+        p.mass !== v[k+8] || p.movementType !== v[k+10] || p.radius !== d[j] || p.invMass !== d[j+1] ||
         p.linkCount * 256 + p.rigidLinkCount !== d[j+6] || p.force.x !== 0 || p.force.y !== 0 ||
-        p.isGrabbing || p.planted || p.detached) return false;
+        p.planted !== undefined || (p.isGrabbing && p.isFixed) || p.detached || (p.nodeType ?? -1) !== d[j+9]) return false;
+    if (foot(p) !== d[j+19] || (d[j+19] && motor(p))) return false;
+    if (hasMotor && motor(p)) {
+      const jet = p.nodeType === N.JET;
+      if (p.fouling > 0 || motorCapacity(body,p) !== d[j+12] ||
+          (p.currentExertionLevel || 0) !== d[j+13] ||
+          (jet ? p.jetData.currentMagnitude : p.swimmerActuation?.magnitude ?? 0) !== d[j+10] ||
+          ((jet ? p.jetData.currentAngle : p.swimmerActuation?.angle) || 0) !== d[j+11] ||
+          (jet && p.maxEffectiveJetVelocity !== d[j+14])) return false;
+    }
   }
-  for (const s of body.springs) if (s.muscleTension > 0 || s.detached || s.fray) return false;
-  depositShell(body, dt, body.spatialGrid?.surfaceTick, true, config.EVOLUTION_RULES);
-  j += d[start] * EDGE + d[start+1] * BEND;
+  const firstEdge = j;
+  for (const s of body.springs) {
+    if ((s.muscleTension || 0) !== d[j+8] || s.detached || s.fray) return false;
+    j += EDGE;
+  }
+  if (plan.flexors) {
+    if (body.creatureEnergy !== d[start+12] || (body.energyCostFromMuscleWork ?? 0) !== d[start+13]) return false;
+    for (const {bend,at} of plan.flexors)
+      if (bend.flexor.effort !== d[at+8] || bend.c.localReserve !== d[at+9]) return false;
+    body.creatureEnergy = d[start+14];
+    if (d[start+15] !== d[start+13]) body.energyCostFromMuscleWork = d[start+15];
+    for (const {bend,at} of plan.flexors) bend.c.localReserve = d[at+10];
+    batch.stats.meshFlexed++;
+  } else depositShell(body, dt, body.spatialGrid?.surfaceTick, true, config.EVOLUTION_RULES);
+  j += plan.l * BEND;
   for (let i = 0; i < d[start+2]; i++, j += WAKE)
     fluid.addVelocity(d[j], d[j+1], d[j+2], d[j+3], d[j+4]);
+  let emitterScale;
   j = start + HEADER;
-  for (let i = 0, k = batch.start; i < n; i++, j += POINT, k += waterStride) {
+  for (let i = 0, k = batch.start; i < n; i++, j += POINT, k += stride) {
     const p = points[i];
+    if (p.nodeType === N.EMITTER)
+      emitterScale = body._emitDye(p, fluid, v[k+2], v[k+3], dyeState, emitterScale);
+    if (hasMotor && motor(p)) {
+      const x = d[j+15], y = d[j+16];
+      setMotorFlow(p,x,y);
+      if (x || y) {
+        fluid.addVelocity(v[k+2], v[k+3], x, y, v[k+4]);
+        noteFeeding(body, DISCHARGE);
+        if (batch.settings.swimmerFeedback > 0) {
+          const rx=d[j+17], ry=d[j+18], cx=b[h+4], cy=b[h+5];
+          const angular=(p.pos.x-cx)*ry-(p.pos.y-cy)*rx;
+          body.spatialGrid?.observeRecoil?.(body,p,rx,ry,angular,cx,cy,b[h+8],b[h+9]);
+          body.spatialGrid?.observeBiteFlow?.recoil?.(p,rx,ry);
+        }
+      }
+    }
     if (v[k+15] || v[k+16]) fluid.addVelocity(v[k+2], v[k+3], v[k+15], v[k+16], v[k+4]);
     p.pos.x = d[j+2];
     p.pos.y = d[j+3];
@@ -167,8 +336,15 @@ export function commitMesh(batch, body, fluid, waterStride, dt) {
     p.prevPos.y = d[j+5];
     p.force.x = p.force.y = 0;
   }
+  if (body.muscles) {
+    j = firstEdge;
+    for (const s of body.springs) {
+      if (s.muscleTension > 0) s.lengthAtActivation = d[j+9];
+      j += EDGE;
+    }
+  }
   batch.publish(body);
-  body.fluidCouplingSwimToFluidImpulse = 0;
+  body.fluidCouplingSwimToFluidImpulse = d[start+8];
   if (d[start+3]) {
     body.rigidConstraintProjectionCorrections += d[start+3];
     body.rigidConstraintProjectionMaxRelativeError =
@@ -178,121 +354,229 @@ export function commitMesh(batch, body, fluid, waterStride, dt) {
     body._tempVec1.x = d[start+5];
     body._tempVec1.y = d[start+6];
   }
-  batch.stats.meshBodies++;
-  batch.stats.meshPoints += n;
+  const stats = batch.stats;
+  stats.meshBodies++;
+  stats.meshPoints += n;
+  if (d[start+9]) stats.meshReused++;
+  if (d[start+9] === 2) {
+    stats.meshResumed++;
+    stats.meshResumedPoints += n;
+  }
   return true;
 }
 
-// Reuse real solver objects on the worker, keeping its inputs separate
-// from all live objects. Clamp and instability cases take the serial path
-// so guard telemetry and any diagnostics stay with their original owner.
-function solver() {
+// Keep the real springs, mass points and joint references in this worker.
+// The monotonic arena generation distinguishes compaction and world reloads.
+// Workers receive new JS wrappers for the same shared buffers every tick.
+const caches = new WeakMap();
+const recoilRecorder = {
+  observeRecoil(body,p,x,y) {
+    p.rx=x;
+    p.ry=y;
+  },
+};
+function decode(d,start,n) {
   const body = SoftBody.forRestore();
   body._tempVec1 = new Vec2();
+  // Keep observations local until the host accepts the whole solve.
+  // A late solve must never produce a second push in the live inspector.
+  body.spatialGrid = recoilRecorder;
   body._markUnstable = () => { body.isUnstable = true; };
   const points = body.massPoints = [], edges = body.springs = [], bends = body.bends = [];
-  const cells = [], links = [], joints = [];
-  return { body, points, edges, bends, cells, links, joints };
+  body.numSwimmerNodes = body.numJetNodes = body.numEmitterNodes = 0;
+  let j = start + HEADER;
+  for (let i = 0; i < n; i++, j += POINT) {
+    const p = Object.assign(MassPoint.forRestore(), {
+      pos:new Vec2(), prevPos:new Vec2(), force:new Vec2(), isGrabbing:false, reefGripOnly:true, canBeGrabber:true,
+      radius:d[j], invMass:d[j+1], mass:d[j+7], movementType:d[j+8],
+      // Emission stays with the host's paid reservoir.
+      nodeType:d[j+9] === N.EMITTER ? -1 : d[j+9],
+    });
+    if (p.nodeType === N.JET) { p.jetData = {}; body.numJetNodes++; }
+    if (p.nodeType === N.SWIMMER) { p.swimmerActuation = {}; body.numSwimmerNodes++; }
+    points.push(p);
+  }
+  for (let i=0; i<d[start]; i++,j+=EDGE)
+    edges.push(Object.assign(Spring.forRestore(), {
+      p1:points[d[j]], p2:points[d[j+1]], isRigid:!!d[j+2], stiffness:d[j+3],
+      dampingFactor:d[j+4], restLength:d[j+5], girth:d[j+6], flex:d[j+7],
+    }));
+  let flexors;
+  for (let i=0; i<d[start+1]; i++,j+=BEND) {
+    const bend = {a:points[d[j]],b:points[d[j+1]],c:points[d[j+2]],
+      cos:d[j+3],sin:d[j+4],k:d[j+5],count:d[j+6]};
+    if (d[j+7]) {
+      bend.flexor = {sign:d[j+7], effort:0};
+      (flexors ??= []).push({bend,at:j});
+    }
+    bends.push(bend);
+  }
+  return { body, flexors, cursor:j, step:-1 };
 }
-let scratch;
 
-export function sampleMeshes(field, job, waterStride, bodyStride) {
+export function sampleMeshes(field, job, stride, bodyStride) {
   const { mesh, settings, values:v, meta:b } = job;
   const { data:d, offsets, parametersForStep } = mesh;
-  // The drift worker owns an independent engine config. Synchronous harnesses
-  // run on the world thread with these same settings already installed.
   Object.assign(config, parametersForStep);
-  const { body, points, edges, bends, cells, links, joints } = scratch ??= solver();
+  let cache = caches.get(field);
+  if (cache?.generation !== mesh.generation) {
+    cache = { generation:mesh.generation, plans:new Map() };
+    caches.set(field,cache);
+  }
   const water = Object.create(field);
   water.Vx = job.Vx;
   water.Vy = job.Vy;
-  let cursor, first;
-  water.addVelocity = (x, y, u, v, index) => {
-    d[cursor++] = x;
-    d[cursor++] = y;
-    d[cursor++] = u;
-    d[cursor++] = v;
+  let cursor, first, row, dragging;
+  water.addVelocity = (x,y,u,v,index) => {
+    if (!dragging) return;
+    d[cursor++] = x; d[cursor++] = y;
+    d[cursor++] = u; d[cursor++] = v;
     d[cursor++] = index;
   };
-  const terrain = water.land ? water : null;
-  const samples = { ground: i => v[first + waterStride*i + 5] };
-  for (let row = job.from; row < job.to; row += bodyStride) {
-    const start = offsets[row/bodyStride];
-    if (start < 0) continue;
-    first = b[row];
-    const n = points.length = (b[row + bodyStride] - first) / waterStride;
-    const m = edges.length = d[start], l = bends.length = d[start+1];
-    let j = start + HEADER, maxWeight = 0, maxDegree = 0;
-    for (let i = 0, k = first; i < n; i++, k += waterStride, j += POINT) {
-      const p = points[i] = cells[i] ??= Object.assign(MassPoint.forRestore(), {
-        pos:new Vec2(), prevPos:new Vec2(), force:new Vec2(), isGrabbing:false,
-      });
-      p.pos.x = v[k];
-      p.pos.y = v[k+1];
-      p.prevPos.x = v[k+6];
-      p.prevPos.y = v[k+7];
-      p.force.x = p.force.y = p.linkCount = 0;
-      p.movementType = v[k+10];
-      p.mass = v[k+8];
-      p.radius = d[j];
-      p.invMass = d[j+1];
+  // The ordinary propulsion solver reads the published water and computes
+  // motor flow and recoil. Only link wakes need variable-length storage.
+  const samples = {
+    settings, matches() { return this; }, publish() {},
+    gridX:i=>v[first+stride*i+2], gridY:i=>v[first+stride*i+3],
+    index:i=>v[first+stride*i+4], ground:i=>v[first+stride*i+5],
+    motion(frame) {
+      dragging = false;
+      frame.cx=b[row+4]; frame.cy=b[row+5]; frame.dx=b[row+6]; frame.dy=b[row+7];
+      frame.inverseMass=b[row+8]; frame.inverseInertia=b[row+9]; frame.turn=b[row+10];
+    },
+    apply(i,p) {
+      const k=first+stride*i;
+      p.prevPos.x=v[k+11]; p.prevPos.y=v[k+12];
+      p.force.x+=v[k+13]; p.force.y+=v[k+14];
     }
-    for (let i = 0; i < m; i++, j += EDGE) {
-      const s = edges[i] = links[i] ??= Spring.forRestore();
-      s.p1 = points[d[j]];
-      s.p2 = points[d[j+1]];
-      s.p1.linkCount++;
-      s.p2.linkCount++;
-      s.isRigid = !!d[j+2];
-      s.stiffness = d[j+3];
-      s.dampingFactor = d[j+4];
-      s.restLength = d[j+5];
-      s.girth = d[j+6];
-      s.flex = d[j+7];
-      maxWeight = Math.max(maxWeight, s.stiffness + 2 * s.dampingFactor);
+  };
+  for (row=job.from; row<job.to; row+=bodyStride) {
+    const slot=row/bodyStride, start=offsets[slot];
+    if (start < 0 || mesh.status[slot] !== (job.motion ? PENDING : EARLY)) continue;
+    first=b[row];
+    let state=cache.plans.get(start);
+    const same = d[start+10] && state?.step === mesh.step-1;
+    d[start+9] = same ? 2 : state ? 1 : 0;
+    if (!state) {
+      state = decode(d,start,(b[row+bodyStride]-first)/stride);
+      cache.plans.set(start,state);
     }
-    for (let i = 0; i < l; i++, j += BEND) {
-      const bend = bends[i] = joints[i] ??= {};
-      bend.a = points[d[j]];
-      bend.b = points[d[j+1]];
-      bend.c = points[d[j+2]];
-      bend.cos = d[j+3];
-      bend.sin = d[j+4];
-      bend.k = d[j+5];
-      bend.count = d[j+6];
+    const {body}=state;
+    const points=body.massPoints;
+    let j=start+HEADER;
+    for (let i=0,k=first; i<points.length; i++,j+=POINT,k+=stride) {
+      const p=points[i];
+      if (!same) {
+        p.pos.x=v[k]; p.pos.y=v[k+1];
+        p.prevPos.x=v[k+6]; p.prevPos.y=v[k+7];
+      }
+      p.force.x=p.force.y=0;
+      p.isGrabbing = d[j+19] > 0;
+      if (p.isGrabbing) p.localPower=d[j+19];
+      if (motor(p)) {
+        p.localPower=d[j+12];
+        p.currentExertionLevel=d[j+13];
+        if (p.nodeType===N.JET) {
+          p.jetData.currentMagnitude=d[j+10];
+          p.jetData.currentAngle=d[j+11];
+          p.maxEffectiveJetVelocity=d[j+14];
+        } else {
+          p.swimmerActuation.magnitude=d[j+10];
+          p.swimmerActuation.angle=d[j+11];
+        }
+      }
     }
-    cursor = j;
-    if (config.EVOLUTION_RULES >= FLEXION_RULES) applyLinkDrag(body, water, settings, b[row+3], true);
-    const wakes = (cursor - j) / WAKE;
-    for (let i = 0, k = first; i < n; i++, k += waterStride) {
-      const p = points[i];
-      maxDegree = Math.max(maxDegree, p.linkCount * p.invMass);
-      if (terrain && (water.land[v[k+4]] === 1 || v[k+5] === 1)) continue;
-      p.prevPos.x = v[k+11];
-      p.prevPos.y = v[k+12];
-      p.force.x += v[k+13];
-      p.force.y += v[k+14];
+    for (const s of body.springs) {
+      s.muscleTension=d[j+8];
+      j+=EDGE;
     }
-    body.isUnstable = false;
-    body.motionGuardAccelerationClampEvents = body.motionGuardVelocityClampEvents = 0;
-    body.motionGuardPositionResets = body.motionGuardNonFiniteForceResets = 0;
-    body.rigidConstraintProjectionCorrections = body.rigidConstraintProjectionMaxRelativeError = 0;
-    body._tempVec1.x = NaN;
-    body._integrateSprings(settings.dt, terrain, samples, true, maxWeight, maxDegree);
-    if (body.isUnstable || body.motionGuardAccelerationClampEvents || body.motionGuardVelocityClampEvents ||
-        body.motionGuardPositionResets || body.motionGuardNonFiniteForceResets) continue;
-    d[start+2] = wakes;
-    d[start+3] = body.rigidConstraintProjectionCorrections;
-    d[start+4] = body.rigidConstraintProjectionMaxRelativeError;
-    d[start+5] = body._tempVec1.x;
-    d[start+6] = body._tempVec1.y;
-    j = start + HEADER;
-    for (const p of points) {
-      d[j+2] = p.pos.x;
-      d[j+3] = p.pos.y;
-      d[j+4] = p.prevPos.x;
-      d[j+5] = p.prevPos.y;
-      j += POINT;
+    if (state.flexors) {
+      body.creatureEnergy = d[start+12];
+      body.energyCostFromMuscleWork = d[start+13];
+      for (const {bend,at} of state.flexors) {
+        bend.flexor.effort = d[at+8];
+        bend.c.localReserve = d[at+9];
+      }
     }
+    body.waterCoupling=b[row+3];
+    body.motorImpulseMagnitudeCap=d[start+7];
+    body.isUnstable=false;
+    body.motionGuardAccelerationClampEvents=body.motionGuardVelocityClampEvents=0;
+    body.motionGuardPositionResets=body.motionGuardNonFiniteForceResets=0;
+    body.rigidConstraintProjectionCorrections=body.rigidConstraintProjectionMaxRelativeError=0;
+    body._tempVec1.x=NaN;
+    cursor=state.cursor;
+    dragging=true;
+    body._performPhysicalUpdates(settings.dt,water,{},samples);
+    if (!body.isUnstable && !body.motionGuardAccelerationClampEvents && !body.motionGuardVelocityClampEvents &&
+        !body.motionGuardPositionResets && !body.motionGuardNonFiniteForceResets) {
+      state.step=d[start+11]=mesh.step;
+      d[start+2]=(cursor-state.cursor)/WAKE;
+      d[start+3]=body.rigidConstraintProjectionCorrections;
+      d[start+4]=body.rigidConstraintProjectionMaxRelativeError;
+      d[start+5]=body._tempVec1.x;
+      d[start+6]=body._tempVec1.y;
+      d[start+8]=body.fluidCouplingSwimToFluidImpulse;
+      if (state.flexors) {
+        d[start+14] = body.creatureEnergy;
+        d[start+15] = body.energyCostFromMuscleWork;
+        for (const {bend,at} of state.flexors) d[at+10] = bend.c.localReserve;
+      }
+      j=start+HEADER;
+      for (const p of points) {
+        d[j+2]=p.pos.x; d[j+3]=p.pos.y;
+        d[j+4]=p.prevPos.x; d[j+5]=p.prevPos.y;
+        if (motor(p)) {
+          const flow=motorFlow(p);
+          d[j+15]=flow.x;
+          d[j+16]=flow.y;
+          d[j+17]=p.rx ?? 0;
+          d[j+18]=p.ry ?? 0;
+        }
+        j+=POINT;
+      }
+      for (const s of body.springs) {
+        if (s.muscleTension>0) d[j+9]=s.lengthAtActivation;
+        j+=EDGE;
+      }
+    } else state.step=-1;
+    if (job.motion) Atomics.store(mesh.status,slot,READY);
   }
+}
+
+// Decide and pay once against the shared sensory snapshot. A wound that
+// might tear or repair must first resolve at the ordinary turn. Keep food,
+// growth, reproduction and the actual deposition of every wake in that turn.
+export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,tick) {
+  const { status, data } = job.mesh;
+  let queued=0;
+  for (let i=job.to/stride-1; i>=job.from/stride; --i) {
+    if (status[i] !== PENDING) continue;
+    const b=population[i], plan=batch.owners[i];
+    if (!matchesPlan(b,plan) || b.isUnstable || b[TRIAL] || b.updateSelf!==SoftBody.prototype.updateSelf ||
+        b.springs.some(s=>s.fray>0 || s.coat<s.armor || s.detached)) {
+      status[i] = LOCAL;
+      continue;
+    }
+    // Neural decisions still run at the ordinary turn. Put their held
+    // commands in the second pass too. Speculative strokes must not
+    // delay water samples for every animal when all controllers are neural.
+    if (!b.motionGene) {
+      commands(b,data,plan);
+      queued++;
+      continue;
+    }
+    const cells=batch.at(i,b.massPoints);
+    if (!cells) { status[i] = LOCAL; continue; }
+    const rng=draws.update(b.id,tick);
+    plan.dye=withRandomSource(rng,()=>b._prepareMotion(dt,field,cells,true));
+    prepared[i]=plan;
+    if (b.isUnstable) { status[i] = LOCAL; continue; }
+    // A flexor spends its pivot's reserve at every substep. Settle shell
+    // maintenance first, exactly as in the serial path, even on fallback.
+    if (plan.flexors) depositShell(b,dt,b.spatialGrid?.surfaceTick,true,config.EVOLUTION_RULES);
+    commands(b,data,plan);
+    queued++;
+  }
+  return queued;
 }

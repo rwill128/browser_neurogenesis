@@ -8,6 +8,8 @@ import { SoftBody } from '../../sim-server/public/full-sim/js/classes/SoftBody.j
 import { MassPoint } from '../../sim-server/public/full-sim/js/classes/MassPoint.js';
 import { Spring } from '../../sim-server/public/full-sim/js/classes/Spring.js';
 import { FluidField } from '../../sim-server/public/full-sim/js/classes/FluidField.js';
+import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { motorFlow } from '../../sim-server/public/full-sim/js/classes/motorFlow.mjs';
 import { cellPool, sampleCells } from '../../sim-server/public/observatory/cellSampling.mjs';
 
 const dt = 1/60;
@@ -28,12 +30,12 @@ function setup(t) {
   });
   const worker = { postMessage(job) { jobs.push(structuredClone(job)); } };
   const pool = cellPool(field, [worker,worker], { stats:{workers:2} }, 1);
-  function predict(bodies) {
-    pool.launch(bodies, dt, config);
+  function predict(bodies, target = pool) {
+    target.launch(bodies, dt, config);
     for (const job of jobs.splice(0).reverse()) sampleCells(field, job);
-    return pool.collect();
+    return target.collect();
   }
-  return { wakes, field, pool, predict };
+  return { wakes, field, pool, predict, worker };
 }
 
 function mesh(x) {
@@ -57,6 +59,128 @@ function mesh(x) {
     motionGuardVelocityClampEvents:0, motionGuardMaxVelocityBefore:0,
   });
 }
+
+// Track the original live objects across turns. The serial twins share the
+// same water but never pass through the worker, even when their slots move.
+function compareTurn(env, pairs, pool = env.pool, afterPrediction) {
+  const { field, wakes, predict } = env;
+  const before = pool.stats.meshBodies ?? 0;
+  const batch = predict(pairs.map(([live]) => live), pool);
+  if (afterPrediction) for (const pair of pairs) pair.forEach(afterPrediction);
+  for (const [,ref] of pairs) ref._performPhysicalUpdates(dt, field, {}, null);
+  const expected = wakes.splice(0).map(([x,y,u,v]) => [x,y,u,v,field.IX(x,y)]);
+  for (const [slot,[live,ref]] of pairs.entries()) {
+    live._performPhysicalUpdates(dt, field, {}, batch.at(slot, live.massPoints));
+    assert.deepEqual(live, ref);
+  }
+  assert.equal(pool.stats.meshBodies - before, afterPrediction ? 0 : pairs.length);
+  assert.deepEqual(wakes.splice(0), expected);
+}
+
+test('a resident mesh retains its plan and pose, but resamples water and accepts corrected motion', t => {
+  const env = setup(t), pair = [mesh(2),mesh(2)], stats = env.pool.stats;
+  compareTurn(env,[pair]);
+  env.field.Vx.fill(-.6);
+  compareTurn(env,[pair]);
+  assert.equal(stats.meshReused,1);
+  assert.equal(stats.meshResumed,1);
+  for (const b of pair) b.massPoints[1].prevPos.y += .12;
+  compareTurn(env,[pair]);
+  for (const b of pair) b.massPoints[0].pos.x -= .25;
+  compareTurn(env,[pair]);
+  compareTurn(env,[pair]);
+  assert.equal(stats.meshReused,4);
+  assert.equal(stats.meshResumed,2);
+});
+
+test('resident motors and muscle follow new commands, clear idle exhaust and reject a late turn', t => {
+  const env = setup(t), pair = [mesh(2),mesh(2)], stats = env.pool.stats;
+  Object.assign(config,{DYE_ECOLOGY_ENABLED:false, CONTRACTILE_SPRINGS:true});
+  const recoil = new Map(pair.map(b=>[b,[]]));
+  const grid = {
+    observeRecoil(b,p,...values) { recoil.get(b).push([b.massPoints.indexOf(p), ...values]); },
+    observeBiteFlow: { recoil(p,x,y) {
+      const b = pair.find(b=>b.massPoints.includes(p));
+      recoil.get(b).push([x,y]);
+    }},
+  };
+  for (const b of pair) {
+    b.spatialGrid = grid;
+    const [jet,swimmer] = b.massPoints;
+    b.numJetNodes = b.numSwimmerNodes = 1;
+    b.motorImpulseMagnitudeCap = 2;
+    Object.assign(jet,{nodeType:N.JET, currentExertionLevel:.7, maxEffectiveJetVelocity:1,
+      jetData:{currentMagnitude:1.4,currentAngle:.2}, senescenceScale:.8});
+    Object.assign(swimmer,{nodeType:N.SWIMMER, swimmerActuation:{magnitude:.6,angle:-.5}, localPower:.7});
+    b.muscles = [b.springs[1]];
+    b.springs[1].muscleTension = 4;
+    b.observation = {firstMeals:{current:0}};
+  }
+  const [jet,swimmer] = pair[0].massPoints;
+  function turn(change) {
+    compareTurn(env,[pair],env.pool,change);
+    assert.deepEqual(recoil.get(pair[0]),recoil.get(pair[1]));
+    assert.deepEqual(pair[0].massPoints.map(motorFlow),pair[1].massPoints.map(motorFlow));
+  }
+  turn();
+  assert.equal(recoil.get(pair[0]).length,4);
+  assert.ok(motorFlow(jet).x > 0 && motorFlow(swimmer).x < 0);
+  assert.ok(pair[0].springs[1].lengthAtActivation > 0);
+  for (const b of pair) {
+    b.massPoints[0].jetData.currentAngle = Math.PI;
+    b.massPoints[1].swimmerActuation.magnitude = 0;
+    b.springs[1].muscleTension = 0;
+  }
+  turn();
+  assert.ok(motorFlow(jet).x < 0);
+  assert.deepEqual(motorFlow(swimmer),{x:0,y:0});
+  env.field.Vx.fill(1.2);
+  turn();
+  assert.deepEqual(motorFlow(jet),{x:0,y:0});
+  assert.equal(stats.meshResumed,2);
+  env.field.Vx.fill(.1);
+  turn(b => { b.massPoints[0].jetData.currentAngle = Math.PI/2; });
+  assert.ok(motorFlow(jet).y > 0);
+  turn();
+  assert.equal(stats.meshBodies,4);
+});
+
+test('same-sized meshes keep their own material across slot swaps, pool changes and buffer growth', t => {
+  const env = setup(t);
+  const other = cellPool(env.field,[env.worker],{stats:{workers:1}},1);
+  function pair(stiffness) {
+    const twins = [mesh(3),mesh(3)];
+    for (const b of twins) b.springs[1].stiffness = stiffness;
+    return twins;
+  }
+  const a = pair(120), b = pair(370), c = pair(680);
+  compareTurn(env,[a,b]);
+  compareTurn(env,[c],other);
+  compareTurn(env,[b,a]);
+  compareTurn(env,[c],other);
+  const many = Array.from({length:320}, (_,i) => pair(160+i));
+  compareTurn(env,[a,...many,b]);
+  compareTurn(env,[pair(410),b]);
+  compareTurn(env,[b,a]);
+});
+
+test('a matching pose cannot transfer a pending spring solve to a new body or point array', t => {
+  const { pool, field, predict, wakes } = setup(t);
+  for (const replace of [
+    b => Object.assign(SoftBody.forRestore(),b),
+    b => { b.massPoints = b.massPoints.slice(); return b; },
+  ]) {
+    const original = mesh(3), ref = mesh(3);
+    const batch = predict([original]);
+    const live = replace(original);
+    live._performPhysicalUpdates(dt,field,{},batch.at(0,live.massPoints));
+    const actual = wakes.splice(0).map(([x,y,u,v]) => [x,y,u,v]);
+    ref._performPhysicalUpdates(dt,field,{},null);
+    assert.deepEqual(live,ref);
+    assert.deepEqual(actual,wakes.splice(0).map(([x,y,u,v]) => [x,y,u,v]));
+    assert.equal(pool.stats.meshBodies,0);
+  }
+});
 
 test('worker integrates the same soft and rigid links, bends, supports, footing and ordered wakes', t => {
   const { wakes, field, pool, predict } = setup(t);
@@ -135,6 +259,8 @@ test('a live worker rebuilds a grown mesh and a replacement brace after a cut', 
   }
   await step(true);
   await step(true);
+  assert.equal(pool.stats.meshReused,1);
+  assert.equal(pool.stats.meshResumed,1);
   for (const b of [live,control]) {
     const p = mesh(1).massPoints[0];
     p.pos.y = p.prevPos.y = 6;
@@ -159,12 +285,23 @@ test('a live worker rebuilds a grown mesh and a replacement brace after a cut', 
     b.springs.push(Object.assign(Spring.forRestore(), prior, {detached:false, stiffness:380, flex:.3}));
   }
   await step(true);
+  await step(true);
+  assert.ok(pool.stats.meshResumed >= 2);
 });
 
 test('late mesh work cannot commit a stale pose or borrow a new buffer', t => {
   const { field } = setup(t), pending = [];
   const pool = cellPool(field,[{postMessage:job=>pending.push(job)}],{stats:{workers:1}},1);
   const live = mesh(2), control = mesh(2);
+  function completeTurn() {
+    pool.launch([live], dt, config);
+    sampleCells(field, pending.shift());
+    const batch = pool.collect();
+    live._performPhysicalUpdates(dt, field, {}, batch.at(0,live.massPoints));
+    control._performPhysicalUpdates(dt, field, {}, null);
+    assert.deepEqual(live, control);
+  }
+  completeTurn();
   pool.launch([live], dt, config);
   assert.equal(pool.collect(), undefined);
   live.massPoints[0].prevPos.x = control.massPoints[0].prevPos.x = 1.7;
@@ -172,13 +309,10 @@ test('late mesh work cannot commit a stale pose or borrow a new buffer', t => {
   assert.equal(pending.length, 1);
   sampleCells(field, pending.shift());
   assert.equal(pool.collect(), undefined);
-  pool.launch([live], dt, config);
-  sampleCells(field, pending.shift());
-  const batch = pool.collect();
-  live._performPhysicalUpdates(dt, field, {}, batch.at(0,live.massPoints));
-  control._performPhysicalUpdates(dt, field, {}, null);
-  assert.deepEqual(live, control);
-  assert.equal(pool.stats.meshBodies, 1);
+  completeTurn();
+  completeTurn();
+  assert.equal(pool.stats.meshBodies, 3);
+  assert.equal(pool.stats.meshResumed, 1);
 });
 
 test('an acceleration clamp is resolved on the live body with intact guard counters', t => {
@@ -193,4 +327,130 @@ test('an acceleration clamp is resolved on the live body with intact guard count
   assert.equal(pool.stats.meshBodies, 0);
   assert.ok(live.motionGuardAccelerationClampEvents > 0);
   assert.deepEqual(live, control);
+});
+
+test('a staged hinge pays the pivot, shell and dye once even if the motion signal arrives late', t => {
+  const { field,wakes } = setup(t);
+  config.DYE_ECOLOGY_ENABLED = false;
+  const pending = [], dye = [];
+  const pool = cellPool(field,[{postMessage:job=>pending.push(structuredClone(job))}],{stats:{workers:1}},1);
+  field.addDensity = (...args)=>dye.push(args);
+  field.land.fill(.15);
+  const live = mesh(2), control = mesh(2), noop = ()=>{};
+  function prepare() {
+    this.commands++;
+    this.creatureEnergy -= .01;
+    this.bends[0].flexor.effort = this.commands === 2 ? -.8 : .8;
+    return {};
+  }
+  for (const body of [live,control]) {
+    Object.assign(body,{ motionGene:{}, commands:0, creatureEnergy:60, energyCostFromBaseNodes:0,
+      surfaceGenes:{hardness:.4,toxin:0}, numEmitterNodes:1, emitterStrength:.9,
+      _prepareMotion:prepare, _finalizeUpdateAndCheckStability:noop, _attemptGrowthStep:noop });
+    for (const p of body.massPoints) Object.assign(p,{coatTarget:.6,localReserve:20});
+    Object.assign(body.massPoints[0],{canBeGrabber:true, reefGripOnly:true, isGrabbing:true, localPower:.6});
+    Object.assign(body.massPoints[1],{nodeType:N.EMITTER, dyeColor:[.1,.9,.2], currentExertionLevel:.3});
+    body.bends[0].flexor = {sign:1,effort:0};
+  }
+  for (let tick=1; tick<=4; tick++) {
+    const late = tick === 2;
+    pool.launch([live],dt,config,true);
+    sampleCells(field,pending.shift());
+    const batch = pool.collect();
+    const [plan] = batch.prepareMotion([live],field,dt,{update:()=>Math.random},tick);
+    assert.ok(plan.flexors);
+    const signal = pending.shift();
+    assert.equal(signal.motion,true);
+    assert.equal(signal.mesh,undefined);
+    if (!late) sampleCells(field,signal);
+    control.updateSelf(dt,field,null,null,true);
+    const expected = wakes.splice(0).map(([x,y,u,v]) => [x,y,u,v,field.IX(x,y)]);
+    const discharge = dye.splice(0);
+    live._finishMotion(dt,field,null,batch.at(0,live.massPoints),plan.dye,!!plan.flexors);
+    if (late) sampleCells(field,signal);
+    assert.deepEqual(live,control);
+    assert.deepEqual(wakes.splice(0),expected);
+    assert.equal(discharge.length,1);
+    assert.deepEqual(dye.splice(0),discharge);
+    assert.equal(live.commands,tick);
+  }
+  assert.equal(pool.stats.meshFlexed,3);
+  assert.equal(pool.stats.meshLate,1);
+  assert.ok(live.energyCostFromMuscleWork > 0);
+  assert.ok(live.massPoints[1].dyeStock > 0);
+  assert.ok(live.massPoints[0].shell > 0);
+});
+
+test('wounds and changes of topology before commands leave the living body untouched for its turn', t => {
+  const { field } = setup(t), messages = [];
+  const pool = cellPool(field,[{postMessage:job=>messages.push(structuredClone(job))}],{stats:{workers:1}},1);
+  for (const edit of [
+    b => { b.springs[0].fray = .05; },
+    b => { b.springs[0].armor = .5; b.springs[0].coat = .1; },
+    b => { b.springs.push(b.springs[1]); },
+    b => { b.bends = []; },
+    b => { b.massPoints = b.massPoints.slice(); },
+  ]) {
+    const live = mesh(3);
+    live.motionGene = {};
+    live.muscles = [live.springs[1]];
+    live._prepareMotion = () => assert.fail('prepared a changed body');
+    pool.launch([live],dt,config,true);
+    sampleCells(field,messages.shift());
+    const batch = pool.collect();
+    edit(live);
+    const [plan] = batch.prepareMotion([live],field,dt,{update:()=>Math.random},1);
+    assert.equal(plan,null);
+    assert.equal(messages.length,0);
+  }
+});
+
+test('a speculative neural stroke cannot delay water and is discarded when the live brain turns', t => {
+  config.DYE_ECOLOGY_ENABLED = false;
+  const { field,wakes } = setup(t), pending = [];
+  const pool = cellPool(field,[{postMessage:job=>pending.push(structuredClone(job))}],{stats:{workers:1}},1);
+  const live = mesh(2), control = mesh(2);
+  for (const b of [live,control]) {
+    b.numSwimmerNodes = 1;
+    Object.assign(b.massPoints[1],{nodeType:N.SWIMMER,swimmerActuation:{magnitude:.5,angle:.3}});
+  }
+  for (let tick=1; tick<=2; tick++) {
+    pool.launch([live],dt,config,true);
+    sampleCells(field,pending.shift());
+    const batch = pool.collect();
+    assert.ok(batch.at(0,live.massPoints));
+    const prepared = batch.prepareMotion([live],field,dt,{update:()=>assert.fail('neural decision moved')},tick);
+    assert.equal(prepared[0],null);
+    const signal = pending.shift();
+    assert.equal(signal.motion,true);
+    sampleCells(field,signal);
+    if (tick===2) for (const b of [live,control]) b.massPoints[1].swimmerActuation.angle = -2;
+    control._performPhysicalUpdates(dt,field,{},null);
+    const expected = wakes.splice(0).map(([x,y,u,v])=>[x,y,u,v,field.IX(x,y)]);
+    live._performPhysicalUpdates(dt,field,{},batch.at(0,live.massPoints));
+    assert.deepEqual(wakes.splice(0),expected);
+    assert.deepEqual(live,control);
+    assert.equal(pool.stats.meshBodies,1);
+  }
+});
+
+test('water arriving during sensing still feeds motion once, but a missed final deadline expires', t => {
+  const { field } = setup(t), pending = [];
+  const pool = cellPool(field,[{postMessage:job=>pending.push(job)}],{stats:{workers:1}},1);
+  const body = mesh(2);
+  pool.launch([body],dt,config);
+  assert.equal(pool.collect(true),undefined);
+  sampleCells(field,pending.shift());
+  const batch = pool.collect();
+  body._performPhysicalUpdates(dt,field,{},batch.at(0,body.massPoints));
+  assert.equal(pool.stats.meshBodies,1);
+  assert.equal(pool.stats.missed,0);
+  assert.equal(pool.collect(),undefined);
+  pool.launch([body],dt,config);
+  assert.equal(pool.collect(true),undefined);
+  assert.equal(pool.collect(),undefined);
+  sampleCells(field,pending.shift());
+  assert.equal(pool.collect(),undefined);
+  assert.equal(pool.stats.missed,1);
+  assert.equal(pool.stats.predicted,3);
 });

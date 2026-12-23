@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Resident physics for moving bodies
+
+[Checkpoint 477](docs/RESIDENT-MESHES.md) keeps each eligible spring mesh on its worker across ticks. The worker can start with the previous pose and take new jet, swimmer, foot and muscle commands. Shared energy and dye are still settled once. Active angular muscles can spend the energy available at the pivot. Worlds remain on rules 193. Earlier decisions can change a trajectory.
+
+Across two Chrome comparisons with display packets every other tick, fresh 8× Tidelands went from 30.24 to 32.53 ticks/s. The overnight 4× save went from 10.57 to 10.40 despite raising the fraction of physics on workers from 41% to 84%. The live viewer also ran slower on that save in both orders, with one particularly slow pair. Measure the crowded case separately. Fewer than one in a hundred body updates there actually discharged a jet or swimmer. Profile the energy budget and maintenance of contact bounds next.
+
 ## Mouths and barbs on the same segment
 
 [Checkpoint 476](docs/MOUTH-LINKS.md) starts fresh worlds on rules 193. In Tidelands seed 1321, #213 inherited two barbed links between emitters and gained mouths on both. Blocking only one segment at tick 2,407 removed 40.26 energy from that meal. In three 4× runs through tick 4,800, 124 descendants fed through segments. Eight used strengths absent from the starting bodies and plans.

@@ -4171,6 +4171,11 @@ export class SoftBody {
 
     // --- Main Update Method ---
     updateSelf(dt, fluidFieldRef, scatter, cells, eyesReady = false) {
+        const dyeState = this._prepareMotion(dt, fluidFieldRef, cells, eyesReady);
+        if (!this.isUnstable) this._finishMotion(dt, fluidFieldRef, scatter, cells, dyeState);
+    }
+
+    _prepareMotion(dt, fluidFieldRef, cells, eyesReady = false) {
         if (this.isUnstable) return;
 
         this._enforcePhotosyntheticPhenotypeConstraints();
@@ -4205,10 +4210,12 @@ export class SoftBody {
 
         // Energy changes do not move the mesh or emit fluid. Both phases
         // therefore see the same sample until physical integration begins.
-        const dyeState = this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField, cells);
-        if (this.isUnstable) return; // Death from energy budget check
+        return this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField, cells);
+    }
 
-        this._performPhysicalUpdates(dt, fluidFieldRef, dyeState, cells);
+    _finishMotion(dt, fluidFieldRef, scatter, cells, dyeState, shellPaid = false) {
+        if (this.isUnstable) return; // Death from energy budget check
+        this._performPhysicalUpdates(dt, fluidFieldRef, dyeState, cells, shellPaid);
         if (this.isUnstable) return; // Instability from physical updates
         if (config.CONTRACTILE_SPRINGS && this.muscles) {
             debitMuscleWork(this);
@@ -4908,7 +4915,23 @@ export class SoftBody {
         });
     }
 
-    _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter(), cells) {
+    // Charge the live reservoir only when the motion is committed. A
+    // fixed or dry emitter can still release dye into its grid cell.
+    _emitDye(point, fluidFieldRef, gx, gy, dyeState, emitterDyeScale) {
+        const power = localPower(point);
+        if (!(power > 0)) return emitterDyeScale;
+        emitterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+            affinityKey: 'EMITTER',
+            weight: Math.max(0, Number(config.DYE_EMITTER_EFFECT_WEIGHT) || 0.4),
+            includeEmitterInhibition: true
+        });
+        let strength = 50 * (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point) * emitterDyeScale * power;
+        if (config.EVOLUTION_RULES >= RESERVOIR_RULES) strength = reserveDye(this, point, strength);
+        fluidFieldRef.addDensity(gx, gy, point.dyeColor[0], point.dyeColor[1], point.dyeColor[2], strength);
+        return emitterDyeScale;
+    }
+
+    _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter(), cells, shellPaid = false) {
         const adaptive = config.EVOLUTION_RULES >= ELASTIC_RULES;
         const terrain = fluidFieldRef?.land ? fluidFieldRef : null;
         let maxWeight = fluidFieldRef ? 0 : Infinity;
@@ -4918,7 +4941,7 @@ export class SoftBody {
         let emitterDyeScale;
 
         if (fluidFieldRef) {
-            if (cells?.integrate?.(this, fluidFieldRef, dt)) return;
+            if (cells?.integrate?.(this, fluidFieldRef, dt, dyeState)) return;
             const settings = cells?.settings ?? waterSettings(config, fluidFieldRef, dt);
             const { sx: safeScaleX, sy: safeScaleY, cap: baseImpulseCap, epsilon: minImpulseEpsilon, swimmerFeedback } = settings;
             const hasIX = typeof fluidFieldRef.IX === 'function';
@@ -4939,7 +4962,7 @@ export class SoftBody {
                 }
             }
 
-            if (config.EVOLUTION_RULES >= SURFACE_RULES)
+            if (!shellPaid && config.EVOLUTION_RULES >= SURFACE_RULES)
                 depositShell(this, dt, this.spatialGrid?.surfaceTick, config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES, config.EVOLUTION_RULES);
             const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
             if (config.EVOLUTION_RULES >= STROKE_GATE_RULES && this.numSwimmerNodes)
@@ -5023,15 +5046,8 @@ export class SoftBody {
                 }
 
                 // --- Fluid Interactions (should occur even if fixed) ---
-                if (point.nodeType === NodeType.EMITTER && localPower(point) > 0) {
-                    emitterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
-                        affinityKey: 'EMITTER',
-                        weight: Math.max(0, Number(config.DYE_EMITTER_EFFECT_WEIGHT) || 0.4),
-                        includeEmitterInhibition: true
-                    });
-                    let dyeEmissionStrength = 50 * (point.currentExertionLevel || 0) * this._getNodeSenescenceScale(point) * emitterDyeScale * localPower(point);
-                    if (config.EVOLUTION_RULES >= RESERVOIR_RULES) dyeEmissionStrength = reserveDye(this, point, dyeEmissionStrength);
-                    fluidFieldRef.addDensity(fluidGridX, fluidGridY, point.dyeColor[0], point.dyeColor[1], point.dyeColor[2], dyeEmissionStrength);
+                if (point.nodeType === NodeType.EMITTER) {
+                    emitterDyeScale = this._emitDye(point, fluidFieldRef, fluidGridX, fluidGridY, dyeState, emitterDyeScale);
                 }
                 if (!wet) continue;
 

@@ -1382,8 +1382,8 @@ export function stepWorld(state, dt, options = {}) {
   // shares these slots. Otherwise direct births still build lazily below.
   const population = state.softBodyPopulation;
   const cellPool = state.drift?.cells;
-  cellPool?.launch(population, dt, runtimeConfig);
   const sharedSight = runtimeConfig.EVOLUTION_RULES >= SHARED_SIGHT_RULES && runtimeConfig.SENSORY_CONTROL;
+  cellPool?.launch(population, dt, runtimeConfig, !!(trackContacts && sharedSight && organismDraws));
   const sightPool = sharedSight && state.drift?.sight;
   if (sightPool) sightPool.launch(population, state.particles, runtimeConfig, state.simulationStep);
   const shareCenters = trackContacts && state.spatialGrid && allowReproduction &&
@@ -1510,7 +1510,7 @@ export function stepWorld(state, dt, options = {}) {
   const meals = allowReproduction && contacts ? dispersal?.meals : null;
   if (meals?.sight) state.spatialGrid.seedSight = meals.sight;
   const creatureLoopStart = now();
-  const samples = cellPool?.collect();
+  let samples = cellPool?.collect(true);
   // All organs sample the settled water before any emitter deposits dye.
   // A CPU deposit can otherwise affect only later animals in loop order.
   if (runtimeConfig.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES) {
@@ -1535,10 +1535,16 @@ export function stepWorld(state, dt, options = {}) {
         !!(body.motionGene || body.brain?.brainNode), due ? batch?.at(slot, body.massPoints) : undefined);
     }
   }
+  // Sensing has not moved the bodies. A late water batch can still
+  // supply motion even if chemistry sampled the field directly.
+  samples ??= cellPool?.collect();
   const impacts = contacts?.impacts;
   const filters = runtimeConfig.EVOLUTION_RULES >= FILTER_RULES && state.spatialGrid
     ? new FilterPass(state,runtimeConfig,dt,scatter) : null;
   const { order, reverse } = creatureExecutionPlan;
+  const prepared = reverse && samples?.prepareMotion?.(
+    population, state.fluidField, dt, organismDraws, state.simulationStep);
+  stepTiming.creatureUpdateMs += now() - creatureLoopStart;
   const originalSlots = contacts && !reverse ? new Map() : null;
   if (originalSlots) {
     for (let i = 0; i < population.length; i++) originalSlots.set(population[i], i);
@@ -1559,7 +1565,10 @@ export function stepWorld(state, dt, options = {}) {
   for (let i = 0, count = order.length; i < count; i++) {
     const slot = reverse ? count - 1 - i : i;
     const body = order[slot];
-    if (!body || body.isUnstable) continue;
+    if (!body || body.isUnstable) {
+      if (prepared?.[slot]) currentAnyUnstable = true;
+      continue;
+    }
 
     const tUpdate = now();
     const updateRng = organismDraws ? organismDraws.update(body.id, state.simulationStep) : rng;
@@ -1567,7 +1576,9 @@ export function stepWorld(state, dt, options = {}) {
     withRandomSource(updateRng, () => {
       // Last tick's contacts all saw one common mesh. Resolve tears before
       // this body's next sensory and motor pass, never inside the hit loop.
-      if (runtimeConfig.EVOLUTION_RULES >= FRACTURE_RULES) {
+      // A staged animal was checked for every wound before paying for motion.
+      const start = prepared?.[slot];
+      if (!start && runtimeConfig.EVOLUTION_RULES >= FRACTURE_RULES) {
         const edge = advanceWounds(body, dt);
         if (edge) {
           const cut = severSpring(body, edge, state, runtimeConfig, scatter);
@@ -1575,7 +1586,8 @@ export function stepWorld(state, dt, options = {}) {
         }
       }
       const cells = samples?.at(originalSlots ? originalSlots.get(body) : slot, body.massPoints);
-      body.updateSelf(dt, state.fluidField, scatter, cells, sharedSight);
+      if (start) body._finishMotion(dt, state.fluidField, scatter, cells, start.dye, !!start.flexors);
+      else body.updateSelf(dt, state.fluidField, scatter, cells, sharedSight);
     });
     if (oldCells) reindexFilter(body,oldCells,filters);
     if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals);

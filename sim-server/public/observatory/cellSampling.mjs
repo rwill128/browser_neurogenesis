@@ -1,5 +1,5 @@
 import { groundAt } from '../full-sim/js/engine/land.mjs';
-import { MeshBatch, commitMesh, sampleMeshes } from './meshSampling.mjs';
+import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion } from './meshSampling.mjs';
 import { BodyMotion, PARALLEL_WATER_RULES, publishContact, rigidShare, TOTALS,
   WaterContact, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
 
@@ -20,10 +20,11 @@ function terrain(field, v, j) {
   v[j+5] = groundAt(field, x, y);
 }
 
-function sampleWater(field, { values: v, meta: b, from, to, Vx, Vy, settings }) {
+function sampleWater(field, { values: v, meta: b, mesh, from, to, Vx, Vy, settings }) {
   const frame = new BodyMotion(), contact = new WaterContact();
   for (let k = from; k < to; k += BODY) {
     const first = b[k], end = b[k+BODY];
+    if (mesh) restoreWater(mesh,k/BODY,v,first,end,WATER);
     frame.reset();
     for (let j = first; j < end; j += WATER) {
       terrain(field, v, j);
@@ -62,7 +63,25 @@ function sampleWater(field, { values: v, meta: b, from, to, Vx, Vy, settings }) 
   }
 }
 
+// Only one cell job can be outstanding per lane. Retain the worker's
+// views of shared memory for the command pass. It needs only a signal,
+// even if the intervening messages were particle, eye or light jobs.
+const lanes = new WeakMap();
 export function sampleCells(field, job) {
+  if (job.motion) {
+    const current = lanes.get(field)?.[job.lane];
+    if (current?.mesh?.generation !== job.generation || current.mesh.step !== job.step)
+      throw Error('Out of order motion command');
+    current.motion = true;
+    sampleMeshes(field,current,WATER,BODY);
+    Atomics.sub(current.remaining,0,1);
+    return;
+  }
+  if (job.lane !== undefined) {
+    let pending = lanes.get(field);
+    if (!pending) lanes.set(field, pending = []);
+    pending[job.lane] = job.mesh ? job : undefined;
+  }
   if (job.meta) sampleWater(field, job);
   else for (let j = job.from; j < job.to; j += TERRAIN) terrain(field, job.values, j);
   if (job.mesh) sampleMeshes(field, job, WATER, BODY);
@@ -124,8 +143,8 @@ class CellSamples {
     p.force.y += v[j+14];
     if (v[j+15] || v[j+16]) fluid.addVelocity(x, y, v[j+15], v[j+16], index);
   }
-  integrate(body, fluid, dt) {
-    return this.mesh && commitMesh(this, body, fluid, WATER, dt);
+  integrate(body, fluid, dt, dyeState) {
+    return this.mesh && commitMesh(this, body, fluid, WATER, dt, dyeState);
   }
   publish(body) {
     this.stats.coupled += body.massPoints.length;
@@ -143,12 +162,12 @@ function packWater(batch, population, mesh) {
   const v = batch.values, b = batch.meta;
   let k = 0, j = 0;
   for (const body of population) {
-    if (mesh) mesh.pack(body, k / BODY);
     b[k] = j;
     b[k+1] = body.fluidEntrainment;
     b[k+2] = body.fluidCurrentStrength;
     b[k+3] = body.waterCoupling ?? 1;
-    for (const p of body.massPoints) {
+    if (mesh && mesh.pack(body, k / BODY)) j += body.massPoints.length * WATER;
+    else for (const p of body.massPoints) {
       v[j] = p.pos.x;
       v[j+1] = p.pos.y;
       v[j+6] = p.prevPos.x;
@@ -171,6 +190,29 @@ export function cellPool(field, workers, pool, minimum = 512) {
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   const batch = new CellSamples();
   const mesh = new MeshBatch();
+  batch.owners = mesh.owners;
+  const jobs = [];
+  batch.prepareMotion = (population, field, dt, draws, tick) => {
+    if (!batch.mesh || !mesh.pending) return;
+    const prepared = batch.prepared ??= [];
+    prepared.length = population.length;
+    prepared.fill(null);
+    // Send the first animals due to move, then overlap their integration
+    // with preparing the other lane. No barrier on the world thread.
+    for (let i=jobs.length-1; i>=0; i--) {
+      const job=jobs[i];
+      if (!stageMotion(job,BODY,batch,prepared,population,field,dt,draws,tick)) continue;
+      if (!pool.stats.workers) continue;
+      Atomics.add(remaining,0,1);
+      try {
+        const { generation, step } = job.mesh;
+        workers[i].postMessage({cells:true, motion:true, lane:i, generation, step});
+      } catch {
+        pool.close();
+      }
+    }
+    return prepared;
+  };
   const stats = batch.stats = { batches: 0, missed: 0, predicted: 0 };
   let launched = 0;
   function compatible() {
@@ -178,8 +220,10 @@ export function cellPool(field, workers, pool, minimum = 512) {
       field.size === size && field.scaleX === scaleX && field.scaleY === scaleY && field.IX === IX;
   }
 
-  function launch(population, dt, config) {
+  function launch(population, dt, config, stage = false) {
     launched = 0;
+    mesh.owners.length = 0;
+    if (batch.prepared) batch.prepared.length = 0;
     if (!compatible() || Atomics.load(remaining, 0)) return;
     const settings = dt > 0 && config?.EVOLUTION_RULES >= PARALLEL_WATER_RULES &&
       field.solver.worker && field.Vx.buffer instanceof SharedArrayBuffer &&
@@ -208,7 +252,7 @@ export function cellPool(field, workers, pool, minimum = 512) {
       stats.coupled ??= 0;
       const predict = config.PARALLEL_MESH !== false && config.IS_WORLD_WRAPPING &&
         !config.FORCE_ALL_SPRINGS_RIGID && !config.PHOTOSYNTH_FORCE_RIGID_CONNECTED_SPRINGS;
-      if (predict) mesh.begin(population, config);
+      if (predict) mesh.begin(population, config, stage);
       meta = packWater(batch, population, predict && mesh);
       if (predict) batch.mesh = mesh.job(stats);
       batch.Vx = field.Vx;
@@ -221,13 +265,15 @@ export function cellPool(field, workers, pool, minimum = 512) {
     const rows = settings ? population.length : n;
     const unit = settings ? BODY : TERRAIN;
     const count = Math.min(workers.length, rows);
+    jobs.length = count;
     Atomics.store(remaining, 0, count);
     try {
       for (let i = 0; i < count; i++) {
         const from = Math.floor(rows * i / count) * unit, to = Math.floor(rows * (i + 1) / count) * unit;
-        const job = { cells: true, values, from, to, remaining };
+        const job = { cells: true, lane:i, values, from, to, remaining };
         if (settings) Object.assign(job, { meta, settings, Vx: field.Vx, Vy: field.Vy });
         if (batch.mesh) job.mesh = batch.mesh;
+        jobs[i] = job;
         workers[i].postMessage(job);
       }
     } catch {
@@ -238,8 +284,9 @@ export function cellPool(field, workers, pool, minimum = 512) {
     stats.batches++;
   }
 
-  function collect() {
+  function collect(allowRetry = false) {
     const count = launched;
+    if (allowRetry && count && Atomics.load(remaining, 0)) return;
     launched = 0;
     if (!count || !compatible()) return;
     if (Atomics.load(remaining, 0) ||

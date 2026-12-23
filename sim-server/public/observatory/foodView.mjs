@@ -247,9 +247,9 @@ function mealSummary(data,reading,genetic) {
     <td>${n ? amt(energy[i]) : '0'}</td></tr>`).join('');
   const stamp = (name,tick) => `<div><dt>${name}</dt><dd>${tick === null ? 'None' : 't'+tick.toLocaleString()}</dd></div>`;
   const sight = stamp(a.eye ? 'Sight · Eye '+a.eye : 'Sight',a.sight);
-  const touch = stamp('Touch · Mouth '+a.mouth,a.contact);
+  const touch = stamp((a.link ? 'Touch · Mouth link ' : 'Touch · Mouth ')+a.mouth,a.contact);
   const lead = a.sight === null ? 0 : a.contact-a.sight;
-  const clearance = a.gap === null ? 'No mouth' : a.gap === 0 ? 'Touching' :
+  const clearance = a.gap === null ? 'No mouth cell' : a.gap === 0 ? 'Touching' :
     amt(Math.abs(a.gap)) + (a.gap > 0 ? ' apart' : ' overlap');
   return `<table class="meal-totals" aria-label="Particles eaten by time of first sight">
       <thead><tr><th scope="col">First sight</th><th scope="col">Eaten</th><th scope="col">Energy</th></tr></thead>
@@ -259,7 +259,7 @@ function mealSummary(data,reading,genetic) {
     <div class="meal-latest">
       <div class="sectionhead"><h3>Latest catch</h3><small>${a.detritus ? 'Remains' : 'Plankton'}</small></div>
       <dl>${lead < 0 ? touch+sight : sight+touch}${stamp('First bite',a.bite)}</dl>
-      ${a.sight === null ? '' : reading('Nearest mouth at sight',clearance)}
+      ${a.sight === null ? '' : reading(a.link ? 'Nearest mouth cell at sight' : 'Nearest mouth at sight',clearance)}
       ${lead > 0 ? `<small>Before contact · ${lead.toLocaleString()} tick${lead === 1 ? '' : 's'} from first sight</small>
         <dl><div><dt>In sight</dt><dd>${a.views.toLocaleString()}</dd></div>
           <div><dt>${genetic ? 'Command ticks' : 'New commands'}</dt><dd>${a.choices.toLocaleString()}</dd></div>

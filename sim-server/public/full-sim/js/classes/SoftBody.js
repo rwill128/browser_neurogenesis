@@ -34,7 +34,8 @@ import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mj
 import { buildTissue } from './tissue.mjs';
 import { AFFINITY_RULES, seedAffinities, affinityUpkeep } from './dyeAffinity.mjs';
 import { LOCAL_COAT_RULES, seedCoatTargets, SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
-import { LINK_RULES } from '../engine/linkTissue.mjs';
+import { feedLinks } from '../engine/linkFeeding.mjs';
+import { LINK_RULES, MOUTH_LINK_RULES } from '../engine/linkTissue.mjs';
 import { maintainLinks } from '../engine/linkMetabolism.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_BIAS_RULES, FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
@@ -2523,7 +2524,8 @@ export class SoftBody {
         const harvestTypes = new Set([NodeType.EATER, NodeType.PHOTOSYNTHETIC, NodeType.PREDATOR]);
         const actuatorTypes = new Set([NodeType.SWIMMER, NodeType.EMITTER, NodeType.JET, NodeType.ATTRACTOR, NodeType.REPULSOR]);
 
-        const hasHarvestNode = points.some((p) => harvestTypes.has(p?.nodeType));
+        const hasHarvestNode = points.some((p) => harvestTypes.has(p?.nodeType)) ||
+            (config.EVOLUTION_RULES >= MOUTH_LINK_RULES && springs.some(s => s.mouth > 0 || s.photo > 0));
         const hasActuatorNode = points.some((p) => actuatorTypes.has(p?.nodeType));
 
         if (config.OFFSPRING_REQUIRE_HARVESTER_NODE && !hasHarvestNode) reasons.harvest = true;
@@ -2961,7 +2963,7 @@ export class SoftBody {
             spring.actuationCooldownByChannel = { edge: 0 };
             if (config.EVOLUTION_RULES >= LINK_RULES) {
                 const source = bud?.source ?? this.springs.find(s => s.p1 === springAnchor || s.p2 === springAnchor);
-                copyLinkGenes(spring, source);
+                copyLinkGenes(spring, source, config.EVOLUTION_RULES);
             }
             this.springs.push(spring);
             // A split moves material between two rods. Charge the original
@@ -4042,7 +4044,8 @@ export class SoftBody {
     }
 
     _instantiatePhenotypeFromBlueprint(spawnX, spawnY, mutateBends = false) {
-        if (config.EVOLUTION_RULES >= LINK_RULES && this.blueprintSprings.some(s => s.girth === undefined))
+        if (config.EVOLUTION_RULES >= LINK_RULES && this.blueprintSprings.some(s =>
+            s.girth === undefined || (config.EVOLUTION_RULES >= MOUTH_LINK_RULES && s.mouth === undefined)))
             seedLinks(this, config);
         if (config.EVOLUTION_RULES >= WEAPON_RULES) seedWeapons(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= FANG_BIAS_RULES) {
@@ -6031,6 +6034,9 @@ export class SoftBody {
             }
         }
         if (this.isUnstable) return; 
+
+        if (config.EVOLUTION_RULES >= MOUTH_LINK_RULES)
+            feedLinks(this, runtimeState.fluidField, config, dyeState, eaterDyeScale);
 
         const edgeClamp = this._applyEdgeLengthHardCap();
         if (edgeClamp.clamped > 0) {

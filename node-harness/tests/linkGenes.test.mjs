@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LINK_FIELDS, LINK_RULES, copyLinkGenes, copyLinkTract, linkCost, linksCost, seedLinks,
+import { LINK_FIELDS, LINK_RULES, MOUTH_LINK_RULES, copyLinkGenes, copyLinkTract, linkCost, linksCost, seedLinks,
   toggleRim, validLinkGenes, varyLinks } from '../../sim-server/public/full-sim/js/engine/linkGenes.mjs';
+import { segmentLinkKey } from '../../sim-server/public/full-sim/js/engine/segmentPlan.mjs';
 import { mulberry32 } from '../../sim-server/public/full-sim/js/engine/random.mjs';
 import { matchedRows, validFrame } from '../../sim-server/public/full-sim/js/engine/embryonicStroke.mjs';
 import { divideRay } from '../../sim-server/public/full-sim/js/engine/frameRay.mjs';
@@ -23,7 +24,7 @@ const row = (body, r) => body.blueprintSprings.filter(s => {
   return (Math.abs(a) & 15) === r && (Math.abs(b) & 15) === r;
 });
 
-function radial() {
+function radial(options=config) {
   const points = [], edges = [];
   function add(frameSite, x, y, anchor) {
     const index = points.length;
@@ -38,7 +39,7 @@ function radial() {
     add(16*(i+1)+2,2*x,2*y,2*i+1);
   }
   const body = { id:2, blueprintPoints:points, blueprintSprings:edges };
-  seedLinks(body, config);
+  seedLinks(body, options);
   return body;
 }
 
@@ -120,8 +121,60 @@ async function start(t,rules=LINK_RULES,scale=4) {
   return w;
 }
 
-test('real 4× Tidelands births transmit material and account for construction before admission', async t => {
-  const w = await start(t);
+test('a dormant mouth can appear on all six arms or just one, and transfers with its own pollen tract', () => {
+  const cfg = { ...config, EVOLUTION_RULES:MOUTH_LINK_RULES, GLOBAL_MUTATION_RATE_MODIFIER:.75 };
+  const b = radial(cfg), rng = mulberry32(7);
+  for (const s of b.blueprintSprings) s.mouth = 0;
+  let shared = 0, exception = 0;
+  for (let i = 0; i < 3000; i++) {
+    const child = { ...b, blueprintSprings:b.blueprintSprings.map(s => ({ ...s })), planChange:true };
+    varyLinks(child,cfg,rng);
+    const arms = child.blueprintSprings.filter((s,j) => j%2 && s.mouth > 0);
+    if (arms.length === 6 && arms.every(s => s.mouth === arms[0].mouth)) shared++;
+    else if (arms.length === 1) exception++;
+    else assert.equal(arms.length, 0);
+  }
+  assert.ok(shared && exception, JSON.stringify({shared,exception}));
+  const donor = structuredClone(b);
+  donor.blueprintSprings[1].mouth = .6;
+  const loci = b.blueprintPoints.slice(1,3).map(p => p.policyLocus);
+  const child = copyLinkTract(b,donor,loci);
+  assert.equal(child[1].mouth,.6);
+  assert.ok(child.every((s,i) => i === 1 || !s.mouth));
+  assert.equal(b.blueprintSprings[1].mouth,0);
+  assert.equal(copyLinkGenes({},undefined,MOUTH_LINK_RULES).mouth,0);
+  assert.ok(!('mouth' in copyLinkGenes({},undefined,MOUTH_LINK_RULES-1)));
+});
+
+test('Tidelands starts with bare, mixed and specialized links, including mirrored feeding rows', async t => {
+  const w = await start(t,MOUTH_LINK_RULES);
+  const roles = ['armor','barb','photo','mouth'];
+  const springs = w.population.flatMap(b => b.springs);
+  for (const role of roles) {
+    const share = springs.filter(s => s[role]>0).length / springs.length;
+    assert.ok(share > .1 && share < .35, role+' share '+share);
+  }
+  assert.ok(springs.some(s => roles.every(k => s[k] === 0)));
+  assert.ok(springs.some(s => s.mouth && s.barb));
+  let mirrored = 0;
+  for (const b of w.population) {
+    const groups = new Map();
+    for (const s of b.blueprintSprings) {
+      const key = segmentLinkKey(b.blueprintPoints[s.p1Index], b.blueprintPoints[s.p2Index]);
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key,s);
+      else {
+        assert.deepEqual(genes(s),genes(groups.get(key)));
+        if (s.mouth > 0) mirrored++;
+      }
+    }
+  }
+  assert.ok(mirrored > 0);
+});
+
+for (const rules of [LINK_RULES,MOUTH_LINK_RULES])
+test('R'+rules+' 4× Tidelands births transmit material and account for construction before admission', async t => {
+  const w = await start(t,rules);
   let rings = 0;
   for (const b of w.population) {
     if (row(b,2).length) rings++;
@@ -138,7 +191,7 @@ test('real 4× Tidelands births transmit material and account for construction b
   w.step();
   const restored = await loadFrames(checkpointFrames(w), undefined, {gpu:false});
   t.after(() => restored.dispose());
-  let births = 0;
+  let births = 0, mouths = 0;
   for (const child of w.population) {
     if (!child.generation || child.pollenParentId != null) continue;
     const parent = w.living.get(child.parentBodyId);
@@ -148,18 +201,22 @@ test('real 4× Tidelands births transmit material and account for construction b
     const price = linksCost(child.springs);
     assert.ok(price > 0 && parent.autonomousInvestment >= price);
     assert.ok(child.massPoints.reduce((sum,p) => sum + p.tissueEnergy,0) >= .5 * price);
+    if (child.springs.some(s => s.mouth > 0)) mouths++;
     births++;
   }
   assert.ok(births > 0);
+  assert.equal(mouths > 0, rules >= MOUTH_LINK_RULES);
 });
 
-test('cutting a strand preserves a clean repair template and charges for real regrowth', async t => {
-  const w = await start(t), cfg = w.fluid.config;
+for (const rules of [LINK_RULES,MOUTH_LINK_RULES])
+test('R'+rules+' cutting a strand preserves a clean repair template and charges for real regrowth', async t => {
+  const w = await start(t,rules), cfg = w.fluid.config;
   const space = w.state.spatialGrid.growthSpace = createBirthSpace(cfg);
   const index = buildReproductionIndex(w.population,w.population,cfg);
   space.clearLiveLinks = (...args) => index.isBudClear(...args);
   for (const b of w.population) {
-    const s = b.springs.find(e => !e.isRigid && !b.springs.some(p => p !== e && (p.p1 === e.p2 || p.p2 === e.p2)));
+    const s = b.springs.find(e => !e.isRigid && (rules < MOUTH_LINK_RULES || e.mouth > 0) &&
+      !b.springs.some(p => p !== e && (p.p1 === e.p2 || p.p2 === e.p2)));
     if (!s) continue;
     b.creatureEnergy = b.currentMaxEnergy;
     Object.assign(s,{ fray:1, frayAt:.3, cutAt:.3, cutTick:0, coat:0, venomStock:0 });
@@ -168,7 +225,7 @@ test('cutting a strand preserves a clean repair template and charges for real re
     const job = b.regeneration.jobs[0];
     assert.deepEqual(genes(job),genes(s));
     assert.deepEqual(genes(copyLinkGenes({},s)),genes(job));
-    assert.deepEqual(decodeBody(encodeBody(b),w.state,LINK_RULES).regeneration,b.regeneration);
+    assert.deepEqual(decodeBody(encodeBody(b),w.state,rules).regeneration,b.regeneration);
     b.regeneration.ready = b.growthCooldownRemaining = 0;
     const before = b.creatureEnergy;
     if (!withRandomSource(mulberry32(17),() => tryRegeneration(b,cfg))) continue;
@@ -210,4 +267,32 @@ test('invalid materials, live damage in pollen, and mixed rule sets are rejected
   assert.deepEqual(encodeGamete(decodeGamete(clean,LINK_RULES)),clean);
   gamete.genome.blueprintSprings[0].venomStock = 0;
   assert.throws(() => decodeGamete(encodeGamete(gamete)), /Invalid/);
+});
+
+test('restoring a mouth requires consistent recipes, finite expression and no inherited meal flash', async t => {
+  const rules = MOUTH_LINK_RULES, w = await start(t,rules,1);
+  const body = w.population.find(b => b.springs.some(s => s.mouth > 0));
+  const edge = body.springs.find(s => s.mouth > 0);
+  const bytes = encodeBody(body);
+  assert.throws(() => decodeBody(bytes,w.state,rules-1), /Invalid/);
+  Object.defineProperties(edge,{ feedTick:{value:2}, feedAt:{value:.5} });
+  assert.deepEqual(encodeBody(body),bytes);
+  const copy = decodeBody(bytes,w.state,rules);
+  assert.deepEqual(copy.springs.map(genes),body.springs.map(genes));
+  assert.ok(copy.springs.every(s => !('feedAt' in s) && !('feedTick' in s)));
+  const plan = copy.blueprintSprings[0];
+  plan.feedAt = .5;
+  assert.throws(() => decodeBody(encodeBody(copy),w.state,rules), /Invalid/);
+  delete plan.feedAt;
+  for (const value of [-.1,NaN,1.01]) {
+    plan.mouth = value;
+    assert.throws(() => decodeBody(encodeBody(copy),w.state,rules), /Invalid/);
+  }
+  delete plan.mouth;
+  assert.throws(() => decodeBody(encodeBody(copy),w.state,rules), /Invalid/);
+  assert.throws(() => decodeBody(encodeBody(copy),w.state), /Invalid/);
+  const legacy = await start(t,rules-1,1);
+  const previous = encodeBody(legacy.population[0]);
+  assert.deepEqual(encodeBody(decodeBody(previous,legacy.state,rules-1)),previous);
+  assert.throws(() => decodeBody(previous,legacy.state,rules), /Invalid/);
 });

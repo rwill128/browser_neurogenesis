@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Spring } from '../../sim-server/public/full-sim/js/classes/Spring.js';
-import { copyLinkGenes } from '../../sim-server/public/full-sim/js/engine/linkGenes.mjs';
-import { axialScale, stripAperture, linkRadius } from '../../sim-server/public/full-sim/js/engine/linkTissue.mjs';
+import { copyLinkGenes, linkCost } from '../../sim-server/public/full-sim/js/engine/linkGenes.mjs';
+import { axialScale, stripAperture, linkRadius, linkUpkeep } from '../../sim-server/public/full-sim/js/engine/linkTissue.mjs';
 import { maintainLinks } from '../../sim-server/public/full-sim/js/engine/linkMetabolism.mjs';
 import { updateCanopy } from '../../sim-server/public/full-sim/js/engine/canopy.mjs';
 import { circulate } from '../../sim-server/public/full-sim/js/engine/circulation.mjs';
@@ -23,6 +23,18 @@ function rod(genes = {}, x=40) {
   if (genes) Object.assign(copyLinkGenes(edge),genes);
   return { id:1, massPoints:[a,b], springs:[edge], creatureEnergy:20, currentMaxEnergy:60, lightField:[1] };
 }
+
+test('mouth tissue costs energy by resting length and displaces pigment on a shared surface',()=>{
+  const s=rod({photo:1,mouth:0}).springs[0];
+  const cost=linkCost(s), upkeep=linkUpkeep(s), aperture=stripAperture(s);
+  s.mouth=.5;
+  close(linkCost(s)-cost,.14*.5*10/6);
+  close(linkUpkeep(s)-upkeep,.08*.5*10/6);
+  close(stripAperture(s),aperture*(1-.65*.5));
+  s.p2.pos.x=s.p1.pos.x+1;
+  close(linkUpkeep(s)-upkeep,.08*.5*10/6);
+  close(stripAperture(s),0);
+});
 
 test('girth determines both physical clearance and tensile stiffness, flex yields under load',()=>{
   function measure(genes) {
@@ -110,11 +122,12 @@ test('stagnant or depleted tissue cannot keep a free supply of venom',()=>{
   assert.ok(s.venomStock<.25);
 });
 
-function impact(dy, shell=0, girth=1, rules=183) {
+function impact(dy, shell=0, girth=1, rules=183, prepare) {
   const rodBody=rod({barb:1,venom:1,girth}), edge=rodBody.springs[0];
   edge.venomStock=.5;
   const target=Object.assign(point(40,41.2,dy),{shell});
   const victim={id:2,massPoints:[target],springs:[],creatureEnergy:10};
+  prepare?.(rodBody,edge);
   const pop=[rodBody,victim], pass=new CollisionPass();
   const points=[edge.p1,edge.p2,target].map((p,i)=>({
     pointRef:p,x0:p.prevPos.x,y0:p.prevPos.y,originalIndex:i%2,
@@ -127,7 +140,7 @@ function impact(dy, shell=0, girth=1, rules=183) {
     assert.equal(a,rodBody);
     assert.equal(b,victim);
     event={lost,dose,blocked};
-  }},config);
+  }},{...config,EVOLUTION_RULES:rules});
   assert.equal(pass.barbs.length,0);
   return {rodBody,victim,edge,target,event};
 }
@@ -149,4 +162,27 @@ test('only actual collisions against exposed barbs puncture. No free feeding or 
   assert.ok(armored.event.blocked>0 && armored.target.shell<1);
   assert.equal(armored.event.lost,0);
   close(armored.edge.venomStock,.5);
+});
+
+test('a stationary barb can spend energy at both ends to prick through a real contact',()=>{
+  assert.equal(impact(0,0,1,192).event,undefined);
+  const {rodBody,edge,victim,event}=impact(0,0,1,193);
+  assert.ok(event.lost>0 && event.dose>0);
+  close(rodBody.creatureEnergy,19.97);
+  close(rodBody.energyCostFromBaseNodes,.03);
+  close(edge.p1.localReserve,9.985);
+  close(edge.p2.localReserve,9.985);
+  close(victim.creatureEnergy,10-event.lost);
+  const protectedHit=impact(0,1,1,193);
+  assert.ok(protectedHit.event.blocked>0);
+  close(protectedHit.event.lost,0);
+  close(protectedHit.edge.venomStock,.5);
+  close(protectedHit.rodBody.creatureEnergy,19.97);
+  const empty=impact(0,0,1,193,(b,s)=>{s.p1.localReserve=s.p2.localReserve=0});
+  assert.equal(empty.event,undefined);
+  close(empty.victim.creatureEnergy,10);
+  close(empty.edge.venomStock,.5);
+  const fast=impact(-.2,0,1,193);
+  close(fast.rodBody.creatureEnergy,20);
+  close(fast.event.lost,impact(-.2).event.lost);
 });

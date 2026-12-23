@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Mouths and barbs on the same segment
+
+[Checkpoint 476](docs/MOUTH-LINKS.md) starts fresh worlds on rules 193. In Tidelands seed 1321, #213 inherited two barbed links between emitters and gained mouths on both. Blocking only one segment at tick 2,407 removed 40.26 energy from that meal. In three 4× runs through tick 4,800, 124 descendants fed through segments. Eight used strengths absent from the starting bodies and plans.
+
+For longer runs, track how frequently repeated surfaces persist, where folding exposes them and whether their costs pay off in surviving offspring. Separate new expression from inherited founder material and repeated bites from separate particles. Check whether sustained contact makes barbs too dominant. The overnight rules 187 world already had barbs on 72% of its links.
+
 ## Parallel physics and energy collection
 
 [Checkpoint 475](docs/PARALLEL-CREATURES.md) keeps rules 192 and existing saves. The two drift workers integrate eligible spring meshes, one also calculates sunlight competition and shade, and the WebGPU water worker handles tissue dye transport. All bodies still update each tick. In the overnight 4× Tidelands replay, workers supplied 40.6% of integrated cell steps and almost all solar payouts. In fresh 8× Tidelands they supplied about 1% of integrated cell steps. Larger animals, actuators and active contacts often still need the world thread.

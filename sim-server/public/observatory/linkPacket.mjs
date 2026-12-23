@@ -1,4 +1,4 @@
-import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
+import { LINK_RULES, MOUTH_LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 
 // A frame owns its links in exactly the order of the endpoint pairs. Keep
 // the indices unmodified for recording scans and append only display data.
@@ -8,9 +8,21 @@ const MARK = 6;
 const unit = x => x > 0 ? Math.max(1, Math.round(255 * x)) : 0;
 const at = x => Math.round(255 * x);
 
-export function validLinkPlane({ linkTissue, springs }, rules) {
-  return linkTissue === undefined || (rules >= LINK_RULES &&
-    Number.isSafeInteger(linkTissue) && linkTissue >= 0 && linkTissue === springs);
+export function validLinkPlane({ linkTissue, linkMouth, springs }, rules) {
+  if (linkTissue === undefined) return linkMouth === undefined;
+  return rules >= LINK_RULES && Number.isSafeInteger(linkTissue) && linkTissue >= 0 &&
+    linkTissue === springs && (linkMouth === undefined ||
+      (rules >= MOUTH_LINK_RULES && linkMouth === linkTissue));
+}
+
+// One byte per spring at the end of the geometry preserves the original
+// link stride. Only real meals get a location and a time in the frame.
+export function writeLinkMouth(mouth, i, s, tick, meals) {
+  mouth[i] = s.girth === undefined || s.detached ? 0 : unit(s.mouth);
+  if (mouth[i] && Number.isSafeInteger(s.feedTick) && s.feedTick >= 0 &&
+      s.feedTick <= tick && tick - s.feedTick < HIT_TICKS)
+    (meals ??= []).push(i, at(s.feedAt), tick - s.feedTick);
+  return meals;
 }
 
 export function writeLink(bytes, i, s, tick, marks) {
@@ -48,7 +60,7 @@ function validHit(at, age, tick) {
     Number.isInteger(age) && age >= 0 && age < HIT_TICKS && age <= tick;
 }
 
-export function readLinkMarks(rows, bytes, tick) {
+function readDamage(rows, bytes, tick) {
   if (rows === undefined) return;
   if (!bytes || !Array.isArray(rows) || !rows.length || rows.length % MARK ||
       rows.length > MARK * bytes.length / LINK_BYTES) throw Error('Invalid connection marks.');
@@ -72,7 +84,29 @@ export function readLinkMarks(rows, bytes, tick) {
   return map;
 }
 
-export function readLink(s, bytes, i, marks) {
+// A mouth can eat while its coat is being struck. Merge by the same
+// frame-local index so all marks travel with the current endpoints.
+export function readLinkMarks(rows, bytes, tick, mouth, meals) {
+  let map = readDamage(rows, bytes, tick);
+  if (meals === undefined) return map;
+  if (!mouth || !Array.isArray(meals) || !meals.length || meals.length % 3 ||
+      meals.length > 3 * mouth.length) throw Error('Invalid connection meals.');
+  map ??= new Map();
+  let previous = -1;
+  for (let k = 0; k < meals.length; k += 3) {
+    const i = meals[k], pos = meals[k+1], age = meals[k+2];
+    if (!Number.isSafeInteger(i) || i <= previous || !mouth[i] || !bytes?.[i * LINK_BYTES] ||
+        pos === -1 || !validHit(pos, age, tick)) throw Error('Invalid connection meal.');
+    previous = i;
+    const mark = map.get(i) ?? {};
+    mark.feedAt = pos / 255;
+    mark.feedTick = tick - age;
+    map.set(i, mark);
+  }
+  return map;
+}
+
+export function readLink(s, bytes, i, marks, mouth) {
   const start = i * LINK_BYTES;
   if (bytes?.[start]) {
     s.girth = (bytes[start]-1) / 254;
@@ -84,16 +118,19 @@ export function readLink(s, bytes, i, marks) {
     s.venom = bytes[start+5] / 255;
     s.venomStock = bytes[start+6] / 255;
     s.photo = bytes[start+7] / 255;
+    s.mouth = mouth ? mouth[i] / 255 : undefined;
   } else if (s.girth !== undefined) {
     s.girth = s.flex = s.conductivity = s.armor = s.coat = undefined;
-    s.barb = s.venom = s.venomStock = s.photo = undefined;
+    s.barb = s.venom = s.venomStock = s.photo = s.mouth = undefined;
   }
   const mark = marks?.get(i);
-  if (mark || s.frayAt !== undefined || s.cutTick !== undefined || s.stingTick !== undefined) {
+  if (mark || s.frayAt !== undefined || s.cutTick !== undefined || s.stingTick !== undefined || s.feedTick !== undefined) {
     s.frayAt = mark?.frayAt;
     s.cutAt = mark?.cutAt;
     s.cutTick = mark?.cutTick;
     s.stingAt = mark?.stingAt;
     s.stingTick = mark?.stingTick;
+    s.feedAt = mark?.feedAt;
+    s.feedTick = mark?.feedTick;
   }
 }

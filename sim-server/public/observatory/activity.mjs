@@ -246,7 +246,7 @@ export function dimDetection(p) {
 
 // Read the current mesh, never intake history or the inherited plan. In a
 // recording the type is already in the point flags, so leave shapes lazy.
-function feedingAnatomy(body) {
+function feedingAnatomy(world,body) {
   const packed = body.source?.points;
   const cells = packed ? null : body.massPoints;
   const n = packed ? body.cellCount : cells?.length ?? 0;
@@ -258,7 +258,8 @@ function feedingAnatomy(body) {
     if (type === NodeType.PREDATOR && !(packed ? recordedThorn(body.weaponState,i) : isThorn(cells[i]))) fang = true;
     if (mouth && fang) return 'mouthAndFang';
   }
-  return mouth ? 'mouthOnly' : fang ? 'fangOnly' : null;
+  if (!mouth) mouth = linkMatch(world,body,'linkMouth');
+  return mouth ? (fang ? 'mouthAndFang' : 'mouthOnly') : fang ? 'fangOnly' : null;
 }
 
 // Sample the displayed depth beneath the center, independent of light,
@@ -335,10 +336,6 @@ function matched(body, flags, filter, tick, living, regions, founders) {
       return recentlyStruck(body, tick, filter === 'shellBreach');
     case 'grip':
       return body.reefGrips > 0;
-    case 'mouthOnly':
-    case 'fangOnly':
-    case 'mouthAndFang':
-      return feedingAnatomy(body) === filter;
     case 'familyMeals': return body.familyMeals ?? matchedMeals(body.observation.firstMeals);
     case 'offshoreMeals': return body.offshoreMeals ?? (body.observation.firstMeals?.own?.depth >= .82 &&
       body.observation.firstMeals.own.totals.length > 0);
@@ -540,6 +537,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (claspKeys.has(key)) return claspMatch(world,b,key,clasps ??= claspIndex(world));
     if (fieldKeys.has(key)) return ((fields??={})[key]??=fieldIndex(world,key)).has(b.id);
     if (affinityKeys.has(key)) return affinityMatch(world,b,key);
+    if (key === 'mouthOnly' || key === 'fangOnly' || key === 'mouthAndFang')
+      return feedingAnatomy(world,b) === key;
     if (linkKeys.has(key)) return linkMatch(world,b,key,severs);
     if (defenseKeys.has(key)) return defenseMatch(world,b,key);
     if (key === 'dyeLoss' || key === 'dyeSignal')

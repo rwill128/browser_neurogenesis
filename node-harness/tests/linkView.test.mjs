@@ -4,12 +4,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
-import { LINK_RULES, linkRadius } from '../../sim-server/public/full-sim/js/engine/linkTissue.mjs';
+import { LINK_RULES, MOUTH_LINK_RULES, linkRadius } from '../../sim-server/public/full-sim/js/engine/linkTissue.mjs';
+import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
 import { makeShapeReader } from '../../sim-server/public/observatory/displayGeometry.mjs';
 import { frayPose } from '../../sim-server/public/observatory/frayDraw.mjs';
-import { showLinks } from '../../sim-server/public/observatory/linkDraw.mjs';
-import { linkChoices, linkMatch, linkPanel } from '../../sim-server/public/observatory/linkView.mjs';
+import { compactLinkColor, showLinks, showLinkTissue } from '../../sim-server/public/observatory/linkDraw.mjs';
+import { linkAvailable, linkChoices, linkMatch, linkPanel } from '../../sim-server/public/observatory/linkView.mjs';
 import { recentSevers, showSevers } from '../../sim-server/public/observatory/severView.mjs';
 import { HIT_TICKS, LINK_BYTES } from '../../sim-server/public/observatory/linkPacket.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
@@ -51,6 +52,59 @@ test('a local wound stays on the shaft while the last tip and barb hits fade ind
   assert.deepEqual(draw(6+HIT_TICKS),[]);
 });
 
+test('mouth pores coexist with pigment, coating and barbs and close on an actual meal in both renderers',()=>{
+  const s = {p1:{radius:3,pos:{x:2,y:1}},p2:{radius:2,pos:{x:2,y:21}},girth:0,
+    photo:1, coat:1, barb:1, mouth:1, venomStock:.01};
+  const draw = tick => {
+    const quads=[];
+    showLinks([s],2,tick,[1,1,1],1,(...args)=>quads.push(args));
+    return quads;
+  };
+  assert.equal(showLinkTissue(0,.18,MOUTH_LINK_RULES),false);
+  assert.equal(showLinkTissue(0,2,MOUTH_LINK_RULES),true);
+  assert.equal(showLinkTissue(1,2,MOUTH_LINK_RULES),false);
+  const [strip]=draw(0);
+  assert.deepEqual(strip.slice(0,4),[37,2,11.5,7.5]);
+  assert.equal(strip[9],2**21-1);
+  assert.ok(strip[8] > linkRadius(s));
+  s.feedAt=.25;
+  s.feedTick=5;
+  assert.deepEqual(draw(4),[strip]);
+  const [,meal]=draw(5);
+  assert.deepEqual(meal.slice(0,3),[41,2,6]);
+  assert.ok(draw(8)[1][8] < meal[8]);
+  assert.deepEqual(draw(5+HIT_TICKS),[strip]);
+  const arcs=[], colors=new Set(), noop=()=>{};
+  const ctx={save:noop,restore:noop,globalAlpha:1,translate:noop,rotate:noop,
+    fillRect:noop,beginPath:noop,fill:noop,stroke:noop,moveTo:noop,lineTo:noop,ellipse:noop,
+    set fillStyle(value){colors.add(value)}, arc(x,y){arcs.push([x,y])}};
+  showLinks([s],2,5,'#aaaaaa',1,null,ctx);
+  assert.deepEqual(arcs,[[2,6],[2,6]]);
+  for(const color of ['#b4fa58','#ffd479','#060c19','#398bff','#fc63da']) assert.ok(colors.has(color));
+  s.detached=true;
+  assert.deepEqual(draw(5),[]);
+});
+
+test('the feeding finder recognizes a mouth between two other organs, even after its last meal fades',()=>{
+  const p1={nodeType:NodeType.PREDATOR}, p2={nodeType:NodeType.PHOTOSYNTHETIC};
+  const s={p1,p2,girth:0,mouth:.4,feedTick:0,feedAt:.33};
+  const b={id:1,generation:0,observation:{},massPoints:[p1,p2],springs:[s]};
+  const w={tick:0,rules:MOUTH_LINK_RULES,population:[b]};
+  const panel=()=>linkPanel(w,b,(key,v)=>key+' '+v,()=> '');
+  assert.equal(linkAvailable({...w,hasLinkMouth:false},'linkMouth'),false);
+  assert.equal(observeLife(w,'mouthAndFang').body,b);
+  assert.equal(observeLife(w,'fangOnly').count,0);
+  assert.equal(observeLife(w,'linkFed').body,b);
+  assert.match(panel(),/Mouth links 1Last particle caught Cells 1–2/);
+  w.tick=HIT_TICKS;
+  assert.equal(observeLife(w,'linkFed').count,0);
+  assert.equal(observeLife(w,'linkMouth').body,b);
+  assert.doesNotMatch(panel(),/Last particle/);
+  s.detached=true;
+  assert.equal(observeLife(w,'linkMouth').count,0);
+  assert.equal(observeLife(w,'fangOnly').body,b);
+});
+
 test('the finder agrees on live, transferred and recorded links without materializing recorded shapes',async t=>{
   const w=await basin(t), first=w.population.find(b=>b.springs.length);
   injured(first.springs[0],0);
@@ -62,7 +116,8 @@ test('the finder agrees on live, transferred and recorded links without material
   for (const frame of [unpackView(wire),unpackDisplay(wire),saved]) {
     for (const [key] of linkChoices) {
       assert.equal(observeLife(frame,key).count,observeLife(w,key).count,key);
-      assert.equal(linkMatch(frame,frame.living.get(first.id),key),key==='linkRing' ? linkMatch(w,first,key) : key!=='linkSever',key);
+      const expected=key==='linkRing' ? linkMatch(w,first,key) : !['linkSever','linkMouth','linkFed'].includes(key);
+      assert.equal(linkMatch(frame,frame.living.get(first.id),key),expected,key);
     }
     const shape=read(frame.living.get(first.id)), s=shape.springs[0];
     for (const key of ['girth','flex','conductivity','armor','coat','barb','venom','photo','venomStock',
@@ -198,4 +253,19 @@ test('the outer ring finder needs a live loop beyond the shoulders even if arm I
   assert.equal(found(),true);
   b.springs.pop();
   assert.equal(found(),false);
+});
+
+test('the world overview shows the strongest remaining surface on each link',()=>{
+  const s={girth:.8, armor:1, mouth:.7, photo:.5, barb:.3, venomStock:.1};
+  assert.equal(compactLinkColor(s),'#549bff');
+  s.coat=.1;
+  assert.equal(compactLinkColor(s),'#ffd479');
+  s.mouth=0;
+  assert.equal(compactLinkColor(s),'#b4fa58');
+  s.photo=0;
+  assert.equal(compactLinkColor(s),'#fc63da');
+  s.venomStock=0;
+  assert.equal(compactLinkColor(s),'#ff763b');
+  s.coat=s.barb=0;
+  assert.equal(compactLinkColor(s),undefined);
 });

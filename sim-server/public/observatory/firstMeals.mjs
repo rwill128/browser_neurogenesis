@@ -1,5 +1,6 @@
 import { MEAL_HISTORY_RULES, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, ATE, SECOND, YOUTH }
   from '../full-sim/js/classes/firstMeals.mjs';
+import { MOUTH_LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { motionCharge, otherCharge } from './energyTrail.mjs';
 export { MEAL_HISTORY_RULES, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, ATE, SECOND, YOUTH };
@@ -23,7 +24,10 @@ function excerpt(s, n) {
 // A parent's row stops before admission even if its position was visited
 // first this tick. Copy values only, never an ancestor chain or a live body.
 export function beginMeals(w, b) {
-  const own = { born:w.tick, mouths:b.numEaterNodes, depth:depth(w,b), reserve:b.creatureEnergy,
+  let mouths = b.numEaterNodes;
+  if (w.rules >= MOUTH_LINK_RULES)
+    for (const s of b.springs) if (s.mouth > 0 && !s.detached) mouths++;
+  const own = { born:w.tick, mouths, depth:depth(w,b), reserve:b.creatureEnergy,
     bits:[], totals:[] };
   const log = {own,current:0};
   for (const key of ['parent','donor']) {

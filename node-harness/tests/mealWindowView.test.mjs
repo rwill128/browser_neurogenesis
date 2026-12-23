@@ -89,3 +89,11 @@ test('live and recorded panels agree across a join, repeated payments and backwa
   Object.assign(view,{tick:11,foodHistory:before});
   assert.doesNotMatch(panel(view),/Latest catch|New commands|Gap /);
 });
+
+test('the inspected contact distinguishes a mouth link from a cell with the same index', () => {
+  const w=sample();
+  w.rules=193;
+  Object.assign(w.foodHistory.window.last,{link:true,gap:null});
+  assert.match(panel(w),/Touch · Mouth link 5/);
+  assert.match(panel(w),/Nearest mouth cell at sight No mouth cell/);
+});

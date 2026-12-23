@@ -62,6 +62,25 @@ async function fixture(t) {
   return { w, host, token, post, calls, control };
 }
 
+test('the same runner serves old link frames and full mouth geometry to a new recorder', async (t) => {
+  const { w, token, post } = await fixture(t);
+  const body = w.population.find(b => b.springs.length);
+  Object.assign(body.springs[0], { mouth: .8, feedTick: 0, feedAt: .2 });
+  const reply = await post({ op: 'frame', ancestryRevision: null, boundDye: true, linkTissue: true });
+  assert.equal(reply.status, 200);
+  const data = await reply.arrayBuffer(), json = new DataView(data).getUint32(0, true);
+  const { packet } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 12, json)));
+  assert.equal(packet.counts.linkTissue, packet.counts.springs);
+  assert.equal(packet.counts.linkMouth, undefined);
+  assert.equal(packet.linkMeals, undefined);
+  const { view, counts } = await openRecording(token);
+  assert.equal(counts.linkMouth, counts.springs);
+  const link = view.living.get(body.id).springs[0];
+  assert.equal(link.mouth, .8);
+  assert.equal(link.feedTick, 0);
+  assert.equal(link.feedAt, .2);
+});
+
 test('recording retries a busy frame, advances once per tick and recycles viewer storage', async (t) => {
   const { w, host, token, calls, control } = await fixture(t);
   control.busy = true;

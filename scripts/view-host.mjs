@@ -88,6 +88,10 @@ export async function startViewer({ paused = false } = {}) {
               delete packet.linkMarks;
               delete packet.severedLinks;
             }
+            if (packet.counts.linkTissue === undefined || c.linkMouth !== true) {
+              delete packet.counts.linkMouth;
+              delete packet.linkMeals;
+            }
             if (!census || c.boundDye !== true) delete packet.counts.dyeLoad;
             if (!census) {
               // The optional bytes come last. The HTTP writer sends only

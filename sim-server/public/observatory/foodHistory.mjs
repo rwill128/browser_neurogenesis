@@ -184,16 +184,21 @@ function observer(session) {
       if (r.pending?.first.tick !== tick)
         r.pending = { first, eyes: [eye], particle };
     },
-    contact(b, mouth, particle) {
+    // Mouth links share the particle ledger. Only cells have a sensory
+    // slot and a tracked center for the paired motion experiment.
+    linkContact(b, edge, particle) { this.contact(b,edge,particle,true); },
+    linkBite(b, edge, particle, amount) { this.bite(b,edge,particle,amount,true); },
+    contact(b, mouth, particle, link = false) {
       const tick = session.state.deref()?.simulationStep;
       if (!(tick > session.start)) return;
-      watch?.contact(b,mouth,particle);
+      if (!link) watch?.contact(b,mouth,particle);
       const r = observation(session,b);
       let entry = r.particles.get(particle);
       if (typeof entry === 'number' || entry?.contact) return;
       if (!entry) r.particles.set(particle,entry = {});
       entry.detritus = particle.detritusEnergy !== undefined;
-      touch(entry,r.meter,tick,b.massPoints.indexOf(mouth)+1);
+      touch(entry,r.meter,tick,(link ? b.springs : b.massPoints).indexOf(mouth)+1);
+      if (link) entry.contact.link = true;
     },
     settling:session.lessons ? brain => {
       const r = session.animals.get(brain.softBody);
@@ -266,10 +271,10 @@ function observer(session) {
       if (!bearing) return tally;
       return () => { bearing(); tally(); };
     },
-    bite(b, mouth, particle, amount) {
+    bite(b, mouth, particle, amount, link = false) {
       const tick = session.state.deref()?.simulationStep;
       if (!(amount > 0) || !(tick > session.start)) return;
-      watch?.bite(b,mouth,particle,amount);
+      if (!link) watch?.bite(b,mouth,particle,amount);
       const r = observation(session,b), first = r.particles.get(particle);
       if (session.lessons) noteMeal(r,b,tick,amount);
       // Discard all pose data except a compact category on payment. The

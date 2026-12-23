@@ -228,7 +228,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
     ...(sources && { claspSources:sources }),
     ...(circulation && { circulation }),
     ...(rules >= LINK_RULES && body.springs?.length && {
-      linkUpkeep: body.springs.reduce((sum,s) => sum + linkUpkeep(s), 0),
+      linkUpkeep: body.springs.reduce((sum,s) => sum + linkUpkeep(s,1,body.chemistry?.Amber), 0),
     }),
     ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),
     ...(provisions ? { provisions } : {}),

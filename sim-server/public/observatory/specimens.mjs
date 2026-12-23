@@ -33,7 +33,7 @@ import { AFFINITY_RULES, validAffinity } from '../full-sim/js/classes/dyeAffinit
 import { LOCAL_COAT_RULES, validCoatTarget, validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { CIRCULATION_RULES } from '../full-sim/js/engine/circulation.mjs';
 import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
-import { LINK_RULES, LINK_FIELDS, validLinkGenes } from '../full-sim/js/engine/linkGenes.mjs';
+import { LINK_RULES, MOUTH_LINK_RULES, LINK_FIELDS, LINK_FIELDS_183, validLinkGenes } from '../full-sim/js/engine/linkGenes.mjs';
 import { validFrame } from '../full-sim/js/engine/embryonicStroke.mjs';
 import {
   MAX_BYTES, MAX_SLOTS, MAX_DEPTH, check, smallInteger,
@@ -567,6 +567,7 @@ function decode(bytes, state, kind, rules) {
   let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, liveOnly, lateOwner;
   let weaponPlans, weaponPoints, unarmed;
   let hasLinks = rules === undefined ? undefined : rules >= LINK_RULES;
+  let hasLinkMouths = rules === undefined ? undefined : rules >= MOUTH_LINK_RULES;
   let hasClaspGenes = rules === undefined ? undefined : rules >= CLASP_RULES;
   let hasResponse = rules === undefined ? undefined : rules >= RESPONSE_RULES;
   let hasTouchBias = rules === undefined ? undefined : rules >= TOUCH_RULES;
@@ -730,14 +731,19 @@ function decode(bytes, state, kind, rules) {
          fields.includes('rigid') && fields.includes('length')));
       if (rod) {
         hasLinks ??= link;
-        check(hasLinks === link);
+        // Meal flashes are transient display state, absent from checkpoints.
+        check(hasLinks === link && !fields.includes('feedTick') && !fields.includes('feedAt'));
       }
       if (link) {
+        // Headerless donors and seeds still use one consistent layout.
+        // A mouth belongs to this exact link, never to either endpoint.
+        const mouth = fields.includes('mouth');
+        hasLinkMouths ??= mouth;
         check(rod && kind !== PARTICLES && !(rules < LINK_RULES) &&
-          LINK_FIELDS.every(k => fields.includes(k)) && !fields.includes('fangAngle') &&
+          hasLinkMouths === mouth && LINK_FIELDS_183.every(k => fields.includes(k)) && !fields.includes('fangAngle') &&
           !fields.includes('thorn') && !fields.includes('venomLoad'));
         if (!spring) check(!linkState.some(k => fields.includes(k)));
-      } else check(!fields.includes('barb') && !fields.includes('conductivity'));
+      } else check(!fields.includes('barb') && !fields.includes('conductivity') && !fields.includes('mouth'));
       if (linkMarks.some(k => fields.includes(k))) check(spring && link);
       if (rod && fields.includes('coat')) check(spring && link);
       const weapon = !link && WEAPON_FIELDS.some(key => fields.includes(key));

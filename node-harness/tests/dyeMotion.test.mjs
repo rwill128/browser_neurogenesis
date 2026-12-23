@@ -144,6 +144,9 @@ test('red impairs only the affected collector and preserves upkeep on both cells
   w.state.lightField.fill(1);
   function collect(first, second, reserve) {
     const copy = decodeBody(bytes, w.state, w.rules);
+    // Isolate cell upkeep. A collector can also supply a venomous link,
+    // whose optional refill slows down when its support is impaired.
+    for (const link of copy.springs) link.venom = 0;
     const [a, b] = copy.massPoints.filter(p => p.nodeType === N.PHOTOSYNTHETIC);
     a.dyeLoad = first;
     b.dyeLoad = second;

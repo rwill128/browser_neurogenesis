@@ -1,7 +1,7 @@
 import { PERIODIC_RULES } from './topology.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
 import { resolveImpacts } from './impactResponse.mjs';
-import { linkRadius, LINK_RULES } from './linkTissue.mjs';
+import { linkRadius, LINK_RULES, MOUTH_LINK_RULES } from './linkTissue.mjs';
 import { slot } from './sweepOrigins.mjs';
 
 // The solid strut is thinner than the cells it connects. The wider fringe
@@ -301,7 +301,8 @@ export class CollisionPass {
       // Only the few impacts with exposed serrations need a record. Armor
       // is still in its pre-movement frame here. Resolve the wound after
       // every struck cell has rotated its coat to the final orientation.
-      if (c.edge?.barb > 0 && c.dissipated > 0 && config.EVOLUTION_RULES >= LINK_RULES) {
+      if (c.edge?.barb > 0 && config.EVOLUTION_RULES >= LINK_RULES &&
+          (c.dissipated > 0 || config.EVOLUTION_RULES >= MOUTH_LINK_RULES)) {
         this.barbs.push({ body: c.b.b.body, edge: c.edge, victim: c.a.b.body, target: c.p,
           t: c.t, nx: c.nx, ny: c.ny, work: c.dissipated });
       }

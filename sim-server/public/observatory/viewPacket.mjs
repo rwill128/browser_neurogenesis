@@ -2,8 +2,8 @@ import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { dyeFlowAges } from '../full-sim/js/classes/dyeFlow.mjs';
 import { readAffinityRows, readAffinity } from './affinityPacket.mjs';
 import { readSevers, snapshotSevers } from './severView.mjs';
-import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
-import { LINK_BYTES, validLinkPlane, writeLink, readLinkMarks } from './linkPacket.mjs';
+import { LINK_RULES, MOUTH_LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
+import { LINK_BYTES, validLinkPlane, writeLink, writeLinkMouth, readLinkMarks } from './linkPacket.mjs';
 import { startMaps } from './mapCompute.mjs';
 import { plantedFoot } from '../full-sim/js/engine/land.mjs';
 import { viewLand } from './tidelands.mjs';
@@ -135,9 +135,9 @@ const BODY = 22, ROCK = 6;
 
 // Geometry grows with the population. The two RGBA textures and the survey
 // labels have a fixed size for the life of a world.
-export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0, foodMotion = 0, foodStock = 0, dyeLoad = 0, linkTissue = 0 }) {
+export function geometryBytes({ bodies, points, springs, rocks, motes, particles, activities = 0, ancestry = 0, ranges = 0, surface = 0, foodMotion = 0, foodStock = 0, dyeLoad = 0, linkTissue = 0, linkMouth = 0 }) {
   return bodies * BODY * 8 + 4 * (points * POINT + springs * 2 + rocks * ROCK + motes * MOTE + particles * FOOD) +
-    activities + ancestry + 8 * ranges + 2 * surface + 2 * foodMotion + 4 * foodStock + dyeLoad + LINK_BYTES * linkTissue;
+    activities + ancestry + 8 * ranges + 2 * surface + 2 * foodMotion + 4 * foodStock + dyeLoad + LINK_BYTES * linkTissue + linkMouth;
 }
 
 // The bound dose is independent of the water texture. Preserve the finder
@@ -208,6 +208,7 @@ function geometry([, buffer], counts) {
     foodStock: counts.foodStock === undefined ? null : take(DataView, counts.foodStock * 4),
     dyeLoad: counts.dyeLoad === undefined ? null : take(Uint8Array, counts.dyeLoad),
     linkTissue: counts.linkTissue === undefined ? null : take(Uint8Array, LINK_BYTES * counts.linkTissue),
+    linkMouth: counts.linkMouth === undefined ? null : take(Uint8Array, counts.linkMouth),
   };
 }
 
@@ -271,13 +272,13 @@ export function recordedLineage(buffer, packet) {
 // before walking the point plane. Only scalar values survive this call.
 export function attachFeeding(rows, buffer, packet) {
   validateReviewGeometry({ ...packet, buffers: [null, buffer] });
-  const { bodies, points, activities } = geometry([null, buffer], packet.counts);
+  const { bodies, points, activities, linkMouth } = geometry([null, buffer], packet.counts);
   const { ateSeed } = activityOffsets(rows.length);
   const { weaponRows } = packet;
   if (weaponRows !== undefined && (!(packet.meta?.rules >= WEAPON_RULES) ||
       !Array.isArray(weaponRows) || !weaponRows.length || weaponRows.length > rows.length))
     throw Error('Invalid thorn roster.');
-  let offset = 0, index = 0;
+  let offset = 0, index = 0, edge = 0;
   for (let j = 0; j < rows.length; j++) {
     const i = j * BODY, age = bodies[i + 5], count = bodies[i + 6], growth = bodies[i + 18];
     const light = bodies[i + 15], food = bodies[i + 16], prey = bodies[i + 17];
@@ -301,6 +302,16 @@ export function attachFeeding(rows, buffer, packet) {
     if (packet.meta?.rules >= SEED_JAW_RULES && predators > thorns &&
         (activities.length <= ateSeed + (j >>> 3) || (activities[ateSeed + (j >>> 3)] & (1 << (j & 7)))))
       rows[j].ambiguousFood = true;
+    // A link and a cell can both raise the same food counter. Even a recent
+    // meal mark cannot cover every tick between two recorded frames.
+    if (packet.meta?.rules >= MOUTH_LINK_RULES) {
+      const end = edge + bodies[i + 7];
+      for (let k = edge; k < end; k++) if (!linkMouth || linkMouth[k]) {
+        rows[j].ambiguousFood = true;
+        break;
+      }
+      edge = end;
+    }
     // A tissue origin identifies the predator role alone. Keep mixed
     // thorn/fang bodies out of the single-predator attribution test.
     if (predators === thorns) predators = 0;
@@ -311,12 +322,14 @@ export function attachFeeding(rows, buffer, packet) {
 
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
-export function validateReviewGeometry({buffers, counts, areas, mixes, meta, frays, linkMarks, affinityRows, remnants}) {
+export function validateReviewGeometry({buffers, counts, areas, mixes, meta, frays, linkMarks, linkMeals, affinityRows, remnants}) {
   if (!validLinkPlane(counts, meta?.rules)) throw new Error('Invalid connection tissue.');
   if (!validDyePlane(counts, meta?.rules)) throw new Error('Invalid bound dye plane.');
   validateFrays(frays, counts.springs, meta?.rules);
-  const { bodies, points, links, particles, foodMotion, foodStock, dyeLoad, linkTissue } = geometry(buffers, counts);
-  readLinkMarks(linkMarks, linkTissue, meta?.tick);
+  const { bodies, points, links, particles, foodMotion, foodStock, dyeLoad, linkTissue, linkMouth } = geometry(buffers, counts);
+  readLinkMarks(linkMarks, linkTissue, meta?.tick, linkMouth, linkMeals);
+  if (linkMouth) for (let i=0; i<linkMouth.length; i++)
+    if (linkMouth[i] && !linkTissue[i * LINK_BYTES]) throw Error('Invalid connection mouth.');
   readAffinityRows(affinityRows, counts.points, meta?.rules, meta?.tick);
   readRemnants(remnants, meta?.rules, particles, foodMotion);
   if (foodStock && !validFoodStock(foodStock)) throw new Error('Invalid food energy in recording.');
@@ -443,7 +456,7 @@ export function activityBytes(n, rules, foodHistory = true) {
   return n + planes * Math.ceil(n / 8);
 }
 
-function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface, dyeLoad, linkTissue }, armOrigins, arrivals, islands, selectedId, fullGripHistory) {
+function writeBodies(world, { bodies, points, links, activities, ancestry, ranges, surface, dyeLoad, linkTissue, linkMouth }, armOrigins, arrivals, islands, selectedId, fullGripHistory) {
   const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
   const tagged = world.rules >= FRAME_RULES;
   let slot = 0, motorStep = false, rings, powerRows, filterRows, fangRows, weaponRows, armorRows;
@@ -468,7 +481,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
   const growthReturns = world.rules >= RETURN_RULES ? [] : undefined;
   const nectar = world.rules >= NECTAR_RULES;
-  let tipReaches, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows;
+  let tipReaches, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows;
   const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
@@ -718,6 +731,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     for (let i = 0; i < b.springs.length; i++) {
       const s = b.springs[i];
       if (linkTissue) linkMarks = writeLink(linkTissue, l / 2, s, tick, linkMarks);
+      if (linkMouth) linkMeals = writeLinkMouth(linkMouth, l / 2, s, tick, linkMeals);
       if (canFray && s.fray > 0) (frays ??= []).push(l / 2, Math.max(1, Math.round(255 * s.fray)));
       links[l++] = nodes.indexOf(s.p1);
       links[l++] = nodes.indexOf(s.p2);
@@ -735,7 +749,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -957,6 +971,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
   if (world.rules >= PLANKTON_RULES) counts.foodStock = counts.particles;
   if (world.rules >= DYE_CHEMISTRY_RULES) counts.dyeLoad = counts.points;
   if (world.rules >= LINK_RULES) counts.linkTissue = counts.springs;
+  if (world.rules >= MOUTH_LINK_RULES) counts.linkMouth = counts.springs;
   const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
   const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);
@@ -966,7 +981,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -974,7 +989,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     // even for reused worker buffers where we keep the spare capacity.
     const tail = arrays.foodStock.byteOffset + arrays.foodStock.byteLength;
     new Uint8Array(buffers[1]).copyWithin(arrays.foodStock.byteOffset, tail,
-      tail + (arrays.dyeLoad?.byteLength ?? 0) + (arrays.linkTissue?.byteLength ?? 0));
+      tail + (arrays.dyeLoad?.byteLength ?? 0) + (arrays.linkTissue?.byteLength ?? 0) + (arrays.linkMouth?.byteLength ?? 0));
     if (exactGeometry) buffers[1] = buffers[1].slice(0, geometryBytes(counts));
   }
 
@@ -991,6 +1006,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(rings && { rings }),
     ...(frays && { frays }),
     ...(linkMarks && { linkMarks }),
+    ...(linkMeals && { linkMeals }),
     ...(affinityRows && { affinityRows }),
     ...(severedLinks && { severedLinks }),
     ...(remnants && { remnants }),
@@ -1120,10 +1136,10 @@ function validateFrays(rows, count, rules) {
   }
 }
 
-function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface, dyeLoad, linkTissue }, recording) {
+function readBodies(view, packet, { bodies, points, links, activities, ancestry, ranges, surface, dyeLoad, linkTissue, linkMouth }, recording) {
   const rings = readRings(packet, surface);
   const { frays } = packet;
-  const linkMarks = readLinkMarks(packet.linkMarks, linkTissue, view.tick);
+  const linkMarks = readLinkMarks(packet.linkMarks, linkTissue, view.tick, linkMouth, packet.linkMeals);
   const affinities = readAffinityRows(packet.affinityRows, points.length / POINT, view.rules, view.tick);
   view.hasAffinity = view.rules >= AFFINITY_RULES && !packet.affinitySkipped;
   validateFrays(frays, links.length / 2, view.rules);
@@ -1178,7 +1194,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       planted.add(i);
     }
   }
-  const source = recording ? { points, links, planted, surface, rings, dyeLoad, fray, linkTissue, linkMarks, affinities, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
+  const source = recording ? { points, links, planted, surface, rings, dyeLoad, fray, linkTissue, linkMarks, linkMouth, affinities, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   view.hasArrivals = unpackArrivals(packet);
@@ -1525,7 +1541,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.massPoints.length = cellCount;
     for (let s = 0; s < springCount; s++) {
       const spring = (b.springs[s] ??= {});
-      readSpring(spring, b.massPoints, links, l, fray, linkTissue, linkMarks);
+      readSpring(spring, b.massPoints, links, l, fray, linkTissue, linkMarks, linkMouth);
       l += 2;
     }
     b.springs.length = springCount;
@@ -1818,6 +1834,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   if (packet.meta.epochCensus === undefined && view.epochCensus !== undefined) delete view.epochCensus;
   if (packet.meta.epochOrigin === undefined && view.epochOrigin !== undefined) delete view.epochOrigin;
   view.hasLinkTissue = packet.counts.linkTissue !== undefined;
+  view.hasLinkMouth = packet.counts.linkMouth !== undefined;
   view.hasDyeLoad = packet.counts.dyeLoad !== undefined;
   if (!usesRhythm(packet.meta.controller)) delete view.controller;
   view.eyeBearings = packet.meta.eyeBearings === true;

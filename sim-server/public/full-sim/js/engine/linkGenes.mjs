@@ -1,25 +1,31 @@
-import { LINK_RULES, linkRadius } from './linkTissue.mjs';
+import { LINK_RULES, MOUTH_LINK_RULES, linkRadius } from './linkTissue.mjs';
 import { segmentLinkKey } from './segmentPlan.mjs';
 import { matchedRows } from './embryonicStroke.mjs';
 import { clearGeometry } from './inheritedGeometry.mjs';
 import { mulberry32 } from './random.mjs';
 
-export { LINK_RULES };
-export const LINK_FIELDS = ['girth', 'flex', 'conductivity', 'armor', 'barb', 'venom', 'photo'];
+export { LINK_RULES, MOUTH_LINK_RULES };
+// Earlier worlds draw one of exactly seven fields on mutation and omit
+// the pore gene entirely from the genome, repair templates and live body.
+export const LINK_FIELDS_183 = ['girth', 'flex', 'conductivity', 'armor', 'barb', 'venom', 'photo'];
+export const LINK_FIELDS = [...LINK_FIELDS_183, 'mouth'];
 const unit = x => Number.isFinite(x) && x >= 0 && x <= 1;
-export const validLinkGenes = edge => LINK_FIELDS.every(key => unit(edge[key]));
+export const validLinkGenes = edge => ('mouth' in edge ? LINK_FIELDS : LINK_FIELDS_183).every(key => unit(edge[key]));
 
 // Copy only germline fields. A new or regrown spring never receives an
 // injury, an exhausted venom store, or the amount of armor left on its model.
 const plain = { girth: .5, flex: .5, conductivity: .5, armor: 0, barb: 0, venom: 0, photo: 0 };
-export function copyLinkGenes(target, source = plain) {
-  for (const key of LINK_FIELDS) target[key] = unit(source[key]) ? source[key] : plain[key];
+export function copyLinkGenes(target, source = plain, rules) {
+  for (const key of LINK_FIELDS_183) target[key] = unit(source[key]) ? source[key] : plain[key];
+  if (source.mouth !== undefined || rules >= MOUTH_LINK_RULES)
+    target.mouth = unit(source.mouth) ? source.mouth : 0;
   return target;
 }
 
 export function linkCost(s, length = s.restLength) {
   return length / 6 * (.035 + .14 * s.girth ** 2 + .08 * s.conductivity ** 2 +
-    .14 * s.armor + .12 * s.barb + .12 * s.venom * s.barb + .13 * s.photo + .04 * s.flex ** 2);
+    .14 * s.armor + .12 * s.barb + .12 * s.venom * s.barb + .13 * s.photo + .04 * s.flex ** 2 +
+    .14 * (s.mouth ?? 0));
 }
 
 export function linksCost(edges, start = 0) {
@@ -29,7 +35,27 @@ export function linksCost(edges, start = 0) {
 }
 
 const active = rng => .16 + .74 * rng();
-function material(rng) {
+const surfaces = ['armor', 'barb', 'photo', 'mouth'];
+function material(rng, rules) {
+  if (rules >= MOUTH_LINK_RULES) {
+    // Give all four surfaces equal chances. Start some rows with bare
+    // fibers, some with one specialization and some sharing two. Each
+    // intensity can subsequently vary independently or switch off.
+    const genes = {
+      girth: .15 + .7 * rng(), flex: rng(), conductivity: .15 + .75 * rng(),
+      armor: 0, barb: 0, venom: 0, photo: 0, mouth: 0,
+    };
+    const choice = rng();
+    if (choice < .32) return genes;
+    const i = Math.floor(rng() * surfaces.length);
+    genes[surfaces[i]] = active(rng);
+    if (choice >= .82) {
+      const j = (i + 1 + Math.floor(rng() * (surfaces.length - 1))) % surfaces.length;
+      genes[surfaces[j]] = active(rng);
+    }
+    if (genes.barb && rng() < .28) genes.venom = active(rng);
+    return genes;
+  }
   const barb = rng() < .12 ? active(rng) : 0;
   return {
     girth: .15 + .7 * rng(), flex: rng(), conductivity: .15 + .75 * rng(),
@@ -89,7 +115,7 @@ export function toggleRim(body, row, config, rng, single = false) {
     return true;
   }
   const base = sites[0].edge;
-  const genes = pairs.find(pair => pair.chord)?.chord ?? material(rng);
+  const genes = pairs.find(pair => pair.chord)?.chord ?? material(rng, config.EVOLUTION_RULES);
   const closed = edges.slice();
   for (const {a,b,chord} of edit) if (!chord) {
     const restLength = Math.hypot(points[a].relX - points[b].relX, points[a].relY - points[b].relY);
@@ -119,7 +145,8 @@ export function seedLinks(body, config, founder = false) {
   const rows = new Map();
   for (const s of body.blueprintSprings) {
     const key = group(body.blueprintPoints, s);
-    if (s.girth === undefined) copyLinkGenes(s, rows.get(key) ?? material(rng));
+    if (s.girth === undefined) copyLinkGenes(s, rows.get(key) ?? material(rng, config.EVOLUTION_RULES));
+    if (config.EVOLUTION_RULES >= MOUTH_LINK_RULES) s.mouth ??= rows.get(key)?.mouth ?? 0;
     rows.set(key, s);
   }
   if (founder && rng() < .45) varyRim(body, config, rng);
@@ -130,6 +157,8 @@ export function seedLinks(body, config, founder = false) {
 // has only one cell. New tissue can diverge in the same birth.
 export function varyLinks(body, config, rng) {
   const { blueprintPoints: points, blueprintSprings: edges } = body;
+  const pores = config.EVOLUTION_RULES >= MOUTH_LINK_RULES;
+  const fields = pores ? LINK_FIELDS : LINK_FIELDS_183;
   const groups = new Map();
   for (const s of edges) {
     const key = group(points, s);
@@ -139,11 +168,11 @@ export function varyLinks(body, config, rng) {
       const source = row[0]?.[0] ?? edges.find(e => e.girth !== undefined &&
         (e.p1Index === s.p1Index || e.p2Index === s.p1Index ||
          e.p1Index === s.p2Index || e.p2Index === s.p2Index));
-      copyLinkGenes(s, source);
+      copyLinkGenes(s, source, config.EVOLUTION_RULES);
     }
     // An exception to a repeated pattern remains independent in subsequent
     // generations unless the complete material is shared again.
-    let copies = row.find(set => LINK_FIELDS.every(k => set[0][k] === s[k]));
+    let copies = row.find(set => fields.every(k => set[0][k] === s[k]));
     if (!copies) row.push(copies = []);
     copies.push(s);
   }
@@ -151,11 +180,13 @@ export function varyLinks(body, config, rng) {
   if (!(rate > 0)) return;
   for (const row of groups.values()) for (const copies of row) {
     if (rng() >= .14 * rate) continue;
-    const i = Math.floor(rng() * LINK_FIELDS.length), key = LINK_FIELDS[i];
+    const i = Math.floor(rng() * fields.length), key = fields[i];
     const old = copies[0][key];
     let value = Math.max(0, Math.min(1, old + .5 * (rng() - .5)));
     if (i >= 3) {
-      if (!old) value = rng() < .3 ? active(rng) : 0;
+      // Keep the whole-plan mutation clock unchanged. A mutation that
+      // selects a dormant surface can express it in a single generation.
+      if (!old) value = rng() < (pores && key !== 'venom' ? .7 : .3) ? active(rng) : 0;
       else if (rng() < .35) value = 0;
     }
     if (copies.length > 1 && rng() < .2) copies[Math.floor(rng() * copies.length)][key] = value;

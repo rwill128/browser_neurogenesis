@@ -113,16 +113,16 @@ export function readCoating(p, surface, rings, slot, tick, dyeLoad) {
 
 // Frame-local edge offsets, never an index into the birth plan. In either
 // pool the same slot may have shown a different or now missing connection.
-export function readSpring(s, massPoints, links, l, fray, linkTissue, linkMarks) {
+export function readSpring(s, massPoints, links, l, fray, linkTissue, linkMarks, linkMouth) {
   s.p1 = massPoints[links[l]];
   s.p2 = massPoints[links[l + 1]];
-  if (linkTissue || s.girth !== undefined) readLink(s, linkTissue, l / 2, linkMarks);
+  if (linkTissue || s.girth !== undefined) readLink(s, linkTissue, l / 2, linkMarks, linkMouth);
   const wear = fray?.[l / 2];
   if (wear || s.fray !== undefined) s.fray = wear ? wear / 255 : undefined;
 }
 
 function readShape(body, shape, cells = shape.massPoints, edges = shape.springs) {
-  const { points, links, eyeBearings, motorVectors, surface, rings, dyeLoad, fray, linkTissue, linkMarks, tick } = body.source;
+  const { points, links, eyeBearings, motorVectors, surface, rings, dyeLoad, fray, linkTissue, linkMarks, linkMouth, tick } = body.source;
   const { massPoints, springs } = shape;
   let k = body.pointOffset, fangCursor = 2, weaponCursor = 1, armorCursor = 1;
   for (let i = 0; i < body.cellCount; i++, k += POINT) {
@@ -152,7 +152,7 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
   massPoints.length = body.cellCount;
   for (let i = 0; i < body.springCount; i++) {
     const s = (edges[i] ??= {});
-    readSpring(s, massPoints, links, body.linkOffset + i*2, fray, linkTissue, linkMarks);
+    readSpring(s, massPoints, links, body.linkOffset + i*2, fray, linkTissue, linkMarks, linkMouth);
     springs[i] = s;
   }
   springs.length = body.springCount;

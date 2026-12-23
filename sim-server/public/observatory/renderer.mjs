@@ -1,8 +1,7 @@
 import { showFlow, showAffinity } from './affinityDraw.mjs';
 import { showClasps, canvasClasps, canvasArmor } from './claspDraw.mjs';
 import { recentSevers, showSevers } from './severView.mjs';
-import { showLinks } from './linkDraw.mjs';
-import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
+import { compactLinkColor, linkColors, showLinks, showLinkTissue } from './linkDraw.mjs';
 import { frayPose, canvasFray } from './frayDraw.mjs';
 import { remnantPose, canvasRemnant } from './remnantDraw.mjs';
 import { canvasEmbedded } from './embeddedDraw.mjs';
@@ -62,7 +61,7 @@ const diet = { unknown: '#9ba9bf', light: '#bde978', food: '#ffd376', prey: '#ff
 const dietTints = [diet.unknown, diet.light, diet.food, diet.prey];
 const mapTints = [...dietTints, diet.unknown, responseColor.direct, diet.food, responseColor.actual];
 const rgb = new Map(
-  [...palette, ...lightColors, ...dyeTints, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
+  [...palette, ...linkColors, ...lightColors, ...dyeTints, ...driftTint, jointColor, ...armColors, ...phaseColors, ...siteColors, ...Object.values(diet), ...Object.values(censusColors), ...Object.values(routeColors), ...Object.values(responseColor)].map((hex) => [
     hex,
     [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255),
   ]),
@@ -583,7 +582,7 @@ export function makeRenderer(canvas, fallbackSurface) {
     const n = world.population.length;
     const severs = layer === 0 && z > .48 && recentSevers(world);
     const showFray = layer === 0 && z > .48;
-    const showTissue = showFray && world.rules >= LINK_RULES;
+    const showTissue = showLinkTissue(layer,z,world.rules);
     const anatomy = z >= .94 && !heat && layer !== 4 && layer !== CENSUS_LAYER;
     for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
       const b = slot === n ? focus : world.population[slot];
@@ -635,13 +634,14 @@ export function makeRenderer(canvas, fallbackSurface) {
         if (showTissue && s.girth !== undefined) continue;
         const p = s.p1.pos,
           q = s.p2.pos;
+        const color = layer === 0 && !showTissue && compactLinkColor(s);
         quad(
           3,
           (p.x + q.x) / 2,
           (p.y + q.y) / 2,
           Math.hypot(p.x - q.x, p.y - q.y) / 2,
           Math.min(1.5, Math.max(.68, .76 * Math.min(s.p1.radius, s.p2.radius))),
-          tint,
+          color ? rgb.get(color) : tint,
           background ? 0.42 : 0.9,
           Math.atan2(p.y - q.y, p.x - q.x),
           pose ? pose.alpha * pose.amount : 0,
@@ -1168,7 +1168,8 @@ function simpleRenderer(canvas) {
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       let frayed;
-      const showTissue = layer === 0 && z > .48 && world.rules >= LINK_RULES;
+      const showTissue = showLinkTissue(layer,z,world.rules);
+      let strand = tint;
       for (const s of springs) {
         if (layer === 0 && s.fray > 0) {
           const pose = frayPose(s, z);
@@ -1178,10 +1179,17 @@ function simpleRenderer(canvas) {
           }
         }
         if (showTissue && s.girth !== undefined) continue;
+        const color = (layer === 0 && !showTissue && compactLinkColor(s)) || tint;
+        if (strand !== color) {
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.strokeStyle = strand = color;
+        }
         ctx.moveTo(s.p1.pos.x, s.p1.pos.y);
         ctx.lineTo(s.p2.pos.x, s.p2.pos.y);
       }
       ctx.stroke();
+      ctx.strokeStyle = tint;
       if (layer === 0 && z >= .48 && b.filterWeb) canvasFilter(ctx,b.filterWeb,massPoints,z);
       const power = surface && z >= .84 && displayedPower(world,b);
       const stained = showBoundDye(world,b,z,layer);

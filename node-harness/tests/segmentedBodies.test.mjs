@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { clearGeometry } from '../../sim-server/public/full-sim/js/engine/inheritedGeometry.mjs';
-import { LINK_FIELDS } from '../../sim-server/public/full-sim/js/engine/linkGenes.mjs';
+import { LINK_FIELDS, MOUTH_LINK_RULES } from '../../sim-server/public/full-sim/js/engine/linkGenes.mjs';
 import { rowOf, sameOrgan } from '../../sim-server/public/full-sim/js/engine/organPattern.mjs';
 import { checkpointFrames, loadFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { seedFrame } from '../../sim-server/public/observatory/dormant-seed.mjs';
@@ -223,8 +223,9 @@ test('archived axial sites reject malformed addresses, duplicate sites, conflict
   }
 });
 
-test('a pollen donor and a dormant seed retain their segmented blueprints through storage and wakeup', async t => {
-  const w = await basin(t);
+for (const revision of [rules,MOUTH_LINK_RULES])
+test('R'+revision+' pollen and dormant seeds retain segmented tissue through storage and wakeup', async t => {
+  const w = await basin(t,revision);
   w.controls.mutation = 0;
   const axial = w.population.filter(segmented);
   // Offer only axial parents for one assisted encounter. Both possible
@@ -238,10 +239,18 @@ test('a pollen donor and a dormant seed retain their segmented blueprints throug
   while (!w.dispersal.motes.length && w.tick < 20) w.step();
   const grain = w.dispersal.motes.find(m => m.kind === 'pollen');
   assert.ok(grain, 'no pollen released');
-  const donor = decodeGamete(encodeGamete(grain.donor), rules);
+  const donor = decodeGamete(encodeGamete(grain.donor), revision);
   assert.deepEqual(anatomy(donor.genome), anatomy(w.living.get(donor.record.id)));
+  const mouths = body => body.blueprintSprings.map(s => s.mouth);
+  assert.deepEqual(mouths(donor.genome),mouths(w.living.get(donor.record.id)));
+  if (revision >= MOUTH_LINK_RULES) {
+    assert.ok(mouths(donor.genome).every(Number.isFinite));
+    delete donor.genome.blueprintSprings[0].mouth;
+    assert.throws(() => decodeGamete(encodeGamete(donor), revision), /Invalid/);
+    donor.genome.blueprintSprings[0].mouth = grain.donor.genome.blueprintSprings[0].mouth;
+  }
   donor.genome.blueprintPoints[0].segmentSite = -8;
-  assert.throws(() => decodeGamete(encodeGamete(donor), rules), /Invalid/);
+  assert.throws(() => decodeGamete(encodeGamete(donor), revision), /Invalid/);
   const receiver = axial.find(b => b.id !== donor.record.id);
   receiver.dispersalGenes.allocation = 0;
   Object.assign(grain, receiver.massPoints[0].pos, { vx:0, vy:0, threshold:0 });
@@ -250,12 +259,14 @@ test('a pollen donor and a dormant seed retain their segmented blueprints throug
   t.after(() => restored.dispose());
   const seed = restored.dispersal.motes.find(m => dormantSeeds.get(m)?.pollenParentId === donor.record.id);
   assert.ok(seed, 'targeted pollination did not yield a dormant seed');
-  const embryo = decodeBody(seedFrame(seed, encodeBody), restored.state, rules);
+  const embryo = decodeBody(seedFrame(seed, encodeBody), restored.state, revision);
   assert.equal(embryo.pollenParentId, donor.record.id);
   assert.equal(embryo.parentBodyId, receiver.id);
   const frame = w.living.get(embryo.alleleSource.frame);
   assert.ok(segmented(frame));
   assert.deepEqual(anatomy(embryo), anatomy(frame));
   assert.deepEqual(anatomy(seed.embryo), anatomy(frame));
+  assert.deepEqual(embryo.springs.map(s => s.mouth),mouths(embryo));
+  assert.deepEqual(mouths(seed.embryo),mouths(embryo));
   assert.ok(!dormantSeeds.has(seed));
 });

@@ -55,7 +55,7 @@ export function pay(meter, entry, tick, amount) {
     group = !entry.tick ? 3 : entry.tick < t.tick ? 0 : entry.tick === t.tick ? 1 : 2;
     meter[phases[group]]++;
     meter.last = { sight:entry.tick ?? null, contact:t.tick, bite:tick, eye:entry.eye ?? null,
-      mouth:t.mouth, gap:entry.gap ?? null, views:t.views, choices:t.choices, strokes:t.strokes,
+      mouth:t.mouth, ...(t.link && {link:true}), gap:entry.gap ?? null, views:t.views, choices:t.choices, strokes:t.strokes,
       detritus:entry.detritus };
   }
   meter.energy[group] += amount;

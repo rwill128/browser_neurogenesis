@@ -39,7 +39,7 @@ import { reliefLocation } from './seabedPanel.mjs';
 import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { filterChoices } from './filterView.mjs';
-import { linkKeys } from './linkView.mjs';
+import { linkKeys, linkAvailable } from './linkView.mjs';
 import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { defenseKeys, kinChoices } from './defenseView.mjs';
 import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
@@ -2204,7 +2204,7 @@ export function mountViewer(source) {
         lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData ||
-        next.hasFlexion !== world.hasFlexion) {
+        next.hasFlexion !== world.hasFlexion || next.hasLinkMouth !== world.hasLinkMouth) {
       controllerOption = controller;
       $('controllerLabel').textContent = controllerNames[controller];
       $('controllerLabel').hidden = controller === 'neural';
@@ -2281,7 +2281,7 @@ export function mountViewer(source) {
         ...Array.from(claspKeys,key=>[key,key==='birthTurn' ? next.hasBirthTurns : next.rules >= claspRulesFor(key)]),
         ...Array.from(fieldKeys,key=>[key,next.rules >= FIELD_VIEW_RULES]),
         ...Array.from(affinityKeys.keys(),key=>[key,affinity]),
-        ...Array.from(linkKeys,key=>[key,links]),
+        ...Array.from(linkKeys,key=>[key,linkAvailable(next,key)]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
         ...kinChoices.map(([key])=>[key,next.hasKin ?? next.rules >= KIN_RULES]),
         ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),

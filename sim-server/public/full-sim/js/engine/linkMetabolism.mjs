@@ -11,7 +11,8 @@ export function maintainLinks(body, fluid, config, dt, dye, dyeScale, trial) {
   for (const edge of body.springs) {
     const { p1, p2, girth, barb, photo } = edge;
     if (girth === undefined || edge.detached || p1.detached || p2.detached) continue;
-    const upkeep = linkUpkeep(edge,dt);
+    // Amber resistance is paid per length of active mouth tissue.
+    const upkeep = linkUpkeep(edge,dt,body.chemistry?.Amber);
     cost += upkeep;
     spendLocal(body,p1,.5*upkeep);
     spendLocal(body,p2,.5*upkeep);

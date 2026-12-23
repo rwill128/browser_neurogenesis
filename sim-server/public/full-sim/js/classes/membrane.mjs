@@ -1,5 +1,5 @@
 import { exposedRate } from '../engine/footing.mjs';
-import { DEEP_PASSAGE_RULES, passageShare } from '../engine/deepPassage.mjs';
+import { DEEP_PASSAGE_RULES, OFFSHORE_RULES, passageShare } from '../engine/deepPassage.mjs';
 import { traceUpkeep } from './foodScent.mjs';
 import { RECYCLING_RULES, machineryCost, materialPrice, reclaimCapacity, reuseFraction } from './recycling.mjs';
 
@@ -71,11 +71,29 @@ export function transport(g, tuned, depth, nutrient) {
   return supplyRate(g, nutrient) * conductance(g, tuned, depth);
 }
 
-// Living cells in deep water pay a bounded surcharge for scarce nutrients.
-// Pressure mismatch still applies in full. Food and embryos use transport.
+// Only living tissue receives this price. Bites, sensory flux and embryos
+// keep their actual material transport. The old reciprocal can make even
+// a short passage across a depleted slope cost more than the whole basin.
+// Blend rates, not prices, so a very small supply cannot dominate the
+// transition. Preserve competition on dry ground and the inner shelf.
+const innerShelf = .15;
+const outerShelf = .60;
+function passagePrice(depth, supply, fit) {
+  // Outside the shallows, scarce dissolved material and pressure mismatch
+  // add separate costs. A low concentration no longer magnifies every
+  // pressure penalty. Rich water still reduces the bill.
+  const rich = Math.max(1, supply);
+  const load = 1 + .25 * Math.max(0, 1 - supply) + .75 * (1 - fit);
+  if (depth >= outerShelf) return load / rich;
+  const x = (depth - innerShelf) / (outerShelf - innerShelf);
+  const share = x * x * (3 - 2 * x);
+  return 1 / ((1 - share) * supply * fit + share * rich / load);
+}
+
 export function maintenancePrice(g, tuned, depth, nutrient, rules) {
   const supply = supplyRate(g, nutrient);
   const fit = conductance(g, tuned, depth);
+  if (rules >= OFFSHORE_RULES && depth > innerShelf) return passagePrice(depth, supply, fit);
   const share = rules >= DEEP_PASSAGE_RULES && supply < 1 ? passageShare(depth) : 0;
   if (!share) return 1 / (supply * fit);
   const deep = 1 + .5 * (1 - supply);

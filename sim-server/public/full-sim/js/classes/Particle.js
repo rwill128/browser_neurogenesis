@@ -1,4 +1,5 @@
 import { CURRENT_DRIFT_RULES, currentAt } from '../engine/currentAt.mjs';
+import { OFFSHORE_RULES, passageShare } from '../engine/deepPassage.mjs';
 import { groundAt } from '../engine/land.mjs';
 import { PERIODIC_RULES, wrap } from '../engine/topology.mjs';
 import { philox4x32 } from '../engine/counterRandom.mjs';
@@ -13,6 +14,19 @@ const randomWords = new Uint32Array(4);
 const WORD = 4294967296;
 
 export const MAX_PARTICLE_RADIUS = 2;
+
+// Sample the water at the start of this step. A partial bite changes the
+// amount of food, never its spoilage rate. Scraps keep their own clock.
+export function spoilageScale(p, rules) {
+    const field = p.fluidField;
+    if (!(rules >= OFFSHORE_RULES) || !field?.depthField || !(p.planktonEnergy > 0) ||
+        !Number.isFinite(p.planktonEnergy) || p.detritusEnergy !== undefined || p.isEaten || !(p.life > 0)) return 1;
+    const { x, y } = p.pos;
+    const i = field.IX(Math.floor(x / field.scaleX), Math.floor(y / field.scaleY));
+    const share = passageShare(field.depthField[i] ?? 0);
+    if (!share || (field.land && groundAt(field, x, y) >= .5)) return 1;
+    return 1 - .7 * share;
+}
 
 // Wash a grain onto the waterline without carrying it inland. Debris and
 // hand-placed food on a dry island keep their stock and normal decay, but
@@ -100,7 +114,7 @@ export class Particle {
         this.isEaten = false;
     }
 
-    update(dt) {
+    update(dt, spoilage = spoilageScale(this, config.EVOLUTION_RULES)) {
         if (this.isEaten) {
              // Particle is fading out after being eaten
              this.life -= 0.2 * dt * 60; // Faster fade for eaten particles
@@ -171,7 +185,7 @@ export class Particle {
         }
 
         if (!config.IS_PARTICLE_LIFE_INFINITE) {
-            this.life -= (config.PARTICLE_BASE_LIFE_DECAY + (local ? decay : Math.random()) * config.PARTICLE_LIFE_DECAY_RANDOM_FACTOR) * dt * 60;
+            this.life -= (config.PARTICLE_BASE_LIFE_DECAY + (local ? decay : Math.random()) * config.PARTICLE_LIFE_DECAY_RANDOM_FACTOR) * dt * 60 * spoilage;
             if (this.life <=0) {
                // To be removed in updatePhysics
             }

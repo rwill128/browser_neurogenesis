@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="922" viewBox="0 0 980 922" role="img" aria-labelledby="title desc">
+<title id="title">Energy reserves after leaving shallow water</title><desc id="desc">Matched replays for eight Tidelands animals that had mouths and no photosynthetic tissue at departure. Six starved later when upkeep cost less. Two survived 2400 ticks in both replays.</desc>
+<rect width="980" height="922" rx="16" fill="#0a1523"/><g font-family="system-ui,sans-serif" fill="#f3f7ff">
+<text x="34" y="49" style="font-size:29px;font-weight:680" fill="#f3f7ff" text-anchor="start">How long did their reserves last?</text>
+<text x="35" y="81" style="font-size:17px;font-weight:450" fill="#acc2d6" text-anchor="start">Each pair starts from the same save. Only the animal’s upkeep price changes.</text>
+<path d="M35 114h37" stroke="#ffb283" stroke-width="3" fill="none" stroke-dasharray="6 3"/>
+<text x="82" y="119" style="font-size:15px;font-weight:450" fill="#ffb283" text-anchor="start">Original</text>
+<path d="M172 114h37" stroke="#59e1c2" stroke-width="3" fill="none" />
+<text x="219" y="119" style="font-size:15px;font-weight:450" fill="#59e1c2" text-anchor="start">Revised</text>
+<text x="942" y="119" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="end">Reserves as a share of capacity</text>
+<text x="65" y="164" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#138</text>
+<text x="129" y="164" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1323 · 3 mouths</text>
+<text x="343" y="164" style="font-size:15px;font-weight:650" fill="#ffb283" text-anchor="end">465</text>
+<text x="359" y="164" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="middle">→</text>
+<text x="467" y="164" style="font-size:15px;font-weight:650" fill="#59e1c2" text-anchor="end">697 ticks</text>
+<path d="M65 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M165.5 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M266 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M366.5 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M467 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M65 274h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="56" y="278" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M65 228h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="232" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M65 182h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="186" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M65.0,250.0L75.0,251.2L85.1,253.5L95.2,255.8L105.2,258.0L115.3,260.2L125.3,262.4L135.3,264.5L145.4,266.6L155.4,268.6L165.5,270.7L175.6,272.8L181.7,274.0" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="181.7" cy="274.0" r="3.5" fill="#59e1c2"/>
+<path d="M65.0,250.0L75.0,253.5L85.1,256.8L95.2,259.9L105.2,263.0L115.3,266.1L125.3,269.0L135.3,271.9L142.9,274.0" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="142.9" cy="274.0" r="3.5" fill="#ffb283"/>
+<text x="537" y="164" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#266</text>
+<text x="601" y="164" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1322 · 5 mouths</text>
+<text x="815" y="164" style="font-size:15px;font-weight:650" fill="#ffb283" text-anchor="end">1,132</text>
+<text x="831" y="164" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="middle">→</text>
+<text x="939" y="164" style="font-size:15px;font-weight:650" fill="#59e1c2" text-anchor="end">1,208 ticks</text>
+<path d="M537 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M637.5 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M738 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M838.5 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M939 182v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M537 274h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="528" y="278" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M537 228h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="232" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M537 182h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="186" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M537.0,239.5L547.0,241.2L557.1,242.9L567.1,244.5L577.2,246.1L587.3,247.8L597.3,249.4L607.4,251.1L617.4,252.8L627.5,254.4L637.5,256.1L647.5,257.7L657.6,259.3L667.6,260.9L677.7,262.5L687.8,264.4L697.8,266.4L707.9,268.3L717.9,270.1L728.0,271.9L738.0,273.8L739.3,274.0" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="739.3" cy="274.0" r="3.5" fill="#59e1c2"/>
+<path d="M537.0,239.5L547.0,241.4L557.1,243.3L567.1,245.1L577.2,246.9L587.3,248.8L597.3,250.6L607.4,252.4L617.4,254.2L627.5,256.1L637.5,257.9L647.5,259.6L657.6,261.3L667.6,263.0L677.7,264.8L687.8,266.7L697.8,268.6L707.9,270.5L717.9,272.4L726.6,274.0" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="726.6" cy="274.0" r="3.5" fill="#ffb283"/>
+<text x="65" y="340" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#121</text>
+<text x="129" y="340" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1322 · 3 mouths</text>
+<text x="343" y="340" style="font-size:15px;font-weight:650" fill="#ffb283" text-anchor="end">1,200</text>
+<text x="359" y="340" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="middle">→</text>
+<text x="467" y="340" style="font-size:15px;font-weight:650" fill="#59e1c2" text-anchor="end">1,256 ticks</text>
+<path d="M65 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M165.5 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M266 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M366.5 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M467 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M65 450h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="56" y="454" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M65 404h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="408" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M65 358h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="362" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M65.0,425.2L75.0,426.8L85.1,428.3L95.2,429.7L105.2,431.1L115.3,432.5L125.3,433.7L135.3,435.0L145.4,436.2L155.4,437.3L165.5,438.5L175.6,439.7L185.6,440.9L195.7,442.0L205.7,443.0L215.8,444.1L225.8,445.1L235.8,446.1L245.9,447.1L255.9,448.1L266.0,449.1L275.4,450.0" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="275.4" cy="450.0" r="3.5" fill="#59e1c2"/>
+<path d="M65.0,425.2L75.0,426.8L85.1,428.4L95.2,429.9L105.2,431.4L115.3,432.9L125.3,434.2L135.3,435.4L145.4,436.7L155.4,437.9L165.5,439.2L175.6,440.4L185.6,441.6L195.7,442.7L205.7,443.8L215.8,444.8L225.8,445.9L235.8,446.9L245.9,448.0L255.9,449.0L266.0,450.0" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="266.0" cy="450.0" r="3.5" fill="#ffb283"/>
+<text x="537" y="340" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#4</text>
+<text x="601" y="340" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1321 · 3 mouths</text>
+<text x="815" y="340" style="font-size:15px;font-weight:650" fill="#ffb283" text-anchor="end">1,649</text>
+<text x="831" y="340" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="middle">→</text>
+<text x="939" y="340" style="font-size:15px;font-weight:650" fill="#59e1c2" text-anchor="end">2,305 ticks</text>
+<path d="M537 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M637.5 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M738 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M838.5 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M939 358v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M537 450h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="528" y="454" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M537 404h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="408" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M537 358h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="362" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M537.0,375.5L547.0,377.8L557.1,379.8L567.1,381.6L577.2,383.5L587.3,385.4L597.3,387.2L607.4,389.0L617.4,390.9L627.5,392.7L637.5,396.3L647.5,399.9L657.6,401.8L667.6,403.6L677.7,405.5L687.8,407.3L697.8,409.2L707.9,411.1L717.9,412.6L728.0,414.5L738.0,416.4L748.0,418.3L758.1,420.1L768.1,422.0L778.2,423.9L788.3,425.7L798.3,427.5L808.4,429.4L818.4,431.2L828.5,433.0L838.5,434.8L848.5,436.6L858.6,438.5L868.6,440.3L878.7,442.1L888.8,444.0L898.8,445.8L908.9,447.5L918.9,449.3L923.1,450.0" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="923.1" cy="450.0" r="3.5" fill="#59e1c2"/>
+<path d="M537.0,375.5L547.0,378.2L557.1,380.8L567.1,383.4L577.2,386.0L587.3,388.7L597.3,391.6L607.4,394.9L617.4,398.0L627.5,401.0L637.5,403.7L647.5,406.3L657.6,409.0L667.6,411.6L677.7,414.3L687.8,417.0L697.8,419.6L707.9,422.3L717.9,424.7L728.0,427.4L738.0,430.2L748.0,433.0L758.1,435.7L768.1,438.4L778.2,441.0L788.3,443.6L798.3,446.1L808.4,448.7L813.2,450.0" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="813.2" cy="450.0" r="3.5" fill="#ffb283"/>
+<text x="65" y="516" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#25</text>
+<text x="129" y="516" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1323 · 6 mouths</text>
+<text x="343" y="516" style="font-size:15px;font-weight:650" fill="#ffb283" text-anchor="end">1,688</text>
+<text x="359" y="516" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="middle">→</text>
+<text x="467" y="516" style="font-size:15px;font-weight:650" fill="#59e1c2" text-anchor="end">2,264 ticks</text>
+<path d="M65 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M165.5 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M266 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M366.5 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M467 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M65 626h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="56" y="630" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M65 580h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="584" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M65 534h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="538" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M65.0,568.8L75.0,570.3L85.1,571.8L95.2,573.3L105.2,577.6L115.3,579.1L125.3,580.5L135.3,582.1L145.4,583.7L155.4,585.3L165.5,586.9L175.6,588.4L185.6,589.9L195.7,591.3L205.7,592.7L215.8,594.1L225.8,595.5L235.8,596.9L245.9,598.5L255.9,600.1L266.0,601.7L276.1,603.3L286.1,604.9L296.1,606.5L306.2,608.1L316.3,609.7L326.3,611.3L336.4,612.3L346.4,608.4L356.4,605.3L366.5,606.7L376.6,608.4L386.6,610.3L396.6,611.3L406.7,608.8L416.8,612.7L426.8,617.6L436.9,621.0L444.2,626.0" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="444.2" cy="626.0" r="3.5" fill="#59e1c2"/>
+<path d="M65.0,568.8L75.0,571.2L85.1,573.2L95.2,575.1L105.2,579.5L115.3,581.2L125.3,582.8L135.3,584.5L145.4,586.3L155.4,588.2L165.5,590.1L175.6,591.9L185.6,593.6L195.7,595.1L205.7,596.6L215.8,598.0L225.8,599.5L235.8,601.1L245.9,602.9L255.9,604.7L266.0,606.6L276.1,608.4L286.1,610.3L296.1,612.1L306.2,614.0L316.3,615.8L326.3,619.2L336.4,624.0L346.4,625.9L347.7,626.0" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="347.7" cy="626.0" r="3.5" fill="#ffb283"/>
+<text x="537" y="516" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#161</text>
+<text x="601" y="516" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1321 · 7 mouths</text>
+<text x="815" y="516" style="font-size:15px;font-weight:650" fill="#ffb283" text-anchor="end">2,039</text>
+<text x="831" y="516" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="middle">→</text>
+<text x="939" y="516" style="font-size:15px;font-weight:650" fill="#59e1c2" text-anchor="end">2,161 ticks</text>
+<path d="M537 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M637.5 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M738 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M838.5 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M939 534v92" stroke="#213649" stroke-width="1" fill="none" />
+<path d="M537 626h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="528" y="630" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M537 580h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="584" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M537 534h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="538" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M537.0,561.3L547.0,563.2L557.1,564.9L567.1,566.6L577.2,568.3L587.3,569.9L597.3,571.6L607.4,573.3L617.4,576.7L627.5,578.5L637.5,580.3L647.5,582.1L657.6,584.0L667.6,585.8L677.7,587.6L687.8,589.3L697.8,591.1L707.9,592.9L717.9,594.7L728.0,596.5L738.0,598.3L748.0,600.1L758.1,601.9L768.1,603.7L778.2,605.5L788.3,607.2L798.3,608.9L808.4,610.7L818.4,612.4L828.5,614.1L838.5,615.8L848.5,617.5L858.6,619.2L868.6,620.9L878.7,622.6L888.8,624.3L898.8,626.0L899.0,626.0" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="899.0" cy="626.0" r="3.5" fill="#59e1c2"/>
+<path d="M537.0,561.3L547.0,563.3L557.1,565.1L567.1,566.8L577.2,568.5L587.3,570.2L597.3,571.9L607.4,573.7L617.4,577.1L627.5,578.9L637.5,580.8L647.5,582.7L657.6,584.6L667.6,586.5L677.7,588.5L687.8,590.4L697.8,592.3L707.9,594.2L717.9,596.1L728.0,598.0L738.0,599.9L748.0,601.9L758.1,603.8L768.1,605.7L778.2,607.6L788.3,609.5L798.3,611.3L808.4,613.2L818.4,615.0L828.5,616.8L838.5,618.7L848.5,620.5L858.6,622.4L868.6,624.2L878.5,626.0" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="878.5" cy="626.0" r="3.5" fill="#ffb283"/>
+<text x="65" y="692" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#96</text>
+<text x="129" y="692" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1322 · 5 mouths</text>
+<text x="467" y="692" style="font-size:15px;font-weight:450" fill="#f3f7ff" text-anchor="end">Both alive at 2,400</text>
+<path d="M65 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="65" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">0</text>
+<path d="M165.5 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="165.5" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">600</text>
+<path d="M266 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="266" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">1,200</text>
+<path d="M366.5 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="366.5" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">1,800</text>
+<path d="M467 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="467" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">2,400</text>
+<path d="M65 802h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="56" y="806" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M65 756h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="760" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M65 710h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="56" y="714" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M65.0,710.0L75.0,753.3L85.1,750.1L95.2,740.3L105.2,740.5L115.3,742.3L125.3,744.1L135.3,744.6L145.4,741.1L155.4,742.3L165.5,745.4L175.6,744.5L185.6,746.2L195.7,748.0L205.7,749.5L215.8,751.2L225.8,753.0L235.8,754.7L245.9,756.4L255.9,758.1L266.0,759.9L276.1,761.6L286.1,763.3L296.1,760.9L306.2,762.6L316.3,764.3L326.3,766.1L336.4,767.8L346.4,769.5L356.4,771.2L366.5,772.9L376.6,774.6L386.6,776.3L396.6,778.0L406.7,779.7L416.8,776.8L426.8,778.5L436.9,763.8L446.9,751.4L456.9,753.0L467.0,750.2" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="467.0" cy="750.2" r="3.5" fill="#59e1c2"/>
+<path d="M65.0,710.0L75.0,753.7L85.1,750.8L95.2,741.3L105.2,741.9L115.3,744.2L125.3,746.8L135.3,748.1L145.4,745.4L155.4,747.4L165.5,751.3L175.6,751.2L185.6,753.6L195.7,755.9L205.7,757.9L215.8,760.2L225.8,762.3L235.8,764.4L245.9,766.4L255.9,768.4L266.0,770.4L276.1,772.4L286.1,774.3L296.1,772.2L306.2,774.1L316.3,776.0L326.3,777.9L336.4,779.8L346.4,781.7L356.4,783.6L366.5,785.5L376.6,787.4L386.6,789.2L396.6,791.1L406.7,792.9L416.8,789.6L426.8,791.5L436.9,793.4L446.9,788.8L456.9,790.8L467.0,779.8" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="467.0" cy="779.8" r="3.5" fill="#ffb283"/>
+<text x="537" y="692" style="font-size:19px;font-weight:650" fill="#f3f7ff" text-anchor="start">#205</text>
+<text x="601" y="692" style="font-size:14px;font-weight:450" fill="#acc2d6" text-anchor="start">1323 · 4 mouths</text>
+<text x="939" y="692" style="font-size:15px;font-weight:450" fill="#f3f7ff" text-anchor="end">Both alive at 2,400</text>
+<path d="M537 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="537" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">0</text>
+<path d="M637.5 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="637.5" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">600</text>
+<path d="M738 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="738" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">1,200</text>
+<path d="M838.5 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="838.5" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">1,800</text>
+<path d="M939 710v92" stroke="#213649" stroke-width="1" fill="none" />
+<text x="939" y="825" style="font-size:13px;font-weight:450" fill="#acc2d6" text-anchor="middle">2,400</text>
+<path d="M537 802h402" stroke="#50647b" stroke-width="1" fill="none" />
+<text x="528" y="806" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">0%</text>
+<path d="M537 756h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="760" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">50%</text>
+<path d="M537 710h402" stroke="#213649" stroke-width="1" fill="none" />
+<text x="528" y="714" style="font-size:12px;font-weight:450" fill="#acc2d6" text-anchor="end">100%</text>
+<path d="M537.0,757.7L547.0,757.1L557.1,754.6L567.1,756.4L577.2,758.1L587.3,759.7L597.3,759.7L607.4,755.9L617.4,754.1L627.5,755.7L637.5,757.3L647.5,754.5L657.6,754.1L667.6,745.9L677.7,747.5L687.8,749.1L697.8,741.4L707.9,777.2L717.9,777.1L728.0,771.2L738.0,770.3L748.0,771.8L758.1,762.2L768.1,754.6L778.2,752.5L788.3,747.7L798.3,746.7L808.4,747.2L818.4,748.7L828.5,744.8L838.5,738.7L848.5,734.1L858.6,750.9L868.6,755.8L878.7,754.4L888.8,754.3L898.8,755.9L908.9,757.6L918.9,757.9L929.0,759.6L939.0,757.5" stroke="#59e1c2" stroke-width="2.8" fill="none" />
+<circle cx="939.0" cy="757.5" r="3.5" fill="#59e1c2"/>
+<path d="M537.0,757.7L547.0,757.8L557.1,756.0L567.1,758.8L577.2,761.5L587.3,764.2L597.3,765.2L607.4,762.3L617.4,761.4L627.5,763.7L637.5,766.1L647.5,761.6L657.6,761.8L667.6,754.2L677.7,756.3L687.8,758.4L697.8,751.3L707.9,748.8L717.9,749.1L728.0,744.5L738.0,743.0L748.0,745.0L758.1,777.4L768.1,769.3L778.2,767.6L788.3,765.6L798.3,761.1L808.4,759.6L818.4,761.5L828.5,752.9L838.5,747.5L848.5,743.4L858.6,751.7L868.6,756.0L878.7,755.2L888.8,753.7L898.8,755.7L908.9,756.2L918.9,756.8L929.0,758.7L939.0,749.0" stroke="#ffb283" stroke-width="2.3" fill="none" stroke-dasharray="6 3"/>
+<circle cx="939.0" cy="749.0" r="3.5" fill="#ffb283"/>
+<text x="490" y="865" style="font-size:16px;font-weight:600" fill="#f3f7ff" text-anchor="middle">Ticks after departure</text>
+<text x="490" y="896" style="font-size:15px;font-weight:450" fill="#acc2d6" text-anchor="middle">4× Tidelands · Seeds 1321–1323 · Sampled every 60 ticks and at death</text>
+</g></svg>

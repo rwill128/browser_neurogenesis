@@ -2,7 +2,7 @@ import { solarPool } from '../full-sim/js/engine/parallelSun.mjs';
 import { sightPool } from './parallelSight.mjs';
 import { SHARED_SIGHT_RULES } from '../full-sim/js/engine/visionTick.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
-import { Particle } from '../full-sim/js/classes/Particle.js';
+import { Particle, spoilageScale } from '../full-sim/js/classes/Particle.js';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { PARALLEL_WATER_RULES } from '../full-sim/js/classes/waterContact.mjs';
@@ -28,6 +28,8 @@ function shareCurrent(field) {
 
 // Particles are stationary while bodies take their turns. Bites can change
 // size and stock, but radius enters currentAt only at non-periodic walls.
+// Reuse its slot for the local spoilage rate. The moving depth plane stays
+// on the main thread, and the worker never needs the particle's food state.
 // New debris still receives its first step in the ordinary cleanup loop.
 export function driftPool(field, workers, minimum) {
   const remaining = new Int32Array(new SharedArrayBuffer(4));
@@ -58,7 +60,7 @@ export function driftPool(field, workers, minimum) {
       values[j + 2] = p.vel.x;
       values[j + 3] = p.vel.y;
       values[j + 4] = p.life;
-      values[j + 5] = p.radius;
+      values[j + 5] = spoilageScale(p, config.EVOLUTION_RULES);
       values[j + 6] = p.walkKey;
       values[j + 7] = p.walkAge;
     }

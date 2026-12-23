@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What kills mouth-feeders offshore?
+
+[Checkpoint 483](docs/SHELF-EXITS.md) starts new worlds on rules 199. Poor nutrient supply and a pressure mismatch used to compound the cost of running every cell on the slope. The cost now eases earlier, and drifting plankton spoils more slowly in deep water. [Compare eight departures from matched saves](docs/shelf-exits.svg). In a separate fresh run, #4 ate enough to return to shallow water. Most of its plankton intake came from grains that would have expired.
+
+In three 4× Tidelands worlds per version, 5 of 8 departing animals without photosynthetic cells or links survived the next 1,200 ticks under each version. Check longer runs for successful crossings followed by reproduction, and for growth of dense photosynthetic colonies on the inner shelf. Seed 1322 reached 279 animals instead of 151 at tick 6,000.
+
 ## A foot can push against land
 
 [Checkpoint 482](docs/FEET.md) adds a foot cell to new Tidelands worlds on rules 198. Use **Ecosystem → Watch feet push** to follow the amber pads. [Replay seven animals from matched saves](docs/feet.html). #161 pushed into the sea. #183, a four-cell descendant, traveled 36.0 units across dry land and 2.5 with its foot force removed.

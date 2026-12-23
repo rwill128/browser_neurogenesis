@@ -14,6 +14,8 @@ p.fluidField = field;
 p.vel = {};
 p.pos = {};
 p.isEaten = false;
+// The drift pool is periodic. Only physical walls need a radius.
+p.radius = 0;
 
 self.onmessage = ({data}) => {
   if (data.startup) {
@@ -33,10 +35,9 @@ self.onmessage = ({data}) => {
     p.vel.x = values[j + 2];
     p.vel.y = values[j + 3];
     p.life = values[j + 4];
-    p.radius = values[j + 5];
     p.walkKey = values[j + 6];
     p.walkAge = values[j + 7];
-    p.update(dt);
+    p.update(dt, values[j + 5]);
     values[j] = p.pos.x;
     values[j + 1] = p.pos.y;
     values[j + 2] = p.vel.x;

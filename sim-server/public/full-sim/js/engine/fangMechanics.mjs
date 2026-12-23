@@ -3,6 +3,7 @@
 import { fangProjection } from '../classes/fangControl.mjs';
 import { localPower } from '../classes/tissuePower.mjs';
 import { availableLocal, spendLocal } from './localEnergy.mjs';
+import { axialScale } from './linkTissue.mjs';
 
 export const FANG_MECHANICS_RULES = 153;
 export const fangEfficiency = p =>
@@ -54,7 +55,9 @@ export function rootSupport(body, fang, dx, dy) {
     if (d2<=1e-12) continue;
     const reach=Math.min(1,(q.radius+fang.radius)/Math.sqrt(d2));
     const neck=Math.min(1,q.radius/fang.radius);
-    const k=(s.stiffness/160)*reach*neck*neck/d2;
+    // Use the same stiffness as Spring.applyForce for an inherited
+    // support. A flexible stem gives more under the same socket load.
+    const k=(s.stiffness*axialScale(s)/160)*reach*neck*neck/d2;
     xx+=k*x*x; xy+=k*x*y; yy+=k*y*y;
   }
   const inverse=1/(xx*yy-xy*xy);

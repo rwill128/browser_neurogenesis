@@ -13,6 +13,7 @@ import { tissueEnergy } from '../classes/tissue.mjs';
 import { invest } from '../classes/investment.mjs';
 import { availableLocal, spendLocal } from './localEnergy.mjs';
 import { computeGrowthSizeCostMultiplier } from './growthControls.mjs';
+import { LINK_RULES, copyLinkGenes, linkCost } from './linkGenes.mjs';
 import { startRegeneration } from './maturation.mjs';
 import { blockedSpan } from './closingSpan.mjs';
 import { FRACTURE_RULES } from './fracture.mjs';
@@ -78,6 +79,7 @@ export function rememberCut(body, spring, removed, springs, config) {
       const axis = fresh && supports.find(link => other(link,a));
       const rod = body.maturation?.active?.rods.find(r => r.s === s);
       jobs.push({
+        ...(config.EVOLUTION_RULES >= LINK_RULES ? copyLinkGenes({}, s) : {}),
         a:a.policyOrigin, b:b.policyOrigin, length:rod?.end ?? s.matureLength ?? s.restLength,
         rigid:s.isRigid, stiffness:s.stiffness, damping:s.dampingFactor,
         interval:s.activationIntervalGene, contractility:s.contractility,
@@ -103,6 +105,7 @@ export function rememberCut(body, spring, removed, springs, config) {
 
 function newRod(a,b,job) {
   const s = new Spring(a,b,job.stiffness,job.damping,job.length,job.rigid);
+  if (job.girth !== undefined) copyLinkGenes(s, job);
   s.activationIntervalGene = job.interval;
   s.actuationCooldownByChannel = { edge:0 };
   if (!s.isRigid && job.contractility > 0) s.contractility = job.contractility;
@@ -148,7 +151,8 @@ function purchase(body,a,b,axis,job,config,reefs) {
   });
   const price = config.GROWTH_ENERGY_COST_SCALAR * size * (
     (job.bud ? config.GROWTH_COST_PER_NODE : 0) +
-    config.GROWTH_COST_PER_EDGE + job.length * config.GROWTH_COST_PER_EDGE_LENGTH);
+    config.GROWTH_COST_PER_EDGE + job.length * config.GROWTH_COST_PER_EDGE_LENGTH) +
+    (config.EVOLUTION_RULES >= LINK_RULES ? linkCost(job, job.length) : 0);
   const share = job.bud ? price : price/2;
   if (!(price > 0 && body.creatureEnergy > price && availableLocal(body,a) >= share &&
       (job.bud || availableLocal(body,b) >= share))) return false;

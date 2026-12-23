@@ -1,3 +1,4 @@
+import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { pointRole } from './displayGeometry.mjs';
@@ -139,8 +140,10 @@ export function washedMaterials(r){
 }
 export function readPulses(rows,view,points){
   if(rows===undefined)return;
-  // A living point can emit at most one sting and one wash per tick.
-  if(!(view.rules>=158) || !Array.isArray(rows) || !rows.length || rows.length>points*PULSE_TICKS*2)
+  // A thorn hitting a link can deliver one shared dose to its two ends.
+  // The link may have been severed by the time the frame reaches us.
+  const perTick = view.rules >= LINK_RULES ? 3 : 2;
+  if(!(view.rules>=158) || !Array.isArray(rows) || !rows.length || rows.length>points*PULSE_TICKS*perTick)
     throw Error('Invalid surface pulses.');
   function validSite(id,i){
     const body=view.living.get(id);
@@ -161,7 +164,7 @@ export function readPulses(rows,view,points){
     return false;
   }
   let prior=1;
-  const seen=new Set(), emitters=new Set();
+  const seen=new Set(), emitters=new Map();
   for(const r of rows){
     if(!r || !Number.isSafeInteger(r.tick) || r.tick<prior || r.tick>view.tick ||
         !validSite(r.a,r.i) || !validSite(r.b,r.j) || r.a===r.b && (r.clean || r.i===r.j) ||
@@ -173,9 +176,10 @@ export function readPulses(rows,view,points){
     if(r.tick!==prior)emitters.clear();
     const emitter=r.a+'/'+r.i+(r.sting?'v':'c');
     const key=r.a+'/'+r.i+'/'+r.b+'/'+r.j+(r.sting?'v':'c');
-    if(seen.has(key) || emitters.has(emitter))throw Error('Duplicate surface pulse.');
+    const priorTarget=emitters.get(emitter);
+    if(seen.has(key) || priorTarget!==undefined && priorTarget!==r.b)throw Error('Duplicate surface pulse.');
     seen.add(key);
-    emitters.add(emitter);
+    emitters.set(emitter,priorTarget===undefined && r.sting && view.rules>=LINK_RULES ? r.b : null);
     prior=r.tick;
   }
   return rows;

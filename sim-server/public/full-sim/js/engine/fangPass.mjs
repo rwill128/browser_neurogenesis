@@ -5,6 +5,9 @@ import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, reactArmor, d
 import { CLASP_RULES } from '../classes/claspGenes.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
 import { strutShields } from './fangShield.mjs';
+import { LINK_RULES } from './linkTissue.mjs';
+import { considerLinks, strikeLink } from './linkCuts.mjs';
+import { strikeBarbs } from './edgeBarbs.mjs';
 import { BITE_PRESSURE_RULES, LOAD_RULES, toothLoad } from './toothLoad.mjs';
 import { startLateContact } from '../classes/uptake.mjs';
 import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
@@ -122,6 +125,18 @@ function contact(population, body, fang, neighbors, config, reefs, filters, ownI
     if (!tooth) return;
     considerFilter(tooth,span,x-neighbors[n+1],y-neighbors[n+2]);
   }
+  if (config.EVOLUTION_RULES >= LINK_RULES) {
+    // The only thing within reach may be the middle of a long limb. Its
+    // two ends can both be outside the tooth's search disk.
+    if (!tooth && !neighbors.length && body.springs.length < 2) return;
+    tooth ??= projectFang(body,fang,config);
+    if (!tooth) return;
+    considerLinks(tooth,fang,body,x,y);
+    for (let n = 0; n < neighbors.length; n += 3)
+      considerLinks(tooth,fang,population[neighbors[n]],x-neighbors[n+1],y-neighbors[n+2]);
+    if (tooth.item && exposed(tooth,body,fang,reefs,false)) return tooth;
+    return;
+  }
   if (!tooth?.item || !exposed(tooth, body, fang, reefs, !mechanics) || strutShields(tooth, fang, body)) return;
   // The closest intervening strut may belong to a third animal whose
   // endpoint cells are both outside the tooth's search disk.
@@ -171,6 +186,7 @@ export class FangPass {
       if (armed[i]) any = true;
       if (neighbors[i]) neighbors[i].length = 0;
     }
+    if (origins?.impacts?.barbs?.length) strikeBarbs(origins.impacts.barbs, grid, config, onWound);
     if (!any) return;
 
     // Sparse lists hold only numeric slots and offsets, never retired bodies.
@@ -196,7 +212,7 @@ export class FangPass {
         // reach through an obstacle. Releasing also uses this contact.
         const hold = fang.embedded;
         if (hold) {
-          if (!tooth?.tip || tooth.item.web || tooth.item.bodyRef.id !== hold.id ||
+          if (!tooth?.tip || tooth.item.web || tooth.item.link || tooth.item.bodyRef.id !== hold.id ||
               tooth.item.pointRef.policyOrigin !== hold.site) {
             fang.embedded = undefined;
             continue;
@@ -207,7 +223,7 @@ export class FangPass {
           }
         }
         if (!tooth) continue;
-        if (tooth.item.web || tooth.thorn) {
+        if (tooth.item.web || tooth.item.link || tooth.thorn) {
           hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length });
           continue;
         }
@@ -239,7 +255,10 @@ export class FangPass {
         if (mechanics && load && !tooth.thorn) stressFang(body,fang,tooth,load,0,grid);
         continue;
       }
-      const { bodyRef: prey, pointRef: target } = tooth.item;
+      const { bodyRef: prey, pointRef: target, link } = tooth.item;
+      // Existing occupants of the mesh see a common pose for this tick,
+      // but a fully severed span cannot transmit a second impulse.
+      if (link?.fray >= 1) continue;
       if (hit.hold) {
         if (!pullEmbedded(body,fang,prey,target,tooth.x,tooth.y,tooth,hit.hold,grid)) {
           fang.embedded = undefined;
@@ -265,10 +284,10 @@ export class FangPass {
       // so two touching arms cannot spend the same kinetic energy twice.
       // A replay can isolate one contact after all earlier reactions, before
       // this impulse changes either velocity, the coating or the payment.
-      const drive = config.EVOLUTION_RULES >= BITE_PRESSURE_RULES && !grid.omitBitePressure?.(body,prey,fang,target)
+      const drive = config.EVOLUTION_RULES >= BITE_PRESSURE_RULES && !grid.omitBitePressure?.(body,prey,fang,target ?? link)
         ? socketDrive(body,fang,tooth,receiver) : undefined;
       const load = config.EVOLUTION_RULES >= LOAD_RULES
-        ? toothLoad(tooth, body, fang, true, grid.omitFangFriction?.(body, prey, fang, target) === true, drive)
+        ? toothLoad(tooth, body, fang, true, grid.omitFangFriction?.(body, prey, fang, target ?? link) === true, drive)
         : undefined;
       if (load?.driveCost) {
         const cost = load.driveCost;
@@ -276,6 +295,13 @@ export class FangPass {
         receiver.stock -= cost;
         body.creatureEnergy -= cost;
         body.energyCostFromPredatorNodes += cost;
+      }
+      if (link) {
+        if (load) {
+          strikeLink(tooth,body,fang,grid,load);
+          if (!tooth.thorn) stressFang(body,fang,tooth,load,0,grid);
+        }
+        continue;
       }
       if (local && load) load.patch = contactPatch(target,load,config.EVOLUTION_RULES);
       if (load && config.EVOLUTION_RULES >= BEARING_RULES) load.directional = true;

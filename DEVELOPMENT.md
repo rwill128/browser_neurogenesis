@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Living connections
+
+[Checkpoint 464](docs/LIVING-LINKS.md) introduces rules 183. A mutation can open a single gap or close a whole perimeter across the same arm sites. Preserve physical contact, visible local damage and the cost of building and maintaining these tissues. At tick 4,752 in 4× Tidelands seed 1321, #276 had a complete ring where #237 had six separate arms. By tick 24,000, 56 animals had intact rings and 36 shared one set of seven inherited sites. Only one ring remained at tick 12,000 in 8× seed 1322. Test the relative contributions of light capture, survival under attack and inherited background before adjusting costs. Track self-injury separately. Measure the overhead of connection mechanics and move more work to the existing parallel passes without changing the physical model.
+
 ## Inherited organ patterns
 
 [Checkpoint 463](docs/ARM-PATTERNS.md) introduces rules 182. Symmetry should carry organ placement as well as geometry. Keep independent plans and let a locus leave or rejoin a repeated row. New Tidelands worlds include mirrored and two- through eight-arm plans, including forks. Watch actual descendants using Matching arm tissues and Repeated thorns. In seed 502223776 the same prong on four forks became a fang at birth. Neither of two 4× runs retained a complete matched thorn row at tick 24,000. Investigate how selection, breakage and local edits affect persistence before changing costs or mutation rates.

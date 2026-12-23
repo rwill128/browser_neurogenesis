@@ -55,7 +55,7 @@ export function rotation(rows, body, p, tooth, normalArm, tangentArm) {
   return true;
 }
 
-// A caught thread transmits its reaction to both mouths. Its contact
+// A caught thread or link transmits its reaction to both ends. Its contact
 // point is (1-t)A + tB + bend*perp(B-A)/|B-A|. Differentiate that last
 // term too so a bowed strand preserves angular as well as linear momentum.
 // The amount of bow is fixed over this instantaneous mechanical impulse.
@@ -75,7 +75,7 @@ function thread(rows, { a, b, fraction: t, bend }, nx, ny) {
 // periodic image. The arm extends to first tangency, not through the prey.
 export function toothLoad(tooth, body, fang, apply = true, omitFriction = false, drive) {
   const { ux, uy, tip, first, radius, x, y } = tooth;
-  const { bodyRef: prey, pointRef: target, web } = tooth.item;
+  const { bodyRef: prey, pointRef: target, web, link } = tooth.item;
   if (tip ? first < 0 : !(tooth.d2 > 0)) return null;
   const side = tip ? (x*uy - y*ux) / (radius + tip) : 0;
   const normal = Math.sqrt(Math.max(0, 1 - side*side));
@@ -83,13 +83,13 @@ export function toothLoad(tooth, body, fang, apply = true, omitFriction = false,
   const rows = [];
   add(rows, fang, nx, ny, -ny, nx);
   let targetMobility;
-  if (web) targetMobility = thread(rows, tooth.item, nx, ny);
+  if (web || link) targetMobility = thread(rows, tooth.item, nx, ny);
   else {
     add(rows, target, -nx, -ny, ny, -nx);
     targetMobility = rows[1].im;
   }
   if (tip && !rotation(rows, body, fang, tooth, -first*side, first*normal + tip)) return null;
-  const grip = web || (tip && rotation(rows, prey, target, null, 0, radius));
+  const grip = web || link || (tip && rotation(rows, prey, target, null, 0, radius));
   let closing = 0, lateral = 0, kn = 0, kt = 0, cross = 0, centerClosing = 0;
   for (const a of rows) {
     if (!a.im) continue;

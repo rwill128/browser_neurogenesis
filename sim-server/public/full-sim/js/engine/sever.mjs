@@ -96,5 +96,6 @@ export function severSpring(body, spring, state, config, scatter) {
   const [anchor, tip] = removed.has(spring.p1) ? [spring.p2, spring.p1] : [spring.p1, spring.p2];
   const result = { spring, removed, lostSprings, anchor, tip, points, energyLost };
   state.spatialGrid?.observeSever?.(body, result);
+  state.spatialGrid?.observeSeverDisplay?.(body, result);
   return result;
 }

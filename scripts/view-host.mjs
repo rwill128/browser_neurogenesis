@@ -83,6 +83,11 @@ export async function startViewer({ paused = false } = {}) {
             spare = undefined;
             // Viewers that can pin a census may still predate tissue dye.
             // Keep their expected geometry length and food stock offset.
+            if (!census || c.boundDye !== true || c.linkTissue !== true) {
+              delete packet.counts.linkTissue;
+              delete packet.linkMarks;
+              delete packet.severedLinks;
+            }
             if (!census || c.boundDye !== true) delete packet.counts.dyeLoad;
             if (!census) {
               // The optional bytes come last. The HTTP writer sends only

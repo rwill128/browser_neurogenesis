@@ -1,3 +1,4 @@
+import { validLinkPlane } from './linkPacket.mjs';
 import { checkWearDetail } from './renewalView.mjs';
 import { checkGrowthVisits } from './growthRoute.mjs';
 import { checkMountDetail } from './mountView.mjs';
@@ -154,6 +155,7 @@ function validate(packet, frame) {
   check(validRingRows(packet));
   check(validFoodMotion(c, meta.rules));
   check(validDyePlane(c, meta.rules));
+  check(validLinkPlane(c, meta.rules));
   check(c.activities >= c.bodies && c.activities <= activityBytes(c.bodies, Math.max(meta.rules, 41)));
   // A partial food-history plane could make the same observation available
   // for some animals but silently missing for others.

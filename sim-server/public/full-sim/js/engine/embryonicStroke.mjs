@@ -1,3 +1,4 @@
+import { LINK_RULES } from './linkTissue.mjs';
 import { validPattern } from './organPattern.mjs';
 
 // A short path in material coordinates. The same construction is used at
@@ -204,7 +205,7 @@ function validRay(body, rules, note) {
   const hub = sites.get(0);
   if (hub === undefined || originals !== cells) return false;
   const edges = new Set(), edge = (a, b) => Math.min(a, b) * points.length + Math.max(a, b);
-  let otherBrace = false;
+  let otherRay, donorRows = 0, neighborRows = 0;
   for (const s of springs) {
     const a = s?.p1Index, b = s?.p2Index;
     if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return false;
@@ -212,14 +213,20 @@ function validRay(body, rules, note) {
     if (lo < 0 || hi >= points.length || edges.has(edge(lo, hi))) return false;
     edges.add(edge(lo, hi));
     if (lo >= first || hi < first || lo === hub) continue;
-    // Material numbers need not follow spatial order. Besides the donor,
-    // at most one other existing first cell may brace the new first cell.
-    if (hi !== sites.get(to * 16 + 1) || (points[lo]?.frameSite & 15) !== 1) return false;
-    if (lo !== sites.get(source * 16 + 1)) {
-      if (otherBrace) return false;
-      otherBrace = true;
+    // Each split band joins the new ray to the donor and one common
+    // neighbor, at the same material row on both sides. Earlier receipts
+    // permit only the original shoulder connections.
+    const row = points[hi].frameSite & 15, ray = points[lo]?.frameSite >> 4;
+    if (!ray || (points[lo].frameSite & 15) !== row || row > 7) return false;
+    if (row !== 1 && (rules < LINK_RULES || s.girth === undefined)) return false;
+    if (ray === source) donorRows |= 1 << row;
+    else {
+      otherRay ??= ray;
+      if (otherRay !== ray) return false;
+      neighborRows |= 1 << row;
     }
   }
+  if ((donorRows >> 2) !== (neighborRows >> 2)) return false;
   for (let ray = 1; ray <= to; ray++) {
     const base = sites.get(ray * 16 + 1), next = sites.get(ray * 16 + 2);
     if (base === undefined || next === undefined || !edges.has(edge(hub, base)) || !edges.has(edge(base, next)))

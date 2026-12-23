@@ -1,5 +1,6 @@
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
-import { crossed, STRUT_RADIUS } from '../full-sim/js/engine/meshClearance.mjs';
+import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
+import { crossed } from '../full-sim/js/engine/meshClearance.mjs';
 
 // Temporary local geometry for an intact touching mesh on the other
 // side of a seam. Never translate the source or detach a single point.
@@ -17,7 +18,7 @@ export function localMesh(other, body, mask) {
     points.set(p, q);
     return q;
   });
-  const springs = other.springs.map(({ p1, p2 }) => ({ p1: points.get(p1), p2: points.get(p2) }));
+  const springs = other.springs.map(({ p1, p2, girth }) => ({ girth, p1: points.get(p1), p2: points.get(p2) }));
   return { massPoints, springs };
 }
 
@@ -86,7 +87,8 @@ export function followTurn(body, neighbors, mask, tx, ty, cx, cy, co, si, limit)
 // Only a real new crossing enters this path. Evaluate both directions of
 // the finite contact. Carry the receiver no farther than the motion that
 // closed this gap, allowing at most the strut's own surface as margin.
-function separation(tip, a, b, pose, sign, limit, result) {
+function separation(tip, edge, pose, sign, limit, result) {
+  const {p1:a,p2:b} = edge;
   const p0 = tip.pos,
     u0 = a.pos,
     v0 = b.pos;
@@ -102,7 +104,7 @@ function separation(tip, a, b, pose, sign, limit, result) {
   const next = x * (p.y - u.y) - y * (p.x - u.x);
   if (old * next >= 0) return;
   const len = Math.sqrt(l2);
-  const width = STRUT_RADIUS * Math.min(a.radius, b.radius);
+  const width = linkRadius(edge);
   const d = Math.min(limit, Math.abs(next) / len + Math.min(Math.abs(old) / len, width));
   if (d <= result.d) return;
   const k = (sign * Math.sign(old) * d) / len;
@@ -117,7 +119,8 @@ function spans(a, b, dx, dy) {
   for (const p of a.massPoints) {
     const x = p.pos.x + dx,
       y = p.pos.y + dy;
-    for (const { p1, p2 } of b.springs) {
+    for (const edge of b.springs) {
+      const {p1,p2} = edge;
       const u = p1.pos,
         v = p2.pos;
       if (crossed(p.pos.x, p.pos.y, x, y, u.x, u.y, v.x, v.y)) return false;
@@ -127,7 +130,7 @@ function spans(a, b, dx, dy) {
       const along = ex * (x - u.x) + ey * (y - u.y);
       if (!(along > 0 && along < l2)) continue;
       const after = ex * (y - u.y) - ey * (x - u.x);
-      const reach = p.radius + STRUT_RADIUS * Math.min(p1.radius, p2.radius);
+      const reach = p.radius + linkRadius(edge);
       if (
         4 * after * after < reach * reach * l2 &&
         Math.abs(after) < Math.abs(ex * (p.pos.y - u.y) - ey * (p.pos.x - u.x))
@@ -160,10 +163,10 @@ function transfer(body, other, mask, tx, ty, cx, cy, co, si, limit) {
         u = t.p1.pos,
         v = t.p2.pos;
       if (!crossed(a.x, a.y, b.x, b.y, u.x, u.y, v.x, v.y)) continue;
-      separation(s.p1, t.p1, t.p2, pose, -1, limit, offset);
-      separation(s.p2, t.p1, t.p2, pose, -1, limit, offset);
-      separation(t.p1, s.p1, s.p2, pose, 1, limit, offset);
-      separation(t.p2, s.p1, s.p2, pose, 1, limit, offset);
+      separation(s.p1, t, pose, -1, limit, offset);
+      separation(s.p2, t, pose, -1, limit, offset);
+      separation(t.p1, s, pose, 1, limit, offset);
+      separation(t.p2, s, pose, 1, limit, offset);
     }
   const { dx, dy } = offset;
   if (!offset.d || !mask.contacts.freeShift(other, mask, dx, dy)) return false;

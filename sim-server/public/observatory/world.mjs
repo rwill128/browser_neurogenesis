@@ -15,6 +15,7 @@ import { FOOD_YIELD, BIRTH_DEBIT } from '../full-sim/js/classes/provisions.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
 import { MEAL_HISTORY_RULES, beginMeals, closeMealTick } from './firstMeals.mjs';
+import { startSeverView } from './severView.mjs';
 import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
 import { BALANCE_RULES, finishReserveSample } from './energyTrail.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
@@ -869,5 +870,6 @@ export async function createBasin({
       fluid.carry(state.nutrientField, fluid.foodTrace);
     }
   }
+  startSeverView(world);
   return world;
 }

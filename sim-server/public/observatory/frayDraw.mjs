@@ -1,13 +1,17 @@
 // A wound follows the exposed span of a real spring. Clip the two ends
 // independently so a large cell cannot push the tear inside its neighbor.
 // In compression there may be no visible span at all.
-export function frayPose({ p1, p2, fray }, z) {
+export function frayPose({ p1, p2, fray, frayAt }, z) {
   if (!(fray > 0) || z <= .48) return;
   const dx = p2.pos.x - p1.pos.x, dy = p2.pos.y - p1.pos.y;
   const length = Math.hypot(dx, dy);
-  const half = .5 * (length - p1.radius - p2.radius);
+  let half = .5 * (length - p1.radius - p2.radius);
   if (!(half * z > .5)) return;
-  const t = (p1.radius + half) / length;
+  let t = (p1.radius + half) / length;
+  if (frayAt !== undefined) {
+    half = Math.min(half, Math.max(1.75/z, .85*Math.min(p1.radius,p2.radius)));
+    t = Math.max(p1.radius+half, Math.min(length-p2.radius-half, frayAt*length)) / length;
+  }
   const unit = Math.min(half, Math.max(.68 / z, Math.min(1.05, .54 * Math.min(p1.radius, p2.radius))));
   // The live recorder and packet readers share one display precision.
   const amount = Math.max(1, Math.round(255 * fray)) / 255;

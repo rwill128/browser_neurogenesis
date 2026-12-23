@@ -1,12 +1,12 @@
 import { PERIODIC_RULES } from './topology.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
 import { resolveImpacts } from './impactResponse.mjs';
-import { STRUT_RADIUS } from './meshClearance.mjs';
+import { linkRadius, LINK_RULES } from './linkTissue.mjs';
 import { slot } from './sweepOrigins.mjs';
 
 // The solid strut is thinner than the cells it connects. The wider fringe
 // of a drawn strut and the glow around a cell have no hard surface.
-function touch(w, a, b, p, q, r, t, nx, ny, reach, shiftX, shiftY, remaining = 0) {
+function touch(w, a, b, p, q, r, t, nx, ny, reach, shiftX, shiftY, remaining = 0, edge = null) {
   const h = w.hits++,
     c = (w.contacts[h] ??= { a: {}, b: {} });
   c.a.b = a;
@@ -15,6 +15,7 @@ function touch(w, a, b, p, q, r, t, nx, ny, reach, shiftX, shiftY, remaining = 0
   c.q = q;
   c.r = r;
   c.t = t;
+  c.edge = edge;
   c.nx = nx;
   c.ny = ny;
   c.reach = reach;
@@ -171,13 +172,13 @@ function edges(w, a, b, points, count, shiftX, shiftY) {
       v = j.y;
       endX = l.x;
       endY = l.y;
-      width = STRUT_RADIUS * Math.min(j.radius, l.radius);
+      width = linkRadius(edge, j.radius, l.radius);
     } else {
       u = q.pos.x;
       v = q.pos.y;
       endX = r.pos.x;
       endY = r.pos.y;
-      width = STRUT_RADIUS * Math.min(q.radius, r.radius);
+      width = linkRadius(edge);
     }
     const dx = endX - u, dy = endY - v;
     const len2 = dx * dx + dy * dy;
@@ -227,7 +228,7 @@ function edges(w, a, b, points, count, shiftX, shiftY) {
         } else if (area * area > reach * reach * len2) continue;
       } else if (area * area > reach * reach * len2) continue;
       if (!(t > 0 && t < 1)) continue;
-      touch(w, a, b, A[row.i], q, r, t, -dy * inv * sign, dx * inv * sign, reach, shiftX, shiftY);
+      touch(w, a, b, A[row.i], q, r, t, -dy * inv * sign, dx * inv * sign, reach, shiftX, shiftY, 0, edge);
     }
   }
 }
@@ -241,6 +242,7 @@ export class CollisionPass {
     this.work = {};
     this.used = [];
     this.hints = new WeakMap();
+    this.barbs = [];
     this.first = [];
     this.second = [];
   }
@@ -268,7 +270,7 @@ export class CollisionPass {
     return b;
   }
   finish(population, config, recordPair, clasps) {
-    this.hits = 0;
+    this.hits = this.barbs.length = 0;
     visitSweeps(
       this.boxes,
       population.length,
@@ -296,7 +298,14 @@ export class CollisionPass {
     for (let i = 0; i < this.hits; i++) {
       const c = this.contacts[i];
       if (clasps && !c.r) clasps.consider(c.a.b.body, c.p, c.b.b.body, c.q);
-      c.p = c.q = c.r = c.a.p = c.a.q = c.b.p = c.b.q = c.a.b = c.b.b = null;
+      // Only the few impacts with exposed serrations need a record. Armor
+      // is still in its pre-movement frame here. Resolve the wound after
+      // every struck cell has rotated its coat to the final orientation.
+      if (c.edge?.barb > 0 && c.dissipated > 0 && config.EVOLUTION_RULES >= LINK_RULES) {
+        this.barbs.push({ body: c.b.b.body, edge: c.edge, victim: c.a.b.body, target: c.p,
+          t: c.t, nx: c.nx, ny: c.ny, work: c.dissipated });
+      }
+      c.edge = c.p = c.q = c.r = c.a.p = c.a.q = c.b.p = c.b.q = c.a.b = c.b.b = null;
     }
     for (const a of this.used) {
       a.body = a.grid = null;

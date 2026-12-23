@@ -37,6 +37,7 @@ import { inspectPollen, receiverClock, receiverEnergy, seedCharge, seedGrant } f
 import { donorState } from './donor-state.mjs';
 import { donorForCross, restDonor } from './dormant-donor.mjs';
 import { pollenDraws, tractDraws } from './pollenDraws.mjs';
+import { LINK_RULES, linksCost, copyLinkTract } from '../full-sim/js/engine/linkGenes.mjs';
 import { copyTract } from './tract.mjs';
 import { recordSource, TRACTS } from './alleleSource.mjs';
 import { compactRelease } from './drifting-policy.mjs';
@@ -128,6 +129,7 @@ function cross(mother, father, rng, assortment) {
   if (!assortment) return { hybrid };
   const { blueprintPoints, loci } = copyTract(frame.genome, program.genome, assortment);
   hybrid.blueprintPoints = blueprintPoints;
+  hybrid.blueprintSprings = copyLinkTract(frame.genome, program.genome, loci);
   return { hybrid, frame, program, loci };
 }
 
@@ -544,7 +546,8 @@ export function createDispersal({
     if (loci) recordSource(child, frame, program, loci);
 
     const reserve = seedGrant(body.currentMaxEnergy, mother.genes.allocation, config.OFFSPRING_INITIAL_ENERGY_SHARE);
-    const cost = seedCharge(reserve, config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
+    const cost = seedCharge(reserve, config.REPRODUCTION_ADDITIONAL_COST_FACTOR) +
+      (config.EVOLUTION_RULES >= LINK_RULES ? linksCost(child.springs) : 0);
     if (body.creatureEnergy <= cost) return null;
     body.creatureEnergy -= cost;
     body.energyTransferredToOffspring = (body.energyTransferredToOffspring || 0) + reserve;

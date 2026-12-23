@@ -67,6 +67,7 @@ function painted(world, body, layer = 0, z = 8, focus = body) {
     },
     clip() { transform.clip = rect; },
     fillRect() {},
+    rotate() {}, // Local link strokes have no cell arcs.
     moveTo() {},
     lineTo() {},
     bezierCurveTo() {},

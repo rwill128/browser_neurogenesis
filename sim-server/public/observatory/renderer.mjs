@@ -1,4 +1,7 @@
 import { showClasps, canvasClasps, canvasArmor } from './claspDraw.mjs';
+import { recentSevers, showSevers } from './severView.mjs';
+import { showLinks } from './linkDraw.mjs';
+import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { frayPose, canvasFray } from './frayDraw.mjs';
 import { remnantPose, canvasRemnant } from './remnantDraw.mjs';
 import { canvasEmbedded } from './embeddedDraw.mjs';
@@ -576,7 +579,9 @@ export function makeRenderer(canvas, fallbackSurface) {
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
+    const severs = layer === 0 && z > .48 && recentSevers(world);
     const showFray = layer === 0 && z > .48;
+    const showTissue = showFray && world.rules >= LINK_RULES;
     const anatomy = z >= .94 && !heat && layer !== 4 && layer !== CENSUS_LAYER;
     for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
       const b = slot === n ? focus : world.population[slot];
@@ -625,6 +630,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       for (const s of springs) {
         const pose = showFray && s.fray > 0 && frayPose(s, z);
         if (pose) (frayed ??= []).push(pose);
+        if (showTissue && s.girth !== undefined) continue;
         const p = s.p1.pos,
           q = s.p2.pos;
         quad(
@@ -652,10 +658,12 @@ export function makeRenderer(canvas, fallbackSurface) {
       const nectar = layer === 0 && z >= .84 && nectarFor(world,b);
       if (!frame) membrane(0, 0);
       else images(frame, box.minX - 9, box.minY - 9, box.maxX + 9, box.maxY + 9, membrane);
+      if (showTissue) showLinks(springs, z, tick, tint, background ? .47 : 1, quad);
       // The soft envelope can completely cover the link between nearby
       // cells. Open the sheath over that span, retaining the strand inside.
       if (frayed) for (const { x, y, angle, half, unit, amount, alpha } of frayed)
         quad(29, x, y, half, 2.1 * unit + 1/z, tint, alpha * (background ? .47 : 1), angle, unit, amount);
+      if (severs && severs.has(b.id)) showSevers(severs.get(b.id), massPoints, tick, z, background ? .47 : 1, quad);
       function membrane(dx, dy) {
         if (row === rows) flush(true);
         let i = row * stride * 4, bands;
@@ -1114,6 +1122,7 @@ function simpleRenderer(canvas) {
     // The observed animal draws last, including across GPU batch boundaries.
     // Keep the population in its original physical and traversal order.
     const n = world.population.length;
+    const severs = layer === 0 && z > .48 && recentSevers(world);
     for (let slot = 0; slot < n + (focus ? 1 : 0); slot++) {
       const b = slot === n ? focus : world.population[slot];
       if (slot < n && b === focus) continue;
@@ -1156,6 +1165,7 @@ function simpleRenderer(canvas) {
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       let frayed;
+      const showTissue = layer === 0 && z > .48 && world.rules >= LINK_RULES;
       for (const s of springs) {
         if (layer === 0 && s.fray > 0) {
           const pose = frayPose(s, z);
@@ -1164,6 +1174,7 @@ function simpleRenderer(canvas) {
             continue;
           }
         }
+        if (showTissue && s.girth !== undefined) continue;
         ctx.moveTo(s.p1.pos.x, s.p1.pos.y);
         ctx.lineTo(s.p2.pos.x, s.p2.pos.y);
       }
@@ -1248,7 +1259,9 @@ function simpleRenderer(canvas) {
           ctx.globalAlpha = alpha;
         }
       }
+      if (showTissue) showLinks(springs, z, world.tick, tint, ctx.globalAlpha, null, ctx);
       if (frayed) for (const pose of frayed) canvasFray(ctx, pose, z, tint);
+      if (severs && severs.has(b.id)) showSevers(severs.get(b.id), massPoints, world.tick, z, ctx.globalAlpha, null, ctx);
       if (dx || dy) ctx.translate(-dx, -dy);
     }
     ctx.globalAlpha = 1;

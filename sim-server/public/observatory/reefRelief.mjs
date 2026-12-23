@@ -1,4 +1,5 @@
-import { crossed, STRUT_RADIUS } from '../full-sim/js/engine/meshClearance.mjs';
+import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
+import { crossed } from '../full-sim/js/engine/meshClearance.mjs';
 import { nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { localMesh } from './reefTransfer.mjs';
 
@@ -39,19 +40,21 @@ function clear(body, pose, other) {
       const d = Math.hypot(a.x - q.pos.x, a.y - q.pos.y);
       if (distance(q.pos, a, b) < Math.min(d, p.radius + q.radius) - eps) return false;
     }
-    for (const { p1, p2 } of other.springs) {
+    for (const edge of other.springs) {
+      const {p1,p2} = edge;
       const u = p1.pos,
         v = p2.pos;
       if (crossed(a.x, a.y, b.x, b.y, u.x, u.y, v.x, v.y)) return false;
-      const pad = p.radius + STRUT_RADIUS * Math.min(p1.radius, p2.radius);
+      const pad = p.radius + linkRadius(edge);
       if (distance(b, u, v) < Math.min(pad, distance(a, u, v)) - eps) return false;
     }
   }
-  for (const { p1, p2 } of body.springs) {
+  for (const edge of body.springs) {
+    const {p1,p2} = edge;
     const { from: a, to: c } = pose.get(p1),
       { from: b, to: d } = pose.get(p2);
     for (const { pos: q, radius } of other.massPoints) {
-      const pad = radius + STRUT_RADIUS * Math.min(p1.radius, p2.radius);
+      const pad = radius + linkRadius(edge);
       if (sweptLinkContains(q, a, b, c, d) || distance(q, c, d) < Math.min(pad, distance(q, a, b)) - eps)
         return false;
     }
@@ -189,8 +192,9 @@ export function relieve(body, mask, mass, previous, dx, dy, budget, actual) {
   for (const { p } of pose.values()) {
     if (p.reefContact?.gripped && !rocks.some((r) => r.id === p.reefContact.id)) return;
   }
-  for (const { p1, p2 } of body.springs)
+  for (const edge of body.springs)
     for (const r of rocks) {
+      const {p1,p2} = edge;
       const { from: a, to: u } = pose.get(p1),
         { from: b, to: v } = pose.get(p2);
       // Never drag an intact link across a rock center. If the rock is
@@ -201,7 +205,7 @@ export function relieve(body, mask, mass, previous, dx, dy, budget, actual) {
           n = previous.get(p2);
         if (m?.id !== r.id || n?.id !== r.id || !((m.nx * n.ny - m.ny * n.nx) * side(r, u, v) > 0)) return;
       }
-      if (distance(r, u, v) < r.radius + STRUT_RADIUS * Math.min(p1.radius, p2.radius) - eps) return;
+      if (distance(r, u, v) < r.radius + linkRadius(edge) - eps) return;
     }
   // The end of a long limb can reach someone who was not touching the
   // incoming mesh. Test every nearby live body, including periodic images.

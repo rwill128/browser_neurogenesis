@@ -33,6 +33,8 @@ import { braceSkew, splitBrace } from '../engine/growthShape.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
 import { LOCAL_COAT_RULES, seedCoatTargets, SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
+import { LINK_RULES } from '../engine/linkTissue.mjs';
+import { maintainLinks } from '../engine/linkMetabolism.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
@@ -41,6 +43,7 @@ import { RESPONSE_RULES, copyResponse, seedResponse, validResponse } from './mem
 import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, depositShell } from './livingSurface.mjs';
 import config from '../config.js';
 import { varyGeometry, canAttach } from '../engine/inheritedGeometry.mjs';
+import { copyLinkGenes, linksCost, seedLinks, varyLinks } from '../engine/linkGenes.mjs';
 import { varyBrace } from '../engine/braces.mjs';
 import { varyJoints } from '../engine/intercalation.mjs';
 import { reproductionWait, roundCooldown, varyOrganGenes } from '../engine/germline.mjs';
@@ -2052,6 +2055,7 @@ export class SoftBody {
             const geometricLength = Math.sqrt(dx * dx + dy * dy);
 
             sanitizedSprings.push({
+                ...(config.EVOLUTION_RULES >= LINK_RULES && rawSpring.girth !== undefined ? copyLinkGenes({}, rawSpring) : {}),
                 ...(config.CONTRACTILE_SPRINGS && rawSpring.contractility > 0 ? { contractility: capacity(rawSpring.contractility) } : {}),
                 p1Index,
                 p2Index,
@@ -2926,6 +2930,10 @@ export class SoftBody {
                 edgeIntervalBase + (growthProfile.edgeActivationIntervalBias || 0) + edgeIntervalJitter
             );
             spring.actuationCooldownByChannel = { edge: 0 };
+            if (config.EVOLUTION_RULES >= LINK_RULES) {
+                const source = bud?.source ?? this.springs.find(s => s.p1 === springAnchor || s.p2 === springAnchor);
+                copyLinkGenes(spring, source);
+            }
             this.springs.push(spring);
             // A split moves material between two rods. Charge the original
             // half-perimeter twice to retain the exact construction price.
@@ -3057,7 +3065,7 @@ export class SoftBody {
             nodesAdded * config.GROWTH_COST_PER_NODE +
             edgesAdded * config.GROWTH_COST_PER_EDGE +
             totalEdgeLength * config.GROWTH_COST_PER_EDGE_LENGTH
-        );
+        ) + (config.EVOLUTION_RULES >= LINK_RULES ? linksCost(this.springs, startSpringCount) : 0);
 
         if (this.creatureEnergy < growthCost) {
             // Roll back fully if growth budget was insufficient.
@@ -3465,6 +3473,7 @@ export class SoftBody {
                                 i, bud ? 'tip' : 'brace', true);
                             this.massPoints.push(mirrorPoint);
                             let mirrorEdgeLen = 0;
+                            const firstLink = this.springs.length - springAnchors.length;
                             for (const springAnchor of mirrorAnchors) {
                                 const length = localGrowth ? Math.hypot(mx - springAnchor.pos.x, my - springAnchor.pos.y) : targetRestLength;
                                 const spring = new Spring(springAnchor, mirrorPoint, stiffness, damping, length, edgeType === 'rigid');
@@ -3477,6 +3486,10 @@ export class SoftBody {
                                     edgeIntervalBase + (growthProfile.edgeActivationIntervalBias || 0) + edgeIntervalJitter
                                 );
                                 spring.actuationCooldownByChannel = { edge: 0 };
+                                if (config.EVOLUTION_RULES >= LINK_RULES) {
+                                    const index = Math.min(mirrorAnchors.indexOf(springAnchor), springAnchors.length - 1);
+                                    copyLinkGenes(spring, this.springs[firstLink + index]);
+                                }
                                 this.springs.push(spring);
                                 mirrorEdgeLen += length;
                             }
@@ -3647,6 +3660,8 @@ export class SoftBody {
             if (config.EVOLUTION_RULES >= 28 && config.VARY_ANATOMY) varyGeometry(this, config, Math.random);
 
             if (config.EVOLUTION_RULES >= 42 && config.VARY_ANATOMY) varyBrace(this, config, Math.random);
+
+            if (config.EVOLUTION_RULES >= LINK_RULES && config.VARY_ANATOMY) varyLinks(this, config, Math.random);
 
             // Step 5: Instantiate Phenotype from the finalized blueprint
             this._instantiatePhenotypeFromBlueprint(startX, startY, config.VARY_ANATOMY);
@@ -3990,6 +4005,8 @@ export class SoftBody {
     }
 
     _instantiatePhenotypeFromBlueprint(spawnX, spawnY, mutateBends = false) {
+        if (config.EVOLUTION_RULES >= LINK_RULES && this.blueprintSprings.some(s => s.girth === undefined))
+            seedLinks(this, config);
         if (config.EVOLUTION_RULES >= WEAPON_RULES) seedWeapons(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= CLASP_RULES) seedClaspGenes(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) seedResponse(this, config.EXPLORATION_SEED);
@@ -4071,6 +4088,7 @@ export class SoftBody {
                 if (config.CONTRACTILE_SPRINGS && capacity(bs.contractility) > 0 && !spring.isRigid) {
                     spring.contractility = capacity(bs.contractility);
                 }
+                if (config.EVOLUTION_RULES >= LINK_RULES) copyLinkGenes(spring, bs);
                 this.springs.push(spring);
             } else {
                 console.warn(`Body ${this.id}: Invalid spring blueprint indices ${bs.p1Index}, ${bs.p2Index} for ${this.massPoints.length} points.`);
@@ -4773,6 +4791,14 @@ export class SoftBody {
             }
         }
 
+        if (config.EVOLUTION_RULES >= LINK_RULES && this.springs.length && dt > 0) {
+            const { gain, cost } = maintainLinks(this,fluidFieldRef,config,dt,dyeState,photosynthesisDyeScale,trial);
+            currentFrameEnergyCost += cost/dt;
+            this.energyCostFromBaseNodes += cost;
+            currentFrameEnergyGain += gain;
+            this.energyGainedFromPhotosynthesis += gain;
+            this.energyGainedFromPhotosynthesisThisTick += gain;
+        }
         const protectionCost = local ? protection : chemistryMaintenance(this);
         currentFrameEnergyCost += protectionCost;
         this.energyCostFromBaseNodes += protectionCost * dt;
@@ -6311,7 +6337,12 @@ export class SoftBody {
                     const grant = newbornGrantTrial
                         ? newbornGrantTrial(this, potentialChild, energyForOneOffspring) : energyForOneOffspring;
                     if (newbornGrantTrial && !(Number.isFinite(grant) && grant > 0 && grant <= this.creatureEnergy)) break;
-                    this.creatureEnergy -= grant;
+                    const material = config.EVOLUTION_RULES >= LINK_RULES ? linksCost(potentialChild.springs) : 0;
+                    if (material > 0) {
+                        if (grant + material > this.creatureEnergy) break;
+                        invest(this, material);
+                    }
+                    this.creatureEnergy -= grant + material;
                     if (config.RECURRENT_LEARNING) this.energyTransferredToOffspring =
                         (this.energyTransferredToOffspring || 0) + grant;
                     if (payment > 0) spendProvisions(this, potentialChild, payment);
@@ -6353,7 +6384,8 @@ export class SoftBody {
                     invest(this, beforeCost - this.creatureEnergy);
                 }
                 const overhead = (beforeCost - this.creatureEnergy) / offspring.length;
-                for (const child of offspring) buildTissue(child.massPoints, overhead);
+                for (const child of offspring) buildTissue(child.massPoints, overhead +
+                    (config.EVOLUTION_RULES >= LINK_RULES ? linksCost(child.springs) : 0));
             }
             this.ticksSinceBirth = 0;
             this.reproductionEventsCompleted = Math.max(0, Math.floor(Number(this.reproductionEventsCompleted) || 0) + 1);

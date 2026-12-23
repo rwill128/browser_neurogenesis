@@ -66,7 +66,9 @@ test('an optional byte per body survives selection-only updates and clears on bu
   world.pinAncestry();
   const packet = packView(world, 0).packet;
   assert.equal(geometryBytes(packet.counts) - geometryBytes(legacy.counts), world.population.length);
-  const view = unpackView(packet);
+  // Revisit the pinned frame below after recycling the live buffers with
+  // a shorter layout. Its bytes and counts must stay paired.
+  const view = unpackView(structuredClone(packet));
   const b = view.living.get(0);
   assert.equal(view.ancestryTick, 0);
   assert.deepEqual(censusTotals(world), censusTotals(view));

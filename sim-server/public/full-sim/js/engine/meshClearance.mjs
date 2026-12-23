@@ -2,7 +2,8 @@ import { PERIODIC_RULES } from './topology.mjs';
 
 // Physical half-width relative to the smaller cell at the two ends.
 // Placement and moving contact must agree about what occupies space.
-export const STRUT_RADIUS = 0.32;
+import { linkRadius, STRUT_RADIUS } from './linkTissue.mjs';
+export { STRUT_RADIUS };
 
 function inside(ax, ay, bx, by, x, y, radius) {
   const dx = bx - ax,
@@ -21,20 +22,17 @@ export function crossed(ax, ay, bx, by, cx, cy, dx, dy) {
   return s * t < 0;
 }
 
-function width(a, b) {
-  return STRUT_RADIUS * Math.min(a.radius, b.radius);
-}
-
 // A cell covers the cap of each of its own links. For nonintersecting
 // segments the shortest distance involves an endpoint, so the two
 // disk-against-span checks also cover parallel and collinear links.
 function spansClear(a, b, dx, dy, checkCrossings, sx = 0, sy = 0) {
-  for (const { p1, p2 } of a.springs ?? []) {
+  for (const edge of a.springs ?? []) {
+    const { p1, p2 } = edge;
     const ax = p1.pos.x + dx,
       ay = p1.pos.y + dy;
     const bx = p2.pos.x + dx,
       by = p2.pos.y + dy;
-    const pad = width(p1, p2);
+    const pad = linkRadius(edge);
     for (const q of b.massPoints) {
       if (inside(ax, ay, bx, by, q.pos.x + sx, q.pos.y + sy, pad + q.radius)) return false;
     }
@@ -109,10 +107,11 @@ function budImageClear(foreign, anchors, x, y, radius, spacing, sx, sy) {
       if (inside(a.pos.x, a.pos.y, x, y, px, py, pad + p.radius)) return false;
     }
   }
-  for (const { p1, p2 } of foreign.springs ?? []) {
+  for (const edge of foreign.springs ?? []) {
+    const { p1, p2 } = edge;
     const cx = p1.pos.x + sx, cy = p1.pos.y + sy;
     const dx = p2.pos.x + sx, dy = p2.pos.y + sy;
-    const pad = width(p1, p2);
+    const pad = linkRadius(edge);
     if (inside(cx, cy, dx, dy, x, y, radius + pad)) return false;
     for (const a of anchors) {
       if (crossed(a.pos.x, a.pos.y, x, y, cx, cy, dx, dy)) return false;

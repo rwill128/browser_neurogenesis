@@ -73,6 +73,36 @@ function repeats(shape, linkedRays, arms, pose, thorns, detail) {
   return best;
 }
 
+// Test a cycle along the same row of at least three real arms. Never
+// accept the hub's triangles, a pair of braces, or an inherited link
+// that has since torn. Ray IDs can be out of order after duplication.
+function outerRing({ massPoints, springs }) {
+  const at = (ray,row) => massPoints[slots[ray*16+row]];
+  const rowPoints = [];
+  for (let row=2; row<=7; ++row) {
+    rowPoints.length=0;
+    // The ring itself can keep an outer cell alive after an inward
+    // spoke tears. A missing radial path or even a lost hub is allowed.
+    for (let ray=1; ray<=8; ++ray) {
+      const p=at(ray,row);
+      if (p) rowPoints.push(p);
+    }
+    const n=rowPoints.length;
+    if (n<3) continue;
+    // A valid perimeter can also have a diagonal. Walk every possible
+    // order of the surviving sites, bounded by eight arms.
+    function loop(from, left) {
+      if (!left) return linked(springs,from,rowPoints[0]);
+      for (let i=1; i<n; ++i)
+        if ((left & (1<<i)) && linked(springs,from,rowPoints[i]) &&
+            loop(rowPoints[i],left ^ (1<<i))) return true;
+      return false;
+    }
+    if (loop(rowPoints[0], (1<<n)-2)) return n;
+  }
+  return 0;
+}
+
 function measure(body, detail, filter) {
   const shape = read(body), points = shape.massPoints;
   if (!points?.length) return 0;
@@ -89,6 +119,7 @@ function measure(body, detail, filter) {
     if (site < 0) reflected |= bit;
     if (key) tissue++;
   }
+  if (filter === 'linkRing') return rays && tissue>=3 && shape.springs?.length>=3 ? outerRing(shape) : 0;
   if (detail) detail.surviving = tissue;
   if (!rays || slots[0] < 0 || !shape.springs?.length) return 0;
 

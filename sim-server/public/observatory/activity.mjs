@@ -49,6 +49,8 @@ import { MIN_RESPONSE } from '../full-sim/js/classes/photoreceptor.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { hasSplitSight } from './splitSight.mjs';
 import { filterChoices, filterMatch } from './filterView.mjs';
+import { recentSevers } from './severView.mjs';
+import { linkChoices, linkKeys, linkMatch } from './linkView.mjs';
 import { defenseChoices, defenseMatch, defenseKeys } from './defenseView.mjs';
 import { PERIODIC_RULES, wrap } from '../full-sim/js/engine/topology.mjs';
 import { TOUCH_RULES, oppositeMotors } from '../full-sim/js/classes/touchResponse.mjs';
@@ -170,6 +172,7 @@ export const filterGroups = [
     ['dyeSignal', 'Detecting dye at 5%+'],
   ]],
   ['Fangs and defense', [...tipChoices,...defenseChoices]],
+  ['Living links',linkChoices],
   ['Living grips',claspChoices],
   ['Push and pull',fieldChoices],
   ['Feeding', [
@@ -467,6 +470,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = !requirePose && also !== 'all' && also !== filter && !arrivalMask.has(also);
   let compared, decision, bites, lodged, commands, clasps, fields, shared;
+  const severs = filter==='linkSever' || also==='linkSever' ? recentSevers(world) ?? new Map() : undefined;
   const adaptive = world.controller === 'adaptive';
   const check = (b, flags, key, modulation) => {
     if (key === 'oppositeTouch') return world.rules >= TOUCH_RULES && (b.oppositeTouch ?? oppositeMotors(b));
@@ -526,6 +530,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (tipKeys.has(key)) return tipMatch(world,b,key);
     if (claspKeys.has(key)) return claspMatch(world,b,key,clasps ??= claspIndex(world));
     if (fieldKeys.has(key)) return ((fields??={})[key]??=fieldIndex(world,key)).has(b.id);
+    if (linkKeys.has(key)) return linkMatch(world,b,key,severs);
     if (defenseKeys.has(key)) return defenseMatch(world,b,key);
     if (key === 'dyeLoss' || key === 'dyeSignal')
       return world.rules >= DYE_CHEMISTRY_RULES && !!((b.dyeFlags ?? chemistryFlags(b)) & (key === 'dyeLoss' ? 1 : 2));

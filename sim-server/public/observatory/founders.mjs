@@ -1,5 +1,6 @@
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { LINK_RULES, seedLinks } from '../full-sim/js/engine/linkGenes.mjs';
 import { symmetricFrame } from '../full-sim/js/engine/symmetricFrame.mjs';
 import { ORGAN_PATTERN_RULES, expressOrgan, rowOf } from '../full-sim/js/engine/organPattern.mjs';
 import { seedWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -240,6 +241,7 @@ export class Founder extends SoftBody {
     this.offspringSpawnRadius = 27 + rand() * 25;
     this.numOffspring = rand() < 0.8 ? 1 : 2;
     this.pointAddChance = 0.14 + rand() * 0.12;
+    if (config.EVOLUTION_RULES >= LINK_RULES) seedLinks(this, config, true);
     this._instantiatePhenotypeFromBlueprint(x, y);
     this._calculateBlueprintRadius();
   }

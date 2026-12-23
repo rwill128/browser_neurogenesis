@@ -168,7 +168,12 @@ test('an actual growth event attaches an independent response to the new eye', a
 test('a save rejects corrupted eye channels in living animals, pollen and dormant seeds', async t => {
   const w = await createBasin({ seed: 1321, gpu: false, controller: 'adaptive' });
   t.after(() => w.dispose());
-  for (let i = 0; i < 600; i++) w.step();
+  // The first seed with eyes can arrive later when links cost energy.
+  // Keep the test on current rules and require the actual specimen.
+  const withEyes = m => m.kind === 'seed' && m.embryo.eyeResponses.length;
+  while (w.tick < 1600 && (w.tick < 600 || !w.dispersal.motes.some(withEyes))) w.step();
+  const seed = w.dispersal.motes.find(withEyes);
+  assert.ok(seed, 'no seed with eyes by tick 1600');
   async function reject(obj, key, value) {
     const old = obj[key];
     obj[key] = value;
@@ -185,7 +190,6 @@ test('a save rejects corrupted eye channels in living animals, pollen and dorman
   const pollen = w.dispersal.motes.find(m => m.eyeChanges?.some(r => r.inherited && r.policyOrigin.startsWith('locus/')));
   await reject(pollen.donor.genome.eyeGenes[0], 'steer', -2);
   await reject(pollen.eyeChanges.find(r => r.inherited).inherited, 0, 3);
-  const seed = w.dispersal.motes.find(m => m.kind === 'seed' && m.embryo.eyeResponses.length);
   await reject(seed.embryo, 'eyeResponses', []);
 });
 

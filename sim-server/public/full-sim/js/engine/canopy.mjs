@@ -1,3 +1,4 @@
+import { addStripLight, LINK_RULES } from './linkTissue.mjs';
 import { createSolarBudget, SOLAR_RULES } from './solarBudget.mjs';
 import { NodeType } from '../classes/constants.js';
 import { binRuns, wrap, wrapDelta } from './topology.mjs';
@@ -126,6 +127,7 @@ export function updateCanopy(fluid, population, config) {
   if (!canopy) return;
   for (const b of population) {
     if (!b || b.isUnstable) continue;
+    if (config.EVOLUTION_RULES >= LINK_RULES) addStripLight(canopy,b);
     for (const p of b.massPoints) {
       if (p.nodeType === NodeType.PHOTOSYNTHETIC && !p.detached)
         canopy.add(p, p.pos.x, p.pos.y, p.radius);

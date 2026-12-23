@@ -118,7 +118,10 @@ test('a cooling body holds its commands without advancing neural state or learni
 test('live learning, stored pollen and dormant seeds resume exactly while malformed controller state is rejected', async t => {
   const w = await createBasin({controller:'adaptive',gpu:false,seed:1321});
   t.after(()=>w.dispose());
-  for(let i=0;i<600;i++) w.step();
+  // Keep the save/load control on current rules, even when the first
+  // pollination now occurs after the original 600-tick observation.
+  while(w.tick<1600 && (w.tick<600 || !w.dispersal.motes.some(m=>m.kind==='seed'))) w.step();
+  assert.ok(w.dispersal.motes.some(m=>m.kind==='seed'), 'no seed by tick 1600');
   const stored = await new Response(saveStream(w)).blob();
   const copy = await loadStream(stored.stream());
   t.after(()=>copy.dispose());

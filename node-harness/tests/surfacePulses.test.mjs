@@ -52,6 +52,19 @@ test('pulses show bound venom and the exact removed fraction of mixed loads on t
   assert.equal(snapshotPulses(w),undefined);
 });
 
+test('one link puncture can spread venom to two distinct cells of the same body',()=>{
+  const {b,w,sting}=fixture(183);
+  b.massPoints.push(cell(2),cell(3));
+  sting();
+  const [first]=snapshotPulses(w), second={...first,j:1};
+  const rows=[first,second];
+  assert.equal(readPulses(rows,w,5),rows);
+  assert.throws(()=>readPulses(rows,{...w,rules:182},5),/Duplicate/);
+  assert.throws(()=>readPulses([first,first],w,5),/Duplicate/);
+  assert.throws(()=>readPulses([first,{...first,b:0}],w,5),/Duplicate/);
+  assert.throws(()=>readPulses([...rows,{...first,j:2}],w,5),/Duplicate/);
+});
+
 test('an observed wash reports the paying cell, mixed material and a transient dye crossing on both sides',()=>{
   const {a,b,p,q,w,grip}=fixture();
   p.cleaning=1;p.permeability=0;q.nodeType=1;q.dyeLoad=.81;q.fouling=.1;

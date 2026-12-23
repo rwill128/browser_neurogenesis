@@ -2,6 +2,7 @@
 // Rotate entire rays around the same hub, preserving bends, missing sites,
 // organ identities and pre-existing deviations from equal spacing.
 import { newOrganLocus } from '../classes/neuralInheritance.mjs';
+import { LINK_RULES } from './linkTissue.mjs';
 import { clearGeometry } from './inheritedGeometry.mjs';
 
 const distance = (a, b) => Math.hypot(a.relX - b.relX, a.relY - b.relY);
@@ -71,8 +72,8 @@ export function divideRay(body, config, linked, pick) {
     next.push(copy);
   }
 
-  // Keep the strain of any rod crossing sectors. If the insertion splits
-  // a base brace, carry the same material on both sides of the new joint.
+  // Keep strain across sectors. Split a shoulder brace or an outer band
+  // at the corresponding new site, carrying its tissue on both sides.
   const edges = [];
   function add(edge, i, j) {
     const before = distance(points[edge.p1Index], points[edge.p2Index]);
@@ -85,8 +86,16 @@ export function divideRay(body, config, linked, pick) {
   }
   for (const edge of links) {
     const a = edge.p1Index, b = edge.p2Index;
-    if ((a === donor && b === previous) || (b === donor && a === previous)) {
-      if (!add(edge, a, images.get(donor)) || !add(edge, images.get(donor), b)) return false;
+    let joint = (a === donor && b === previous) || (b === donor && a === previous)
+      ? images.get(donor) : undefined;
+    if (config.EVOLUTION_RULES >= LINK_RULES && joint === undefined) {
+      const i = images.has(a) ? a : b, j = i === a ? b : a;
+      const row = points[i].frameSite & 15;
+      if (row >= 2 && row <= 7 && (points[j].frameSite & 15) === row &&
+          (points[j].frameSite >> 4) === (points[previous].frameSite >> 4)) joint = images.get(i);
+    }
+    if (joint !== undefined) {
+      if (!add(edge, a, joint) || !add(edge, joint, b)) return false;
     } else {
       if (!add(edge, a, b)) return false;
       if (images.has(a) && images.has(b) && !add(edge, images.get(a), images.get(b))) return false;

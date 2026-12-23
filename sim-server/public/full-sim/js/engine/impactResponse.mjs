@@ -1,6 +1,7 @@
 import { considerBend, releaseBend } from './contactBend.mjs';
 import { reflectAtWalls } from './arenaWalls.mjs';
-import { crossed, STRUT_RADIUS } from './meshClearance.mjs';
+import { crossed } from './meshClearance.mjs';
+import { linkRadius } from './linkTissue.mjs';
 import { alreadyCrossed } from './sweepOrigins.mjs';
 import { addPressure, BEARING_RULES } from '../classes/pressureBearing.mjs';
 
@@ -205,7 +206,8 @@ function protectTip(c, first, px, py, ex, ey, ca, sa, cb, sb) {
   if (x * x + y * y >= (tip.radius + p.radius) ** 2) return;
   const co = ca * cb + sa * sb,
     si = sa * cb - ca * sb;
-  for (const { p1, p2 } of A.body.springs) {
+  for (const edge of A.body.springs) {
+    const { p1, p2 } = edge;
     const other = p1 === p ? p2 : p2 === p ? p1 : null;
     if (!other) continue;
     const u = other.pos.x - p.pos.x,
@@ -218,7 +220,7 @@ function protectTip(c, first, px, py, ex, ey, ca, sa, cb, sb) {
     if (!crossed(0, 0, ex, ey, px, py, px + dx, py + dy)) continue;
     const near = dx * y - dy * x,
       far = near + (first ? 1 : -1) * (dx * ey - dy * ex);
-    const width = STRUT_RADIUS * Math.min(p.radius, other.radius);
+    const width = linkRadius(edge);
     if (near * near > width * width * len || Math.abs(near) > Math.abs(far)) continue;
     if (alreadyCrossed(A, B, q, r, c.shiftX, c.shiftY)) return;
 
@@ -257,6 +259,9 @@ function bounce(c, sense, articulated, directional) {
     strike(a, nx, ny, j);
     strike(b, nx, ny, -j);
   }
+  // Work removed by this impulse, after elastic rebound. A stationary
+  // overlap correction does not deliver a strike.
+  if (c.edge?.barb > 0) c.dissipated = j * (approaching - .5*j*(a.inverse+b.inverse));
   if (articulated && r) considerBend(c);
   if (sense) {
     // Each side feels its own change in normal speed. Share a strut's

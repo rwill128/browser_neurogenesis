@@ -1,6 +1,7 @@
 import { DEPLOYED } from '../full-sim/js/engine/filterShape.mjs';
 import { DEFENSE, LOSS, lightColors } from './biteLight.mjs';
 import { contactShader } from './contactSkin.mjs';
+import { linkShader } from './linkDraw.mjs';
 import { remnantShader } from './remnantDraw.mjs';
 import { embeddedShader } from './embeddedDraw.mjs';
 import { reservoirShader } from './reservoirDraw.mjs';
@@ -499,6 +500,7 @@ void main() {
   }
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
+  ${linkShader}
   ${remnantShader}
   ${embeddedShader}
   ${reservoirShader}

@@ -1,3 +1,4 @@
+import { addStripLight, LINK_RULES } from './linkTissue.mjs';
 import { SHARED_SIGHT_RULES, visualTick } from './visionTick.mjs';
 import { SOLAR_RULES } from './solarBudget.mjs';
 import { PERIODIC_RULES, wrap } from './topology.mjs';
@@ -662,6 +663,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       impacts.boxes[b * 4 + 1] = -Infinity;
     }
     if (body.isUnstable) continue;
+    if (canopy && config.EVOLUTION_RULES >= LINK_RULES) addStripLight(canopy,body);
     for (let i = 0; i < body.massPoints.length; i++) {
       const point = body.massPoints[i];
       const x = point.pos.x, y = point.pos.y;

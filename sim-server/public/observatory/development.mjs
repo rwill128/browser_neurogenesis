@@ -1,3 +1,4 @@
+import { LINK_RULES, linkUpkeep } from '../full-sim/js/engine/linkTissue.mjs';
 import { RESPONSE_RULES, sameResponse, copyResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { parentSurfaces } from './surfaceTrace.mjs';
 import { CLASP_RULES, setClaspGenes, validClaspGenes, sameClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
@@ -223,6 +224,9 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
     ...(rules >= CLASP_RULES && { claspSites:body.massPoints.map(p => rules>=RESPONSE_RULES ? copyResponse(setClaspGenes({},p),p) : setClaspGenes({},p)) }),
     ...(sources && { claspSources:sources }),
     ...(circulation && { circulation }),
+    ...(rules >= LINK_RULES && body.springs?.length && {
+      linkUpkeep: body.springs.reduce((sum,s) => sum + linkUpkeep(s), 0),
+    }),
     ...(membrane ? { membrane, ...(membrane.basal && { expenses: inspectExpenses(body, rules) }) } : {}),
     ...(provisions ? { provisions } : {}),
     ...(body.bends?.length ? { joints: inspectJoints(body) } : {}),

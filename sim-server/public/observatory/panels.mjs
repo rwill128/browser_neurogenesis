@@ -35,6 +35,7 @@ import { energyTrailPanel } from './energyTrailView.mjs';
 import { membraneSignals } from './membraneSampleView.mjs';
 import { metabolismPanel } from './metabolismView.mjs';
 import { splitCard, showSplitWatch } from './branchLossView.mjs';
+import { linkPanel } from './linkView.mjs';
 import { structuralView } from './structuralView.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -506,6 +507,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? visionPanel(body, development?.vision, reading, w.rules, w) : ''}
     ${alive ? foodPanel(w, body, reading) : ''}
     ${shell}
+    ${alive ? linkPanel(w, body, reading, dot, development?.linkUpkeep) : ''}
     ${signals?.html ?? ''}
     ${turn?.html ?? ''}
     ${alive && w.rules >= MEMBRANE_RULES ? membranePanel(development?.membrane, reading, metric, w.rules) : ''}

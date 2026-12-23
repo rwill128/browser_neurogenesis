@@ -1,3 +1,4 @@
+import { axialScale } from '../engine/linkTissue.mjs';
 import config from '../config.js';
 import {Vec2} from "../utils.js";
 
@@ -61,7 +62,7 @@ export class Spring {
         const ny = dy / length;
         const vx = (p1.pos.x - p1.prevPos.x) - (p2.pos.x - p2.prevPos.x);
         const vy = (p1.pos.y - p1.prevPos.y) - (p2.pos.y - p2.prevPos.y);
-        let tension = -this.stiffness * (length - this.restLength);
+        let tension = -this.stiffness * axialScale(this) * (length - this.restLength);
         if (active) tension -= this.muscleTension;
         // A damaged joint has less tensile stiffness and pulls less
         // strongly when contracted. Its compressed surfaces still meet.

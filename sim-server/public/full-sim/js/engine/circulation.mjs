@@ -108,7 +108,12 @@ function exchange(cells, springs, graph, delta, verify) {
     const r = p.radius + q.radius;
     const travel = Math.min(1, r*r / (dx*dx + dy*dy));
     let amount = (p.localReserve - q.localReserve) * CONDUCTANCE * travel / degree;
-    const fray = springs[i].fray;
+    // Caliber and transport investment multiply the same signed current.
+    // The 3.4× maximum keeps total outflow below 43% at any node degree.
+    const s = springs[i];
+    if (s.girth !== undefined)
+      amount *= (.45 + 1.05*s.girth) * (.45 + 1.8*s.conductivity);
+    const fray = s.fray;
     if (fray > 0) amount *= 1-fray;
     delta[a] -= amount;
     delta[b] += amount;

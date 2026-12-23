@@ -28,6 +28,7 @@ import { ANTICIPATION_RULES } from '../full-sim/js/classes/expectation.mjs';
 import { LOCAL_COAT_RULES, validCoatTarget, validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { CIRCULATION_RULES } from '../full-sim/js/engine/circulation.mjs';
 import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
+import { LINK_RULES, LINK_FIELDS, validLinkGenes } from '../full-sim/js/engine/linkGenes.mjs';
 import { validFrame } from '../full-sim/js/engine/embryonicStroke.mjs';
 import {
   MAX_BYTES, MAX_SLOTS, MAX_DEPTH, check, smallInteger,
@@ -68,6 +69,12 @@ export { dormantFrame } from './dormant-frame.mjs';
 const BODY = 1,
   PARTICLES = 2,
   VERSION = 1;
+const linkMarks = ['frayAt', 'cutAt', 'cutTick', 'stingAt', 'stingTick'];
+const linkState = [...linkMarks, 'coat', 'venomStock', 'fray'];
+const fraction = (v, cap = 1) => Number.isFinite(v) && v >= 0 && v <= cap;
+const validMark = (at, tick) => (at === undefined && tick === undefined) ||
+  (fraction(at) && Number.isSafeInteger(tick) && tick >= 0);
+
 const prototypes = [
   Object.prototype,
   null,
@@ -553,6 +560,7 @@ function decode(bytes, state, kind, rules) {
   const shared = new Set();
   let polarityOwner, forecastOwner, mobilizationOwner, openingOwner, liveOnly, lateOwner;
   let weaponPlans, weaponPoints, unarmed;
+  let hasLinks = rules === undefined ? undefined : rules >= LINK_RULES;
   let hasClaspGenes = rules === undefined ? undefined : rules >= CLASP_RULES;
   let hasResponse = rules === undefined ? undefined : rules >= RESPONSE_RULES;
   let hasTouchBias = rules === undefined ? undefined : rules >= TOUCH_RULES;
@@ -702,8 +710,28 @@ function decode(bytes, state, kind, rules) {
       if (defensePoint) check(kind === BODY && !(rules < DEFENSE_RULES) && proto === MassPoint.prototype);
       // A weapon locus can be silent on a non-weapon organ. Its full
       // recipe travels in pollen. The local stock and dose never do.
-      const weapon = WEAPON_FIELDS.some(key => fields.includes(key));
-      const venomPoint = VENOM_FIELDS.some(key => fields.includes(key));
+      // Rods carry their own venom capacity and stock. These are distinct
+      // from the venom and stock of either endpoint. The germline and
+      // repair recipes carry only capacities, even on a cold restore.
+      const link = fields.includes('girth');
+      const spring = proto === Spring.prototype;
+      const rod = spring || (proto === Object.prototype &&
+        (fields.includes('p1Index') && fields.includes('p2Index') ||
+         fields.includes('rigid') && fields.includes('length')));
+      if (rod) {
+        hasLinks ??= link;
+        check(hasLinks === link);
+      }
+      if (link) {
+        check(rod && kind !== PARTICLES && !(rules < LINK_RULES) &&
+          LINK_FIELDS.every(k => fields.includes(k)) && !fields.includes('fangAngle') &&
+          !fields.includes('thorn') && !fields.includes('venomLoad'));
+        if (!spring) check(!linkState.some(k => fields.includes(k)));
+      } else check(!fields.includes('barb') && !fields.includes('conductivity'));
+      if (linkMarks.some(k => fields.includes(k))) check(spring && link);
+      if (rod && fields.includes('coat')) check(spring && link);
+      const weapon = !link && WEAPON_FIELDS.some(key => fields.includes(key));
+      const venomPoint = !link && VENOM_FIELDS.some(key => fields.includes(key));
       if (weapon) check(!(rules < VENOM_RULES) && kind !== PARTICLES &&
         (proto === Object.prototype || (kind === BODY && proto === MassPoint.prototype)) &&
         WEAPON_FIELDS.every(key => fields.includes(key)));
@@ -761,7 +789,7 @@ function decode(bytes, state, kind, rules) {
       const opening = fields.includes('opening') && fields.includes('journey');
       if (mobilization || opening) check(!(rules < OPENING_RULES) && kind !== PARTICLES);
       check(!fields.includes('solarWork'));
-      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, weapon, venomPoint, reacted, reservoir, nectar };
+      schema = { proto, flags, fields, polarity, fit, mobilization, opening, renewalBill, renewalPoint, advanced, late, lateAge, web, fouling, defensePoint, link, weapon, venomPoint, reacted, reservoir, nectar };
       schemas.push(schema);
     } else {
       check(tag === RECORD);
@@ -815,6 +843,12 @@ function decode(bytes, state, kind, rules) {
         v[field] = read(depth + 1, packWeights && field === 'weightsIH');
       }
     }
+    if (schema.link) {
+      check(validLinkGenes(v) && (v.coat === undefined || fraction(v.coat, v.armor)) &&
+        (v.venomStock === undefined || fraction(v.venomStock, v.venom)) &&
+        (v.frayAt === undefined || fraction(v.frayAt)) &&
+        validMark(v.cutAt, v.cutTick) && validMark(v.stingAt, v.stingTick));
+    }
     if (schema.weapon) {
       check(validWeaponGenes(v));
       if (hasClaspGenes) check(validClaspGenes(v));
@@ -848,6 +882,18 @@ function decode(bytes, state, kind, rules) {
   }
   if (lateOwner) check(lateOwner === root?.brain?.brainNode?.neuronData &&
     Number.isSafeInteger(lateOwner.latePolicyAge));
+  if (hasLinks && kind !== PARTICLES) {
+    const plan = (kind === BODY ? root : root.genome)?.blueprintSprings;
+    check(Array.isArray(plan) && plan.every(s => s?.girth !== undefined &&
+      Number.isInteger(s.p1Index) && Number.isInteger(s.p2Index)));
+    if (kind === BODY && root.id === -1) {
+      // Dormant embryos have never grown, regrown, spent or been struck.
+      check(Array.isArray(root.springs) && root.springs.length === plan.length &&
+        plan.every((s,i) => root.springs[i] instanceof Spring &&
+          LINK_FIELDS.every(k => root.springs[i][k] === s[k]) &&
+          !linkState.some(k => root.springs[i][k] !== undefined)));
+    }
+  }
   if (weaponPlans || weaponPoints || (rules >= VENOM_RULES && kind !== PARTICLES)) {
     const plan = (kind === BODY ? root : root.genome)?.blueprintPoints;
     check(!unarmed && Array.isArray(plan) && plan.length === weaponPlans?.size);

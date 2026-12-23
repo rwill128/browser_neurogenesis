@@ -1,6 +1,7 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { CANOPY_RULES, CANOPY_EXTENT, createCanopy } from '../full-sim/js/engine/canopy.mjs';
 import { SOLAR_RULES, solarCompetitionAt } from '../full-sim/js/engine/solarBudget.mjs';
+import { LINK_RULES, stripAperture } from '../full-sim/js/engine/linkTissue.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { POINT, makeShapeReader } from './displayGeometry.mjs';
 
@@ -11,12 +12,30 @@ let index;
 // Solar claims are keyed by object identity. Only the selected body's
 // leaves need individual receipts. No pointers back to a live world.
 const keys = [], neighborKey = {};
-const read = makeShapeReader();
+const read = makeShapeReader(), readNeighbor = makeShapeReader();
+
+// Poses have the displayed length. In the simulation the claim is also
+// capped at the grown rest length. Use a separate reader for neighbors
+// so a packed replay cannot overwrite the selected animal.
+function strips(shape, visit) {
+  for (const s of shape.springs ?? []) if (s.photo>0) {
+    const r = stripAperture(s);
+    if (!(r>0)) continue;
+    const {p1:a,p2:b} = s;
+    visit(.5*(a.pos.x+b.pos.x), .5*(a.pos.y+b.pos.y), r);
+  }
+}
 const leaf = p => p.nodeType === NodeType.PHOTOSYNTHETIC && !p.detached;
 
 export function canopyReport(world, body) {
   if (!(world.rules >= CANOPY_RULES && world.width > 0 && world.height > 0 && body)) return;
-  const cells = read(body).massPoints;
+  const selected = read(body);
+  const links = world.rules >= LINK_RULES;
+  let cells = selected.massPoints, stripCount = 0;
+  if (links) strips(selected, (x,y,radius) => {
+    if (!stripCount++) cells = cells.slice();
+    cells.push({pos:{x,y}, radius, nodeType:NodeType.PHOTOSYNTHETIC});
+  });
   const origin = cells.find(leaf)?.pos;
   if (!origin) return;
   const limited = world.rules >= SOLAR_RULES;
@@ -48,6 +67,7 @@ export function canopyReport(world, body) {
   }
   for (const b of world.population) {
     if (b.id === body.id || b.isUnstable) continue;
+    if (links && (!b.source || b.source.linkTissue)) strips(readNeighbor(b), neighbor);
     if (b.source?.points) {
       // Don't materialize other meshes when inspecting a recording.
       const points = b.source.points;
@@ -70,6 +90,11 @@ export function canopyReport(world, body) {
   });
   const neighbors = (obscured - own) / leafCount;
   const report = { leafCount, shaded, own: own / leafCount, neighbors, obscured: obscured / leafCount, max, site, loss };
+  if (stripCount) {
+    report.stripCount = stripCount;
+    report.stripPeak = site > selected.massPoints.length;
+    report.loss.length = selected.massPoints.length;
+  }
   if (solar && requested > 0) {
     // Remove neighboring claims first, holding pose and sky fixed. The
     // denominator is leaf demand, not irradiance or metabolic energy.
@@ -88,6 +113,7 @@ const row = (name, value) => '<div class="reading"><span>' + name + '</span><b>'
 export function canopyPanel(report) {
   if (!report) return;
   const budget = report.budget;
+  const collectors = report.stripCount ? 'collectors' : 'leaves';
   const title = budget ? 'Sunlight sharing' : 'Living shade';
   const shade = report.shaded ? pct(report.obscured) + ' blocked' : 'Clear';
   const summary = budget ? share(budget.available) + ' of demand' : shade;
@@ -97,15 +123,16 @@ export function canopyPanel(report) {
     '<div class="bar" style="display:flex" aria-hidden="true">' +
     segment(budget.available, '#78e3c8') + segment(budget.own, '#ffbe75') + segment(budget.neighbors, '#b59cff') + '</div>' +
     key('Share received', budget.available, '#78e3c8') +
-    key('Lost to its own leaves', budget.own, '#ffbe75') +
+    key('Lost to its own ' + collectors, budget.own, '#ffbe75') +
     key('Extra loss to neighbors', budget.neighbors, '#b59cff') +
-    '<p>Nearby leaves draw on the same supply. Spreading them out can increase their share. A full share still yields little energy in dark water.</p>' +
-    '<div class="sectionhead"><h3>Leaf shadows</h3><small>' + shade + '</small></div>' : '';
-  const own = row('Own leaves', pct(report.own));
+    '<p>Nearby ' + collectors + ' draw on the same supply. Spreading them out can increase their share. A full share still yields little energy in dark water.</p>' +
+    '<div class="sectionhead"><h3>' + (report.stripCount ? 'Shadows' : 'Leaf shadows') + '</h3><small>' + shade + '</small></div>' : '';
+  const own = row('Own ' + collectors, pct(report.own));
   const other = row('Extra shade from neighbors', pct(report.neighbors));
-  const peak = report.site ? row('Most shaded', 'Cell ' + report.site + ' · ' + pct(report.max)) : '';
-  const count = row('Shaded chloroplasts', report.shaded + ' of ' + report.leafCount);
+  const peak = report.site ? row('Most shaded', (report.stripPeak ? 'Green link' : 'Cell ' + report.site) + ' · ' + pct(report.max)) : '';
+  const count = row(report.stripCount ? 'Shaded collectors' : 'Shaded chloroplasts', report.shaded + ' of ' + report.leafCount);
   return { title, summary, html: '<section class="block" id="canopy" tabindex="-1"><div class="sectionhead"><h2>' +
     title + '</h2><small>' + summary + '</small></div>' + sharing + count + own + other + peak +
-    '<p>Average light blocked at the chloroplasts in this pose, before rock shadows. Light arrives from the upper left.</p></section>' };
+    (report.stripCount ? '<p>Includes ' + report.stripCount + ' green ' + (report.stripCount===1 ? 'link' : 'links') + '. This estimate uses visible length. Stretching a link beyond its resting length gives it no extra sunlight.</p>' : '') +
+    '<p>Average light blocked at the ' + (report.stripCount ? 'collectors' : 'chloroplasts') + ' in this pose, before rock shadows. Light arrives from the upper left.</p></section>' };
 }

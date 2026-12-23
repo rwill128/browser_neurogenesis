@@ -1,6 +1,7 @@
 // The finished bud proposes a real link
 // but pays only after collisions, newborn admission and reef correction.
 // Never store a pending proposal on the body or in a checkpoint.
+import { LINK_RULES, copyLinkGenes, linkCost } from './linkGenes.mjs';
 import { closingSpan } from './closingSpan.mjs';
 import { buildReproductionIndex } from './reproductionIndex.mjs';
 import { computeGrowthSizeCostMultiplier } from './growthControls.mjs';
@@ -90,6 +91,7 @@ function build(body, span, price, config, mode) {
   settleLocal(body);
   if (mode === 'cost') return null;
   const edge = new Spring(p1,p2,stiffness,damping,length,false);
+  if (config.EVOLUTION_RULES >= LINK_RULES) copyLinkGenes(edge,stem);
   edge.activationIntervalGene = interval;
   edge.actuationCooldownByChannel = {edge:0};
   body.springs.push(edge);
@@ -132,7 +134,8 @@ function settle(w, queue, mode, notify) {
       notify(proposal,final?'changed':report.code);
       continue;
     }
-    const price = linkPrice(body,final.length,config);
+    const price = linkPrice(body,final.length,config) +
+      (config.EVOLUTION_RULES >= LINK_RULES ? linkCost(final.stem,final.length) : 0);
     if (!(body.creatureEnergy>=price)) {
       notify(proposal,'unfunded');
       continue;

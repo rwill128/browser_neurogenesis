@@ -2,6 +2,7 @@ import { SEGMENT_RULES, MAX_SECTIONS, validSegmentSite } from '../full-sim/js/en
 import { makeShapeReader } from './displayGeometry.mjs';
 import { materialSite } from './frameArms.mjs';
 import { pointColor, tissueName } from './tissues.mjs';
+import { flexionMeter } from './flexionView.mjs';
 
 export const segmentChoices = [
   ['segmented', 'Segmented body'],
@@ -77,11 +78,13 @@ export function pinnedSegment(body, pin) {
     if (cell && pin === 'segment-' + cell.site) return body.massPoints[cell.i];
 }
 
-export function segmentPanel(world, body, pin) {
+export function segmentPanel(world, body, pin, flexion) {
   if (!(world.rules >= SEGMENT_RULES)) return '';
   const axis = spine(body);
   if (!axis) return '';
   const { rows, start } = axis, legend = new Map();
+  const joints = flexion?.filter(f => f.section > start && f.section < start + rows.length - 1);
+  const meters = joints?.length > 0;
   const diagram = rows.map((row, n) => {
     const label = !n ? 'Front' : n === rows.length - 1 ? 'Rear' : start + n;
     const cells = row.map((cell, j) => {
@@ -96,14 +99,18 @@ export function segmentPanel(world, body, pin) {
         <button type="button" data-segment="${key}" style="--tissue:${color}"
           title="${title}" aria-label="${title}" aria-pressed="${key === pin}">${i + 1}</button></span>`;
     }).join('');
-    return `<div class="spine-row"><small>${label}</small>${cells}</div>`;
+    const joint = joints?.find(f => f.section === start + n);
+    return `<div class="spine-row">${joint ? flexionMeter(joint) : '<small>' + label + '</small>'}${cells}</div>`;
   }).join('');
   const key = Array.from(legend, ([color, name]) =>
     `<span style="--tissue:${color}">${name}</span>`).join('');
-  return `<section class="block" id="segmentPlan">
+  return `<section class="block" id="segmentPlan" data-owner="${body.id}" data-tick="${world.tick}">
     <div class="sectionhead"><h2>Segmented body</h2><small>${rows.length} linked sections</small></div>
-    <div class="spine-map">${diagram}</div>
+    <div class="spine-map${meters ? ' with-muscles' : ''}">${diagram}</div>
+    ${meters ? `<div class="spine-pull-key"><span>Rhythm</span><span>Muscle pull</span><span>Bend</span></div>` : ''}
     <div class="spine-key">${key}</div>
+    ${meters ? '<p>White marks the rhythm. Mint shows muscle effort. Gold tracks the bend from rest, up to 30° each way.</p>' : ''}
+    ${joints && joints.length < flexion.length ? '<p>Other spinal muscles lie beyond this stretch.</p>' : ''}
     <p>The longest intact stretch of spine, shown straight. Select a cell to mark it on the animal.</p>
   </section>`;
 }

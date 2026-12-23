@@ -56,6 +56,7 @@ function copyOrgan(base, source) {
     if (Object.hasOwn(source, key)) point[key] = source[key];
     else delete point[key];
   }
+  if (base.flexGene && source.flexGene) point.flexGene = { ...source.flexGene };
   if (Object.hasOwn(source, 'dyeColor')) point.dyeColor = source.dyeColor?.slice();
   else delete point.dyeColor;
   if (Object.hasOwn(source, 'neuronDataBlueprint')) {

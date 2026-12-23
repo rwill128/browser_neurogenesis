@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { duplicateBranch } from '../../sim-server/public/full-sim/js/engine/branches.mjs';
-import { validPattern } from '../../sim-server/public/full-sim/js/engine/organPattern.mjs';
+import { specializeSection, validPattern } from '../../sim-server/public/full-sim/js/engine/organPattern.mjs';
 import { duplicateSegment, deleteSegment, varySegments } from '../../sim-server/public/full-sim/js/engine/segmentMutation.mjs';
-import { validSegments, sectionOf } from '../../sim-server/public/full-sim/js/engine/segmentPlan.mjs';
+import { segmentEdit, validSegments, sectionOf } from '../../sim-server/public/full-sim/js/engine/segmentPlan.mjs';
 import { clearGeometry } from '../../sim-server/public/full-sim/js/engine/inheritedGeometry.mjs';
 import { copyLinkGenes, linksCost, room } from '../../sim-server/public/full-sim/js/engine/linkGenes.mjs';
 import { setOrganLoci } from '../../sim-server/public/full-sim/js/classes/neuralInheritance.mjs';
@@ -275,4 +275,101 @@ test('birth history identifies the section by retained loci and excludes pollen 
   assert.doesNotMatch(compareTraits(parent,{...b,pollenParentId:7}).description,/section/);
   at(b,48).policyLocus='locus/71/21';
   assert.doesNotMatch(compareTraits(parent,b).description,/section/);
+});
+
+const large={...enabled,EVOLUTION_RULES:187,GROWTH_MAX_POINTS_PER_CREATURE:48};
+
+test('longer spines keep the original head and tail and obey both generations of address limits',()=>{
+  const chain=(length,rules)=>{
+    const b=simpleBranch();
+    b.growthGenome.growthPlan.branchDepthCap=length-1;
+    assert.equal(duplicateBranch(b,{...large,EVOLUTION_RULES:rules},()=>0),length-1);
+    setOrganLoci(b);
+    return b;
+  };
+  const legacy=chain(24,186);
+  assert.ok(validPattern(legacy.blueprintPoints,186));
+  assert.equal(duplicateSegment(legacy,{...large,EVOLUTION_RULES:186},3),false);
+  assert.ok(!chain(25,186).blueprintPoints.some(p=>p.segmentSite));
+  assert.ok(!chain(41,187).blueprintPoints.some(p=>p.segmentSite));
+  const b=chain(39,187), head=at(b,8).policyLocus, tail=at(b,312).policyLocus;
+  assert.ok(duplicateSegment(b,large,20));
+  assert.equal(at(b,8).policyLocus,head);
+  assert.equal(at(b,320).policyLocus,tail);
+  assert.equal(duplicateSegment(b,large,20),false);
+  assert.ok(validPattern(b.blueprintPoints,187));
+  assert.equal(validPattern(b.blueprintPoints,186),false);
+  assert.ok(deleteSegment(b,large,21));
+  assert.equal(at(b,312).policyLocus,tail);
+  for (let n=1; n<=39; n++) at(b,n*8).segmentGroup=Math.min(24,n);
+  assert.ok(specializeSection(b.blueprintPoints,25,24,187));
+  assert.equal(at(b,200).segmentGroup,25);
+  assert.ok(validPattern(b.blueprintPoints,187));
+  const p={segmentSite:8,segmentGroup:40};
+  assert.ok(validSegments([p],187));
+  assert.equal(validSegments([p],186),false);
+  assert.equal(validSegments([{...p,segmentGroup:41}],187),false);
+});
+
+test('one opportunity can extend an entire limb row, with mirrored joints and fresh organ identities',()=>{
+  const b=simpleBranch();
+  duplicateBranch(b,large,()=>0);
+  assert.ok(varySegments(b,large,()=>.5,.05));
+  setOrganLoci(b);
+  at(b,8).nodeType=2;
+  const parent=structuredClone(b);
+  const draws=[.99,0,.67,.5]; // Extend the trunk row, recruit the head tissue, turn both sides.
+  assert.ok(varySegments(b,large,()=>draws.shift(),.05));
+  assert.equal(draws.length,0);
+  assert.deepEqual(segmentEdit(parent.blueprintPoints,b.blueprintPoints),{kind:'tips',pairs:3});
+  assert.match(compareTraits(parent,b).description,/Extended 3 pairs of limbs/);
+  assert.equal(b.blueprintPoints.length,18);
+  assert.deepEqual(b.blueprintPoints.slice(0,12),parent.blueprintPoints);
+  assert.deepEqual(b.blueprintSprings.slice(0,parent.blueprintSprings.length),parent.blueprintSprings);
+  for (const site of [16,24,32]) {
+    const a=at(b,site+2), c=at(b,-site-2);
+    assert.equal(a.nodeType,2);
+    assert.equal(a.relX,-c.relX);
+    assert.equal(a.relY,c.relY);
+    assert.notEqual(a.relY,at(b,site).relY);
+    assert.equal(a.fangAngle,-c.fangAngle);
+    assert.equal(a.policyLocus,undefined);
+    assert.equal(edge(b,site+1,site+2).barb,edge(b,site,site+1).barb);
+    assert.equal(edge(b,site,site+2),undefined);
+  }
+  setOrganLoci(b);
+  assert.equal(new Set(b.blueprintPoints.map(p=>p.policyLocus)).size,18);
+  assert.ok(validPattern(b.blueprintPoints,187));
+  assert.ok(duplicateSegment(b,large,3));
+  assert.ok(validPattern(b.blueprintPoints,187));
+  assert.equal(b.blueprintPoints.length,23);
+  assert.ok(edge(b,-33,-34));
+  assert.ok(edge(b,33,34));
+});
+
+test('blocked, disconnected and over-budget rows never receive a partial extension',()=>{
+  for (const obstacle of ['disk','severed','length','cells','old']) {
+    const b=animal(), settings={...large};
+    if (obstacle==='disk') {
+      b.blueprintPoints.push({relX:-8.24,relY:12,mass:.5,radius:1});
+      b.blueprintSprings.push({...edge(b,24,-25),p1Index:10,p2Index:11,restLength:4.24});
+    }
+    if (obstacle==='severed') b.blueprintSprings=b.blueprintSprings.filter(s=>s!==edge(b,24,-25));
+    if (obstacle==='length') settings.NEW_SPRING_REST_LENGTH_MAX=4;
+    if (obstacle==='cells') settings.GROWTH_MAX_POINTS_PER_CREATURE=12;
+    if (obstacle==='old') settings.EVOLUTION_RULES=186;
+    const original=structuredClone(b);
+    const draws=[.99,0,.5,.5];
+    const result=varySegments(b,settings,()=>draws.shift(),.05);
+    if (obstacle==='old') {
+      assert.ok(result);
+      assert.deepEqual(segmentEdit(original.blueprintPoints,b.blueprintPoints),{kind:'row',pairs:1});
+    } else {
+      assert.equal(result,false,obstacle);
+      assert.deepEqual(b,original);
+    }
+  }
+  const noDraw=()=>assert.fail('unexpected draw');
+  assert.equal(varySegments({blueprintPoints:[{frameSite:17}]},large,noDraw),false);
+  assert.equal(varySegments(animal(),large,noDraw,.105*large.GLOBAL_MUTATION_RATE_MODIFIER),false);
 });

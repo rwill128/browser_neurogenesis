@@ -1,4 +1,5 @@
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
+import { bodyCellLimit } from './dimensions.mjs';
 import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
 import { OPENING_RULES, validMobilization, validOpening } from './seedOpening.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
@@ -39,6 +40,7 @@ import {
 import { sharedRow, labelSize, storeDormant } from './dormant-frame.mjs';
 import { compactGrowth, writePackedPairs } from '../full-sim/js/classes/growthPairs.mjs';
 import { validBrace } from '../full-sim/js/engine/braces.mjs';
+import { validFlexion } from '../full-sim/js/engine/flexion.mjs';
 import { validBends } from '../full-sim/js/engine/bending.mjs';
 import { restoreTemporal, validAdmission, checkedTemporalGene } from '../full-sim/js/classes/temporal.mjs';
 import { LATCH_RULES, validGripHistory } from '../full-sim/js/classes/gripLatch.mjs';
@@ -1128,8 +1130,10 @@ export function decodeBody(bytes, state, rules) {
   const b = decode(bytes, state, BODY, rules);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
+  const cells = bodyCellLimit(rules);
+  check(b.massPoints.length <= cells && (b.blueprintPoints?.length ?? 0) <= cells);
   checkTemporalPlan(b.temporalGene, rules);
-  check(validFrame(b, rules));
+  check(validFrame(b, rules) && validFlexion(b, rules));
   check(validAxis(b, rules));
   check(validProvisions(b, rules));
   check(validSurfacePlan(b, rules) && validMembrane(b, rules));
@@ -1303,8 +1307,9 @@ export function encodeGamete(gamete) {
 export function decodeGamete(bytes, rules) {
   const donor = decode(bytes, {}, GAMETE, rules);
   check(Number.isSafeInteger(donor?.record?.id) && Array.isArray(donor.genome?.blueprintPoints));
+  check(donor.genome.blueprintPoints.length <= bodyCellLimit(rules));
   checkTemporalPlan(donor.genome.temporalGene, rules);
-  check(validFrame(donor.genome, rules));
+  check(validFrame(donor.genome, rules) && validFlexion(donor.genome, rules));
   check(validRestAxis(donor.genome.restAxis, rules));
   check(validProvisions(donor.genome, rules, true));
   check(validRenewal(donor.genome, rules, true));

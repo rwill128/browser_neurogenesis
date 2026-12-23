@@ -11,9 +11,13 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Spinal muscles and larger bodies
+
+[Checkpoint 468](docs/SPINAL-MUSCLES.md) introduces rules 187. New worlds allow 48 cells, 40 spine sections and a second joint along a row of paired limbs. Under **Find an organism**, choose **Active spine muscles** and compare local rhythm, muscle effort and bending in the segmented body diagram. In 4× Tidelands seed 502223776, #402 developed a wave from front to back. Swapping one inherited timing value between #402 and its parent changed how far each could swim in a controlled tank. The next question is whether that propulsion pays for itself through feeding, habitat retention or successful reproduction across multiple lineages. Separate the effect of changing the muscles from the effect of changing water resistance on every link.
+
 ## Segmented bodies and paired limbs
 
-[Checkpoint 467](docs/SEGMENTED-BODIES.md) adds rules 186. In new worlds, look for **Paired limbs along spine** in the body plan filters. In 4× Tidelands seed 502223776, one direct line started with eight cells, added a pair at the tail, then six pairs along the trunk. Fourteen repulsors became mouths together in generation nine. The tenth generation inherited them. The tracked branch died out by tick 19,301 while other segmented animals persisted. Test how feeding, folding, exposure and active movement affect survival across seeds. Compare the same material budget in different arrangements before changing upkeep. The 24-cell cap now limits further growth in some successful lines.
+[Checkpoint 467](docs/SEGMENTED-BODIES.md) adds rules 186. In new worlds, look for **Paired limbs along spine** in the body plan filters. In 4× Tidelands seed 502223776, one direct line started with eight cells, added a pair at the tail, then six pairs along the trunk. Fourteen repulsors became mouths together in generation nine. The tenth generation inherited them. The tracked branch died out by tick 19,301 while other segmented animals persisted. Test how feeding, folding, exposure and active movement affect survival across seeds. Compare the same material budget in different arrangements before changing upkeep. The former 24-cell cap limited further growth in some successful lines.
 
 ## Mutation strength and body plan continuity
 

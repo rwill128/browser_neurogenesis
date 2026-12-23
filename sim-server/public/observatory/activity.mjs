@@ -24,6 +24,7 @@ import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
 import { segmentChoices, segmentKeys, segmentRank } from './segmentView.mjs';
 import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
+import { activeFlexion, FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { mountedKey } from './mountFinder.mjs';
 import { RETURN_RULES, returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
@@ -116,6 +117,7 @@ export const filterGroups = [
     ['matchingArms', 'Matching arm tissues'],
     ['thornArms', 'Repeated thorns'],
     ...segmentChoices,
+    ['activeSpine', 'Active spine muscles'],
     ['duplicatedArm', 'Arm duplicated at birth'],
     ['extraRay', 'Gained a radial arm'],
     ['armBuds', 'Arm cells divided at birth'],
@@ -479,6 +481,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
   const severs = filter==='linkSever' || also==='linkSever' ? recentSevers(world) ?? new Map() : undefined;
   const adaptive = world.controller === 'adaptive';
   const check = (b, flags, key, modulation) => {
+    if (key === 'activeSpine') return world.rules >= FLEXION_RULES && (b.activeSpine ?? activeFlexion(b));
     if (key === 'oppositeTouch') return world.rules >= TOUCH_RULES && (b.oppositeTouch ?? oppositeMotors(b));
     if (key === 'extraRenewal') return world.rules >= LOCAL_RENEWAL_RULES &&
       (b.extraRenewal ?? (b.energyCostFromRenewal > 0 && b.massPoints.some(p=>extraRenewal(b,p))));

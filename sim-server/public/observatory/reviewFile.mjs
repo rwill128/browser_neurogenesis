@@ -1,5 +1,6 @@
 import { validLinkPlane } from './linkPacket.mjs';
 import { checkWearDetail } from './renewalView.mjs';
+import { checkFlexionDetail } from './flexionView.mjs';
 import { checkGrowthVisits } from './growthRoute.mjs';
 import { checkMountDetail } from './mountView.mjs';
 import { checkPollenDetail } from './pollenReception.mjs';
@@ -339,6 +340,7 @@ export async function openRecordings(files) {
           checkPollenDetail(view, animal, data.development);
           checkGrowthVisits(view, animal, data.development);
           checkWearDetail(view, animal, data.development);
+          checkFlexionDetail(view, animal, data.development.flexion);
           const { path, experience, seed } = data.development;
           const { opening, journey, seedBite } = data.observation;
           const meals = data.development.firstMeals;

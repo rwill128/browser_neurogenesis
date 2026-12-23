@@ -237,7 +237,8 @@ export function overview(w, view, advance = false) {
     '. Banks follow the starting resource map. The region filter uses current location.';
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
-  const hint = includes('pairedLimbs') ? 'At least two sections of the spine still have a limb on each side. Select an animal to see its spine.'
+  const hint = includes('activeSpine') ? 'At least one muscle is pulling on a spinal joint this tick. Follow an animal to compare muscle effort with the actual bend.'
+    : includes('pairedLimbs') ? 'At least two sections of the spine still have a limb on each side. Select an animal to see its spine.'
     : includes('distinctEnds') ? 'The cells at the two ends of the longest intact stretch of spine are different tissue types.'
     : includes('segmented') ? 'At least three spine cells remain linked in a row. Select an animal to see its spine.'
     : includes('thornArms') ? 'At least two living arms carry thorns at the same position. Read outward from the center. The supports can differ.'
@@ -275,7 +276,7 @@ export function overview(w, view, advance = false) {
     const branch = findBranch && extendedBranch(body);
     const past = includes('pastLifespan') && pastLifespan(body);
     const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
-    const pattern = segmentKeys.has(main) || segmentKeys.has(also) ? segmentLabel(body) :
+    const pattern = includes('activeSpine') || segmentKeys.has(main) || segmentKeys.has(also) ? segmentLabel(body) :
       includes('thornArms') ? repeatedArmLabel(body, 'thornArms') :
       includes('matchingArms') && repeatedArmLabel(body);
     sample.innerHTML = `${portrait(body, !!pattern)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}
@@ -493,7 +494,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
-    ${alive ? segmentPanel(w, body, pin) : ''}
+    ${alive ? segmentPanel(w, body, pin, development?.flexion) : ''}
     ${family?.html ?? ''}
     ${clasp?.html ?? ''}
     ${canopy?.html ?? ''}

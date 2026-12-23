@@ -67,6 +67,7 @@ export function newOrganLocus(point) {
   delete point.policyLocus;
   delete point.frameSite;
   delete point.segmentSite;
+  delete point.flexGene;
   delete point.segmentGroup;
   delete point.organRepeat;
   delete point.frameBud;

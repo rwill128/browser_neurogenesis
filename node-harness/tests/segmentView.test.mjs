@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
-import { MAX_SECTIONS, SEGMENT_RULES as rules } from '../../sim-server/public/full-sim/js/engine/segmentPlan.mjs';
+import { LONG_SEGMENT_RULES, MAX_SECTIONS, SEGMENT_RULES as rules } from '../../sim-server/public/full-sim/js/engine/segmentPlan.mjs';
 import { createBasin, nodeNames } from '../../sim-server/public/observatory/world.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
 import { armRank, materialSite } from '../../sim-server/public/observatory/frameArms.mjs';
@@ -97,14 +97,17 @@ test('axial addresses preserve role bits and every impact level, disjoint from a
         assert.equal(readFrameSite(f), undefined);
         assert.equal(readSegmentSite(f), site);
         assert.equal(readImpact(f), i < 0 ? undefined : i/255);
-        assert.equal(validCellFlags(f, nodeNames.length, rules), true);
+        assert.equal(validCellFlags(f, nodeNames.length, LONG_SEGMENT_RULES), true);
+        assert.equal(validCellFlags(f, nodeNames.length, rules), n <= 24);
         assert.equal(validCellFlags(f, nodeNames.length, rules-1), false);
-        assert.equal(validCellFlags(f, nodeNames.length, rules, false), false);
+        assert.equal(validCellFlags(f, nodeNames.length, LONG_SEGMENT_RULES, false), false);
       }
     }
   }
   for (const code of [289,303,424,511]) assert.equal(validCellFlags(code/262144, nodeNames.length, rules), false);
-  for (const invalid of [-8,11,200]) assert.throws(() => segmentBits(invalid));
+  assert.equal(segmentBits(322)*262144, 503);
+  for (const code of [289,303,504,511]) assert.equal(validCellFlags(code/262144, nodeNames.length, LONG_SEGMENT_RULES), false);
+  for (const invalid of [-8,11,323,328]) assert.throws(() => segmentBits(invalid));
 });
 
 test('Tidelands finder, map and pins agree on live, reused, lazy and recorded geometry', async t => {
@@ -146,4 +149,20 @@ test('Tidelands finder, map and pins agree on live, reused, lazy and recorded ge
   unpackView(packView(w,b.id,live.buffers).packet,live);
   assert.equal(pinnedSegment(live.living.get(b.id),'segment-8'), undefined);
   assert.ok(pinnedSegment(recording.living.get(b.id),'segment-8'));
+});
+
+test('a surviving rear stretch keeps its high addresses through a recorded view', async t => {
+  const w = await createBasin({gpu:false,seed:1321,scale:4,habitat:'tidelands',controller:'adaptive',rules:LONG_SEGMENT_RULES});
+  t.after(()=>w.dispose());
+  const b = observeLife(w,'pairedLimbs').body;
+  // Simulate an animal whose first sections were lost. Keep every physical
+  // connection and organ locus, with the final axial address now at 40.
+  const shift = 40 - Math.max(...b.blueprintPoints.map(p=>Math.abs(p.segmentSite)>>3));
+  for (const p of b.blueprintPoints) if (p.segmentSite) p.segmentSite+=Math.sign(p.segmentSite)*8*shift;
+  const {packet} = packView(w,b.id);
+  validateReviewGeometry(packet);
+  const recording = unpackRecording(packet);
+  const replay = recording.living.get(b.id);
+  assert.equal(segmentPanel(recording,replay),segmentPanel(w,b));
+  assert.ok(pinnedSegment(replay,'segment-320'));
 });

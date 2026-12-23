@@ -1,4 +1,5 @@
 // Pure geometry shared by the simulation, launchers and offline readers.
+export { bodyCellLimit, LARGE_BODY_RULES, MAX_BODY_CELLS } from '../full-sim/js/engine/bodyCapacity.mjs';
 export const EYE_REACH = 52;
 export const WIDTH = 600,
   HEIGHT = 440;
@@ -23,7 +24,7 @@ export const POPULATION_REFERENCE = 58;
 export const OFFSPRING_SHARE = 0.39;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 186;
+export const CURRENT_RULES = 187;
 export const DEFAULT_HABITAT = 'tidelands';
 
 // Recordings and benchmarks can request a historical launch by rule number.

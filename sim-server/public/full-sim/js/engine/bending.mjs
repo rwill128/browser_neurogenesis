@@ -1,3 +1,5 @@
+import { bindFlexor, muscleTorque } from './flexion.mjs';
+
 // Pivot material travels with the frame. A separate allele in the growth
 // program governs new tips. Zero is a free joint, including after mutation.
 export function bending(value) {
@@ -79,6 +81,12 @@ export function bindBends(body, chance, rng) {
       }
     }
     if (graph[i].length < 2) continue;
+    // When a spine has side branches, use the two axial rods as the
+    // angular reference even if a copied section was appended last.
+    if (pivot.flexGene) {
+      const axial=n=>Math.abs(plan[n].segmentSite-pivot.segmentSite)===8;
+      graph[i].sort((a,b)=>Number(axial(b))-Number(axial(a)));
+    }
     const axes = spokes(graph, i);
     if (axes.length < 2) continue;
     if (vary) pivot.bending = value = varyBending(value, 0.6, rng);
@@ -92,6 +100,7 @@ export function bindBends(body, chance, rng) {
         bx = plan[b].relX - pivot.relX,
         by = plan[b].relY - pivot.relY;
       const r = Math.hypot(bx, by);
+      const before = body.bends?.length ?? 0;
       attach(
         body,
         live[a],
@@ -103,6 +112,8 @@ export function bindBends(body, chance, rng) {
         r,
         value / (axes.length - 1),
       );
+      if (pivot.flexGene && body.bends?.length>before)
+        bindFlexor(body.bends.at(-1),pivot,plan[a],plan[b]);
     }
   }
   support(body.bends);
@@ -165,7 +176,8 @@ export function validBends(body, points) {
 // acts on relative angular velocity only. No global orientation or motor.
 export function applyBends(body, dt) {
   const active = body.maturation?.active;
-  for (const { a, c, b, cos, sin, k, count } of body.bends) {
+  for (const joint of body.bends) {
+    const { a, c, b, cos, sin, k, count } = joint;
     const ax = a.pos.x - c.pos.x,
       ay = a.pos.y - c.pos.y;
     const bx = b.pos.x - c.pos.x,
@@ -197,7 +209,8 @@ export function applyBends(body, dt) {
     const limit = 1 / (dt * count * inverse);
     const gain = Math.min(k * f * f * (3 - 2 * f), (0.36 * limit) / dt);
     const drag = 0.35 * Math.min(Math.sqrt(gain / inverse), limit);
-    const torque = -gain * error - drag * velocity;
+    let torque = -gain * error - drag * velocity;
+    if (joint.flexor?.effort) torque += muscleTorque(body,joint,gain,velocity,dt);
     if (!Number.isFinite(torque)) continue;
     a.force.x += u * torque;
     a.force.y += v * torque;

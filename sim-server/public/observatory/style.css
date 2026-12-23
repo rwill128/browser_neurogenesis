@@ -1607,6 +1607,7 @@ dialog select,
   height: 32px;
 }
 .spine-row:first-child small, .spine-row:last-child small { color: var(--mint); }
+.spine-row > span:first-of-type { grid-column: 2; }
 .spine-row > span {
   position: relative;
   display: grid;
@@ -1650,6 +1651,57 @@ dialog select,
   background: var(--tissue);
 }
 #segmentPlan p { font-size: 12px; color: var(--dim); }
+.spine-map.with-muscles .spine-row { grid-template-columns: 66px repeat(5, minmax(0, 1fr)); }
+.spine-meter {
+  position: relative;
+  height: 7px;
+  margin: 0 10px 0 3px;
+  background: linear-gradient(to right, #2d4155 49%, #7692ad 49% 51%, #2d4155 51%);
+  border-radius: 2px;
+}
+.spine-meter i {
+  position: absolute;
+  left: var(--start);
+  width: var(--pull);
+  height: 100%;
+  background: var(--mint);
+  border-radius: inherit;
+}
+.spine-meter::before, .spine-meter::after {
+  content: '';
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+.spine-meter::before {
+  left: var(--drive);
+  top: -3px;
+  width: 2px;
+  height: 13px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #08111d80;
+}
+.spine-meter::after {
+  left: var(--bend);
+  top: 11px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffca73;
+}
+.spine-pull-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 15px;
+  margin-bottom: 10px;
+  padding: 0 3px 9px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 12px;
+}
+.spine-pull-key span { display: inline-flex; align-items: center; gap: 6px; }
+.spine-pull-key span::before { content: ''; width: 2px; height: 12px; background: white; }
+.spine-pull-key span:nth-child(2)::before { width: 14px; height: 6px; border-radius: 2px; background: var(--mint); }
+.spine-pull-key span:last-child::before { width: 6px; height: 6px; border-radius: 50%; background: #ffca73; }
 .profile .arm-legend {
   display: flex;
   flex-wrap: wrap;

@@ -3,7 +3,7 @@ import { nodeNames, tissueName } from './tissues.mjs';
 export const BRANCH_LOSS_RULES = 158;
 export const BRANCH_LOSS_TICKS = 240;
 export const BRANCH_LOSS_LIMIT = 16;
-// Ordinary worlds grow up to 24 cells. Bound the wire cost independently
+// Ordinary worlds grow up to 48 cells. Bound the wire cost independently
 // of a source's body size and the number still alive at the next sample.
 const MAX_CELLS = 64, MAX_LINKS = 256;
 const sessions = new WeakMap();

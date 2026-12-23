@@ -14,6 +14,7 @@ import { tissueEnergy } from '../classes/tissue.mjs';
 import { invest } from '../classes/investment.mjs';
 import { availableLocal, spendLocal } from './localEnergy.mjs';
 import { computeGrowthSizeCostMultiplier } from './growthControls.mjs';
+import { bodyCellLimit } from './bodyCapacity.mjs';
 import { LINK_RULES, copyLinkGenes, linkCost } from './linkGenes.mjs';
 import { startRegeneration } from './maturation.mjs';
 import { blockedSpan } from './closingSpan.mjs';
@@ -39,7 +40,7 @@ const profile = body => body._resolveGrowthProfileForAge(body.growthGenome, body
 const other = (s, p) => s.p1 === p ? s.p2 : s.p2 === p ? s.p1 : null;
 const angle = (a, b) => Math.atan2(b.pos.y - a.pos.y, b.pos.x - a.pos.x);
 const direction = (a,b) => Math.atan2(b.relY - a.relY,b.relX - a.relX);
-const jobLimit = 72; // up to three rods per cell in the 24-cell Observatory
+const jobLimit = rules => 3 * bodyCellLimit(rules);
 
 function recipe(body, point) {
   const active = body.maturation?.active;
@@ -107,7 +108,7 @@ export function rememberCut(body, spring, removed, springs, config) {
     if (!job.bud && jobs.some(j => j.a === job.a && j.b === job.b || j.b === job.a && j.a === job.b)) continue;
     jobs.push(job);
   }
-  body.regeneration = { ready, jobs:jobs.slice(0,jobLimit) };
+  body.regeneration = { ready, jobs:jobs.slice(0,jobLimit(config.EVOLUTION_RULES)) };
 }
 
 function newRod(a,b,job) {
@@ -249,7 +250,7 @@ export function validRegeneration(body,rules,postnatalOrigin) {
   const r = body.regeneration;
   if (r === undefined) return true;
   if (rules < FRACTURE_RULES || !(body.id >= 0 && Number.isSafeInteger(r?.ready) && r.ready >= 0 &&
-      Array.isArray(r.jobs) && r.jobs.length > 0 && r.jobs.length <= jobLimit)) return false;
+      Array.isArray(r.jobs) && r.jobs.length > 0 && r.jobs.length <= jobLimit(rules))) return false;
   // A standalone specimen has no world header. Its plan and all repair
   // jobs must still agree on which generation of traits they carry.
   const traits = traitsFor(rules,body.blueprintPoints[0]);

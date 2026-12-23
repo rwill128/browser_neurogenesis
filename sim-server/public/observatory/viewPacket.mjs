@@ -7,8 +7,10 @@ import { LINK_BYTES, validLinkPlane, writeLink, readLinkMarks } from './linkPack
 import { startMaps } from './mapCompute.mjs';
 import { plantedFoot } from '../full-sim/js/engine/land.mjs';
 import { viewLand } from './tidelands.mjs';
-import { hasShelves } from './dimensions.mjs';
+import { bodyCellLimit, hasShelves } from './dimensions.mjs';
 import { checkWearDetail } from './renewalView.mjs';
+import { activeFlexion, FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
+import { checkFlexionDetail } from './flexionView.mjs';
 import { lightByte, lightPercent } from './mapLight.mjs';
 import { climateFor } from './regionalClimate.mjs';
 import { validRecolonization, validBankRecolonization } from './recolonization.mjs';
@@ -317,10 +319,11 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta, fra
   readRemnants(remnants, meta?.rules, particles, foodMotion);
   if (foodStock && !validFoodStock(foodStock)) throw new Error('Invalid food energy in recording.');
   let cells=0, edges=0;
+  const capacity = bodyCellLimit(meta?.rules);
   const bounded = (v, max) => Number.isSafeInteger(v) && v>=0 && v<=max;
   for(let i=0;i<bodies.length;i+=BODY) {
     const n=bodies[i+6], m=bodies[i+7];
-    if(!bounded(bodies[i], Number.MAX_SAFE_INTEGER) || !bounded(n, counts.points-cells) ||
+    if(!bounded(bodies[i], Number.MAX_SAFE_INTEGER) || !bounded(n, counts.points-cells) || n > capacity ||
       !bounded(m, counts.springs-edges) || !bounded(bodies[i+8], areas.length-1) ||
       !bounded(bodies[i+9], mixes.length-1)) throw new Error('Invalid organism in recording.');
     for(let j=0;j<m*2;j++) if(links[edges*2+j]>=n) throw new Error('Invalid spring in recording.');
@@ -417,11 +420,12 @@ function activityOffsets(n, rules) {
   const extraRay = armBuds + step;
   const mixedEyes = extraRay + step;
   const dyeLoss = mixedEyes + step, dyeSignal = dyeLoss + step;
-  const seenMeal = rules >= DYE_CHEMISTRY_RULES ? dyeSignal + step : rules >= EYE_RESPONSE_RULES ? mixedEyes + step : rules >= RAY_RULES ? extraRay + step : rules >= BUD_RULES ? armBuds + step : rules >= MEAL_HISTORY_RULES ? offshoreMeals + step : rules >= OPENING_RULES ? reserveSprout + step : rules >= OUTLOOK_RULES ? mouthOutlook + step : rules >= FRINGE_RULES ? mouthForecast + step : rules >= RETINAL_RULES ? slipChange + step : rules >= DIRECTIONAL_RULES ? splitSight + step :
+  const activeSpine = dyeSignal + step;
+  const seenMeal = rules >= FLEXION_RULES ? activeSpine + step : rules >= DYE_CHEMISTRY_RULES ? dyeSignal + step : rules >= EYE_RESPONSE_RULES ? mixedEyes + step : rules >= RAY_RULES ? extraRay + step : rules >= BUD_RULES ? armBuds + step : rules >= MEAL_HISTORY_RULES ? offshoreMeals + step : rules >= OPENING_RULES ? reserveSprout + step : rules >= OUTLOOK_RULES ? mouthOutlook + step : rules >= FRINGE_RULES ? mouthForecast + step : rules >= RETINAL_RULES ? slipChange + step : rules >= DIRECTIONAL_RULES ? splitSight + step :
     rules >= MAP_HISTORY_RULES ? poseChange + step : dimSight + step;
   const bearingShift = seenMeal + step, uptakeShift = bearingShift + step, pressureShift = uptakeShift + step, mealLesson = pressureShift + step;
   const grainCaught = mealLesson + step, grainMissed = grainCaught + step;
-  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed };
+  return { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed };
 }
 
 // Older R111 recordings contain dim sight alone or dim sight and seen meals.
@@ -464,7 +468,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   let tipReaches, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows;
   const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
   const mixes = [],
     index = new Map();
@@ -533,6 +537,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       activities[mouthForecast + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > seenMeal && hasSeenMeal(world, b))
       activities[seenMeal + (slot >>> 3)] |= 1 << (slot & 7);
+    if (world.rules >= FLEXION_RULES && activeFlexion(b))
+      activities[activeSpine + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > bearingShift && hasBearingShift(world, b))
       activities[bearingShift + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > mealLesson && hasMealLesson(world, b))
@@ -1237,9 +1243,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (view.hasLateControllers && (!(view.rules >= LATE_POLICY_RULES) || !Array.isArray(late) ||
       late.length % 3 || late.length > 3 * packet.counts.bodies)) throw new Error('Invalid neural inheritance roster.');
   let lateIndex = 0;
-  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
+  const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
   view.hasChemistry = view.rules >= DYE_CHEMISTRY_RULES && activities.length >= dyeSignal + step;
+  view.hasFlexion = view.rules >= FLEXION_RULES && activities.length >= activeSpine + step;
   view.hasMixedEyes = view.rules >= EYE_RESPONSE_RULES && activities.length >= mixedEyes + step;
   view.hasExtraRay = view.rules >= RAY_RULES && activities.length >= extraRay + step;
   view.hasArmBuds = view.rules >= BUD_RULES && activities.length >= armBuds + step;
@@ -1303,6 +1310,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.dyeFlags = view.hasChemistry ? ((activities[dyeLoss + (i >>> 3)] & bit ? 1 : 0) |
       (activities[dyeSignal + (i >>> 3)] & bit ? 2 : 0)) : 0;
     b.mixedEyes = view.hasMixedEyes && !!(activities[mixedEyes + (i >>> 3)] & bit);
+    b.activeSpine = view.hasFlexion && !!(activities[activeSpine + (i >>> 3)] & bit);
     b.splitSight = view.hasSplitSight && !!(activities[splitSight + (i >>> 3)] & bit);
     b.seenMeal = view.hasSeenMeal && !!(activities[seenMeal + (i >>> 3)] & bit);
     b.bearingShift = view.hasBearingShift && !!(activities[bearingShift + (i >>> 3)] & bit);
@@ -1581,6 +1589,7 @@ export function validCoatDetail(rules, body, data, hasPlane = true) {
 export function applyViewDetail(view, detail) {
   const b = detail && view.living.get(detail.id);
   if (detail) {
+    checkFlexionDetail(view, b, detail.development?.flexion);
     checkTipDetail(view,b,detail.development?.sites);
     checkMountDetail(view,b,detail.development?.sites);
     checkRates(view, b, detail.development);

@@ -1,5 +1,5 @@
 import { FRAME_RULES, frameSite } from '../full-sim/js/engine/embryonicStroke.mjs';
-import { SEGMENT_RULES, MAX_SECTIONS, validSegmentSite } from '../full-sim/js/engine/segmentPlan.mjs';
+import { MAX_SECTIONS, validSegmentSite } from '../full-sim/js/engine/segmentPlan.mjs';
 import { impactPressure } from '../full-sim/js/classes/organSenses.mjs';
 
 // The integral part of a cell's flag word still holds its role, brain
@@ -23,6 +23,7 @@ export function readFrameSite(flags) {
 
 // Radial and axial plans are disjoint. Use the spare material codes for
 // five sites per section, with no extra bytes in large or recorded worlds.
+// Rules 186 used 304–423. Rules 187 also use 424–503.
 const segmentBase = 304;
 export function segmentBits(site) {
   if (!validSegmentSite(site)) throw new Error('Invalid segment site.');
@@ -48,7 +49,7 @@ export function validCellFlags(value, types, rules, tagged = rules >= FRAME_RULE
   if (code && !(rules >= 70 && code <= 256)) return false;
   if (Number.isInteger(value * 512)) return true;
   return tagged && rules >= FRAME_RULES && Number.isInteger(value * 262144) &&
-    (frameSite(readFrameSite(value)) || (rules >= SEGMENT_RULES && validSegmentSite(readSegmentSite(value))));
+    (frameSite(readFrameSite(value)) || validSegmentSite(readSegmentSite(value), rules));
 }
 
 export function readImpact(flags) {

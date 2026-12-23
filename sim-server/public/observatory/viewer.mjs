@@ -1,6 +1,8 @@
 import { affinityKeys } from './affinityView.mjs';
 import { pinnedSegment, segmentKeys } from './segmentView.mjs';
 import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
+import { FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
+import { refreshFlexion } from './flexionView.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { shoreGroups, placeName } from './shoreLife.mjs';
 import { hasShelves } from './dimensions.mjs';
@@ -977,7 +979,7 @@ export function mountViewer(source) {
           pendingSignal = {id:target.id, panel:'parentGrip'};
         else if (selectors.some(p => claspKeys.has(p.value)))
           pendingSignal = {id:target.id, panel:'livingGrips',history:selectors.some(p=>gripHistoryKeys.has(p.value))};
-        else if (selectors.some(p => segmentKeys.has(p.value))) {
+        else if (selectors.some(p => p.value === 'activeSpine' || segmentKeys.has(p.value))) {
           if (layer !== 0) showLayer(0);
           camera.focus(target, 'part');
           pendingSignal = { id:target.id, panel:'segmentPlan' };
@@ -1910,7 +1912,7 @@ export function mountViewer(source) {
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #epochReturns button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal], [data-grip-trio])')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #epochReturns button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal], [data-grip-trio], [data-segment])')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
@@ -2200,7 +2202,8 @@ export function mountViewer(source) {
     if (reset || !world || affinityOption !== affinity || linkOption !== links || controllerOption !== controller || touchOption !== touch || world.rules !== next.rules || mountedOption !== mounted || returnOption !== growthReturns || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
-        next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
+        next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData ||
+        next.hasFlexion !== world.hasFlexion) {
       controllerOption = controller;
       $('controllerLabel').textContent = controllerNames[controller];
       $('controllerLabel').hidden = controller === 'neural';
@@ -2252,6 +2255,7 @@ export function mountViewer(source) {
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ...Array.from(segmentKeys, key => [key, next.rules >= SEGMENT_RULES && next.hasFrameArms !== false]),
+        ['activeSpine', next.hasFlexion ?? next.rules >= FLEXION_RULES],
         ['matchingArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['thornArms', next.rules >= WEAPON_RULES && (next.hasFrameArms ?? next.rules >= FRAME_RULES)],
         ['duplicatedArm', next.hasDuplications ?? next.rules >= DUPLICATION_RULES],
@@ -2315,6 +2319,8 @@ export function mountViewer(source) {
       }
     }
     world = next;
+    if (!reset && next.hasFlexion && page === 'details' && !document.body.classList.contains('hide-panel'))
+      refreshFlexion($('segmentPlan'), next);
     showCensusState(reset);
     pendingPanel = true;
     if (reset || paused) dirty = true;

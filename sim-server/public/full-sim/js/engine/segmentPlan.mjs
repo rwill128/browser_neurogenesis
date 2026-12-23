@@ -1,12 +1,15 @@
 // A section is a position along a body, a group is a shared set of
 // instructions. The sign identifies the side. Neither is a policy ID.
 export const SEGMENT_RULES = 186;
-export const MAX_SECTIONS = 24;
+export const LONG_SEGMENT_RULES = 187;
+export const MAX_SECTIONS = 40;
+export const maxSections = (rules = LONG_SEGMENT_RULES) => rules >= LONG_SEGMENT_RULES ? MAX_SECTIONS : 24;
 export const sectionOf = p => Math.abs(p.segmentSite) >> 3;
 export const depthOf = p => Math.abs(p.segmentSite) & 7;
 
-export function validSegmentSite(site) {
-  return Number.isInteger(site) && Math.abs(site) >= 8 && Math.abs(site) < (MAX_SECTIONS+1)*8 &&
+export function validSegmentSite(site, rules = LONG_SEGMENT_RULES) {
+  return rules >= SEGMENT_RULES && Number.isInteger(site) && Math.abs(site) >= 8 &&
+    Math.abs(site) < (maxSections(rules)+1)*8 &&
     (Math.abs(site)&7) <= 2 && (site > 0 || (site&7) !== 0);
 }
 
@@ -17,8 +20,8 @@ export function validSegments(points, rules) {
   for (const p of points) {
     if (p?.frameSite !== undefined) radial = true;
     if (p?.segmentSite === undefined && p?.segmentGroup === undefined) continue;
-    if (rules < SEGMENT_RULES || !validSegmentSite(p.segmentSite) ||
-        !Number.isInteger(p.segmentGroup) || p.segmentGroup < 1 || p.segmentGroup > MAX_SECTIONS)
+    if (!validSegmentSite(p.segmentSite, rules) ||
+        !Number.isInteger(p.segmentGroup) || p.segmentGroup < 1 || p.segmentGroup > maxSections(rules))
       return false;
     if (!groups) { groups = []; seen = new Set(); }
     const group = groups[sectionOf(p)] ??= p.segmentGroup;
@@ -48,9 +51,11 @@ export function segmentEdit(before, after) {
   if (a.length<3 || b.length<3 || !a[0].policyLocus || a[0].policyLocus!==b[0].policyLocus ||
       a.at(-1).policyLocus!==b.at(-1).policyLocus) return;
   if (a.length===b.length && a.every((p,i)=>p.policyLocus===b[i].policyLocus)) {
-    const added=after.filter(p=>depthOf(p)===1 && !before.some(q=>q.segmentSite===p.segmentSite));
-    if (added.length && added.every(p=>added.some(q=>q.segmentSite===-p.segmentSite)))
-      return {kind:'row',pairs:added.length/2};
+    const added=after.filter(p=>depthOf(p) && !before.some(q=>q.segmentSite===p.segmentSite));
+    if (!added.length || !added.every(p=>added.some(q=>q.segmentSite===-p.segmentSite))) return;
+    if (added.every(p=>depthOf(p)===1)) return {kind:'row',pairs:added.length/2};
+    if (added.every(p=>depthOf(p)===2 && before.some(q=>q.segmentSite===p.segmentSite-Math.sign(p.segmentSite))))
+      return {kind:'tips',pairs:added.length/2};
     return;
   }
   if (Math.abs(a.length-b.length)!==1 || sectionOf(a.at(-1))===sectionOf(b.at(-1))) return;

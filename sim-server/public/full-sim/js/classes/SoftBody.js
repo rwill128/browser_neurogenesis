@@ -55,6 +55,8 @@ import { tryRegeneration } from '../engine/regeneration.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
 import { applyBends, bending, bindBends, varyBending } from '../engine/bending.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
+import { applyLinkDrag } from '../engine/linkDrag.mjs';
+import { FLEXION_RULES, developFlexors, activateFlexion, validFlexGene } from '../engine/flexion.mjs';
 import { varySegments } from '../engine/segmentMutation.mjs';
 import { SEGMENT_RULES, validSegmentSite } from '../engine/segmentPlan.mjs';
 import { ORGAN_PATTERN_RULES, varyPattern } from '../engine/organPattern.mjs';
@@ -2006,12 +2008,14 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= 11 ? { policyLocus: rawPoint.policyLocus } : {}),
                 ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(rawPoint.bending) } : {}),
                 ...(config.EVOLUTION_RULES >= FRAME_RULES && frameSite(rawPoint.frameSite) ? { frameSite: rawPoint.frameSite } : {}),
-                ...(config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite)
+                ...(config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite, config.EVOLUTION_RULES)
                     ? { segmentSite: rawPoint.segmentSite, segmentGroup: rawPoint.segmentGroup } : {}),
                 ...(config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES && rawPoint.organRepeat === true &&
                     ((rawPoint.frameSite && frameSite(rawPoint.frameSite)) ||
-                     (config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite)))
+                     (config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite, config.EVOLUTION_RULES)))
                     ? { organRepeat: true } : {}),
+                ...(config.EVOLUTION_RULES >= FLEXION_RULES && validFlexGene(rawPoint.flexGene)
+                    ? { flexGene: { ...rawPoint.flexGene } } : {}),
                 ...(config.EVOLUTION_RULES >= BUD_RULES && rawPoint.frameBud === true ? { frameBud: true } : {}),
                 ...(config.EVOLUTION_RULES >= RAY_RULES && rawPoint.frameRay === true ? { frameRay: true } : {}),
                 relX: Number(rawPoint.relX) || 0,
@@ -3599,7 +3603,7 @@ export class SoftBody {
             const branching = config.EVOLUTION_RULES >= 12;
             if (config.VARY_ANATOMY) {
                 if (config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES)
-                    varyPattern(this.blueprintPoints, config.GLOBAL_MUTATION_RATE_MODIFIER, Math.random);
+                    varyPattern(this.blueprintPoints, config.GLOBAL_MUTATION_RATE_MODIFIER, Math.random, config.EVOLUTION_RULES);
                 varyAnatomy(this, config.GLOBAL_MUTATION_RATE_MODIFIER, branching);
             }
             if (!branching) this._bumpMutationStat('mutationTriangleSiloApplied');
@@ -4121,6 +4125,7 @@ export class SoftBody {
 
         if (config.EVOLUTION_RULES >= 41) {
             const chance = mutateBends ? config.MUTATION_CHANCE_BOOL * config.GLOBAL_MUTATION_RATE_MODIFIER : 0;
+            if (config.EVOLUTION_RULES >= FLEXION_RULES) developFlexors(this, config, mutateBends);
             bindBends(this, chance, Math.random);
         }
 
@@ -4823,6 +4828,9 @@ export class SoftBody {
         this.energyCostFromBaseNodes += protectionCost * dt;
         if (config.CONTRACTILE_SPRINGS && this.muscles) currentFrameEnergyCost += activateMuscles(this, dt);
 
+        if (config.EVOLUTION_RULES >= FLEXION_RULES && this.bends)
+            currentFrameEnergyCost += activateFlexion(this, dt);
+
         // Apply poison damage after the loop, before other adjustments
         if (poisonDamageThisFrame > 0) {
             this.creatureEnergy -= poisonDamageThisFrame * dt * 60; // dt is in seconds, scale strength to be per-second
@@ -4925,6 +4933,7 @@ export class SoftBody {
             const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
             if (config.EVOLUTION_RULES >= STROKE_GATE_RULES && this.numSwimmerNodes)
                 swimmerDyeScale = this._swimmerDyeScale(dyeState);
+            if (config.EVOLUTION_RULES >= FLEXION_RULES) applyLinkDrag(this,fluidFieldRef,settings,coupling,!!cells);
             const passive = cells?.matches?.(this);
             const stroke = config.EVOLUTION_RULES >= 62 && swimmerFeedback > 0 &&
                 config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 && config.MAX_JET_OUTPUT_MAGNITUDE > 0 &&

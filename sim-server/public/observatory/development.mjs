@@ -24,6 +24,7 @@ import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
 import { armCaption, inspectArms } from './frameArms.mjs';
+import { FLEXION_RULES, inspectFlexion } from '../full-sim/js/engine/flexion.mjs';
 import { inspectDiet } from './seedDietView.mjs';
 import { inspectSurface } from './surfaceView.mjs';
 import { inspectCirculation } from './circulationView.mjs';
@@ -156,6 +157,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
   }
   const bend = inspectBend(body);
   const arms = inspectArms(body);
+  const flexion = rules >= FLEXION_RULES && body.bends?.length && inspectFlexion(body);
   const grips = rules >= LATCH_RULES && inspectGrips(body.massPoints);
   const buds = budReceipt(body.planChange?.buds, body.blueprintPoints.length);
   const ray = rayReceipt(body.planChange?.ray, body.blueprintPoints.length);
@@ -191,6 +193,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
     .filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
   return {
     planChange: body.planChange ?? null,
+    ...(flexion?.length && { flexion }),
     ...(body.motionGene && { rhythm: motionPhenotype(body.motionGene) }),
     ...(eyeResponses && { eyeResponses }),
     ...(chemistry && { chemistry }),

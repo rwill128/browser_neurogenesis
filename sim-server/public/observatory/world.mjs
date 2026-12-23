@@ -76,7 +76,7 @@ import { COAST_RULES, coastalSites, coastalCurrents, reefDrag } from './coast.mj
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
+import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
@@ -251,6 +251,7 @@ export function compareTraits(parent, child) {
     const edit=segmentEdit(a,b);
     if (edit?.kind==='axis') changes.unshift('New spine with '+edit.to+' sections');
     if (edit?.kind==='row') changes.unshift(edit.pairs===1 ? 'Added a pair of limbs' : 'Added '+edit.pairs+' pairs of limbs');
+    if (edit?.kind==='tips') changes.unshift(edit.pairs===1 ? 'Extended one pair of limbs' : 'Extended '+edit.pairs+' pairs of limbs');
     if (edit?.kind==='splice') changes.unshift((edit.to>edit.from ? 'Added' : 'Lost')+
       ' section '+edit.section+' · '+edit.from+' → '+edit.to+' sections');
   }
@@ -322,7 +323,7 @@ export async function createBasin({
     // The delayed learner uses the same decay inside and across batches.
     DISCOUNT_FACTOR_GAMMA: learningDiscount(rules),
     CONTRACTILE_SPRINGS: rules >= 14,
-    GROWTH_MAX_POINTS_PER_CREATURE: rules >= 12 ? 24 : 14,
+    GROWTH_MAX_POINTS_PER_CREATURE: bodyCellLimit(rules),
     // Validate connected physical structures. A mutation can leave an
     // organism sessile, uniform, or dependent on a future growth event.
     OFFSPRING_MIN_SPRING_TO_POINT_RATIO: rules >= 10 ? 0 : 1,

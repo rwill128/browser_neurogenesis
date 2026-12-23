@@ -4,14 +4,14 @@ import { newOrganLocus } from '../classes/neuralInheritance.mjs';
 import { clearGeometry } from './inheritedGeometry.mjs';
 import { sproutPairs } from './segmentLimbs.mjs';
 import { room } from './linkGenes.mjs';
-import { MAX_SECTIONS, SEGMENT_RULES, sectionOf, validSegments } from './segmentPlan.mjs';
+import { maxSections, SEGMENT_RULES, sectionOf, validSegments } from './segmentPlan.mjs';
 
 const span = (a,b) => Math.hypot(a.relX-b.relX, a.relY-b.relY);
 
 // A later, unlabelled branch may travel with its only attachment. A bridge
 // between sections, or a gap in the backbone, makes this edit ambiguous.
-function partition(points, springs) {
-  if (!validSegments(points, SEGMENT_RULES)) return;
+function partition(points, springs, rules) {
+  if (!validSegments(points, rules)) return;
   const section = points.map(sectionOf), axis = [];
   for (const [i,p] of points.entries()) {
     if (p.segmentSite && !(p.segmentSite & 7)) axis[section[i]] = i;
@@ -43,8 +43,8 @@ function partition(points, springs) {
 function splice(body, config, at, step) {
   const {blueprintPoints:points, blueprintSprings:springs} = body;
   if (body.planChange || !Number.isInteger(at) || at < 2) return false;
-  const plan = partition(points,springs);
-  if (!plan || at >= plan.count || plan.count+step < 3 || plan.count+step > MAX_SECTIONS) return false;
+  const plan = partition(points,springs,config.EVOLUTION_RULES);
+  if (!plan || at >= plan.count || plan.count+step < 3 || plan.count+step > maxSections(config.EVOLUTION_RULES)) return false;
   const {section,axis} = plan;
   const copying = step > 0;
   const size = points.length + step * section.filter(n => n===at).length;
@@ -72,6 +72,7 @@ function splice(body, config, at, step) {
     if (p.segmentSite) {
       q.segmentSite = p.segmentSite;
       q.segmentGroup = p.segmentGroup;
+      if (p.flexGene) q.flexGene = {...p.flexGene};
       if (p.organRepeat) q.organRepeat = true;
     }
     copied[i] = next.push(shifted(q))-1;
@@ -134,11 +135,7 @@ export function varySegments(body,config,draw,chance) {
   if (count < 3) return false;
   chance ??= draw();
   if (chance >= .105*strength) return false;
-  if (chance >= .06*strength) {
-    if (!sproutPairs(body,config,draw)) return false;
-    body._bumpMutationStat?.('limbPairsAdded');
-    return true;
-  }
+  if (chance >= .06*strength) return sproutPairs(body,config,draw);
   const at = 2+Math.floor(draw()*(count-2));
   const copy = chance < .038*strength;
   const edit = copy ? duplicateSegment : deleteSegment;

@@ -1,4 +1,5 @@
 import { SITE_PAYMENT_RULES } from '../full-sim/js/classes/provisions.mjs';
+import { DEEP_PASSAGE_RULES } from '../full-sim/js/engine/deepPassage.mjs';
 import { OFFSPRING_SHARE } from './dimensions.mjs';
 
 // Keep small, nonzero payments visible. In particular, compare the actual
@@ -25,16 +26,18 @@ export function directBirthNote(body, development, reading, rules) {
   const grant = capacity * OFFSPRING_SHARE;
   const minimum = Math.max(threshold, grant);
   const life = development?.experience, food = development?.provisions;
+  const offshore = rules >= DEEP_PASSAGE_RULES && food?.offshore;
   const notes = [];
   if (threshold > capacity)
     notes.push(`The threshold exceeds current capacity by ${energy(threshold - capacity)}. Capacity changes with cell count.`);
   else if (held < minimum)
     notes.push(`The parent needs ${energy(minimum - held)} more energy.`);
-  if (validQuote(food) && food.held < food.needed)
+  if (!offshore && validQuote(food) && food.held < food.needed)
     notes.push(`With local nutrients this low, it needs ${energy(food.needed - food.held)} more in stored food.`);
   if (life?.mature === false && Number.isFinite(life.elapsed) && Number.isFinite(life.maturity) && life.elapsed < life.maturity)
     notes.push('Still maturing.');
-  return reading('Direct birth threshold', energy(threshold)) +
+  return (offshore ? reading('Direct birth', 'Paused in deep water') : '') +
+    reading('Direct birth threshold', energy(threshold)) +
     reading('Energy per child', energy(grant)) +
     `<p>The parent needs at least the larger amount. Each child receives ${share(OFFSPRING_SHARE)} of the parent’s current capacity.</p>` +
     (notes.length ? '<p>' + notes.join(' ') + '</p>' : '') +
@@ -46,15 +49,17 @@ export function provisionPanel(data, reading, metric, bar, rules) {
   const { fraction, held, capacity, particles, seeds, prey, spent, births, fromParent, needed } = data;
 
   const local = rules >= SITE_PAYMENT_RULES;
-  const cost = needed === 0 ? (local ? 'None here' : 'No supplement') : energy(needed) +
+  const offshore = rules >= DEEP_PASSAGE_RULES && data.offshore;
+  const cost = offshore ? 'Too deep' : needed === 0 ? (local ? 'None here' : 'No supplement') : energy(needed) +
     (held >= needed ? ' · covered' : ' · ' + energy(needed - held) + ' short');
   return `<section class="block">
     <div class="sectionhead"><h2>Birth provisions</h2><small>${energy(held)} / ${energy(capacity)} held</small></div>
     ${bar(100 * (held / capacity), '#e5c582')}
     ${reading(local ? 'Parent minimum' : 'Per direct child', cost)}
     ${reading('Inherited share of meals', share(fraction))}
-    <p>Stored food can cover a nutrient shortage at this animal’s center.
-      ${local ? 'A poorer birth site may require more. Each direct child must have enough from water and storage combined. ' : ''}Light cannot fill the store.
+    <p>${offshore ? 'For a direct birth, both the parent’s center and the birth site must be shallower than 82% depth. Stored food cannot change this.' :
+      'Stored food can cover a nutrient shortage at this animal’s center.'}
+      ${local && !offshore ? 'A poorer birth site may require more. Each direct child must have enough from water and storage combined. ' : ''}Light cannot fill the store.
       Maturity, energy and space still matter.</p>
     ${particles || seeds || prey ? `<small>Energy set aside over this lifetime</small>
       <div class="metrics" style="margin-top:6px">

@@ -8,7 +8,8 @@ import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, expressedRenewal, renewCell } from './renewal.mjs';
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
 import { PROVISION_RULES, SITE_PAYMENT_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, sitePayment, spendProvisions } from './provisions.mjs';
-import { MEMBRANE_RULES, acclimate, basalRate, membraneUpkeep, transport } from './membrane.mjs';
+import { harvestLight, inDeepWater } from '../engine/deepPassage.mjs';
+import { MEMBRANE_RULES, acclimate, basalRate, maintenancePrice, membraneUpkeep, transport } from './membrane.mjs';
 import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
@@ -4576,8 +4577,8 @@ export class SoftBody {
             return upkeepCost + activationCost;
         };
 
-        // Read the same moving bed at each cell as the terrain map. No
-        // pressure adjustment to incident light or the reproduction gate.
+        // Read the moving bed at each living cell. Incident light and
+        // reproductive site checks are calculated separately.
         const membrane = config.EVOLUTION_RULES >= MEMBRANE_RULES && fluidFieldRef?.depthField && surface;
         const tuned = membrane ? this.tunedDepth : 0;
         const poreCost = membrane ? membraneUpkeep(membrane) : 0;
@@ -4636,7 +4637,7 @@ export class SoftBody {
                     if (membrane) {
                         const depth = fluidFieldRef.depthField[mapIdx];
                         exposure += depth;
-                        costMultiplier = 1 / transport(membrane, tuned, depth, n);
+                        costMultiplier = maintenancePrice(membrane, tuned, depth, n, config.EVOLUTION_RULES);
                         if (quoteMaintenance)
                             costMultiplier = quoteMaintenance(this, point, depth, n, costMultiplier) ?? costMultiplier;
                     } else costMultiplier = 1.0 / n;
@@ -4762,7 +4763,8 @@ export class SoftBody {
 
                     if (hasLightField && hasFluidField && mapIdx !== -1) { // mapIdx would have been calculated if hasFluidField
                         const baseLightValue = this.lightField[mapIdx] !== undefined ? this.lightField[mapIdx] : 0.0;
-                        const effectiveLightValue = incidentLight(fluidFieldRef, baseLightValue,
+                        const usable = harvestLight(config.EVOLUTION_RULES, fluidFieldRef.depthField?.[mapIdx], baseLightValue);
+                        const effectiveLightValue = incidentLight(fluidFieldRef, usable,
                             point.pos.x, point.pos.y, point) * config.globalLightMultiplier;
                         photosynthesisDyeScale ??= this._resolveDyeEffectScale(dyeState, {
                             affinityKey: 'PHOTOSYNTHETIC',
@@ -6217,6 +6219,7 @@ export class SoftBody {
 
     // A read-only check also used when recording a blocked opportunity.
     _reproductionResourceScale(center, sample = this._sampleReproductionResourcesAt(center.x, center.y)) {
+        if (sample && inDeepWater(config.EVOLUTION_RULES, runtimeState.fluidField?.depthField?.[sample.idx])) return 0;
         if (!sample || sample.nutrient === null || sample.light === null) return 1;
         const stored = config.EVOLUTION_RULES >= PROVISION_RULES && this.provisions?.held > 0 &&
             this.provisions.held >= needed(sample.nutrient, config.REPRO_RESOURCE_MIN_NUTRIENT);
@@ -6334,6 +6337,9 @@ export class SoftBody {
         const canFund = config.EVOLUTION_RULES >= SITE_PAYMENT_RULES ? (x, y) => {
             if (!runtimeState.fluidField || !this.nutrientField) return false;
             const tile = reproductionTile(runtimeState.fluidField, x, y);
+            // Check every actual nursery, including nearby placement retries.
+            // Packed food can fund a dark shelf but cannot replace the shelf.
+            if (inDeepWater(config.EVOLUTION_RULES, runtimeState.fluidField.depthField?.[tile])) return false;
             payment = sitePayment(carried, this.nutrientField[tile], this.provisions.held);
             return payment !== null;
         } : null;

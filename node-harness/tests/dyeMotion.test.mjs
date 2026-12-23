@@ -142,6 +142,7 @@ test('red impairs only the affected collector and preserves upkeep on both cells
   const b = w.population.find(b => b.massPoints.filter(p => p.nodeType === N.PHOTOSYNTHETIC).length === 2);
   const bytes = encodeBody(b);
   w.state.lightField.fill(1);
+  w.state.depthField.fill(.3); // Hold both collectors on a sunlit shelf.
   function collect(first, second, reserve) {
     const copy = decodeBody(bytes, w.state, w.rules);
     // Isolate cell upkeep. A collector can also supply a venomous link,
@@ -169,6 +170,7 @@ test('red resistance protects photosynthesis but still costs energy in clear wat
   const b = w.population.find(b => b.massPoints.some(p => p.nodeType === N.PHOTOSYNTHETIC));
   const bytes = encodeBody(b);
   w.state.lightField.fill(1);
+  w.state.depthField.fill(.3); // Hold both collectors on a sunlit shelf.
   function measure(resistance, bath) {
     const copy = decodeBody(bytes, w.state, w.rules);
     copy.chemistry = { Cyan: 0, Amber: 0, Violet: 0, Red: resistance };

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
-import { basalRate, membraneUpkeep, transport } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
+import { basalRate, maintenancePrice, membraneUpkeep } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
 import { EXCHANGE_RULES, machineryCost, materialPrice, reuseFraction } from '../sim-server/public/full-sim/js/classes/recycling.mjs';
 import { RENEWAL_RULES } from '../sim-server/public/full-sim/js/classes/renewal.mjs';
 import { DT, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/world.mjs';
@@ -162,8 +162,8 @@ export function offshoreLedger(w) {
       if (concentration * config.globalNutrientMultiplier < config.MIN_NUTRIENT_VALUE) m.belowFloor++;
       const quote = price => basalRate(rate, materialPrice(price,
         reuseFraction(p.reclaim ?? 0, price, DT), machineryCost(g.recycling)), membraneUpkeep(g)) * DT;
-      m.atUnitN += quote(1 / transport(g, b.tunedDepth, z, 1));
-      m.fitted += quote(1 / transport(g, z, z, n));
+      m.atUnitN += quote(maintenancePrice(g, b.tunedDepth, z, 1, w.rules));
+      m.fitted += quote(maintenancePrice(g, z, z, n, w.rules));
     },
     observeRecycling(b, p, trait, before, after, dt, reused, price, charged, raw, supplied, tile,
       renewalMaterial = 0, renewalWork = 0) {

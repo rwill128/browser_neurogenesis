@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Deep water and travel between feeding grounds
+
+[Checkpoint 478](docs/DEEP-PASSAGE.md) starts fresh worlds on rules 194. Living tissue pays less for nutrient scarcity offshore. Depth still affects pressure tolerance and every animal still needs energy. At 82% depth, harvestable light reaches zero. Direct births, pollen release and reception, and seed germination require shallower sites. Old saves retain their rules.
+
+On the same dark-water release, 31 of 32 animals with feeding fangs survived 1,200 ticks instead of 2. Across three unassisted Tidelands runs of 9,000 ticks each, three trips connected different major banks through deep water. None of those travelers had eaten prey before departure into the deep. Prey still supplied only 0.15% of intake over 18,000 ticks. Compare actual thrust to current drift after a meal before changing reserves again. Look for another meal and successful reproduction following a crossing.
+
 ## Resident physics for moving bodies
 
 [Checkpoint 477](docs/RESIDENT-MESHES.md) keeps each eligible spring mesh on its worker across ticks. The worker can start with the previous pose and take new jet, swimmer, foot and muscle commands. Shared energy and dye are still settled once. Active angular muscles can spend the energy available at the pivot. Worlds remain on rules 193. Earlier decisions can change a trajectory.

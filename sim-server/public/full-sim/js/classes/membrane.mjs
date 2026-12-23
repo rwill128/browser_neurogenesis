@@ -1,4 +1,5 @@
 import { exposedRate } from '../engine/footing.mjs';
+import { DEEP_PASSAGE_RULES, passageShare } from '../engine/deepPassage.mjs';
 import { traceUpkeep } from './foodScent.mjs';
 import { RECYCLING_RULES, machineryCost, materialPrice, reclaimCapacity, reuseFraction } from './recycling.mjs';
 
@@ -62,9 +63,23 @@ export function conductance(g, tuned, depth) {
 // Allocate between linear exchange and saturating carriers. At the
 // crossover (N=.79) they deliver equal flux. Even a perfect fit supplies
 // no material at zero concentration. Callers retain the world's N floor.
+function supplyRate(g, nutrient) {
+  return nutrient + g.affinity * (1.12 * nutrient / (.33 + nutrient) - nutrient);
+}
+
 export function transport(g, tuned, depth, nutrient) {
-  const supply = nutrient + g.affinity * (1.12 * nutrient / (.33 + nutrient) - nutrient);
-  return supply * conductance(g, tuned, depth);
+  return supplyRate(g, nutrient) * conductance(g, tuned, depth);
+}
+
+// Living cells in deep water pay a bounded surcharge for scarce nutrients.
+// Pressure mismatch still applies in full. Food and embryos use transport.
+export function maintenancePrice(g, tuned, depth, nutrient, rules) {
+  const supply = supplyRate(g, nutrient);
+  const fit = conductance(g, tuned, depth);
+  const share = rules >= DEEP_PASSAGE_RULES && supply < 1 ? passageShare(depth) : 0;
+  if (!share) return 1 / (supply * fit);
+  const deep = 1 + .5 * (1 - supply);
+  return (share === 1 ? deep : (1 - share) / supply + share * deep) / fit;
 }
 
 // Per-cell upkeep relative to base maintenance. Broad, responsive pores
@@ -76,8 +91,8 @@ export const membraneUpkeep = g => .16 * g.breadth ** 2 + .12 * g.plasticity ** 
 // Preserve the order of operations in the per-second base charge.
 export const basalRate = (baseRate, costMultiplier, poreCost) => baseRate * costMultiplier * (1 + poreCost);
 
-export function basalQuote(g, tuned, z, n, baseRate, poreCost = membraneUpkeep(g)) {
-  return basalRate(baseRate, 1 / transport(g, tuned, z, n), poreCost);
+export function basalQuote(g, tuned, z, n, baseRate, poreCost = membraneUpkeep(g), rules) {
+  return basalRate(baseRate, maintenancePrice(g, tuned, z, n, rules), poreCost);
 }
 
 export function inspectMembrane(body, rules, fluid, includeBasal = true) {
@@ -100,9 +115,6 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
   const overhead = recycle && machineryCost(g.recycling);
   if (recycle) basal.recycling = { trait: g.recycling, capacity: capacity * body.massPoints.length,
     stock: 0, reused: 0, fresh: 0, without: 0 };
-  // At perfect pressure fit conductance is 1. Reuse the N=1 supply
-  // with each cell's observed conductance for the reference quote.
-  const unitSupply = basal && transport(g, tuned, tuned, 1);
   let depth = 0, flow = 0;
   for (const p of body.massPoints) {
     const i = fluid.IX(Math.floor(p.pos.x / fluid.scaleX), Math.floor(p.pos.y / fluid.scaleY));
@@ -116,11 +128,11 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
       continue;
     }
     const nutrient = Math.max(floor, water * multiplier);
-    const price = 1 / transport(g, tuned, z, nutrient);
+    const price = maintenancePrice(g, tuned, z, nutrient, rules);
     const base = exposedRate(rate, fluid, p);
     const raw = basalRate(base, price, pores);
-    let here = raw, matched = tuned === z ? price : 1 / transport(g, z, z, nutrient);
-    let reference = 1 / (unitSupply * c);
+    let here = raw, matched = tuned === z ? price : maintenancePrice(g, z, z, nutrient, rules);
+    let reference = maintenancePrice(g, tuned, z, 1, rules);
     if (recycle) {
       // All quotes begin with this living cell's stock. Even the alternate
       // exposures must recompute competition with fresh supply.

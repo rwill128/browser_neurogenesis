@@ -6,9 +6,13 @@
 import { parseArgs } from 'node:util';
 import { startChrome } from './webgpu-world.mjs';
 import { CURRENT_RULES, browserScales } from '../sim-server/public/observatory/dimensions.mjs';
-const { values } = parseArgs({options:Object.fromEntries(Object.entries({
+// --travel tracks live visits to fixed habitat banks. Count trips, even if
+// the same animal makes several. The origin is the last bank actually
+// visited by this body. Only a visit to deep water starts a trip, and the
+// next bank visit ends it. Record prey income at entry, before transit.
+const { values } = parseArgs({options:{travel:{type:'boolean',default:false},...Object.fromEntries(Object.entries({
   seed:'1321', scale:'4', habitat:'archipelago', ticks:'18000', interval:'3000', rules:String(CURRENT_RULES)
-}).map(([k,v])=>[k,{type:'string',default:v}]))});
+}).map(([k,v])=>[k,{type:'string',default:v}]))}});
 const { habitat } = values;
 const [seed,scale,ticks,interval,rules] = ['seed','scale','ticks','interval','rules'].map(k=>Number(values[k]));
 if (!Number.isSafeInteger(seed) || seed<0 || seed>0xffffffff || !browserScales(habitat).includes(scale) ||
@@ -16,14 +20,53 @@ if (!Number.isSafeInteger(seed) || seed<0 || seed>0xffffffff || !browserScales(h
   throw Error('Invalid survey settings.');
 const opts = { seed, scale, habitat, rules, controller:'adaptive' };
 const host = await startChrome(opts, {
-  async intervene(w, steps) {
+  async intervene(w, {steps,travel}) {
     if (!w.huntSurvey) {
       const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
       const { enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
       if (!await enableParallelFlow(w) || !await enableParallelDrift(w, 2)) throw Error('Three workers required.');
       w.huntSurvey = { earned:[0,0,0], losses:new Map() };
     }
-    const { earned, losses } = w.huntSurvey;
+    if (travel && !w.huntSurvey.track) {
+      if (!w.referenceBanks) throw Error('Travel needs a habitat with reference banks.');
+      const { DEEP_WATER } = await import('./full-sim/js/engine/deepPassage.mjs');
+      const edge = Math.fround(DEEP_WATER), f = w.fluid;
+      const locations = new WeakMap();
+      const counts = () => ({entries:0, returns:0, crossings:0});
+      const report = { banks:w.referenceBanks.count, all:counts(), afterPrey:counts(), firstCrossing:null };
+      w.huntSurvey.travel = report;
+      w.huntSurvey.track = () => {
+        for (const body of w.population) {
+          const {x,y} = body.getAveragePosition();
+          const bank = w.referenceBanks.bankAt(x,y);
+          const last = locations.get(body);
+          if (bank) {
+            if (!last) {
+              locations.set(body,{bank, entry:null});
+              continue;
+            }
+            if (last.entry !== null) {
+              const event = last.bank === bank ? 'returns' : 'crossings';
+              report.all[event]++;
+              if (last.prey > 0) report.afterPrey[event]++;
+              if (last.bank !== bank && !report.firstCrossing)
+                report.firstCrossing = {id:body.id, from:last.bank, to:bank,
+                  entry:last.entry, arrival:w.tick, priorPrey:last.prey};
+              last.entry = null;
+            }
+            last.bank = bank;
+          } else if (last && last.entry === null &&
+              w.state.depthField[f.IX(Math.floor(x/f.scaleX), Math.floor(y/f.scaleY))] >= edge) {
+            last.entry = w.tick;
+            last.prey = body.energyGainedFromPredation;
+            report.all.entries++;
+            if (last.prey > 0) report.afterPrey.entries++;
+          }
+        }
+      };
+      w.huntSurvey.track();
+    }
+    const { earned, losses, track } = w.huntSurvey;
     const grid = w.state.spatialGrid, attacks = new Set(), meals = new Map(), pairs = new Set();
     const s = { contacts:0, loads:0, opened:0, fed:0, prey:0, potential:0, self:0, pressureCost:0, catches:0,
       held:0, heldPrey:0, closeKin:0, births:0, preyParent:0, primaryParent:0 };
@@ -55,6 +98,7 @@ const host = await startChrome(opts, {
       w.step();
       await w.fluid.settled();
       if(!w.fluid.solver) throw Error('WebGPU lost.');
+      track?.();
       if (w.births!==births) for(const b of w.population) if(b.observation.tick===w.tick){
         s.births++;
         const parent = w.living.get(b.parentBodyId);
@@ -85,12 +129,12 @@ const host = await startChrome(opts, {
     if(Math.abs(s.prey-intake[2])>1e-7*Math.max(1,s.prey)) throw Error('Unmatched prey intake');
     w.huntSurvey.earned=gross;
     for(const id of losses.keys()) if(!w.living.has(id)) losses.delete(id);
-    return {start,tick:w.tick,live,intake,...s,attackers:attacks.size,feeders:meals.size,pairs:pairs.size,best};
+    return {start,tick:w.tick,live,intake,...s,travelToDate:w.huntSurvey.travel,attackers:attacks.size,feeders:meals.size,pairs:pairs.size,best};
   }
 });
 try {
   for(let from=0;from<ticks;from+=interval) {
-    const row=await host.intervene(Math.min(ticks-from,interval));
+    const row=await host.intervene({steps:Math.min(ticks-from,interval),travel:values.travel});
     console.log(JSON.stringify({...opts,...row}));
   }
 } finally {await host.dispose();}

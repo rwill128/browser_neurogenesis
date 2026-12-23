@@ -1,6 +1,7 @@
 import { RESPONSE_RULES, mutateResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from '../full-sim/js/classes/policySnapshot.mjs';
 import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seedOpening.mjs';
+import { inDeepWater } from '../full-sim/js/engine/deepPassage.mjs';
 import { TOUCH_RULES, mutateTouchBias } from '../full-sim/js/classes/touchResponse.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, mutateRenewalBias } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
@@ -220,6 +221,7 @@ export function createDispersal({
   }
   const fluid = state.fluidField;
   const index = (m) => fluid.IX(Math.floor(m.x / fluid.scaleX), Math.floor(m.y / fluid.scaleY));
+  const offshore = p => inDeepWater(config.EVOLUTION_RULES, state.depthField?.[index(p.pos)]);
   for (const body of state.softBodyPopulation) {
     if (motion) {
       body.motionGene = seedMotion(motion);
@@ -427,6 +429,7 @@ export function createDispersal({
     const rateScale = config.EVOLUTION_RULES >= LIFE_RULES ? pollenRateScale(body) : 1;
     if (draw() >= 1 - Math.exp(-dt * 1.8 * allocation * rateScale)) return;
     const point = body.massPoints[Math.floor(draw() * body.massPoints.length)];
+    if (offshore(point)) return;
     const cost = body.currentMaxEnergy * (0.008 + 0.018 * allocation);
     body.creatureEnergy -= cost;
     if (config.EVOLUTION_RULES >= INVESTMENT_RULES) invest(body, cost);
@@ -519,6 +522,9 @@ export function createDispersal({
       if (body.id === source.record.id) continue;
       const g = body.dispersalGenes;
       if (m.threshold >= compatibility(source.genes, g) * (1 - g.allocation)) continue;
+      // A seed forms at the receiving tissue. Leave the pollen afloat if
+      // only deep contacts are available, even on a body spanning the shelf.
+      if (offshore(p)) continue;
       nearest = gap;
       match = { body, point: p };
     }
@@ -642,6 +648,7 @@ export function createDispersal({
     const i = index(m);
     const child = seedState(m);
     if (opening) {
+      if (inDeepWater(config.EVOLUTION_RULES, quote.depth)) return false;
       if (!canOpen(quote,config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING)) return false;
       // A floating casing must survive descent before lodging voluntarily.
       // A failed probe leaves it in the current. Forced landings above

@@ -22,6 +22,7 @@ import { openMeals } from './firstMealsView.mjs';
 import { selectedMeal, mealKey } from './sharedSeedView.mjs';
 import { trialDialog } from './trialView.mjs';
 import { feedingTests } from './historyCues.mjs';
+import { DEEP_PASSAGE_RULES } from '../full-sim/js/engine/deepPassage.mjs';
 import { OPENING_RULES, openingFilters } from './seedOpening.mjs';
 import { openEncounter } from './encounterView.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
@@ -2244,7 +2245,8 @@ export function mountViewer(source) {
       $('biteOption').hidden = next.rules < SURFACE_RULES;
       $('arrivalLinks').hidden = !arrivals;
       const availability = new Map([
-        ...openingFilters.map(([key]) => [key, next.rules >= OPENING_RULES]),
+        ...openingFilters.map(([key]) => [key, next.rules >= OPENING_RULES &&
+          (key !== 'deepSprout' || next.rules < DEEP_PASSAGE_RULES)]),
         ...arrivalFilters.map(([key]) => [key, arrivals]),
         ['familyMeals', next.rules >= MEAL_HISTORY_RULES],
         ['offshoreMeals', next.rules >= MEAL_HISTORY_RULES],

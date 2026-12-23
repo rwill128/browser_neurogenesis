@@ -8,7 +8,7 @@ import {readWorld} from './run-world.mjs';
 import {nativeFlowProvider} from './native-flow.mjs';
 import {advance,digest} from './replay-world.mjs';
 import {MAX_HEADLESS_SCALE} from '../sim-server/public/observatory/dimensions.mjs';
-import {transport} from '../sim-server/public/full-sim/js/classes/membrane.mjs';
+import {maintenancePrice} from '../sim-server/public/full-sim/js/classes/membrane.mjs';
 import {faceFlux,SOLUTE_RULES,TRANSPORT_INTERVAL,RECOVERY_SHARE,RECOVERY_INTERVAL} from '../sim-server/public/observatory/solute.mjs';
 import {depthBand} from './audit-depth.mjs';
 
@@ -113,7 +113,7 @@ export async function traceNutrients(w,{ticks=600,every=60,snapshot,exclude}={})
     const i=f.IX(Math.floor(p.pos.x/f.scaleX),Math.floor(p.pos.y/f.scaleY));
     const alternative=Math.max(f.config.MIN_NUTRIENT_VALUE,stock[i]*(1-share(i))*f.config.globalNutrientMultiplier);
     if(!(alternative<n))return;
-    const price=1/transport(b.surfaceGenes,b.tunedDepth,z,alternative);
+    const price=maintenancePrice(b.surfaceGenes,b.tunedDepth,z,alternative,w.rules);
     first??={tick:w.tick,cell:b.massPoints.indexOf(p)+1,i,n,alternative,normal,price};
     changed++;
     return price;

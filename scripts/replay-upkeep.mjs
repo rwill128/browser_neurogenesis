@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { MEMBRANE_RULES, transport } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
+import { MEMBRANE_RULES, maintenancePrice } from '../sim-server/public/full-sim/js/classes/membrane.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
@@ -69,9 +69,9 @@ export async function followUpkeep(w, { id, ticks, mode = 'organic' }) {
       const f = w.fluid, i = f.IX(Math.floor(point.pos.x / f.scaleX), Math.floor(point.pos.y / f.scaleY));
       bed = Math.max(f.config.MIN_NUTRIENT_VALUE, w.targetNutrients[i] * f.config.globalNutrientMultiplier);
     }
-    const price = mode === 'bed' ? 1 / transport(b.surfaceGenes, b.tunedDepth, depth, bed)
-      : mode === 'unitN' ? 1 / transport(b.surfaceGenes, b.tunedDepth, depth, 1)
-      : mode === 'fitted' ? 1 / transport(b.surfaceGenes, depth, depth, nutrient) : organic;
+    const price = mode === 'bed' ? maintenancePrice(b.surfaceGenes, b.tunedDepth, depth, bed, w.rules)
+      : mode === 'unitN' ? maintenancePrice(b.surfaceGenes, b.tunedDepth, depth, 1, w.rules)
+      : mode === 'fitted' ? maintenancePrice(b.surfaceGenes, depth, depth, nutrient, w.rules) : organic;
     if (w.tick === first.tick) {
       if (!first.cells.length) first.decision = decision(b);
       first.cells.push({ cell: b.massPoints.indexOf(point) + 1, type: point.nodeType, depth, nutrient, organic });

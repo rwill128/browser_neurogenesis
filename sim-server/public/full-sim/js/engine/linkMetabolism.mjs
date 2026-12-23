@@ -1,5 +1,6 @@
 import { feedingActivity } from '../classes/dyeChemistry.mjs';
 import { incidentLight } from '../classes/organSenses.mjs';
+import { harvestLight } from './deepPassage.mjs';
 import { creditLocal, spendLocal } from './localEnergy.mjs';
 import { linkRadius, linkUpkeep } from './linkTissue.mjs';
 
@@ -32,7 +33,8 @@ export function maintainLinks(body, fluid, config, dt, dye, dyeScale, trial) {
     if (!(capture > 0)) continue;
     const x = .5*(p1.pos.x+p2.pos.x), y = .5*(p1.pos.y+p2.pos.y);
     const slot = fluid.IX(Math.floor(x/fluid.scaleX), Math.floor(y/fluid.scaleY));
-    const light = incidentLight(fluid, body.lightField[slot] ?? 0, x, y, edge) * config.globalLightMultiplier;
+    const usable = harvestLight(config.EVOLUTION_RULES, fluid.depthField?.[slot], body.lightField[slot] ?? 0);
+    const light = incidentLight(fluid, usable, x, y, edge) * config.globalLightMultiplier;
     dyeScale ??= body._resolveDyeEffectScale(dye, {
       affinityKey: 'PHOTOSYNTHETIC', weight: Math.max(0, Number(config.DYE_PHOTOSYNTHESIS_EFFECT_WEIGHT) || .55)
     });

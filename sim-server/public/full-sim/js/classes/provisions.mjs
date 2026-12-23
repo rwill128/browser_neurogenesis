@@ -1,3 +1,4 @@
+import { inDeepWater } from '../engine/deepPassage.mjs';
 import { invest } from './investment.mjs';
 
 export const PROVISION_RULES = 107;
@@ -81,7 +82,9 @@ export function inspectProvisions(body, rules, fluid) {
   const i = fluid.IX(Math.floor(p.x / fluid.scaleX), Math.floor(p.y / fluid.scaleY));
   const nutrient = body.nutrientField?.[i] * fluid.config.globalNutrientMultiplier;
   if (!Number.isFinite(nutrient)) return;
-  return { ...body.provisions, fraction: share(body.surfaceGenes), capacity: CAPACITY,
+  // Use the same unrounded tile as reproduction. A long body can span two depths.
+  const offshore = inDeepWater(rules, fluid.depthField?.[i]);
+  return { ...body.provisions, ...(offshore && { offshore }), fraction: share(body.surfaceGenes), capacity: CAPACITY,
     needed: needed(nutrient, fluid.config.REPRO_RESOURCE_MIN_NUTRIENT) };
 }
 

@@ -6,6 +6,7 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 import { incidentLight } from '../full-sim/js/classes/organSenses.mjs';
 import { basalRate, membraneUpkeep, transport } from '../full-sim/js/classes/membrane.mjs';
 import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
+import { harvestLight } from '../full-sim/js/engine/deepPassage.mjs';
 import { SEED_RADIUS } from './seedTravel.mjs';
 import { seedState } from './seed-state.mjs';
 
@@ -25,7 +26,8 @@ export function foldedCollectors(b) {
 }
 
 function lightAt(m, state, config, i) {
-  return incidentLight(state.fluidField,state.lightField[i],m.x,m.y) * config.globalLightMultiplier;
+  const usable = harvestLight(config.EVOLUTION_RULES, state.depthField?.[i], state.lightField[i]);
+  return incidentLight(state.fluidField,usable,m.x,m.y) * config.globalLightMultiplier;
 }
 
 export function gatherOpeningLight(m, state, config, i, dt) {

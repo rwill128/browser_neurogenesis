@@ -29,6 +29,8 @@ import { MOTION_INPUTS, sampleSelfMotion } from './selfMotion.mjs';
 import { BODY_MAP_RULES, sampleBodyMap } from './bodyMap.mjs';
 import { hasMotionFeedback, hasCommandFeedback, thrustEffort } from './commandFeedback.mjs';
 import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangProjection, fangTarget, hasFangOutput } from './fangControl.mjs';
+import { MOTOR_GAIN_RULES } from './motorGains.mjs';
+import { localFangTarget } from './localMotor.mjs';
 import { ORGAN_INPUTS, organLabels, bodyHeading, sampleBodySenses } from './organSenses.mjs';
 import { MEMBRANE_SLOT, MEMBRANE_SENSE_RULES } from './membraneSense.mjs';
 import { UPTAKE_SLOT } from './uptake.mjs';
@@ -759,8 +761,9 @@ export class Brain {
                     if (commands) commands[start / 2] = p.isGrabbing ? 1 : -1;
                 } else if (type === NodeType.PREDATOR && config.EVOLUTION_RULES >= FANG_CONTROL_RULES) {
                     const signal = sampleAction(nd, start, labels[0], body, keys);
-                    const target = fangTarget(body.surfaceGenes.retraction,
-                        config.EVOLUTION_RULES >= FANG_BIAS_RULES ? signal + (p.fangBias ?? 0) : signal);
+                    const command = config.EVOLUTION_RULES >= FANG_BIAS_RULES ? signal + (p.fangBias ?? 0) : signal;
+                    const target = config.EVOLUTION_RULES >= MOTOR_GAIN_RULES
+                        ? localFangTarget(body,p,config,command) : fangTarget(body.surfaceGenes.retraction,command);
                     const from = fangProjection(p);
                     p.currentExertionLevel = drive === 1 ? target : from + drive * (target - from);
                     if (commands) commands[start / 2] = p.currentExertionLevel;

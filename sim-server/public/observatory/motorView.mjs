@@ -7,6 +7,8 @@ import { inspectChoice, choicePanel } from './motorChoice.mjs';
 import { AGING_JET_RULES, senescenceScale } from '../full-sim/js/classes/senescence.mjs';
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { motorReachPanel } from './motorReach.mjs';
+import { MOTOR_GAIN_RULES } from '../full-sim/js/classes/motorGains.mjs';
+import { changedSample, inheritedInputs, inspectLocalMotor, localComparison } from './localMotorView.mjs';
 
 // The startup grid is square in cells and rectangular in world units.
 // Rules 62 convert a physical impulse to grid components at injection.
@@ -105,6 +107,7 @@ export function inspectMotors(body) {
     const sample = {};
     const choice = inspectChoice(body, p, sample);
     const contact = lastTouch(p);
+    const local = body.motionGene && inspectLocalMotor(p);
     // A motor fires before cell ages advance. Recover the scale for that
     // exact impulse, including on a restored sample. Avoid a new save field.
     const priorRenewal = (p.renewedTicks ?? 0) - (p.renewalStep ?? 0);
@@ -117,6 +120,7 @@ export function inspectMotors(body) {
       key: 'motor-' + encodeURIComponent(p.policyOrigin ?? index),
       jet: p.nodeType === 7,
       ...(body.motionGene && { offset: motorOffset(p, body.motionGene) }),
+      ...(local && { local }),
       ...(body.motionGene && !p.detached && Number.isFinite(p.touchBias) && {
         touch: expressedTouch(2 * body.motionGene.touch - 1, p.touchBias),
         ...(contact && {contact:{...contact}}),
@@ -184,6 +188,9 @@ export function motorPanel(rows, pin, rules, reach, tick) {
   if (!rows?.length) return '';
   const selected = rows.find((row) => row.key === pin);
   const local = rules >= TOUCH_RULES && rows.some(r=>Number.isFinite(r.touch) && Math.abs(r.touch)<=1);
+  const vision = rules >= MOTOR_GAIN_RULES && rows.some(r=>r.local);
+  const inherited = vision && selected?.local;
+  const sample = inherited && changedSample(inherited,tick,true,false);
   const samples = rows
     .map(({ key, index, jet, command, flow, touch }) => {
       const magnitude = flow && Math.hypot(flow.x, flow.y);
@@ -201,13 +208,16 @@ export function motorPanel(rows, pin, rules, reach, tick) {
     })
     .join('');
   return `<section class="block" id="motorResponses"><h2>Water impulses</h2>
-    ${local ? '<p>When this cell feels contact, its inherited response adds to (+) or reduces (−) the drive for its next stroke. The rhythm and other inputs still matter.</p>' : ''}
+    ${vision ? '<p>Select a motor to see how it responds to particles and other bodies in sight. ↑ and + raise drive. ↓ and − lower it.</p>' :
+      local ? '<p>When this cell feels contact, its inherited response adds to (+) or reduces (−) the drive for its next stroke. The rhythm and other inputs still matter.</p>' : ''}
     <div class="motor-label"><span>Cell</span><span>Effort</span><span>To water</span></div>
     ${samples}
+    ${inherited ? inheritedInputs(inherited,true,false) : ''}
+    ${sample ? localComparison(sample,(selected.jet?'Jet ':'Swimmer ')+(selected.index+1),false) : ''}
     ${selected && local ? touchSample(selected, tick) : ''}
     ${selected ? motorAge(selected, rules) + choicePanel(selected) : ''}
     ${motorReachPanel(reach)}
-    <p>Choose a cell to locate it. Arrows show the push on the water this tick, before mixing. A dash means the next step is needed.</p></section>`;
+    <p>Choose a cell to locate it. ${vision?'The arrow beside effort shows':'Arrows show'} the push on the water this tick, before mixing. A dash means the next step is needed.</p></section>`;
 }
 
 // Endpoints stay legible in CSS pixels and begin outside the highlighted

@@ -11,8 +11,10 @@ export const fangEfficiency = p =>
 
 // Slide a fixed-radius tip in its socket. A fully withdrawn tooth and a
 // tooth without a resolvable support axis only have passive body collision.
-export function applyExtension(tooth, fang, angle = fang.fangAngle) {
-  const fraction = fang.thorn ? 1 : fangProjection(fang);
+// A sensory probe can ask about the full stroke on a fresh geometry
+// record while the live socket remains at its actual position.
+export function applyExtension(tooth, fang, angle = fang.fangAngle,
+    fraction = fang.thorn ? 1 : fangProjection(fang)) {
   if (!tooth.tip || !(fraction > 0)) return null;
   // The insertion angle lives in the socket's moving frame. Keep the
   // original support vector for angular velocity and reaction torque.

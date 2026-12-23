@@ -12,13 +12,17 @@ export const reflected = p => (p.segmentSite ?? p.frameSite) < 0;
 
 const fields = ['nodeType', 'eyeTargetType', 'canBeGrabber', 'activationIntervalGene',
   'predatorRadiusGene', 'thorn', 'venom'];
+export const MOTOR_GAIN_FIELDS = Object.freeze(['foodGain', 'bodyGain', 'foldGain']);
+// Signed response strengths keep their sign on the opposite side. Old
+// plans lack these fields, so do not add undefined entries to their saves.
+const responses = ['fangBias', ...MOTOR_GAIN_FIELDS];
 
 function angleAt(from, to) {
   return from.fangAngle && reflected(from) !== reflected(to) ? -from.fangAngle : from.fangAngle;
 }
 
 export function sameOrgan(a, b) {
-  return fields.every(k => a[k] === b[k]) && angleAt(a, b) === b.fangAngle && a.fangBias === b.fangBias &&
+  return fields.every(k => a[k] === b[k]) && angleAt(a, b) === b.fangAngle && responses.every(k => a[k] === b[k]) &&
     a.neuronDataBlueprint?.hiddenLayerSize === b.neuronDataBlueprint?.hiddenLayerSize;
 }
 
@@ -26,7 +30,7 @@ export function expressOrgan(to, from) {
   for (const key of fields) to[key] = from[key];
   if (to.nodeType === NodeType.SWIMMER) to.movementType = MovementType.NEUTRAL;
   to.fangAngle = angleAt(from, to);
-  if (from.fangBias !== undefined) to.fangBias = from.fangBias;
+  for (const k of responses) if (from[k] !== undefined) to[k] = from[k];
   to.neuronDataBlueprint = from.neuronDataBlueprint ? { ...from.neuronDataBlueprint } : null;
 }
 

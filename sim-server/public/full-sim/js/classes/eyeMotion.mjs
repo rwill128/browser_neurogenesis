@@ -1,10 +1,11 @@
-import { NodeType as N } from './constants.js';
+import { NodeType as N, EyeTargetType } from './constants.js';
 import { eyeRow, strength } from './eyeResponses.mjs';
+import { TRIAL } from './trialControl.mjs';
 
 // Sum the sine steering terms as a vector, so every actuator can sample
 // the same scan at its own aim. Weak signals stay weak. Several bright
 // targets can reinforce or cancel each other without unbounded thrust.
-export function combineEyes(body) {
+export function combineEyes(body, local = false) {
   let scan;
   for (const p of body.massPoints) {
     if (p.nodeType !== N.EYE || p.detached) continue;
@@ -22,8 +23,19 @@ export function combineEyes(body) {
     scan ??= { total: 0, drive: 0, x: 0, y: 0, heading: 0 };
     scan.total += signal;
     scan.drive += signal * r.drive;
-    scan.x += signal * r.steer * Math.cos(p.nearestTargetDirection);
-    scan.y += signal * r.steer * Math.sin(p.nearestTargetDirection);
+    const x = Math.cos(p.nearestTargetDirection), y = Math.sin(p.nearestTargetDirection);
+    scan.x += signal * r.steer * x;
+    scan.y += signal * r.steer * y;
+    if (local) {
+      // Keep individual sight lines until the last actuator samples them.
+      // The optical gain includes transmission, distance and aperture.
+      const tissue = p.eyeTargetType === EyeTargetType.FOREIGN_BODY_POINT;
+      // A paired replay can mute only one animal's new tissue input.
+      // Keep the total so its other receptors are not amplified.
+      if (!tissue || !body[TRIAL]?.muteTissueRay)
+        (scan.rays ??= []).push({ from:p.pos, x, y, signal, tissue });
+      scan.lightSum = (scan.lightSum ?? 0) + signal;
+    }
   }
   if (!scan) return;
   scan.total = Math.max(1, scan.total);
@@ -31,6 +43,23 @@ export function combineEyes(body) {
   scan.x *= Math.PI / scan.total;
   scan.y *= Math.PI / scan.total;
   return scan;
+}
+
+// A sighting on the motor's side of an eye reaches that motor more
+// strongly. The sign of the response is inherited by the receiving site.
+// Positions lie in one continuous body frame even across a world seam.
+export function localSight(scan, p) {
+  if (!scan?.rays || (!p.foodGain && !p.bodyGain)) return 0;
+  let drive = 0;
+  for (const ray of scan.rays) {
+    const gain = ray.tissue ? p.bodyGain : p.foodGain;
+    if (!gain) continue;
+    const dx = p.pos.x - ray.from.x, dy = p.pos.y - ray.from.y;
+    const length = Math.sqrt(dx*dx + dy*dy);
+    const projection = length ? (dx*ray.x + dy*ray.y) / length : 0;
+    drive += gain * ray.signal * (1 + Math.max(-1, Math.min(1, projection)));
+  }
+  return drive / (2 * Math.max(1, scan.lightSum));
 }
 
 const clamp = (x, max) => Math.max(-max, Math.min(max, x));

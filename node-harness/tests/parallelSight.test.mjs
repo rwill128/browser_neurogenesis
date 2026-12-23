@@ -198,3 +198,19 @@ test('holding a ray adapts pigment without a second sighting and losing power cl
   body.massPoints.push(eye(90,100,EyeTargetType.PARTICLE));
   assert.equal(hold(), false);
 });
+
+test('the same observed tissue identity reaches a replay through the live and batched eye paths',t=>{
+  const {body,population,grid,scan,run}=fixture(t);
+  const sightings=[];
+  grid.observeFood.tissue=(b,eye,p)=>sightings.push([b,eye,p]);
+  const batch=run();
+  scan(batch);
+  scan();
+  scan(batch,false);
+  assert.equal(sightings.length,2);
+  for(const [b,eye,p] of sightings){
+    assert.equal(b,body);
+    assert.equal(eye,body.massPoints[2]);
+    assert.equal(p,population[1].massPoints[0]);
+  }
+});

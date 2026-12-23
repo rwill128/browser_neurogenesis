@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Steering and self-injury
+
+[Checkpoint 472](docs/LOCAL-MOTOR-RESPONSES.md) adds rules 191. Jets, swimmers, muscles and feeding fangs in rhythm worlds can evolve different responses to particles and other creatures in view. A fang can adjust a stroke when its owner's tissue is in the way. Look under **Water impulses** or inspect a fang to see the last command these inputs changed. Old worlds retain their rules.
+
+In three matched 4× Tidelands runs, 12 individuals fed on two or more distinct victims outside their immediate family, compared with 10 when both new inputs were muted. Four repeat feeders in each group had a child that also fed outside its immediate family. Self-injury still cost more energy than fangs collected. Track the time between first sight, alignment, penetration and withdrawal, and follow descendants in older colonies before drawing conclusions about selection for hunting.
+
 ## When a fang actually feeds
 
 [Checkpoint 471](docs/FANG-DEPLOYMENT.md) introduces rules 190. A feeding fang can now inherit a different resting command from the body's locomotion. The old coupling could keep every fang closed in 37 of 142 carriers without eyes or active neural control in the overnight world. Of 41 newborns with fangs in a continuation, only #137667 fed on the dominant three-cell green plans in its first 1,800 ticks. It fed on two neighbors and had a child.

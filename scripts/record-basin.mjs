@@ -31,6 +31,7 @@ const { values, tokens } = parseArgs({
   tokens: true,
   options: {
     habitat: { type: 'string' },
+    'sight-pair': { type: 'string' }, 'mute-body-input': { type: 'boolean' },
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
     rules: { type: 'string' }, controller: { type: 'string' }, 'ticks-per-frame': { type: 'string' }, resume: { type: 'string' }, follow: { type: 'string' }, metadata: { type: 'string' },
@@ -84,6 +85,8 @@ if (values.help) {
                     Use only with --resume, --camera follow and --follow ID, without other overlays.
                     Recheck clearance after motion. Cost pays for material without adding a spring.
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
+  --sight-pair ID,ID    Fixed camera only. Mark an observer and a second animal in an R191 rhythms world.
+  --mute-body-input     With --sight-pair, mute only the first animal's local response to tissue eyes.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
   process.exit(0);
 }
@@ -145,6 +148,15 @@ const options = {
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
 if (values.tip) Object.assign(options, {tip:values.tip, mature:integer('mature')});
+if (values['sight-pair'] !== undefined || values['mute-body-input']) {
+  const raw=values['sight-pair']??'';
+  const ids=raw.split(',').map(Number);
+  if (!/^\d+,\d+$/.test(raw)||!ids.every(Number.isSafeInteger)||ids[0]===ids[1]||
+      values.watch||values.camera!=='fixed'||values.bites||values.follow!==undefined)
+    throw Error('--sight-pair requires two distinct IDs, fixed camera and a private world');
+  options.sightPair=ids;
+  options.muteBodyInput=!!values['mute-body-input'];
+}
 if (values.touch !== undefined) {
   options.touch = integer('touch');
   if (!values.resume) options.controller ??= 'adaptive';
@@ -274,6 +286,8 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
+    const sight=opts.sightPair ? (await import('/observatory/sightFilm.mjs'))
+      .sightFilm(canvas,world,opts.sightPair,opts.muteBodyInput) : null;
     const contact = opts.touch ? await import('/observatory/touchFilm.mjs') : null;
     let sampleTouch;
     if (contact) {
@@ -396,6 +410,7 @@ try {
       const target = originTick + opts.start + i * opts.ticksPerFrame;
       if (remote) await remote.advanceTo(target);
       else while (world.tick < target) {
+        sight?.prepare();
         world.step();
         // Every physics tick consumes the completed previous water field.
         // Fast or slow encoding never changes the number of solver passes.
@@ -430,6 +445,8 @@ try {
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL failed at tick ' + target);
       // Read while this exact draw is still the current WebGL drawing buffer.
       let surface = overlay ? overlay(touch ?? tip ?? brace ?? shell ?? joint ?? command ?? growth, target, view) : canvas;
+      const encounter=sight?.draw(view);
+      if (sight) surface=sight.canvas;
       if (pair) surface = pair.draw(view,exchange,biteFlow,drawBites);
       if (child) {
         exchange.child=child();
@@ -447,7 +464,8 @@ try {
       if (drawBites && !remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
-      const sample = remote || overlay || pair || drawBites || i % opts.fps === 0 || i === opts.frames - 1 ? {
+      const sample = remote || overlay || pair || drawBites || sight || i % opts.fps === 0 || i === opts.frames - 1 ? {
+        encounter,
         growth, command, joint, shell, brace, tip, touch, biteFlow, thornHits, selfHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,

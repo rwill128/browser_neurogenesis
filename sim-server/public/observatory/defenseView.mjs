@@ -8,6 +8,8 @@ import { facingTips } from './tipView.mjs';
 import { tissueName } from './tissues.mjs';
 import { fangInset, socketPose } from './fangInset.mjs';
 import { HIT_TICKS } from './thornHits.mjs';
+import { MOTOR_GAIN_RULES } from '../full-sim/js/classes/motorGains.mjs';
+import { changedSample, inheritedInputs, inspectLocalMotor, localComparison } from './localMotorView.mjs';
 
 export const defenseChoices = [
   ['fangBrace','Fang on a triangle'],
@@ -92,6 +94,8 @@ export function inspectDefense(body,rules) {
   return { capacity, resistance, retraction,
     ...(rules >= FANG_BIAS_RULES && body.massPoints.some(mobile) &&
       { fangBias:body.massPoints.map(p => mobile(p) ? p.fangBias : null) }),
+    ...(rules >= MOTOR_GAIN_RULES && body.massPoints.some(mobile) &&
+      { local:body.massPoints.map(p => mobile(p) ? inspectLocalMotor(p) : null) }),
     ...(capacity && { stock:body.massPoints.map(p => p.toxinStock ?? 0) }) };
 }
 
@@ -112,6 +116,10 @@ export function defensePanel(world,body,development,reading) {
     body.massPoints.every((p,i)=>isFang(p) && !isThorn(p) ? validFangBias(detail.fangBias[i]) : detail.fangBias[i]===null)
     ? detail.fangBias : null;
   let socket;
+  const vision = usesRhythm(world.controller);
+  const local = bias && world.rules >= MOTOR_GAIN_RULES && Array.isArray(detail?.local) &&
+    detail.local.length===body.massPoints.length ? detail.local : null;
+  let last, lastCell;
   let rows='', armed=0, triangles=0, thorns=0, poisoned=false, strained=false, envenomed=false;
   if (hit) {
     const name=i=>tissueName(body.massPoints[i])+' '+(i+1);
@@ -143,6 +151,11 @@ export function defensePanel(world,body,development,reading) {
     if (bias && !thorn) {
       if (reach?.unsupported) rows += reading('Socket travel',percent(fangProjection(p)));
       rows += reading('Extension bias',signedBias(bias[i]));
+      if (local) {
+        rows += inheritedInputs(local[i],vision,true);
+        const sample = changedSample(local[i],world.tick,vision,true);
+        if (sample && (!last || sample.tick>last.tick)) { last=sample; lastCell=i+1; }
+      }
     }
     if (world.rules >= WEAPON_RULES && p.fangAngle) {
       const degrees = Math.round(Math.abs(p.fangAngle)*180/Math.PI);
@@ -164,6 +177,8 @@ export function defensePanel(world,body,development,reading) {
     }
   }
   if (armed || thorns) {
+    if (last) rows += localComparison(last,'Fang '+lastCell,true);
+    if (local) rows += '<p>↑ favors extension and ↓ favors withdrawal. Fold measures how much of the full stroke would hit the animal’s own tissue.</p>';
     if (armed && fraction(detail?.retraction)) rows += reading(bias ? 'Shared withdrawal' : 'Withdrawal bias',percent(detail.retraction));
     if (fraction(detail?.resistance)) rows += reading('Resistance trait',percent(detail.resistance));
     if (armed && bias) rows += '<p>Positive bias favors extension and negative bias favors withdrawal. All fangs share a withdrawal setting. ' +

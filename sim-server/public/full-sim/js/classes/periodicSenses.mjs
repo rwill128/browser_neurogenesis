@@ -24,7 +24,7 @@ function gap(lo, hi, origin, span) {
 // The optical pass runs synchronously. Retain only scalars on the eye,
 // never references to an animal, a particle or a sleeping embryo. Return
 // a winning loose particle to the caller without observing audit rays.
-export function seamSight(body, eye, food, config, fluid, light, gain) {
+export function seamSight(body, eye, food, config, fluid, light, gain, observer) {
   const grid = body.spatialGrid,
     split = grid.pointCounts, bounds = split && grid.contactBounds;
   const { x, y } = eye.pos;
@@ -87,4 +87,5 @@ export function seamSight(body, eye, food, config, fluid, light, gain) {
   eye.nearestTargetMagnitude = Math.sqrt(best) / radius;
   eye.nearestTargetDirection = Math.atan2(ty - y, tx - x);
   if (food && !seed) return selected;
+  if (!food) observer?.tissue?.(body, eye, selected);
 }

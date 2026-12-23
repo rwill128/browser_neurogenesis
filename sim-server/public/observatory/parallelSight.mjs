@@ -64,6 +64,7 @@ class SightBatch {
       eye.nearestTargetMagnitude = Math.sqrt(best) / radius;
       eye.nearestTargetDirection = Math.atan2(pos.y - y, pos.x - x);
       if (food && !seed) observer?.sight(body, eye, nearest);
+      if (!food) observer?.tissue?.(body, eye, nearest);
     }
     this.stats.resolved++;
     return true;

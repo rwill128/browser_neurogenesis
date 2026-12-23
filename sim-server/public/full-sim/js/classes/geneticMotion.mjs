@@ -4,7 +4,9 @@ import { TOUCH_RULES, expressedTouch, noteTouch } from './touchResponse.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { NODE_EVALUATED, GRIP_EVALUATED, GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
-import { combineEyes } from './eyeMotion.mjs';
+import { combineEyes, localSight } from './eyeMotion.mjs';
+import { MOTOR_GAIN_RULES } from './motorGains.mjs';
+import { localEffort, localFangTarget } from './localMotor.mjs';
 import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangTarget } from './fangControl.mjs';
 import { localPower } from './tissuePower.mjs';
 import { circuitSupply } from './neuralPower.mjs';
@@ -125,7 +127,9 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   const tick = body.spatialGrid?.surfaceTick;
   const localTouch = config.EVOLUTION_RULES >= TOUCH_RULES;
   let signal = 0, direction = 0;
-  const scan = body.eyeResponses && body.numEyeNodes !== 0 ? combineEyes(body) : undefined;
+  const local = config.EVOLUTION_RULES >= MOTOR_GAIN_RULES;
+  const scan = body.eyeResponses && body.numEyeNodes !== 0
+    ? combineEyes(body, local && !body.spatialGrid?.omitLocalSight) : undefined;
   // Rules 147 save files keep their strongest-eye controller.
   if (!body.eyeResponses && body.numEyeNodes !== 0) {
     for (const p of body.massPoints) {
@@ -177,7 +181,9 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       const rest = config.EVOLUTION_RULES >= FANG_BIAS_RULES ? p.fangBias ?? 0 :
         body.spatialGrid?.trialFangBias?.(body,p);
       const motor = rest === undefined ? drive : drive - g.drive + rest;
-      p.currentExertionLevel = fangTarget(body.surfaceGenes.retraction, motor + g.sight * radial);
+      const command = motor + g.sight * radial;
+      p.currentExertionLevel = local ? localFangTarget(body, p, config, command, localSight(scan,p))
+        : fangTarget(body.surfaceGenes.retraction, command);
     } else if (thrust) {
       heading ??= bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
       // The angle is a swimmer stroke or a jet exhaust. The fluid solver
@@ -186,10 +192,11 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       const deflection = scan ? scan.y * Math.cos(aim) - scan.x * Math.sin(aim)
         : signal * g.steer * Math.sin(direction - aim);
       const command = aim + deflection + (change?.turn ?? 0);
-      const effort = p.currentExertionLevel = Math.max(0, Math.tanh(drive));
+      const sight = localSight(scan,p);
+      const effort = p.currentExertionLevel = sight ? localEffort(body,p,drive,sight) : Math.max(0,Math.tanh(drive));
       if (contact && localTouch) {
-        noteTouch(p, tick, rhythm, g.touch, touch, effort);
-        body.spatialGrid?.observeMotorContact?.(body, p, rhythm, g.touch, touch, effort);
+        noteTouch(p, tick, rhythm + sight, g.touch, touch, effort);
+        body.spatialGrid?.observeMotorContact?.(body, p, rhythm + sight, g.touch, touch, effort);
       }
       if (type === N.SWIMMER) {
         p.swimmerActuation.angle = command;
@@ -219,7 +226,9 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         const right = b ? expressedTouch(g.touch, s.p2.touchBias) : 0;
         touch = a && b ? (left + right) / 2 : a ? left : right;
       }
-      s.excitation = Math.max(0, Math.tanh(baseline + g.pulse * Math.sin(angle) + touch));
+      const sight = scan?.rays ? (localSight(scan,s.p1) + localSight(scan,s.p2)) / 2 : 0;
+      const drive = baseline + g.pulse * Math.sin(angle) + touch;
+      s.excitation = sight ? localEffort(body,s,drive,sight) : Math.max(0,Math.tanh(drive));
     }
   }
   return count;

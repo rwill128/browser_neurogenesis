@@ -30,6 +30,7 @@ import { seedMotion, inheritMotion } from '../full-sim/js/classes/motionGene.mjs
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { WEAPON_RULES, mutateFangBias, mutateWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
+import { MOTOR_GAIN_RULES, mutateMotorGains } from '../full-sim/js/classes/motorGains.mjs';
 import { CLASP_RULES, mutateClaspGenes } from '../full-sim/js/classes/claspGenes.mjs';
 import { SEED_RADIUS, SEED_TRAVEL_RULES, inheritTravel, floatingTime, responseTime, rootingTime, rootingLight, entrainSeed, moveSeed, beached } from './seedTravel.mjs';
 import { JOURNEY_RULES, seedJourney } from './seedJourney.mjs';
@@ -262,6 +263,10 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= FANG_BIAS_RULES) {
       const bias = draw.fangBias ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x46424941);
       mutateFangBias(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, bias);
+    }
+    if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) {
+      const gains = draw.motorGains ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x4d474149);
+      mutateMotorGains(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, gains);
     }
     if (config.EVOLUTION_RULES >= CLASP_RULES) {
       const clasp = draw.clasp ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x434d5554);

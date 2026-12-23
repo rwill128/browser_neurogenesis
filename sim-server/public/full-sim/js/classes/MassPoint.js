@@ -1,6 +1,7 @@
 import { RESERVOIR_RULES } from '../engine/reservoir.mjs';
 import { TOUCH_RULES } from './touchResponse.mjs';
 import { FANG_BIAS_RULES } from './fangControl.mjs';
+import { MOTOR_GAIN_RULES, copyMotorGains } from './motorGains.mjs';
 import { DYE_CHEMISTRY_RULES } from './dyeChemistry.mjs';
 import { FILTER_RULES } from './filterGenes.mjs';
 import { VENOM_RULES, VENOM_FIELDS, WEAPON_FIELDS } from './thornVenom.mjs';
@@ -237,6 +238,7 @@ export class MassPoint {
         if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) this.coatTarget = 0;
         if (config.EVOLUTION_RULES >= AFFINITY_RULES) this.dyeAffinity = 0;
         if (config.EVOLUTION_RULES >= FANG_BIAS_RULES) this.fangBias = 0;
+        if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) copyMotorGains(this);
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

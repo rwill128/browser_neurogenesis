@@ -9,7 +9,8 @@ import { CLASP_FIELDS, validClaspGenes } from '../classes/claspGenes.mjs';
 import { RESPONSE_FIELDS, validResponse } from '../classes/membraneResponse.mjs';
 import { AFFINITY_RULES, validAffinity } from '../classes/dyeAffinity.mjs';
 import { LOCAL_COAT_RULES, validCoatTarget } from '../classes/surfaceGenes.mjs';
-import { validWeaponGenes } from '../classes/weaponGenes.mjs';
+import { validFangBias, validWeaponGenes } from '../classes/weaponGenes.mjs';
+import { FANG_BIAS_RULES } from '../classes/fangControl.mjs';
 import { tissueEnergy } from '../classes/tissue.mjs';
 import { invest } from '../classes/investment.mjs';
 import { availableLocal, spendLocal } from './localEnergy.mjs';
@@ -30,7 +31,9 @@ import { withRandomSource } from './randomScope.mjs';
 const originalTraits = [...WEAPON_FIELDS, ...CLASP_FIELDS, ...RESPONSE_FIELDS, 'renewalBias', 'touchBias'];
 const coatTraits = [...originalTraits, 'coatTarget'];
 const affinityTraits = [...coatTraits, 'dyeAffinity'];
+const fangBiasTraits = [...affinityTraits, 'fangBias'];
 function traitsFor(rules, point) {
+  if (rules === undefined ? point?.fangBias !== undefined : rules >= FANG_BIAS_RULES) return fangBiasTraits;
   if (rules === undefined) return point?.dyeAffinity !== undefined ? affinityTraits :
     point?.coatTarget !== undefined ? coatTraits : originalTraits;
   return rules >= AFFINITY_RULES ? affinityTraits : rules >= LOCAL_COAT_RULES ? coatTraits : originalTraits;
@@ -235,7 +238,8 @@ function validRecipe(body,job,postnatalOrigin,traits) {
     Number.isFinite(genes.renewalBias) && Math.abs(genes.renewalBias) <= 1 &&
     Number.isFinite(genes.touchBias) && Math.abs(genes.touchBias) <= 1 &&
     (traits === originalTraits || validCoatTarget(genes.coatTarget)) &&
-    (traits !== affinityTraits || validAffinity(genes.dyeAffinity)) &&
+    (traits.length < affinityTraits.length || validAffinity(genes.dyeAffinity)) &&
+    (traits !== fangBiasTraits || validFangBias(genes.fangBias)) &&
     positive(plan.radius) && plan.radius <= 12 && positive(plan.mass) && plan.mass <= 2.5 &&
     Number.isInteger(plan.nodeType) && plan.nodeType >= 0 && plan.nodeType <= NodeType.REPULSOR &&
     [0,1,2].includes(plan.movementType) && typeof plan.canBeGrabber === 'boolean' &&

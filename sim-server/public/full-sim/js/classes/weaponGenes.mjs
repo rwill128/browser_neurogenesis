@@ -7,6 +7,7 @@ export const WEAPON_RULES = 154;
 // Like predatorRadiusGene, these alleles travel with the organ locus even
 // when it currently expresses another tissue. No charge or wound is inherited.
 export const isThorn = p => p.nodeType === NodeType.PREDATOR && p.thorn === true;
+export const validFangBias = value => Number.isFinite(value) && Math.abs(value) <= 1;
 export const validWeaponGenes = p => Number.isFinite(p.fangAngle) && Math.abs(p.fangAngle) <= Math.PI &&
   typeof p.thorn === 'boolean' && Number.isFinite(p.venom) && p.venom >= 0 && p.venom <= 1;
 
@@ -16,7 +17,40 @@ export function setWeaponGenes(target, source, mirror = false) {
     ? (mirror && angle ? -angle : angle) : 0;
   target.thorn = source?.thorn === true;
   target.venom = Number.isFinite(source?.venom) ? Math.max(0, Math.min(1, source.venom)) : 0;
+  // Extension has no handedness. Older shapes have no slot at all.
+  if (source?.fangBias !== undefined) target.fangBias = source.fangBias;
   return target;
+}
+
+// The same organ instruction sets the resting position on both hands.
+// A local exception is a separate position even at the same row address.
+export function seedFangBias(body, seed) {
+  const draw = mulberry32(seed ^ 0x46424941 ^ Math.imul(body.id, 0x9e3779b1));
+  const rows = [];
+  for (const p of body.blueprintPoints) {
+    const row = p.organRepeat && rowOf(p);
+    p.fangBias ??= (row ? rows[row] : undefined) ?? (2 * draw() - 1);
+    if (row) rows[row] ??= p.fangBias;
+  }
+}
+
+export function mutateFangBias(body, rate, draw) {
+  if (!(rate > 0) || !body.blueprintPoints?.length) return;
+  const rows = [];
+  for (const [i,p] of body.blueprintPoints.entries()) {
+    const row = p.organRepeat && rowOf(p);
+    let value = row ? rows[row] : undefined;
+    if (value === undefined) {
+      value = p.fangBias ?? 0;
+      if (draw() < rate) {
+        const delta = (2 * draw() - 1) * (draw() < .1 ? 1 : .24);
+        value = Math.max(-1, Math.min(1, value + delta));
+      }
+      if (row) rows[row] = value;
+    }
+    p.fangBias = value;
+    if (body.massPoints?.[i]) body.massPoints[i].fangBias = value;
+  }
 }
 
 // Mirrored rows share chirality in their own local frame. A repeated row

@@ -73,6 +73,37 @@ test('opposing fangs read a reversible visual gradient, individual touch and ind
   assert.notEqual(a, c);
 });
 
+test('R190 sockets vary independently of locomotion and still sense touch, rhythm and sight', t => {
+  const b=fixture(t), [left,right,eye]=b.massPoints;
+  const set=(age)=>{
+    for (const p of [left,right]) if(p.actuationCooldownByChannel) p.actuationCooldownByChannel.node=0;
+    return sample(b,age);
+  };
+  left.fangBias=-.25;
+  right.fangBias=.25;
+  b.motionGene.drive=0;
+  eye.seesTarget=false;
+  config.EVOLUTION_RULES=189;
+  assert.deepEqual(set(0),[0,0]);
+  config.EVOLUTION_RULES=190;
+  assert.deepEqual(set(0),[.25,.75]);
+  b.motionGene.drive=1;
+  assert.deepEqual(set(0),[.25,.75]);
+  left.touchBias=.5;
+  left.feedingContact=true;
+  assert.deepEqual(set(0),[1,.75]);
+  left.feedingContact=false;
+  b.motionGene.pulse=.25;
+  assert.deepEqual(set(4),[.5,1]);
+  b.motionGene.pulse=0;
+  eye.seesTarget=true;
+  eye.nearestTargetDirection=Math.PI;
+  assert.deepEqual(set(0),[1,0]);
+  b.surfaceGenes.retraction=1;
+  eye.seesTarget=false;
+  assert.deepEqual(set(0),[0,0]);
+});
+
 test('a fang-only motor system can learn an eye response from delayed energy feedback', t => {
   const gain = fixture(t, true), loss = fixture(t, true), frozen = fixture(t, true);
   frozen[TRIAL] = { freezeModulation: true };
@@ -192,6 +223,26 @@ test('neural readouts are distinct per fang without perturbing earlier founder a
     decodeBody(encodeBody(b), w.state);
   }
   assert.ok(issued >= 2);
+});
+
+test('R190 neural action feedback records the socket offset after saturation', async t => {
+  const w=await basin(t,'neural',190);
+  let checked=0;
+  w.step();
+  for(const b of w.population) {
+    const nd=b.brain?.brainNode?.neuronData;
+    if(!nd?.currentFrameActionDetails)continue;
+    for(const p of b.massPoints)if(p.nodeType===N.PREDATOR&&!p.thorn) {
+      const key=p.policyOrigin+'/'+N.PREDATOR+'/PREDATOR/0';
+      const i=nd.policyLayout.outputs.indexOf(key);
+      const action=nd.currentFrameActionDetails.find(a=>a.outputIndex===i);
+      if(!action)continue;
+      const command=fangTarget(b.surfaceGenes.retraction,action.sampledAction+p.fangBias);
+      assert.equal(nd.commandFeedback[i/2],command);
+      if(command!==fangTarget(b.surfaceGenes.retraction,action.sampledAction))checked++;
+    }
+  }
+  assert.ok(checked>0);
 });
 
 for (const controller of ['genetic', 'adaptive', 'neural']) {

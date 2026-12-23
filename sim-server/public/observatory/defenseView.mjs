@@ -1,8 +1,9 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { FANG_CONTROL_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
+import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 import { toxinCapacity } from '../full-sim/js/classes/fangDefense.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
-import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { WEAPON_RULES, isThorn, validFangBias } from '../full-sim/js/classes/weaponGenes.mjs';
+import { usesRhythm } from './adaptiveView.mjs';
 import { facingTips } from './tipView.mjs';
 import { tissueName } from './tissues.mjs';
 import { fangInset, socketPose } from './fangInset.mjs';
@@ -85,13 +86,20 @@ export function inspectDefense(body,rules) {
   const {toxin,resistance,retraction} = body.surfaceGenes;
   const capacity = toxinCapacity(toxin);
   if (!capacity && !body.massPoints.some(isFang)) return;
+  // Keep the inherited setting in the selected animal's detail only.
+  // The physical travel already crosses the worker boundary in fangState.
+  const mobile = p => isFang(p) && !isThorn(p);
   return { capacity, resistance, retraction,
+    ...(rules >= FANG_BIAS_RULES && body.massPoints.some(mobile) &&
+      { fangBias:body.massPoints.map(p => mobile(p) ? p.fangBias : null) }),
     ...(capacity && { stock:body.massPoints.map(p => p.toxinStock ?? 0) }) };
 }
 
 const percent = n => n > 0 && n < .01 ? '&lt;1%' : n < 1 && n > .99 ? '&gt;99%' : Math.round(100*n)+'%';
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
 const energy = n => n>0 && n<.01 ? '&lt;0.01' : n.toFixed(2);
+const signedBias = n => n===0 ? '0.00' : (n<0 ? '−' : '+') +
+  (Math.abs(n)<.01 ? Math.abs(n).toPrecision(1) : Math.abs(n).toFixed(2));
 
 export function defensePanel(world,body,development,reading) {
   if (!(world.rules >= FANG_CONTROL_RULES)) return;
@@ -99,6 +107,10 @@ export function defensePanel(world,body,development,reading) {
   const pair = facingTips(world,body);
   const hit = latestSelfHit(world,body.id);
   const current=!world.buffers || (world.selectedId===body.id && world.development===development);
+  const bias = current && world.rules >= FANG_BIAS_RULES && Array.isArray(detail?.fangBias) &&
+    detail.fangBias.length === body.massPoints.length &&
+    body.massPoints.every((p,i)=>isFang(p) && !isThorn(p) ? validFangBias(detail.fangBias[i]) : detail.fangBias[i]===null)
+    ? detail.fangBias : null;
   let socket;
   let rows='', armed=0, triangles=0, thorns=0, poisoned=false, strained=false, envenomed=false;
   if (hit) {
@@ -128,6 +140,10 @@ export function defensePanel(world,body,development,reading) {
     if(current && !thorn && (!socket || hit?.i===i))socket=socketPose(body,reach,links) ?? socket;
     rows += reading((thorn?'Thorn ':'Fang ')+(i+1),reach?.unsupported === true ? 'No outward support' :
       thorn ? 'Fixed' : !fangProjection(p) ? 'Withdrawn' : percent(fangProjection(p))+' extended');
+    if (bias && !thorn) {
+      if (reach?.unsupported) rows += reading('Socket travel',percent(fangProjection(p)));
+      rows += reading('Extension bias',signedBias(bias[i]));
+    }
     if (world.rules >= WEAPON_RULES && p.fangAngle) {
       const degrees = Math.round(Math.abs(p.fangAngle)*180/Math.PI);
       rows += reading('Socket angle',(degrees || '&lt;1')+'° '+(p.fangAngle<0?'left':'right'));
@@ -148,8 +164,11 @@ export function defensePanel(world,body,development,reading) {
     }
   }
   if (armed || thorns) {
-    if (armed && fraction(detail?.retraction)) rows += reading('Withdrawal bias',percent(detail.retraction));
+    if (armed && fraction(detail?.retraction)) rows += reading(bias ? 'Shared withdrawal' : 'Withdrawal bias',percent(detail.retraction));
     if (fraction(detail?.resistance)) rows += reading('Resistance trait',percent(detail.resistance));
+    if (armed && bias) rows += '<p>Positive bias favors extension and negative bias favors withdrawal. All fangs share a withdrawal setting. ' +
+      (usesRhythm(world.controller) ? 'Rhythm, touch and sight can change the command.' :
+        'Each fang adds its bias to its neural command.') + ' Local energy limits how far the tip moves.</p>';
     if (thorns) rows += '<p>Fixed thorns can cut tissue and filters. They take no food. Violet shows stored venom. Ivory means the thorn is dry or empty.</p>';
     if (armed) rows += '<p>Extension is the fraction of available travel. Opposing joints can cancel it. A triangle means two neighbors of the fang are also joined. Lower axial compliance means less give under the same head-on force.</p>';
     if (strained) rows += '<p>Root strain records fatigue from recoil and weakens the next strike.</p>';

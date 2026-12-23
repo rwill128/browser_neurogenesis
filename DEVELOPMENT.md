@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When a fang actually feeds
+
+[Checkpoint 471](docs/FANG-DEPLOYMENT.md) introduces rules 190. A feeding fang can now inherit a different resting command from the body's locomotion. The old coupling could keep every fang closed in 37 of 142 carriers without eyes or active neural control in the overnight world. Of 41 newborns with fangs in a continuation, only #137667 fed on the dominant three-cell green plans in its first 1,800 ticks. It fed on two neighbors and had a child.
+
+The three fresh paired trials found no sustained prey specialist in either version. In each, self-inflicted fang losses exceeded prey gains across the population. Follow the descendants of mixed feeders through a dense colony and out the other side. Measure whether the attacker can make a second contact, avoid its own limbs, and raise offspring that also feed. Separate changes in encounter rate from improvements in energy gained per encounter. Keep recoil, real wounds and the availability of alternative diets in the comparison.
+
 ## When a reduced body can regain a spine
 
 [Checkpoint 470](docs/OVERNIGHT-DIVERSITY.md) introduces rules 189. In a 4× Tidelands save at generation 197, 3,013 of 3,903 animals inherited just three cells. Two or three chloroplasts were associated with higher early survival. A remnant of an older body plan could block a new axis. A regulatory mutation can now extend one or two remaining centers along an existing chain. No new tissue is supplied by this edit. Existing saves keep their rules.

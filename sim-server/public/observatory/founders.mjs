@@ -5,7 +5,8 @@ import { SEGMENT_RULES, segmentLinkKey } from '../full-sim/js/engine/segmentPlan
 import { segmentFrame, segmentTissues } from '../full-sim/js/engine/segmentFrame.mjs';
 import { symmetricFrame } from '../full-sim/js/engine/symmetricFrame.mjs';
 import { ORGAN_PATTERN_RULES, expressOrgan, rowOf } from '../full-sim/js/engine/organPattern.mjs';
-import { seedWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
+import { seedFangBias, seedWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
+import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import config from '../full-sim/js/config.js';
 import { canAttach } from '../full-sim/js/engine/inheritedGeometry.mjs';
 import {
@@ -216,6 +217,12 @@ export class Founder extends SoftBody {
       });
     }
     if (patterned) expressRows(this, rand);
+    if (config.EVOLUTION_RULES >= FANG_BIAS_RULES) {
+      // Older frames share an initial angle even at independent sites.
+      // Set that angle first so it cannot overwrite their separate biases.
+      if (!patterned) seedWeapons(this, config.EXPLORATION_SEED);
+      seedFangBias(this, config.EXPLORATION_SEED);
+    }
     // Give the founding pool variation in the same contractility that
     // descendants can gain or lose. The draw knows neither birthplace
     // nor grip placement. Repeated arms share their link material.

@@ -18,7 +18,7 @@ function angleAt(from, to) {
 }
 
 export function sameOrgan(a, b) {
-  return fields.every(k => a[k] === b[k]) && angleAt(a, b) === b.fangAngle &&
+  return fields.every(k => a[k] === b[k]) && angleAt(a, b) === b.fangAngle && a.fangBias === b.fangBias &&
     a.neuronDataBlueprint?.hiddenLayerSize === b.neuronDataBlueprint?.hiddenLayerSize;
 }
 
@@ -26,6 +26,7 @@ export function expressOrgan(to, from) {
   for (const key of fields) to[key] = from[key];
   if (to.nodeType === NodeType.SWIMMER) to.movementType = MovementType.NEUTRAL;
   to.fangAngle = angleAt(from, to);
+  if (from.fangBias !== undefined) to.fangBias = from.fangBias;
   to.neuronDataBlueprint = from.neuronDataBlueprint ? { ...from.neuronDataBlueprint } : null;
 }
 

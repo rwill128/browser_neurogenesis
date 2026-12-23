@@ -37,7 +37,7 @@ import { LOCAL_COAT_RULES, seedCoatTargets, SURFACE_RULES, validSurface } from '
 import { LINK_RULES } from '../engine/linkTissue.mjs';
 import { maintainLinks } from '../engine/linkMetabolism.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
-import { FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
+import { FANG_BIAS_RULES, FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
 import { CLASP_RULES, seedClaspGenes, setClaspGenes } from './claspGenes.mjs';
 import { RESPONSE_RULES, copyResponse, seedResponse, validResponse } from './membraneResponse.mjs';
@@ -4029,6 +4029,9 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= LINK_RULES && this.blueprintSprings.some(s => s.girth === undefined))
             seedLinks(this, config);
         if (config.EVOLUTION_RULES >= WEAPON_RULES) seedWeapons(this, config.EXPLORATION_SEED);
+        if (config.EVOLUTION_RULES >= FANG_BIAS_RULES) {
+            for (const site of this.blueprintPoints) site.fangBias ??= 0;
+        }
         if (config.EVOLUTION_RULES >= CLASP_RULES) seedClaspGenes(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) seedResponse(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) {

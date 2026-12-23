@@ -1,4 +1,5 @@
 export const FANG_CONTROL_RULES = 153;
+export const FANG_BIAS_RULES = 190;
 
 // A fang without a motor sample still has its original passive reach.
 export const fangProjection = p => p.fangExtension ?? 1;

@@ -5,7 +5,7 @@ import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
 import { NODE_EVALUATED, GRIP_EVALUATED, GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
 import { combineEyes } from './eyeMotion.mjs';
-import { FANG_CONTROL_RULES, fangTarget } from './fangControl.mjs';
+import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangTarget } from './fangControl.mjs';
 import { localPower } from './tissuePower.mjs';
 import { circuitSupply } from './neuralPower.mjs';
 import { modulate, interruptModulation } from './modulation.mjs';
@@ -171,7 +171,13 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         const x = p.pos.x - center.x, y = p.pos.y - center.y;
         radial = (x * scan.x + y * scan.y) / (Math.PI * Math.max(p.radius, Math.hypot(x, y)));
       }
-      p.currentExertionLevel = fangTarget(body.surfaceGenes.retraction, drive + g.sight * radial);
+      // The constant locomotor command can silence every fang in a
+      // sedentary line. Give the socket its own rest setting while leaving
+      // the oscillator, local touch, sight and learned changes intact.
+      const rest = config.EVOLUTION_RULES >= FANG_BIAS_RULES ? p.fangBias ?? 0 :
+        body.spatialGrid?.trialFangBias?.(body,p);
+      const motor = rest === undefined ? drive : drive - g.drive + rest;
+      p.currentExertionLevel = fangTarget(body.surfaceGenes.retraction, motor + g.sight * radial);
     } else if (thrust) {
       heading ??= bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
       // The angle is a swimmer stroke or a jet exhaust. The fluid solver

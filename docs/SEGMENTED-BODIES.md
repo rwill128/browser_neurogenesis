@@ -24,10 +24,33 @@ At tick 3,249 in seed 1321, #239 inherited an extra section in position five. Th
 
 ## How the plan works
 
-- Roughly 26% of founders attempt a spine. The remaining draws keep radial, mirrored and irregular plans available. Failed placements can fall back to other layouts. A spine starts with four to ten sections, up to two cells on each side of a section and up to four regions. The starting distribution favors sensors and feeding organs toward the front and propulsion toward the rear. A trunk row starts with mouths or chloroplasts. There is no prescribed gait, direction of travel, survival bonus or restocking.
+- Roughly 26% of founders attempt a spine. The remaining draws keep radial, mirrored and irregular plans available. Failed placements can fall back to other layouts. A spine starts with four to ten sections, up to two cells on each side of a section and up to four regions. Rules 186 and 187 favored sensors and feeding organs toward the front and propulsion toward the rear. They reserved a trunk row for mouths or chloroplasts. [Rules 188](#where-eyes-and-motors-appear) remove those placement preferences.
 - A cell has a section number, side and depth. A separate group determines which sections share organ instructions at each depth. A region can split, expand into a neighboring section or release an individual site. Mirrored fangs reverse their local angles. Each cell retains its own control identity, reserves, injuries and sensory input.
 - A structural mutation can duplicate or remove an interior section, carrying its branches and joint materials with it. Another can copy an existing organ into paired limbs along a bare region, relative to the local direction of the spine. A newly repeated branch on an unpatterned body can itself become a spine. All use existing mutation opportunities. The default mutation strength remains 75%.
 - A coordinated joint edit can change the length and sweep of a row. Distal tips follow attached roots, braces must still fit, and the whole edit fails if the placement is obstructed. Large edits compete for the existing 24-cell budget. Ordinary growth, loss and local edits can break symmetry. The simulation uses the normal spring solver, damage, circulation, controls and contact mechanics. Front and rear are free to specialize or converge.
+
+## Where eyes and motors appear
+
+In new worlds under rules 188, the front and rear labels identify the order of the body plan. Either end can lead during movement. Both ends independently draw from the same range of limb lengths and outward angles. Either can have the larger terminal cell. One randomly chosen organ row supplies mouths or chloroplasts. Every other eligible row uses the same organ pool regardless of position. Adaptive rhythms reserves no neuron. The other controllers place their single starting neuron at a random spinal cell, independent of any repeated tissue.
+
+![Organisms 195, 209 and 233 in the same Tidelands world with two, seven and six living eyes respectively](images/tidelands-eyes.jpg)
+
+These are three successive generations alive together at tick 6,000 in 4× Tidelands, seed 1321, Adaptive rhythms. Each is shown separately at its own magnification. The dark pupils in pale blue cells are eyes. The dark blue rings down the middle are jets.
+
+- #195 inherited no eyes and grew two during its life.
+- In #209, the three pairs of chloroplasts flanking the jets became eyes together. An extra eye brought the total to seven.
+- #233 lost one of the six paired eyes and gained a chloroplast at a new site. The other five and the extra eye remained.
+
+Run `node scripts/segment-placement.mjs 64` to compare 4× Tidelands seeds 1321–1384 under Adaptive rhythms. Count each independent tissue choice once at birth, including the guaranteed food row. A pair mirrored along three segments counts once.
+
+| Tissue | Rules | Front | Trunk | Rear |
+|---|---|---:|---:|---:|
+| Eyes | 187 | 17.3% | 4.6% | 5.7% |
+| Eyes | 188 | 5.8% | 6.4% | 6.4% |
+| Jets or swimmers | 187 | 11.6% | 9.6% | 31.9% |
+| Jets or swimmers | 188 | 13.1% | 12.4% | 12.9% |
+
+Removing the extra organ weights also lowered the share of segmented founders with any eyes from 1,292 of 2,949 (43.8%) to 917 of 2,894 (31.7%). The two sets of launches share seed numbers but consume different random draws. The family above shows how a pattern can change across births. Establishing a survival advantage requires tracking many independent families.
 
 ## Two uninterrupted runs through tick 12,000
 

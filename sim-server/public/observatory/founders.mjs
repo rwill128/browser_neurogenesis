@@ -152,7 +152,7 @@ export class Founder extends SoftBody {
     const patterns = config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES;
     const layout = patterns ? rand() : 1;
     if (config.EVOLUTION_RULES >= SEGMENT_RULES && layout < .26) {
-      for (let trial = 0; trial < 5 && !mesh; trial++) mesh = segmentFrame(rand, canAttach);
+      for (let trial = 0; trial < 5 && !mesh; trial++) mesh = segmentFrame(rand, canAttach, config.EVOLUTION_RULES);
     }
     if (!mesh && layout < .78) {
       for (let trial = 0; trial < 5 && !mesh; trial++) mesh = symmetricFrame(count, rand, canAttach);
@@ -183,7 +183,7 @@ export class Founder extends SoftBody {
     while (roles && roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
     const sites = mesh.sites;
-    const tissues = mesh.sections ? segmentTissues(mesh.sections, first, organs, rand, pick, config.ADAPTIVE_RHYTHMS)
+    const tissues = mesh.sections ? segmentTissues(mesh.sections, first, organs, rand, pick, config.ADAPTIVE_RHYTHMS, config.EVOLUTION_RULES)
       : patterned ? patternedTissues(sites, first, organs, rand, pick)
       : sites ? repeatedTissues(sites, roles, rand) : null;
     for (const [i, [u, v]] of points.entries()) {

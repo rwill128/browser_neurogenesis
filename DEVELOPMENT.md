@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Parallel physics and energy collection
+
+[Checkpoint 475](docs/PARALLEL-CREATURES.md) keeps rules 192 and existing saves. The two drift workers integrate eligible spring meshes, one also calculates sunlight competition and shade, and the WebGPU water worker handles tissue dye transport. All bodies still update each tick. In the overnight 4× Tidelands replay, workers supplied 40.6% of integrated cell steps and almost all solar payouts. In fresh 8× Tidelands they supplied about 1% of integrated cell steps. Larger animals, actuators and active contacts often still need the world thread.
+
+Use five-tick alternating blocks to compare builds under changing machine load. The viewer showed long stalls even with a fixed population trajectory. Measure frame preparation and time in the body pass separately. Do not assume a large number of worker results implies a large throughput gain. The next physics experiment should reuse worker-owned state over multiple steps and include powered bodies. Keep corrections for a new grip, contact or cut local to the affected mesh. The restored-world benchmark now supports `--allow-divergence` and reports the final ecosystem alongside timings.
+
 ## How population changes the cost of a tick
 
 [Checkpoint 474](docs/CROWDED-TIDELANDS.md) keeps rules 192. On a copy of the 3,903-organism Tidelands save, the simulation advanced from 9.74 to 10.47 ticks/s with a full display packet every second tick. The same test on fresh 8× Tidelands went from 35.27 to 36.41 ticks/s. All paired final saves matched. The live 8× viewer advanced faster but drew slightly fewer frames per second.

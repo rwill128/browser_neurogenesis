@@ -4,7 +4,10 @@
 export const DYE_FLOW_TICKS = 24;
 const recent = new WeakMap();
 export function noteDyeFlow(p, band, mass, tick) {
-  if (!(mass > 0)) return;
+  if (mass > 0) markDyeBand(p, band, tick);
+}
+
+export function markDyeBand(p, band, tick) {
   let times = recent.get(p);
   if (!times) recent.set(p,times = new Array(6).fill(-Infinity));
   times[band] = tick;

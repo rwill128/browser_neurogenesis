@@ -4915,6 +4915,7 @@ export class SoftBody {
         let emitterDyeScale;
 
         if (fluidFieldRef) {
+            if (cells?.integrate?.(this, fluidFieldRef, dt)) return;
             const settings = cells?.settings ?? waterSettings(config, fluidFieldRef, dt);
             const { sx: safeScaleX, sy: safeScaleY, cap: baseImpulseCap, epsilon: minImpulseEpsilon, swimmerFeedback } = settings;
             const hasIX = typeof fluidFieldRef.IX === 'function';
@@ -4940,8 +4941,8 @@ export class SoftBody {
             const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
             if (config.EVOLUTION_RULES >= STROKE_GATE_RULES && this.numSwimmerNodes)
                 swimmerDyeScale = this._swimmerDyeScale(dyeState);
-            if (config.EVOLUTION_RULES >= FLEXION_RULES) applyLinkDrag(this,fluidFieldRef,settings,coupling,!!cells);
             const passive = cells?.matches?.(this);
+            if (config.EVOLUTION_RULES >= FLEXION_RULES) applyLinkDrag(this,fluidFieldRef,settings,coupling,!!cells);
             // The worker has already included coasting and rotation. Without
             // outlets there is no recoil frame to prepare or actuator to run.
             // Rows for fixed and dry cells contain no usable contact result.

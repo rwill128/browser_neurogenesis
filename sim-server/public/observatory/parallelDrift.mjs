@@ -1,9 +1,11 @@
+import { solarPool } from '../full-sim/js/engine/parallelSun.mjs';
 import { sightPool } from './parallelSight.mjs';
 import { SHARED_SIGHT_RULES } from '../full-sim/js/engine/visionTick.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
+import { PARALLEL_WATER_RULES } from '../full-sim/js/classes/waterContact.mjs';
 import { cellPool } from './cellSampling.mjs';
 
 const STRIDE = 8;
@@ -132,9 +134,13 @@ export async function enableParallelDrift(world, count, minimum = 1) {
     }
     await Promise.race([Promise.all(ready), new Promise((_, reject) => { timer = setTimeout(reject, 10000); })]);
     shareCurrent(fluid);
-    if (land && fluid.IX === FluidField.prototype.IX && scaleX >= 1e-6 && scaleY >= 1e-6)
+    // Bodies in open water need the same coupling and spring solve.
+    // A terrain-only job is useful only when a land plane exists.
+    const water = world.rules >= PARALLEL_WATER_RULES && fluid.solver.worker;
+    if ((land || water) && fluid.IX === FluidField.prototype.IX && scaleX >= 1e-6 && scaleY >= 1e-6)
       pool.cells = cellPool(fluid, workers, pool);
     if (world.rules >= SHARED_SIGHT_RULES) pool.sight = sightPool(fluid, workers, pool);
+    pool.sun = solarPool(workers, pool);
     state.drift = pool;
     return true;
   } catch {

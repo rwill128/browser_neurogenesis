@@ -51,7 +51,17 @@ function commit(row,f,q) {
   }
 }
 
+// Both callers use the same finite-stock solver. Workers get a snapshot
+// of powered tissues in population order, without any mutable body objects.
 export function transportDye(f, population, dt, tick, grid) {
+  return solve(f,population,dt,tick,grid,null);
+}
+
+export function transportPackedDye(f, dt, batch) {
+  return solve(f,null,dt,0,null,batch);
+}
+
+function solve(f, population, dt, tick, grid, batch) {
   if (!(dt>0 && f?.densityR && f.size>=3)) return;
   const q=f.solver?.inputs;
   const rate=-Math.expm1(-9*dt), limit=-Math.expm1(-36*dt);
@@ -142,49 +152,60 @@ export function transportDye(f, population, dt, tick, grid) {
     if (weight>0) edge.pull+=weight;
     else edge.push-=weight;
   }
-  for (body of population) {
-    if (body.isUnstable) continue;
-    for (point of body.massPoints) {
-      const code=point.dyeAffinity;
-      if (!code || point.detached) continue;
-      const strength=openingPower(body,point,AFFINITY_RULES)*surfaceOpenness(point);
-      if (!(strength>0)) continue;
-      // Distribute potential over cell centers. As a node crosses a grid
-      // boundary the pressure changes continuously, even while stationary.
-      const u=point.pos.x/f.scaleX-.5, v=point.pos.y/f.scaleY-.5;
-      const x=Math.floor(u), y=Math.floor(v), dx=u-x, dy=v-y;
-      // The four bilinear samples and their outer neighbors. Only
-      // stencils at a boundary need the field's wrap or clamp rule.
-      //       ta tb
-      //    la  a  b rb
-      //    lc  c  d rd
-      //       bc bd
-      const n=f.size, inside=x>=1 && x+2<n && y>=1 && y+2<n;
-      const a=inside ? y*n+x : f.IX(x,y);
-      const b=inside ? a+1 : f.IX(x+1,y);
-      const c=inside ? a+n : f.IX(x,y+1);
-      const d=inside ? c+1 : f.IX(x+1,y+1);
-      const la=inside ? a-1 : f.IX(x-1,y), rb=inside ? b+1 : f.IX(x+2,y);
-      const lc=inside ? c-1 : f.IX(x-1,y+1), rd=inside ? d+1 : f.IX(x+2,y+1);
-      const ta=inside ? a-n : f.IX(x,y-1), bc=inside ? c+n : f.IX(x,y+2);
-      const tb=inside ? b-n : f.IX(x+1,y-1), bd=inside ? d+n : f.IX(x+1,y+2);
-      const ma=bands(a), mb=bands(b), mc=bands(c), md=bands(d);
-      const mla=bands(la), mrb=bands(rb), mlc=bands(lc), mrd=bands(rd);
-      const mta=bands(ta), mbc=bands(bc), mtb=bands(tb), mbd=bands(bd);
-      const available=ma|mb|mc|md|mla|mrb|mlc|mrd|mta|mbc|mtb|mbd;
-      if (!(available&63)) continue;
-      const wa=(1-dx)*(1-dy), wb=dx*(1-dy), wc=(1-dx)*dy, wd=dx*dy;
-      for (band=0;band<6;band++) {
-        if (!(available & (1<<band))) continue;
-        power=affinityAt(code,band)*strength;
-        if (!power) continue;
-        owner=null;
-        face(a,b,0,wb-wa,ma|mb); face(c,d,0,wd-wc,mc|md);
-        face(a,c,1,wc-wa,ma|mc); face(b,d,1,wd-wb,mb|md);
-        face(la,a,0,wa,mla|ma); face(b,rb,0,-wb,mb|mrb);
-        face(lc,c,0,wc,mlc|mc); face(d,rd,0,-wd,md|mrd);
-        face(ta,a,1,wa,mta|ma); face(c,bc,1,-wc,mc|mbc);
-        face(tb,b,1,wb,mtb|mb); face(d,bd,1,-wd,md|mbd);
+  function tissue(px,py,code,strength) {
+    // Distribute potential over cell centers. As a node crosses a grid
+    // boundary the pressure changes continuously, even while stationary.
+    const u=px/f.scaleX-.5, v=py/f.scaleY-.5;
+    const x=Math.floor(u), y=Math.floor(v), dx=u-x, dy=v-y;
+    // The four bilinear samples and their outer neighbors. Only
+    // stencils at a boundary need the field's wrap or clamp rule.
+    //       ta tb
+    //    la  a  b rb
+    //    lc  c  d rd
+    //       bc bd
+    const n=f.size, inside=x>=1 && x+2<n && y>=1 && y+2<n;
+    const a=inside ? y*n+x : f.IX(x,y);
+    const b=inside ? a+1 : f.IX(x+1,y);
+    const c=inside ? a+n : f.IX(x,y+1);
+    const d=inside ? c+1 : f.IX(x+1,y+1);
+    const la=inside ? a-1 : f.IX(x-1,y), rb=inside ? b+1 : f.IX(x+2,y);
+    const lc=inside ? c-1 : f.IX(x-1,y+1), rd=inside ? d+1 : f.IX(x+2,y+1);
+    const ta=inside ? a-n : f.IX(x,y-1), bc=inside ? c+n : f.IX(x,y+2);
+    const tb=inside ? b-n : f.IX(x+1,y-1), bd=inside ? d+n : f.IX(x+1,y+2);
+    const ma=bands(a), mb=bands(b), mc=bands(c), md=bands(d);
+    const mla=bands(la), mrb=bands(rb), mlc=bands(lc), mrd=bands(rd);
+    const mta=bands(ta), mbc=bands(bc), mtb=bands(tb), mbd=bands(bd);
+    const available=ma|mb|mc|md|mla|mrb|mlc|mrd|mta|mbc|mtb|mbd;
+    if (!(available&63)) return;
+    const wa=(1-dx)*(1-dy), wb=dx*(1-dy), wc=(1-dx)*dy, wd=dx*dy;
+    for (band=0;band<6;band++) {
+      if (!(available & (1<<band))) continue;
+      power=affinityAt(code,band)*strength;
+      if (!power) continue;
+      owner=null;
+      face(a,b,0,wb-wa,ma|mb); face(c,d,0,wd-wc,mc|md);
+      face(a,c,1,wc-wa,ma|mc); face(b,d,1,wd-wb,mb|md);
+      face(la,a,0,wa,mla|ma); face(b,rb,0,-wb,mb|mrb);
+      face(lc,c,0,wc,mlc|mc); face(d,rd,0,-wd,md|mrd);
+      face(ta,a,1,wa,mta|ma); face(c,bc,1,-wc,mc|mbc);
+      face(tb,b,1,wb,mtb|mb); face(d,bd,1,-wd,md|mbd);
+    }
+  }
+  if (batch) {
+    const {rows,count,marks}=batch;
+    marks.fill(0,0,count);
+    for (let i=0,j=0;i<count;i++,j+=4) {
+      point=i;
+      tissue(rows[j],rows[j+1],rows[j+2],rows[j+3]);
+    }
+  } else {
+    for (body of population) {
+      if (body.isUnstable) continue;
+      for (point of body.massPoints) {
+        const code=point.dyeAffinity;
+        if (!code || point.detached) continue;
+        const strength=openingPower(body,point,AFFINITY_RULES)*surfaceOpenness(point);
+        if (strength>0) tissue(point.pos.x,point.pos.y,code,strength);
       }
     }
   }
@@ -230,8 +251,11 @@ export function transportDye(f, population, dt, tick, grid) {
   for (let i=0;i<nowners;i++) {
     const a=owners[i];
     if (a.moved>0) {
-      noteDyeFlow(a.p,a.band,a.moved,tick);
-      grid?.observeDyeTransport?.(a.body,a.p,a.band,a.moved,tick);
+      if (batch) batch.marks[a.p] |= 1<<a.band;
+      else {
+        noteDyeFlow(a.p,a.band,a.moved,tick);
+        grid?.observeDyeTransport?.(a.body,a.p,a.band,a.moved,tick);
+      }
     }
     a.body=a.p=null;
   }

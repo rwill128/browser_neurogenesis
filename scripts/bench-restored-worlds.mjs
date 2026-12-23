@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { CURRENT_RULES, DEFAULT_SCALE, defaultHabitatForRules, browserScales } from '../sim-server/public/observatory/dimensions.mjs';
 
 const usage =
-  'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel [--pack-every N]] [--sequential]';
+  'Usage: node scripts/bench-restored-worlds.mjs (WORLD.ngz | --seed N [--scale 8] [--rules N]) BASE [CANDIDATE] [--warmup 60] [--ticks 160] [--block 20] [--parallel [--pack-every N]] [--sequential] [--allow-divergence]';
 
 // Playwright serializes this function into either source tree. Keep it
 // self-contained. A numeric request is the original serial benchmark.
@@ -89,7 +89,28 @@ async function launch(root, options) {
   return startChrome(
     options,
     {
-      census: (w) => ({ tick: w.tick, living: w.population.length }),
+      // Outside the timed region. Count all live tissue and worker results
+      // since launch, including warmup, so changed workloads stay visible.
+      census: w => {
+        let cells = 0, links = 0, energy = 0;
+        for (const b of w.population) {
+          cells += b.massPoints.length;
+          links += b.springs.length;
+          energy += b.creatureEnergy;
+          for (const p of b.massPoints)
+            if (!Number.isFinite(p.pos.x + p.pos.y + p.prevPos.x + p.prevPos.y + p.radius))
+              throw Error('Non-finite pose at tick ' + w.tick);
+        }
+        if (!Number.isFinite(energy)) throw Error('Non-finite energy at tick ' + w.tick);
+        const { drift, instabilityTelemetry } = w.state;
+        return {
+          tick:w.tick, living:w.population.length,
+          ecosystem:{ cells, links, energy, births:w.births, deaths:w.deaths,
+            physicsRemovals:instabilityTelemetry?.totalPhysicsRemoved,
+            unknownRemovals:instabilityTelemetry?.totalUnknownRemoved },
+          sinceLaunch:drift && { cells:drift.cells?.stats, sunlight:drift.sun?.stats, dye:w.fluid.solver?.dye?.stats },
+        };
+      },
       intervene: measureRestored,
     },
   );
@@ -102,12 +123,14 @@ async function finish(world, samples) {
     bytes += part.byteLength;
     hash.update(part);
   }
-  const { tick, living } = await world.census();
+  const { tick, living, ecosystem, sinceLaunch } = await world.census();
   const n = samples.length;
   samples.sort((a, b) => a - b);
   return {
     tick,
     living,
+    ecosystem,
+    sinceLaunch,
     bytes,
     sha256: hash.digest('hex'),
     meanMs: samples.reduce((s, v) => s + v, 0) / n,
@@ -117,7 +140,7 @@ async function finish(world, samples) {
 }
 
 export async function compareRestored(
-  { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false, sequential = false, packEvery },
+  { resume, seed, scale, rules, base, candidate = '.', warmup = 60, ticks = 160, block = 20, parallel = false, sequential = false, allowDivergence = false, packEvery },
   open = launch,
 ) {
   // Match the same adaptive world in both trees, even if a
@@ -133,7 +156,7 @@ export async function compareRestored(
   } else if (!resume || scale !== undefined || rules !== undefined) throw new Error(usage);
   if (
     !base ||
-    typeof parallel !== 'boolean' || typeof sequential !== 'boolean' ||
+    typeof parallel !== 'boolean' || typeof sequential !== 'boolean' || typeof allowDivergence !== 'boolean' ||
     (packEvery !== undefined && (!parallel || !Number.isSafeInteger(packEvery) || packEvery < 1 || packEvery > ticks)) ||
     !Number.isSafeInteger(warmup) ||
     warmup < 0 ||
@@ -195,13 +218,11 @@ export async function compareRestored(
     }
   }
   const [baseline, comparison] = rows;
-  if (
-    baseline.tick !== start.tick + warmup + ticks ||
-    comparison.tick !== baseline.tick ||
-    baseline.bytes !== comparison.bytes ||
-    baseline.sha256 !== comparison.sha256
-  )
-    throw new Error('Final checkpoints differ or replay is incomplete. Discard timing.');
+  if (baseline.tick !== start.tick + warmup + ticks || comparison.tick !== baseline.tick)
+    throw new Error('Incomplete replay. Discard timing.');
+  const sameCheckpoint = baseline.bytes === comparison.bytes && baseline.sha256 === comparison.sha256;
+  if (!sameCheckpoint && !allowDivergence)
+    throw new Error('Final checkpoints differ. Discard timing.');
   if (parallel) {
     baseline.drift = totals[0];
     comparison.drift = totals[1];
@@ -213,6 +234,7 @@ export async function compareRestored(
     [baseline.packing, comparison.packing] = packing;
   }
   return {
+    sameCheckpoint,
     ...(sequential && { sequential }),
     ...(packEvery && { packEvery }),
     ...(fresh && { habitat: options.habitat, controller: options.controller }),
@@ -235,6 +257,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     options: {
       parallel: { type: 'boolean' },
       sequential: { type: 'boolean' },
+      'allow-divergence': { type: 'boolean' },
       'pack-every': { type: 'string' },
       seed: { type: 'string' },
       scale: { type: 'string' },
@@ -257,6 +280,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     candidate,
     parallel: values.parallel,
     sequential: values.sequential,
+    allowDivergence: values['allow-divergence'],
     packEvery: number(values['pack-every']),
     warmup: Number(values.warmup),
     ticks: Number(values.ticks),

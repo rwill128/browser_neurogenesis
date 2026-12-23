@@ -21,7 +21,9 @@ export function createSolarBudget(width, height, sources) {
   const capacity = UNIT * width * height / (nx * ny * SPACING ** 2);
   let limit = capacity;
   const load = new Float64Array(nx * ny);
-  const index = new WeakMap();
+  // A worker owns a frozen numeric array in source order. It has no
+  // references to living tissue and can address its own claims by slot.
+  const index = sources && new WeakMap();
   let sites = new Int32Array(512), wants = new Float64Array(512);
 
   function reset(count, competition = 1) {
@@ -46,7 +48,7 @@ export function createSolarBudget(width, height, sources) {
       sites = s;
       wants = w;
     }
-    index.set(source, n);
+    index?.set(source, n);
     const u = wrap(x * nx / width, nx), v = wrap(y * ny / height, ny);
     const a = Math.floor(u), b = Math.floor(v), dx = u - a, dy = v - b;
     const right = a + 1 === nx ? 0 : a + 1, bottom = b + 1 === ny ? 0 : (b + 1) * nx;
@@ -58,9 +60,9 @@ export function createSolarBudget(width, height, sources) {
   }
 
   function collect(source) {
-    const n = index.get(source);
+    const n = index ? index.get(source) : source;
     // New or detached cells cannot collect against another leaf's claim.
-    if (sources[n] !== source) return 0;
+    if (sources && sources[n] !== source) return 0;
     let total = 0;
     for (let i = 4 * n; i < 4 * n + 4; i++) {
       const demand = load[sites[i]];

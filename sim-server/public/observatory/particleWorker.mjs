@@ -1,3 +1,4 @@
+import { sampleSun } from '../full-sim/js/engine/parallelSun.mjs';
 // The drift worker has a private config and one reusable particle. Its only
 // inputs are the last complete current and the packed state for this tick.
 // Use the live integrator, including its exact interpolation and random walk.
@@ -19,6 +20,7 @@ self.onmessage = ({data}) => {
     Object.assign(field, data.startup);
     return self.postMessage('ready');
   }
+  if (data.sun) return sampleSun(data);
   if (data.sight) return searchSight(data);
   if (data.cells) return sampleCells(field, data);
   const { settings, Vx, Vy, from, to, values, remaining, dt } = data;

@@ -35,20 +35,23 @@ function replace(code, key, value) {
 // Pause at the common endpoint before hashing the complete uncompressed save.
 let worker = await read('simulation-worker.mjs');
 worker = replace(worker, 'let world,', 'let bench, world,');
-worker = replace(worker, 'const { packet, transfer } = packView(world, selected, spare);', `
+worker = replace(worker, 'const { packet, transfer } = await packLiveView(world, selected, spare);', `
     const before = bench && performance.now();
-    const { packet, transfer } = packView(world, selected, spare);
+    const { packet, transfer } = await packLiveView(world, selected, spare);
     if (bench) { bench.packets++; bench.packMs += performance.now()-before; }`);
 worker = replace(worker, 'await world.fluid.settled();', `
           await world.fluid.settled();
           if (world.tick === ${first})
-            bench = { opening:world.population.length, packets:0, packMs:0, start:performance.now() };
+            bench = { opening:world.population.length, packets:0, packMs:0, start:performance.now(),
+              births:world.births, deaths:world.deaths, physics:world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0 };
           if (world.tick === ${end}) {
             const ms = performance.now()-bench.start;
             playing = false;
             const bytes = await new Response(checkpointFrames(world)).arrayBuffer();
             const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).toHex();
             port.postMessage({ result:{...bench, ms, hash, final:world.population.length,
+              births:world.births-bench.births, deaths:world.deaths-bench.deaths,
+              physics:(world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0)-bench.physics,
               bytes:bytes.byteLength, speed, visible, tick:world.tick, scale:world.scale, seed:world.seed} });
             bench = undefined;
           }`);
@@ -85,12 +88,13 @@ const exe=process.env.CHROME_PATH || (process.platform==='darwin'
 const chrome=spawn(exe,['--headless=new','--enable-gpu','--no-first-run','--no-default-browser-check',
   '--disable-background-networking','--force-device-scale-factor=2','--user-data-dir='+profile,
   '--remote-debugging-port=0','about:blank'],{stdio:['ignore','ignore','pipe']});
-const closed=once(chrome,'close').catch(()=>{});
+// A Chrome helper can keep the stderr pipe open after the browser exits.
+const exited=once(chrome,'exit').catch(()=>{});
 let browser;
 try {
   const url=await new Promise((resolve,reject)=>{
     chrome.once('error',reject);
-    chrome.once('close',()=>reject(Error('Chrome stopped before startup')));
+    chrome.once('exit',()=>reject(Error('Chrome stopped before startup')));
     chrome.stderr.on('data',line=>{
       const match=line.toString().match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/\S+)/);
       if (match) resolve(match[1]);
@@ -117,7 +121,11 @@ try {
   assert.equal(dpr,Number(options.dpr));
   let reference;
   for (const mode of order) {
-    await page.locator('#loadFile').setInputFiles(resolve(file));
+    // This Chrome process is local. Let its file input open the save
+    // directly, including overnight saves larger than the 50 MiB bridge.
+    const { root: documentNode } = await metrics.send('DOM.getDocument');
+    const { nodeId } = await metrics.send('DOM.querySelector', { nodeId:documentNode.nodeId, selector:'#loadFile' });
+    await metrics.send('DOM.setFileInputFiles', { nodeId, files:[resolve(file)] });
     await paused(start);
     const engine=await page.locator('#engine').textContent();
     assert.match(engine,/WebGPU.*\+3 workers/);
@@ -156,7 +164,8 @@ try {
 } finally {
   await browser?.close();
   if (chrome.exitCode===null) chrome.kill();
-  await closed;
+  await exited;
+  chrome.stderr.destroy();
   await rm(profile,{recursive:true,force:true,maxRetries:5});
   server.close();
   server.closeAllConnections();

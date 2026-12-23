@@ -214,3 +214,19 @@ test('sequential replay frees the first world before loading the second and stil
     assert.deepEqual(pair.closed, ['A','B']);
   }
 });
+
+test('exploratory replays flag divergent outcomes and still require equal work schedules', async () => {
+  const options = { ...opts, allowDivergence:true, parallel:true, packEvery:2 };
+  const r = await compareRestored(options, mock('digest').open);
+  assert.equal(r.sameCheckpoint, false);
+  assert.notEqual(r.baseline.sha256, r.candidate.sha256);
+  assert.equal((await compareRestored(options,mock().open)).sameCheckpoint,true);
+  await assert.rejects(compareRestored(options,mock('frames').open), /frame counts/);
+  await assert.rejects(compareRestored(options,mock('size').open), /starting worlds/);
+  const {open} = mock();
+  await assert.rejects(compareRestored(options, async name => {
+    const w = await open(name);
+    if (name === 'B') w.census = async () => ({tick:107,living:23});
+    return w;
+  }), /Incomplete replay/);
+});

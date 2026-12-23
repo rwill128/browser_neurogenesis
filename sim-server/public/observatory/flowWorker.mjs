@@ -1,7 +1,8 @@
+import { applyTissueDye } from './parallelDye.mjs';
 import { attachComputeFlow } from './flow.mjs';
 import { createMapPass } from './mapCompute.mjs';
 
-let solver, banks, stock, trace, mapPass;
+let solver, banks, stock, trace, mapPass, deposits, dyeInputs, direct;
 
 function stop(error) {
   postMessage({ error: String(error?.message ?? error) });
@@ -13,10 +14,11 @@ async function open(message) {
   const field = message.field;
   [field.Vx, field.Vy, field.densityR, field.densityG, field.densityB] = banks[0];
   // Deposits have already been composed by FlowInputs on the world thread.
-  // No second spatial index, affine composition or change in summation order.
-  const inputs = { data: message.deposits, count: 0, reset() { this.count = 0; } };
+  // Only a tissue transport job needs a writable queue with a cell index.
+  deposits = message.deposits;
+  direct = { data: deposits, count: 0, reset() { this.count = 0; } };
   const provider = { api: navigator.gpu, globals: globalThis, onFailure: stop };
-  await attachComputeFlow(field, provider, inputs);
+  await attachComputeFlow(field, provider, direct);
   solver = field.solver;
   if (!solver) throw new Error('Worker could not start WebGPU.');
   for (const [name, value] of Object.entries(message.adapter)) {
@@ -48,8 +50,16 @@ self.onmessage = async ({ data }) => {
           return postMessage({ op, output: false });
         }
       case 'advance':
-        if (data.deposits) solver.inputs.data = data.deposits;
-        solver.inputs.count = data.count;
+        if (data.deposits) deposits = data.deposits;
+        if (data.dye) {
+          // Solve against the published bank before injecting this tick's
+          // splats. GPU projection still writes only to the other bank.
+          dyeInputs = applyTissueDye(solver.field, banks[1-data.bank], deposits, data, dyeInputs);
+        } else {
+          solver.inputs = direct;
+          direct.data = deposits;
+          direct.count = data.count;
+        }
         solver.planes = banks[data.bank];
         solver.advance(data.dt);
         await Promise.all(solver.pending);

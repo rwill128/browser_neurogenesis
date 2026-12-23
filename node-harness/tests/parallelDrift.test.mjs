@@ -111,7 +111,7 @@ async function verify(world) {
         if (a.length !== b.length || !a.every((v,j) => v === b[j])) throw Error('Archive mismatch at ' + world.tick);
       }
     }
-    return { comparisons, workers: pool.stats.workers };
+    return { comparisons, workers: pool.stats.workers, cells:pool.cells?.stats };
   } finally {
     copy.dispose();
   }
@@ -125,4 +125,14 @@ test('Chrome runs both helpers with identical particle motion and intermediate s
   const result = await world.intervene();
   assert.ok(result.comparisons > 0);
   assert.equal(result.workers, 2);
+});
+
+test('Archipelago uses the same worker physics without a land plane', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with hardware Chrome.',
+}, async t => {
+  const world = await startChrome({ seed:1321, habitat:'archipelago', scale:4, rules:192 }, { intervene:verify });
+  t.after(() => world.dispose());
+  const { cells } = await world.intervene();
+  assert.ok(cells.coupled > 0);
+  assert.ok(cells.meshPoints > 0);
 });

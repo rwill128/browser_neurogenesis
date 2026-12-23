@@ -1,3 +1,4 @@
+import { DyeBatch } from './parallelDye.mjs';
 import { SOLUTE_RULES } from './solute.mjs';
 import { TRACE_RULES } from './traceTransport.mjs';
 
@@ -84,6 +85,10 @@ class ParallelFlow {
     for (let i = 0; i < channels.length; i++) this.field[channels[i]] = this.planes[i];
   }
 
+  prepareDye(population, tick) {
+    this.dyeJob = (this.dye ??= new DyeBatch()).pack(population, tick);
+  }
+
   advance(dt) {
     if (!(dt > 0)) return;
     if (this.pending.size || this.field.transportPending)
@@ -96,8 +101,11 @@ class ParallelFlow {
     if (data.length > this.deposits.length) deposits = this.deposits = shared(data.length);
     this.deposits.set(data.subarray(0, count * 8));
     this.inputs.reset();
-    const done = this.request('advance', { bank, dt, count, deposits }).then(ok => {
+    const dye = this.dyeJob;
+    this.dyeJob = undefined;
+    const done = this.request('advance', { bank, dt, count, deposits, dye }).then(ok => {
       if (ok && !this.closed && serial > this.published) {
+        if (dye) this.dye.publish();
         this.publish(bank);
         this.published = serial;
       }

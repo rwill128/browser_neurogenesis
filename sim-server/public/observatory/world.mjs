@@ -832,12 +832,17 @@ export async function createBasin({
     if (circulate) circulate(t, controls.current);
     // Use one completed snapshot, including outstanding deposits, before
     // either the parallel CPU or WebGPU solver takes ownership of the water.
-    if (rules >= AFFINITY_RULES) transportDye(fluid, population, DT, world.tick, state.spatialGrid);
-    // With emitters off, the remaining setup up to Flow.step reads only
-    // field geometry. No organism samples the new state until that join.
-    if (fluid.overlap && !opts.applyEmitters && !opts.applySelectedPointPush &&
-        !config.LANDSCAPE_DYE_EMITTERS_ENABLED &&
-        !config.LANDSCAPE_VELOCITY_EMITTERS_ENABLED && config.FLUID_STEP_EVERY_N_TICKS === 1)
+    const isolatedWater = !opts.applyEmitters && !opts.applySelectedPointPush &&
+      !config.LANDSCAPE_DYE_EMITTERS_ENABLED && !config.LANDSCAPE_VELOCITY_EMITTERS_ENABLED &&
+      config.FLUID_STEP_EVERY_N_TICKS === 1;
+    if (rules >= AFFINITY_RULES) {
+      // Synchronous probes need the exact transferred mass before bodies
+      // move. Ordinary displays only need each tissue's active colors.
+      if (isolatedWater && fluid.solver?.prepareDye && !state.spatialGrid.observeDyeTransport)
+        fluid.solver.prepareDye(population, world.tick);
+      else transportDye(fluid, population, DT, world.tick, state.spatialGrid);
+    }
+    if (fluid.overlap && isolatedWater)
       fluid.overlap.launch(DT);
     if (terrain && world.tick % TERRAIN_INTERVAL === 0) terrain.refresh(world);
     if (world.tick % RECOVERY_INTERVAL === 0) {

@@ -27,15 +27,32 @@ function coverage(x, y, invRadius2) {
   return Math.round(UNIT * t * t * (3 - 2 * t));
 }
 
+// A worker addresses receivers by slot. The live canopy uses object identity
+// so newly grown tissue, observers and seeds cannot inherit an exclusion.
+export function shadowFactor(width, height, stride, head, shapes, entries, sources, x, y, receiver) {
+  x = wrap(x, width);
+  y = wrap(y, height);
+  const bin = Math.floor(y / SIDE) * stride + Math.floor(x / SIDE);
+  let depth = 0;
+  for (let link = head[bin]; link; link = entries[link+1]) {
+    const i = entries[link];
+    if ((sources ? sources[i] : i) === receiver) continue;
+    const k = 3 * i;
+    depth += coverage(wrapDelta(x - shapes[k], width), wrapDelta(y - shapes[k+1], height), shapes[k+2]);
+  }
+  return depth ? 2 ** (-depth / UNIT) : 1;
+}
+
 // A sparse bin index. Reuse backing stores and clear only bins that actually
 // contained a shadow last tick. No rasterization, global sweep or GPU readback.
-export function createCanopy(width, height, limited = false) {
+export function createCanopy(width, height, limited = false, pool) {
   const stride = Math.ceil(width / SIDE);
-  const head = new Int32Array(stride * Math.ceil(height / SIDE));
+  const allocate = (Type, n) => pool ? new Type(new SharedArrayBuffer(Type.BYTES_PER_ELEMENT * n)) : new Type(n);
+  const head = allocate(Int32Array, stride * Math.ceil(height / SIDE));
   const touched = [], runs = [], sources = [];
-  const solar = limited ? createSolarBudget(width, height, sources) : null;
+  const solar = pool ? pool.reserve(width, height, sources) : limited ? createSolarBudget(width, height, sources) : null;
   let tiles = 0, count = 0, links = 0;
-  let shapes = new Float64Array(256), entries = new Int32Array(512);
+  let shapes = allocate(Float64Array, 256), entries = allocate(Int32Array, 512);
 
   function reset(competition) {
     solar?.reset(count, competition);
@@ -52,7 +69,7 @@ export function createCanopy(width, height, limited = false) {
     y = wrap(y + shift, height);
     const k = 3 * count;
     if (k + 3 > shapes.length) {
-      const bigger = new Float64Array(shapes.length * 2);
+      const bigger = allocate(Float64Array, shapes.length * 2);
       bigger.set(shapes);
       shapes = bigger;
     }
@@ -73,7 +90,7 @@ export function createCanopy(width, height, limited = false) {
       for (let bin = inside ? row + x0 : runs[row]; bin <= last; ++bin) {
         const j = 2 * ++links;
         if (j >= entries.length) {
-          const bigger = new Int32Array(entries.length * 2);
+          const bigger = allocate(Int32Array, entries.length * 2);
           bigger.set(entries);
           entries = bigger;
         }
@@ -88,25 +105,18 @@ export function createCanopy(width, height, limited = false) {
 
   function transmission(x, y, receiver, incident = 1) {
     if (!count || incident <= DIFFUSE_LIGHT) return incident;
-    x = wrap(x, width);
-    y = wrap(y, height);
-    const bin = Math.floor(y / SIDE) * stride + Math.floor(x / SIDE);
-    let depth = 0;
-    for (let link = head[bin]; link; link = entries[link+1]) {
-      const i = entries[link];
-      if (sources[i] === receiver) continue;
-      const k = 3 * i;
-      depth += coverage(wrapDelta(x - shapes[k], width), wrapDelta(y - shapes[k+1], height), shapes[k+2]);
-    }
-    return depth ? DIFFUSE_LIGHT + (incident - DIFFUSE_LIGHT) * 2 ** (-depth / UNIT) : incident;
+    const factor = (pool && receiver ? solar.factor(receiver,x,y) : undefined) ??
+      shadowFactor(width, height, stride, head, shapes, entries, sources, x, y, receiver);
+    return factor === 1 ? incident : DIFFUSE_LIGHT + (incident - DIFFUSE_LIGHT) * factor;
   }
-  return { width, height, add, reset, transmission, solar };
+  const launch = pool && (() => solar.launch(count, stride, head, shapes, entries));
+  return { width, height, add, reset, transmission, solar, pool, launch };
 }
 
 // Point identity is used only for excluding the receiver. Geometries and
 // radii stay frozen through germination, sensing, growth and energy updates.
 // The next step rebuilds this derived index, including after a restore.
-export function prepareCanopy(fluid, config) {
+export function prepareCanopy(fluid, config, sun, population = 0) {
   if (!fluid) return;
   const { EVOLUTION_RULES: rules, WORLD_WIDTH: width, WORLD_HEIGHT: height } = config;
   if (!(rules >= CANOPY_RULES && width > 0 && height > 0)) {
@@ -115,8 +125,9 @@ export function prepareCanopy(fluid, config) {
   }
   let canopy = fluid.canopy;
   const limited = rules >= SOLAR_RULES;
-  if (!canopy || canopy.width !== width || canopy.height !== height || !!canopy.solar !== limited)
-    canopy = fluid.canopy = createCanopy(width, height, limited);
+  const pool = limited && sun?.available(population) ? sun : undefined;
+  if (!canopy || canopy.width !== width || canopy.height !== height || !!canopy.solar !== limited || canopy.pool !== pool)
+    canopy = fluid.canopy = createCanopy(width, height, limited, pool);
   canopy.reset(config.solarCompetition);
   return canopy;
 }

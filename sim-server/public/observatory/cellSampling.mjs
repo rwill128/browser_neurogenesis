@@ -1,4 +1,5 @@
 import { groundAt } from '../full-sim/js/engine/land.mjs';
+import { MeshBatch, commitMesh, sampleMeshes } from './meshSampling.mjs';
 import { BodyMotion, PARALLEL_WATER_RULES, publishContact, rigidShare, TOTALS,
   WaterContact, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
 
@@ -43,7 +44,10 @@ function sampleWater(field, { values: v, meta: b, from, to, Vx, Vy, settings }) 
     for (let j = first; j < end; j += WATER) {
       const index = v[j+4];
       const wet = field.land?.[index] === 1 ? 0 : 1 - v[j+5];
-      if (!wet || !v[j+10]) continue;
+      if (!wet || !v[j+10]) {
+        v[j+15] = v[j+16] = 0;
+        continue;
+      }
       const vx = Vx[index], vy = Vy[index];
       contact.sample(v[j], v[j+1], v[j+6], v[j+7], v[j+9], v[j+10], wet,
         Number.isFinite(vx) ? vx : 0, Number.isFinite(vy) ? vy : 0);
@@ -61,6 +65,7 @@ function sampleWater(field, { values: v, meta: b, from, to, Vx, Vy, settings }) 
 export function sampleCells(field, job) {
   if (job.meta) sampleWater(field, job);
   else for (let j = job.from; j < job.to; j += TERRAIN) terrain(field, job.values, j);
+  if (job.mesh) sampleMeshes(field, job, WATER, BODY);
   Atomics.sub(job.remaining, 0, 1);
 }
 
@@ -83,6 +88,7 @@ class CellSamples {
       if (x !== rows[j] || y !== rows[j + 1]) return;
     }
     this.start = start;
+    this.slot = slot;
     this.offset = slot * BODY;
     return this;
   }
@@ -118,6 +124,9 @@ class CellSamples {
     p.force.y += v[j+14];
     if (v[j+15] || v[j+16]) fluid.addVelocity(x, y, v[j+15], v[j+16], index);
   }
+  integrate(body, fluid, dt) {
+    return this.mesh && commitMesh(this, body, fluid, WATER, dt);
+  }
   publish(body) {
     this.stats.coupled += body.massPoints.length;
     publishContact(body, this.meta, this.offset + 11);
@@ -128,12 +137,13 @@ class CellSamples {
   ground(i) { return this.values[this.start + this.stride * i + 5]; }
 }
 
-function packWater(batch, population) {
+function packWater(batch, population, mesh) {
   if (!batch.meta || batch.meta.length < BODY * (population.length + 1))
     batch.meta = new Float64Array(new SharedArrayBuffer(8 * BODY * (population.length + 256)));
   const v = batch.values, b = batch.meta;
   let k = 0, j = 0;
   for (const body of population) {
+    if (mesh) mesh.pack(body, k / BODY);
     b[k] = j;
     b[k+1] = body.fluidEntrainment;
     b[k+2] = body.fluidCurrentStrength;
@@ -160,6 +170,7 @@ export function cellPool(field, workers, pool, minimum = 512) {
   const { land, size, scaleX, scaleY, IX } = field;
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   const batch = new CellSamples();
+  const mesh = new MeshBatch();
   const stats = batch.stats = { batches: 0, missed: 0, predicted: 0 };
   let launched = 0;
   function compatible() {
@@ -192,9 +203,14 @@ export function cellPool(field, workers, pool, minimum = 512) {
     }
     const values = batch.values;
     let j = 0, meta;
+    batch.mesh = null;
     if (settings) {
       stats.coupled ??= 0;
-      meta = packWater(batch, population);
+      const predict = config.PARALLEL_MESH !== false && config.IS_WORLD_WRAPPING &&
+        !config.FORCE_ALL_SPRINGS_RIGID && !config.PHOTOSYNTH_FORCE_RIGID_CONNECTED_SPRINGS;
+      if (predict) mesh.begin(population, config);
+      meta = packWater(batch, population, predict && mesh);
+      if (predict) batch.mesh = mesh.job(stats);
       batch.Vx = field.Vx;
       batch.Vy = field.Vy;
     } else for (const body of population) for (const point of body.massPoints) {
@@ -211,6 +227,7 @@ export function cellPool(field, workers, pool, minimum = 512) {
         const from = Math.floor(rows * i / count) * unit, to = Math.floor(rows * (i + 1) / count) * unit;
         const job = { cells: true, values, from, to, remaining };
         if (settings) Object.assign(job, { meta, settings, Vx: field.Vx, Vy: field.Vy });
+        if (batch.mesh) job.mesh = batch.mesh;
         workers[i].postMessage(job);
       }
     } catch {

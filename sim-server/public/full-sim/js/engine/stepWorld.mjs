@@ -705,6 +705,9 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     if (indexReceiver) indexReceiver(body);
   }
 
+  // All collector poses are now frozen. Fill particle bins and advance
+  // water while the helper prices this tick's shared light.
+  canopy?.launch?.();
   used.set(split);
   // Food may be eaten but is stationary during the creature pass. The
   // eye search checks its own span for possible aliased edge columns.
@@ -1390,7 +1393,7 @@ export function stepWorld(state, dt, options = {}) {
   // Body positions and reproductive reserves stay fixed until dispersal.
   // Index receptive tissue while the same body is in the grid pass.
   const indexReceiver = allowReproduction && state.spatialGrid ? dispersal?.prepareReceivers?.() : null;
-  const canopy = state.spatialGrid ? prepareCanopy(state.fluidField, runtimeConfig) : null;
+  const canopy = state.spatialGrid ? prepareCanopy(state.fluidField, runtimeConfig, state.drift?.sun, population.length) : null;
   const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex, indexReceiver, canopy);
   if (!state.spatialGrid) updateCanopy(state.fluidField, population, runtimeConfig);
   stepTiming.spatialGridMs += (now() - t0);

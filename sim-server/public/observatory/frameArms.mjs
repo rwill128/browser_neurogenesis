@@ -1,5 +1,7 @@
 import { frameSite } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
+import { nodeNames } from './tissues.mjs';
 
 // Surviving cells can change index after shedding. A bud's material
 // address can mention its supports, but cannot match an entire frame key.
@@ -25,7 +27,53 @@ function linked(springs, a, b) {
   return false;
 }
 
-function measure(body, detail) {
+// A frame has up to seven cells along each ray. Pack the path from the
+// hub into four bits per living role, reserving zero for a broken path.
+// The weapon allele only counts when expressed by a predator cell.
+const paths = new Uint32Array(slots.length);
+const thornRole = nodeNames.length + 1;
+
+function repeats(shape, linkedRays, arms, pose, thorns, detail) {
+  const points = shape.massPoints;
+  paths.fill(0);
+  let best = 0;
+  for (let ray = 1; ray <= 8; ray++) {
+    if (!(linkedRays & (1 << ray))) continue;
+    const base = ray * 16;
+    for (let row = 1; row <= 7; row++) {
+      // Both tips of a fork attach to the preceding main cell. Check
+      // the fork even if the corresponding main tip has been lost.
+      const previous = base + row - 1;
+      for (let fork = row > 1 ? 8 : 0; fork >= 0; fork -= 8) {
+        const key = base + row + fork, p = points[slots[key]];
+        if (!p || !Number.isInteger(p.nodeType) || !nodeNames[p.nodeType]) continue;
+        if ((row > 2 || fork) && !linked(shape.springs, points[slots[previous]], p)) continue;
+        const role = isThorn(p) ? thornRole : p.nodeType + 1;
+        const path = ((row > 1 ? paths[previous] : 0) << 4) | role;
+        paths[key] = path;
+        if (thorns ? role !== thornRole : row < 2) continue;
+        let copies = 1, samePath = true;
+        for (let i = key - 16; i >= 16; i -= 16) {
+          if (paths[i] === path) copies++;
+          else if (thorns && (paths[i] & 15) === thornRole) {
+            copies++;
+            samePath = false;
+          }
+        }
+        if (copies < 2) continue;
+        // Favor patterns covering many arms, long repeats and clear poses.
+        const score = Math.round(pose * copies * (1 + copies / arms) * (thorns ? 1 + row / 16 : 2 + row));
+        if (score <= best) continue;
+        best = score;
+        if (detail) Object.assign(detail, { copies, path: samePath ? path : 0, row, fork: !!fork });
+      }
+      if (!paths[base + row]) break;
+    }
+  }
+  return best;
+}
+
+function measure(body, detail, filter) {
   const shape = read(body), points = shape.massPoints;
   if (!points?.length) return 0;
   let tissue = 0, rays = 0, reflected = 0;
@@ -78,38 +126,86 @@ function measure(body, detail) {
   const agreement = Math.sqrt(cos * cos + sin * sin) / arms;
   const balance = longest > 0 ? Math.sqrt(shortest / longest) : 0;
   const rank = 1 + Math.round(100 * (extension + agreement + balance) + 8 * arms);
+  if (filter === 'matchingArms' || filter === 'thornArms')
+    return repeats(shape, linkedRays, arms, rank, filter === 'thornArms', detail);
   return reflected ? -rank : rank;
 }
 
 export function armRank(body, filter) {
-  const rank = measure(body);
+  const rank = measure(body, null, filter);
   return Math.max(0, filter === 'mirroredArms' ? -rank : rank);
+}
+
+export function repeatedArmLabel(body, filter = 'matchingArms') {
+  const detail = {};
+  if (!measure(body, detail, filter) || !detail.copies) return '';
+  const { copies, row, fork } = detail;
+  const roles = [];
+  const name = role => role === thornRole ? 'Thorn' : nodeNames[role - 1];
+  for (let path = detail.path; path; path >>>= 4) roles.unshift(name(path & 15));
+  // Both prongs can carry a different repeated organ. Include the other
+  // prong only if it matches across the entire set of arms just counted.
+  if (detail.path && row > 1) {
+    let sibling;
+    for (let base = 16; base < paths.length; base += 16) {
+      if (paths[base + row + (fork ? 8 : 0)] !== detail.path) continue;
+      const peer = paths[base + row + (fork ? 0 : 8)] & 15;
+      sibling ??= peer;
+      if (peer !== sibling) { sibling = 0; break; }
+    }
+    if (sibling) {
+      const main = roles.pop();
+      roles.push(fork ? name(sibling) + ' + ' + main : main + ' + ' + name(sibling));
+      return copies + ' arms · ' + roles.join(' → ') + ' (fork)';
+    }
+  }
+  // A repeated thorn need not imply that its supporting tissues match.
+  const pattern = roles.length ? roles.join(' → ') : 'Thorn at link ' + row;
+  return copies + ' arms · ' + pattern + (fork ? ' (fork)' : '');
 }
 
 export function inspectArms(body) {
   let total = 0, arms = 0, seen = 0, reflected = false;
+  const instructions = [];
   for (const p of body.blueprintPoints) {
     const site = p.frameSite;
     if (!site || !frameSite(site)) continue;
     const bit = 1 << (Math.abs(site) >> 4);
     if (!(seen & bit)) arms++;
     seen |= bit;
+    if (p.organRepeat) {
+      const row = Math.abs(site) & 15;
+      instructions[row] = (instructions[row] ?? 0) + 1;
+    }
     if (site < 0) reflected = true;
     total++;
   }
   if (!total) return;
   const detail = { total, arms, reflected, surviving: 0, linked: 0 };
+  const repeated = instructions.filter(count => count >= 2);
+  if (repeated.length) {
+    detail.instructions = repeated.length;
+    detail.shared = repeated.reduce((n, count) => n + count);
+  }
   measure(body, detail);
   return detail;
 }
 
-export function armCaption(detail, alive) {
+export function armCaption(detail, alive, body) {
   if (!detail) return '';
   const { total, arms, reflected, surviving, linked } = detail;
   if (![total, arms, surviving, linked].every(n => Number.isSafeInteger(n) && n >= 0) ||
       !arms || arms > 8 || arms > total || surviving > total || linked > arms || 2 * linked > surviving) return '';
+  const { instructions, shared } = detail;
+  const inherited = Number.isSafeInteger(instructions) && Number.isSafeInteger(shared) &&
+    instructions > 0 && shared >= 2 * instructions && shared <= total
+    ? '<small>' + (instructions === 1 ? 'One shared gene sets' : instructions + ' shared genes set') +
+      ' tissue types at ' + shared + ' of ' + total + ' arm sites</small>' : '';
   const title = arms === 1 ? 'One arm in the plan' :
     (reflected ? 'Mirror pattern' : 'Rotational pattern') + ' · ' + arms + ' arms in the plan';
-  return `<div class="branch-measure"><strong>${title}</strong>
-    <small>${alive ? 'Now' : 'Last seen'} · ${surviving} of ${total} original arm cells · ${linked} ${linked === 1 ? 'arm' : 'arms'} with both inner links</small></div>`;
+  const pattern = body && linked >= 2 ? repeatedArmLabel(body) : '';
+  const thorns = body && linked >= 2 ? repeatedArmLabel(body, 'thornArms') : '';
+  return `<div class="branch-measure"><strong>${title}</strong>${inherited}
+    <small>${alive ? 'Now' : 'Last seen'} · ${surviving} of ${total} original arm cells · ${linked} ${linked === 1 ? 'arm' : 'arms'} with both inner links</small>
+    ${pattern ? '<small>' + pattern + '</small>' : ''}${pattern.startsWith(thorns) ? '' : '<small>' + thorns + '</small>'}</div>`;
 }

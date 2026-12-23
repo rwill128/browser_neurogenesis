@@ -1,3 +1,4 @@
+import { rowOf } from './organPattern.mjs';
 // A repeated section can divide at conception. Each participating ray
 // uses its own material and direction. No world axis or organ preference.
 import { branchGenes, extendSegment } from './branches.mjs';
@@ -51,6 +52,9 @@ export function varyFrameBuds(body, config, chance, draw) {
     daughter.radius = donor.radius*Math.sqrt(fraction);
     daughter.mass = donor.mass*fraction;
     daughter.frameSite = dest;
+    // A fragment of an older row may still occupy this address on other arms.
+    if (donor.organRepeat && !points.some(p => p.organRepeat && rowOf(p) === rowOf(daughter)))
+      daughter.organRepeat = true;
     daughter.frameBud = true;
     daughter.relX = tip.x;
     daughter.relY = tip.y;

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { frameSite, FRAME_RULES } from '../../sim-server/public/full-sim/js/engine/embryonicStroke.mjs';
 import { createBasin, nodeNames } from '../../sim-server/public/observatory/world.mjs';
-import { armRank, armSite, inspectArms, armCaption } from '../../sim-server/public/observatory/frameArms.mjs';
+import { armRank, armSite, inspectArms, armCaption, repeatedArmLabel } from '../../sim-server/public/observatory/frameArms.mjs';
 import { bodyComparison } from '../../sim-server/public/observatory/development.mjs';
 import { frameBits, readFrameSite, readImpact, validCellFlags } from '../../sim-server/public/observatory/impactView.mjs';
 import { filters, observeLife } from '../../sim-server/public/observatory/activity.mjs';
@@ -51,6 +51,109 @@ test('reflection and twofold rotation follow inherited tissue through reindexing
   b.massPoints.pop();
   assert.equal(inspectArms(b).linked, 0);
   assert.equal(inspectArms(b).surviving, 4);
+});
+
+function thornArms(id, mirrored = true) {
+  const b = twoArms(id, mirrored);
+  for (const [i,p] of b.massPoints.entries()) {
+    p.nodeType = i % 2 ? 6 : 0;
+    p.thorn = true; // Latent in the eyes and expressed at the tips.
+  }
+  return b;
+}
+
+test('matching arms compare live tissue in order and distinguish fangs from expressed thorns', () => {
+  const b = thornArms(4);
+  const [, eye, tip] = b.massPoints;
+  b.massPoints.reverse();
+  assert.equal(repeatedArmLabel(b), '2 arms · Eye → Thorn');
+  assert.match(armCaption(inspectArms(b), true, b), /2 arms · Eye → Thorn/);
+  assert.equal(repeatedArmLabel(b, 'thornArms'), '2 arms · Eye → Thorn');
+  tip.thorn = false;
+  assert.equal(armRank(b, 'matchingArms'), 0);
+  assert.equal(armRank(b, 'thornArms'), 0);
+  // Two thorns in different positions do not qualify.
+  eye.nodeType = 0;
+  assert.equal(armRank(b, 'thornArms'), 0);
+  tip.thorn = true;
+  assert.equal(armRank(b, 'matchingArms'), 0);
+  assert.ok(armRank(b, 'thornArms') > 0);
+  assert.match(armCaption(inspectArms(b), true, b), /2 arms · Thorn at link 2/);
+  tip.detached = true;
+  assert.equal(armRank(b, 'thornArms'), 0);
+  tip.detached = false;
+  eye.nodeType = 6;
+  b.springs.pop();
+  assert.equal(armRank(b, 'matchingArms'), 0);
+  assert.equal(armRank(b, 'thornArms'), 0);
+});
+
+test('a fork matches only another fork connected to the corresponding support', () => {
+  const b = thornArms(5);
+  for (const [i,site] of [[2,27],[4,-43]]) {
+    const support = b.massPoints[i], policyOrigin = 'locus/fork/' + i;
+    support.nodeType = 5;
+    const p = { nodeType: 0, thorn: true, policyOrigin };
+    b.blueprintPoints.push({frameSite:site, policyLocus:policyOrigin});
+    b.massPoints.push(p);
+    b.springs.push({ p1:support, p2:p });
+  }
+  assert.equal(repeatedArmLabel(b), '2 arms · Eye → Swimmer → Thorn (fork)');
+  assert.equal(repeatedArmLabel(b, 'thornArms'), '2 arms · Eye → Swimmer → Thorn (fork)');
+  b.springs.at(-1).p1 = b.massPoints[2]; // A brace from the opposite arm is insufficient.
+  assert.equal(repeatedArmLabel(b), '2 arms · Eye → Swimmer');
+  assert.equal(armRank(b, 'thornArms'), 0);
+  b.springs.at(-1).p1 = b.massPoints[4];
+  b.blueprintPoints.at(-1).frameSite = -35;
+  assert.equal(armRank(b, 'thornArms'), 0);
+});
+
+test('rank intact high-order repeats first and combine with pose filters in either order', () => {
+  const star = thornArms(50, false);
+  for (let ray = 3; ray <= 8; ray++) {
+    let parent = star.massPoints[0];
+    const angle = (ray - 1) * Math.PI / 4;
+    for (let row = 1; row <= 2; row++) {
+      const frameSite = ray * 16 + row, policyOrigin = 'locus/' + frameSite;
+      const pos = { x: row * 5 * Math.cos(angle), y: row * 5 * Math.sin(angle) };
+      const p = { nodeType: row === 1 ? 6 : 0, thorn: true, pos, policyOrigin };
+      star.blueprintPoints.push({ frameSite, policyLocus: policyOrigin });
+      star.massPoints.push(p);
+      star.springs.push({ p1:parent, p2:p });
+      parent = p;
+    }
+  }
+  const world = { population: [thornArms(1), thornArms(2, false), star] };
+  assert.equal(repeatedArmLabel(star), '8 arms · Eye → Thorn');
+  for (const key of ['matchingArms', 'thornArms']) {
+    assert.equal(observeLife(world, key).body, star);
+    assert.equal(observeLife(world, key, null, 50, true).body.id, 1);
+    for (const [k,extra] of [[key,'radialArms'],['radialArms',key]]) {
+      const match = observeLife(world, k, null, null, false, extra);
+      assert.equal(match.count, 2);
+      assert.equal(match.body, star);
+    }
+    assert.equal(observeLife(world, 'mirroredArms', null, null, false, key).body.id, 1);
+  }
+});
+
+for (const rules of [181, 182]) test('R' + rules + ' repeated tissues and weapons agree in live, pooled and lazy views', async (t) => {
+  const w = await createBasin({ gpu:false, seed:1321, habitat:'tidelands', scale:4, rules, controller:'adaptive' });
+  t.after(() => w.dispose());
+  const { packet } = packView(w, 0);
+  const live = unpackView(packet);
+  const recording = unpackRecording(structuredClone(packet));
+  for (const key of ['matchingArms', 'thornArms']) {
+    const expected = observeLife(w, key);
+    assert.ok(expected.count > 0);
+    for (const view of [live, recording]) {
+      const actual = observeLife(view, key);
+      assert.equal(actual.count, expected.count);
+      assert.equal(actual.body.id, expected.body.id);
+      assert.equal(repeatedArmLabel(actual.body, key), repeatedArmLabel(expected.body, key));
+    }
+  }
+  assert.ok(recording.population.every(body => !body.shape));
 });
 
 test('rank the current pose, hold a choice and cycle with an ID tie-break and regional limit', () => {
@@ -165,4 +268,19 @@ test('a second condition preserves arm ordering, location, ID cycling and the li
   assert.equal(observeLife(world, 'mirroredArms', null, null, false, 'radialArms').count, 0);
   population[0].massPoints[3].detached = true;
   assert.equal(observeLife(world, 'mirroredArms', 0, null, false, 'viaSeed').body.id, 5);
+});
+
+test('the same two tissues on every fork are both visible in either finder', () => {
+  const b = thornArms(6);
+  for (const [i,site] of [[1,26],[3,-42]]) {
+    const policyOrigin = 'locus/fork/' + i;
+    const p = { nodeType: 0, thorn: false, policyOrigin };
+    b.blueprintPoints.push({frameSite:site, policyLocus:policyOrigin});
+    b.massPoints.push(p);
+    b.springs.push({ p1:b.massPoints[i], p2:p });
+  }
+  for (const filter of ['thornArms','matchingArms'])
+    assert.equal(repeatedArmLabel(b,filter), '2 arms · Eye → Thorn + Fang (fork)');
+  b.massPoints.at(-1).nodeType = 1;
+  assert.equal(repeatedArmLabel(b), '2 arms · Eye → Thorn');
 });

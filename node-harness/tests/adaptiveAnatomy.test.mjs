@@ -9,14 +9,14 @@ import { withRandomSource } from '../../sim-server/public/full-sim/js/engine/ran
 
 const neural = p => p.nodeType === N.NEURON;
 const count = b => b.massPoints.filter(neural).length;
-async function basin(t, controller = 'adaptive') {
-  const w = await createBasin({ seed: 1321, habitat: 'archipelago', scale: 4, gpu: false, controller });
+async function basin(t, controller = 'adaptive', rules) {
+  const w = await createBasin({ seed: 1321, habitat: 'archipelago', scale: 4, gpu: false, controller, rules });
   t.after(() => w.dispose());
   return w;
 }
 
-test('adaptive stocking permits zero, one and multiple neurons while older starts retain their one neuron', async t => {
-  const w = await basin(t);
+for (const rules of [181, 182]) test(`R${rules} adaptive starters can have zero, one or multiple neurons`, async t => {
+  const w = await basin(t, 'adaptive', rules);
   const counts = w.population.map(count);
   assert.ok(counts.includes(0) && counts.includes(1) && counts.some(n => n > 1));
   assert.ok(w.population.some(activeModulation));
@@ -26,11 +26,19 @@ test('adaptive stocking permits zero, one and multiple neurons while older start
     assert.deepEqual(b.blueprintPoints.map(neural), b.massPoints.map(neural));
     assert.ok(b.blueprintPoints.every(p => !!p.neuronDataBlueprint === neural(p)));
     assert.ok(b.massPoints.every(p => !!p.neuronData === neural(p)));
-    assert.ok(b.numEyeNodes && (b.numSwimmerNodes || b.numJetNodes));
+    for (const [type, n] of [[N.EYE, b.numEyeNodes], [N.SWIMMER, b.numSwimmerNodes], [N.JET, b.numJetNodes]])
+      assert.equal(n, b.massPoints.filter(p => p.nodeType === type).length);
+    // A repeated row can occupy every slot available for eyes or motors.
+    if (rules === 181 || !b.blueprintPoints.some(p => p.organRepeat))
+      assert.ok(b.numEyeNodes && (b.numSwimmerNodes || b.numJetNodes));
+  }
+  if (rules === 182) {
+    assert.ok(w.population.some(b => !b.numEyeNodes && (b.numSwimmerNodes || b.numJetNodes)));
+    assert.ok(w.population.some(b => b.numEyeNodes && !b.numSwimmerNodes && !b.numJetNodes));
   }
   // Changing the controller for one world must not leak into another.
   for (const mode of ['neural', 'genetic']) {
-    const original = await basin(t, mode);
+    const original = await basin(t, mode, rules);
     assert.ok(original.population.every(b => count(b) === 1));
   }
 });

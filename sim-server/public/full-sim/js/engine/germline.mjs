@@ -1,3 +1,4 @@
+import { expressOrgan, rowOf } from './organPattern.mjs';
 import { EyeTargetType, NodeType } from '../classes/constants.js';
 
 // Unbiased integer mutation. Even a perturbation smaller than one tick has
@@ -17,7 +18,15 @@ export function varyOrganGenes(body, config, random = Math.random) {
   const grip = rate * config.GRABBER_GENE_MUTATION_CHANCE;
   const targeting = rate * config.EYE_TARGET_TYPE_MUTATION_CHANCE;
   const resize = rate * config.MUTATION_CHANCE_BOOL;
+  const repeated = [];
   for (const p of body.blueprintPoints) {
+    if (p.organRepeat) {
+      const source = repeated[rowOf(p)] ??= p;
+      if (source !== p) {
+        expressOrgan(p, source);
+        continue;
+      }
+    }
     if (random() < grip) {
       p.canBeGrabber = !p.canBeGrabber;
       body._bumpMutationStat('gripCapability');

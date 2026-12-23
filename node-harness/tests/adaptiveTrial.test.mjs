@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { activeModulation } from '../../sim-server/public/full-sim/js/classes/modulation.mjs';
 import { TRIAL } from '../../sim-server/public/full-sim/js/classes/trialControl.mjs';
 import { saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { pairedTrial, runArm } from '../../sim-server/public/observatory/pairedTrial.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
-async function start(t, controller = 'adaptive') {
-  const w = await createBasin({ gpu:false, scale:1, habitat:'archipelago', seed:1321, controller });
+async function start(t, controller = 'adaptive', options = {}) {
+  const w = await createBasin({ gpu:false, scale:1, habitat:'archipelago', seed:1321, controller, ...options });
   t.after(() => w.dispose());
   while (w.tick < 12) w.step();
   return w;
@@ -30,9 +31,12 @@ test('freezing holds only the selected animal’s learned weights while memory a
   assert.ok(brain.updates > before.updates);
 });
 
-test('silencing fresh corrections preserves the brain, its costs, learning and inherited propulsion', async t => {
-  const w = await start(t);
-  const b = w.population.find(activeModulation);
+for (const rules of [181, 182]) test(`R${rules} silencing preserves brain costs, learning and inherited propulsion`, async t => {
+  // None of the active brains in the old small fixture have motors under R182.
+  const w = await start(t, 'adaptive', rules === 181 ? { rules } : { rules, scale:2, seed:42 });
+  const b = w.population.find(b => activeModulation(b) && (b.numJetNodes || b.numSwimmerNodes) &&
+    (rules === 181 || b.blueprintPoints.some(p => p.organRepeat && (p.nodeType === N.JET || p.nodeType === N.SWIMMER))));
+  assert.ok(b, 'expected an active adaptive animal with a jet or swimmer');
   const before = structuredClone(b.modulation);
   const neuronCost = b.energyCostFromNeuronNodes;
   const arm = await runArm(w, b.id, 40, 'silence');

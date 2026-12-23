@@ -24,7 +24,7 @@ import { MOUNT_RULES, seedMounts } from '../full-sim/js/engine/mountGene.mjs';
 import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
 import { CLOSING_REACH_RULES, seedClosingReach } from '../full-sim/js/engine/closingReach.mjs';
 import { finishGrowthSupports } from '../full-sim/js/engine/tipSupport.mjs';
-import { nodeNames } from './tissues.mjs';
+import { nodeNames, repeatedChanges } from './tissues.mjs';
 export { nodeNames } from './tissues.mjs';
 import { pigment, formColorIndex } from './pigment.mjs';
 import { REMNANT_RULES } from './remnantView.mjs';
@@ -223,12 +223,19 @@ export function compareTraits(parent, child) {
   const before = new Int32Array(nodeNames.length);
   for (const p of a) before[p.nodeType]--;
   for (const p of b) before[p.nodeType]++;
+  // Keep the historical cell-mix counter. Name a shared change once,
+  // including transitions between a thorn and a fang of the same type.
+  const anatomyChanged = changes.length > 0 || before.some(n => n !== 0);
+  if (b.some(p => p.organRepeat)) {
+    for (const { copies, oldRole, newRole, from, to } of repeatedChanges(parent, child)) {
+      changes.push(oldRole + ' → ' + newRole + ' on ' + copies + ' arms');
+      before[from] += copies;
+      before[to] -= copies;
+    }
+  }
   before.forEach((n, i) => {
     if (n) changes.push((n > 0 ? 'Gained ' : 'Lost ') + nodeNames[i].toLowerCase());
   });
-  // The historical changed counter measures cell mixes. Report shape
-  // separately so a brace can move without becoming a new organ type.
-  const anatomyChanged = changes.length > 0;
   if (ray) changes.unshift('Gained a radial arm · ' + ray.from + ' → ' + ray.to);
   if (buds) changes.unshift((buds.fork ? 'Side branches added to ' : 'Tips extended on ') + buds.copies + ' arms');
   if (child.planChange?.scale) changes.push('Frame resized');

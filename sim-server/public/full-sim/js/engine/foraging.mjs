@@ -1,3 +1,4 @@
+import { expressOrgan, rowOf } from './organPattern.mjs';
 import { NodeType } from '../classes/constants.js';
 
 /**
@@ -43,6 +44,11 @@ export function varyAnatomy(body, rate, allowLeaves = false) {
     const types = Object.values(NodeType).filter((type) => type !== p.nodeType);
     p.nodeType = types[Math.floor(Math.random() * types.length)];
     p.neuronDataBlueprint = p.nodeType === NodeType.NEURON ? { hiddenLayerSize: 8 } : null;
+    if (p.organRepeat) {
+      for (const other of points) {
+        if (other !== p && other.organRepeat && rowOf(other) === rowOf(p)) expressOrgan(other, p);
+      }
+    }
     body._bumpMutationStat('functionalChange');
   }
   if (points.length <= 3 || Math.random() >= rate * 0.18) return;

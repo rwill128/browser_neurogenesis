@@ -108,6 +108,8 @@ export const filterGroups = [
   ['Body plan', [
     ['mirroredArms', 'Mirrored arms'],
     ['radialArms', 'Radial arms'],
+    ['matchingArms', 'Matching arm tissues'],
+    ['thornArms', 'Repeated thorns'],
     ['duplicatedArm', 'Arm duplicated at birth'],
     ['extraRay', 'Gained a radial arm'],
     ['armBuds', 'Arm cells divided at birth'],
@@ -456,12 +458,11 @@ function rankOf(world, body, key) {
 export function observeLife(world, filter = 'all', region = null, current = null, advance = false, also = 'all') {
   // Apply the cheaper filters before reading a recorded mesh. Either
   // selector can request pose ranking. No second population scan.
-  const rankedArm = k => k === 'mirroredArms' || k === 'radialArms';
-  if (also === 'pastLifespan' || (filter !== 'pastLifespan' && !rankedArm(filter) && rankedArm(also)))
-    [filter, also] = [also, filter];
-  const ranked = filter === 'pastLifespan' || rankedArm(filter);
-  const bothPoses = rankedArm(filter) && rankedArm(also) && also !== filter;
-  const requirePose = filter === 'pastLifespan' && rankedArm(also);
+  const priority = k => k === 'pastLifespan' ? 4 : k === 'thornArms' ? 3 : k === 'matchingArms' ? 2 :
+    k === 'mirroredArms' || k === 'radialArms' ? 1 : 0;
+  if (priority(also) > priority(filter)) [filter, also] = [also, filter];
+  const ranked = priority(filter) > 0;
+  const requirePose = priority(also) > 0 && also !== filter;
   const mask = (arrivalMask.get(filter) ?? 0) | (arrivalMask.get(also) ?? 0);
   const primary = !ranked && filter !== 'all' && !arrivalMask.has(filter);
   const extra = !requirePose && also !== 'all' && also !== filter && !arrivalMask.has(also);
@@ -560,7 +561,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     }
     if (b.reefGrips) grips++;
     if (region != null && b.observation.regionId !== region) continue;
-    if (bothPoses || (mask && (arrivalOf(world, b) & mask) !== mask)) continue;
+    if (mask && (arrivalOf(world, b) & mask) !== mask) continue;
     if (extra && !check(b, flags, also, modulation)) continue;
     const rank = ranked ? (b === pivot ? target : rankOf(world, b, filter)) : 0;
     if (ranked ? !rank : primary && !check(b, flags, filter, modulation)) continue;

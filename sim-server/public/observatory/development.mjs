@@ -542,7 +542,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
     ${tips.buttons}
     ${grips?.html ?? ''}
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
-    ${order}${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive)}${measure}${notes}${angle}
+    ${order}${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive, body)}${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
       <span>Trace hinge</span></button>` : ''}

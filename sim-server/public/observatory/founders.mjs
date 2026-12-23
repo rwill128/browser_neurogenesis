@@ -1,5 +1,8 @@
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
+import { symmetricFrame } from '../full-sim/js/engine/symmetricFrame.mjs';
+import { ORGAN_PATTERN_RULES, expressOrgan, rowOf } from '../full-sim/js/engine/organPattern.mjs';
+import { seedWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
 import config from '../full-sim/js/config.js';
 import { canAttach } from '../full-sim/js/engine/inheritedGeometry.mjs';
 import {
@@ -95,6 +98,45 @@ function repeatedTissues(sites, roles, rng) {
   return tissue;
 }
 
+// A row represents one organ choice, regardless of how many arms execute it.
+// Reserve one row for intake. Independent axial cells and both prongs of a
+// fork can have different jobs. Occasionally a single site starts released.
+function patternedTissues(sites, first, organs, rng, pick) {
+  const rows = [...new Set(sites.filter(Boolean).map(s => Math.abs(s) & 15))];
+  const end = Math.max(...rows.map(r => r & 7));
+  const tips = rows.filter(r => (r & 7) === end);
+  const intake = pick(rng() < .75 ? rows.filter(r => !tips.includes(r)) : rows);
+  const release = rng() < .17 ? pick(sites.filter(Boolean)) : null;
+  const genes = [];
+  return sites.map((site, i) => {
+    if (!site) return {
+      mass: .38 + rng() * .32, bending: .55 + rng() * .44, nodeType: i ? pick(organs) : first,
+    };
+    const row = Math.abs(site) & 15;
+    if (!genes[row]) {
+      const nodeType = row === intake ? pick([N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER])
+        : tips.includes(row) ? pick([...organs, N.PREDATOR, N.PREDATOR, N.PREDATOR])
+        : pick(organs);
+      genes[row] = { nodeType, mass: .38 + rng() * .32, bending: .6 + rng() * .39, organRepeat: true };
+    }
+    return site === release ? { ...genes[row], organRepeat: false, nodeType: pick(organs) } : genes[row];
+  });
+}
+
+function expressRows(body, rng) {
+  seedWeapons(body, config.EXPLORATION_SEED);
+  const source = [];
+  for (const p of body.blueprintPoints) {
+    if (!p.organRepeat) continue;
+    const row = rowOf(p);
+    if (source[row]) expressOrgan(p, source[row]);
+    else {
+      source[row] = p;
+      if (p.nodeType === N.PREDATOR) p.thorn = rng() < .5;
+    }
+  }
+}
+
 export class Founder extends SoftBody {
   createShape(x, y) {
     const rand = Math.random;
@@ -104,7 +146,12 @@ export class Founder extends SoftBody {
       size = 4.7 + rand() * 2.8;
     const count = 7 + Math.floor(rand() * 6);
     let mesh;
-    if (config.EVOLUTION_RULES >= FRAME_RULES && rand() < 0.64) {
+    const patterns = config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES;
+    if (patterns && rand() < .78) {
+      for (let trial = 0; trial < 5 && !mesh; trial++) mesh = symmetricFrame(count, rand, canAttach);
+    }
+    const patterned = !!mesh;
+    if (!mesh && config.EVOLUTION_RULES >= FRAME_RULES && rand() < (patterns ? .22 : .64)) {
       for (let trial = 0; trial < 5 && !mesh; trial++) mesh = frameStroke(count, rand, canAttach);
     }
     mesh ??= scaffold(count, rand);
@@ -115,10 +162,9 @@ export class Founder extends SoftBody {
     const { points, edges } = mesh;
     const cx = points.reduce((s, p) => s + p[0], 0) / points.length,
       cy = points.reduce((s, p) => s + p[1], 0) / points.length;
-    // Independent distributions. Each founder can sense and spend energy
-    // on at least one actuator. No prescribed sensory-to-motor wiring.
+    // Independent distributions. No prescribed sensory-to-motor wiring.
     const uptake = [N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER, N.PREDATOR];
-    const primary = pick(uptake);
+    const primary = patterned ? null : pick(uptake);
     const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET, N.EYE, ...uptake];
     // Adaptive bodies have no reserved neural site. Neurons draw with
     // the same weight as emitters in the spare tissue pool, including
@@ -126,11 +172,12 @@ export class Founder extends SoftBody {
     // original single neuron and consume no extra random draws.
     if (config.ADAPTIVE_RHYTHMS) organs.push(N.NEURON, N.NEURON);
     const first = config.ADAPTIVE_RHYTHMS ? pick(organs) : N.NEURON;
-    const roles = [first, N.EYE, pick([N.SWIMMER, N.JET]), primary, rand() < 0.7 ? primary : pick(uptake)];
-    while (roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
+    const roles = patterned ? null : [first, N.EYE, pick([N.SWIMMER, N.JET]), primary, rand() < 0.7 ? primary : pick(uptake)];
+    while (roles && roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
     const sites = mesh.sites;
-    const tissues = sites ? repeatedTissues(sites, roles, rand) : null;
+    const tissues = patterned ? patternedTissues(sites, first, organs, rand, pick)
+      : sites ? repeatedTissues(sites, roles, rand) : null;
     for (const [i, [u, v]] of points.entries()) {
       const address = sites?.[i];
       const nodeType = tissues ? tissues[i].nodeType : roles.splice(Math.floor(rand() * roles.length), 1)[0];
@@ -143,6 +190,7 @@ export class Founder extends SoftBody {
               radius: size * mesh.cells[i].radius,
               mass: tissues[i].mass,
               bending: tissues[i].bending,
+              ...(tissues[i].organRepeat ? { organRepeat: true } : {}),
               ...(address === undefined ? {} : { frameSite: address }),
             }
           : {
@@ -158,6 +206,7 @@ export class Founder extends SoftBody {
         eyeTargetType: rand() < 0.5 ? Eye.PARTICLE : Eye.FOREIGN_BODY_POINT,
       });
     }
+    if (patterned) expressRows(this, rand);
     // Give the founding pool variation in the same contractility that
     // descendants can gain or lose. The draw knows neither birthplace
     // nor grip placement. Repeated arms share their link material.

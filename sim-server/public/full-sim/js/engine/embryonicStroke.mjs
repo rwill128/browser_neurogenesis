@@ -1,3 +1,5 @@
+import { validPattern } from './organPattern.mjs';
+
 // A short path in material coordinates. The same construction is used at
 // conception and by a growth site on the moving outline.
 export function strokePath(start, bearing, hand, g) {
@@ -247,6 +249,7 @@ function validRay(body, rules, note) {
 // are meaningful. Duplicate addresses or a reversed hand midway down a
 // single ray are not. Check inherited points, independent of the live mesh.
 export function validFrame(body, rules) {
+  if (!validPattern(body.blueprintPoints ?? [], rules)) return false;
   const addedRay = body.planChange?.ray;
   if (addedRay !== undefined && !validRay(body, rules, addedRay)) return false;
   const duplication = body.planChange?.duplication;

@@ -650,6 +650,7 @@ small,
   flex: none;
   overflow: visible;
 }
+.specimen .mini.tissues { width: 56px; height: 56px; }
 .barbox {
   flex: 1;
   min-width: 0;

@@ -56,8 +56,10 @@ import { motorPanel, motionPanel } from './motorView.mjs';
 import { fieldPanel } from './fieldView.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife, pastLifespan } from './activity.mjs';
+import { repeatedArmLabel } from './frameArms.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { formColor } from './pigment.mjs';
+import { pointColor } from './tissues.mjs';
 import { branchName, nodeNames, habitats } from './world.mjs';
 import { icon } from './icons.mjs';
 import { arrivalLabel, arrivalMask } from './bankArrivals.mjs';
@@ -133,20 +135,21 @@ function retentionPanel(rates, initial) {
 }
 
 /** Miniature portraits use live geometry rather than a library of animal icons. */
-function portrait(body) {
+function portrait(body, tissues = false) {
   const { minX, minY, width, height } = body.getBoundingBox();
   const size = Math.max(width, height, 1) * 1.24;
-  const color = formColor(body);
+  const color = tissues ? '#7794aa' : formColor(body);
   const links = body.springs
     .map(({ p1: a, p2: b }) => 'M' + a.pos.x + ',' + a.pos.y + 'L' + b.pos.x + ',' + b.pos.y)
     .join('');
   const nodes = body.massPoints
-    .map(
-      ({ pos: { x, y }, radius: r }) =>
-        `<circle cx="${x}" cy="${y}" r="${r * 1.06}" stroke="${color}" stroke-width=".5" fill="#152532"/><circle cx="${x}" cy="${y}" r="${r * 0.65}" fill="${color}"/>`,
-    )
+    .map(p => {
+      const { pos: { x, y }, radius: r } = p;
+      const fill = tissues ? pointColor(p) : color;
+      return `<circle cx="${x}" cy="${y}" r="${r * 1.06}" stroke="${fill}" stroke-width=".5" fill="#152532"/><circle cx="${x}" cy="${y}" r="${r * (tissues ? .9 : .65)}" fill="${fill}"/>`;
+    })
     .join('');
-  return `<svg class="mini" aria-hidden="true" viewBox="${minX + (width - size) / 2} ${minY + (height - size) / 2} ${size} ${size}"><path fill="none" stroke="${color}" stroke-width=".94" d="${links}"/>${nodes}</svg>`;
+  return `<svg class="mini${tissues ? ' tissues' : ''}" aria-hidden="true" viewBox="${minX + (width - size) / 2} ${minY + (height - size) / 2} ${size} ${size}"><path fill="none" stroke="${color}" stroke-width=".94" d="${links}"/>${nodes}</svg>`;
 }
 
 function historyChart(w) {
@@ -231,7 +234,9 @@ export function overview(w, view, advance = false) {
     '. Banks follow the starting resource map. The region filter uses current location.';
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
-  const hint = includes('mountedStroke') ? 'The stroke is enabled and every copy has a matching joint. Its age window may be closed. Growth still needs space and energy.'
+  const hint = includes('thornArms') ? 'At least two living arms carry thorns at the same position. Read outward from the center. The supports can differ.'
+    : includes('matchingArms') ? 'At least two living arms have the same first two tissues, reading outward from the central cell.'
+    : includes('mountedStroke') ? 'The stroke is enabled and every copy has a matching joint. Its age window may be closed. Growth still needs space and energy.'
     : includes('birthTurn') ? 'A parent gave birth in the last 60 ticks and energy is still flowing the other way. Follow it to see up to two partners. A dotted rim marks the newborn.'
     : includes('claspLinked') ? 'Two suppliers also transfer energy between them this tick. Choose Between partners in Living grips to watch their connection.'
     : includes('growthReturn') ? 'The final growth instruction points back to an earlier site. This organism may never reach that step.'
@@ -264,12 +269,15 @@ export function overview(w, view, advance = false) {
     const branch = findBranch && extendedBranch(body);
     const past = includes('pastLifespan') && pastLifespan(body);
     const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
-    sample.innerHTML = `${portrait(body)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}
+    const pattern = includes('thornArms') ? repeatedArmLabel(body, 'thornArms') :
+      includes('matchingArms') && repeatedArmLabel(body);
+    sample.innerHTML = `${portrait(body, !!pattern)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}
       <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small>
       ${group ? '<small class="branch-label">'+(filter==='childOfGrip'?'Parents #'+group.a+' &amp; #'+group.b:
         'With #'+(group.a===body.id?group.b:group.a)+' · '+quantity(group.young.length,'living child','living children'))+'</small>' : ''}
       ${crossing ? '<small class="branch-label">' + arrivalLabel(w, body) + '</small>' : ''}
       ${origin != null ? '<small class="branch-label">Arm copied in #' + origin + '</small>' : ''}
+      ${pattern ? '<small class="branch-label">' + pattern + '</small>' : ''}
       ${past ? '<small class="branch-label">' + quantity(past, 'cell') + ' past the original limit</small>' : ''}
       ${branch ? '<small class="branch-label">' + branchLabel(branch) + '</small>' : ''}</div>${icon('right')}`;
   } else delete sample.dataset.body;

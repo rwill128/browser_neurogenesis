@@ -2215,6 +2215,8 @@ export function mountViewer(source) {
         ['shellBreach', next.rules >= SURFACE_RULES],
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
+        ['matchingArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
+        ['thornArms', next.rules >= WEAPON_RULES && (next.hasFrameArms ?? next.rules >= FRAME_RULES)],
         ['duplicatedArm', next.hasDuplications ?? next.rules >= DUPLICATION_RULES],
         ['extraRay', next.hasExtraRay ?? next.rules >= RAY_RULES],
         ['armBuds', next.hasArmBuds ?? next.rules >= BUD_RULES],

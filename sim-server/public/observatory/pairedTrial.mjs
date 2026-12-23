@@ -30,8 +30,10 @@ function adaptiveTrial(mode, body) {
 function meter(b) {
   const movement = motionCharge(b);
   return {
-    // The particle observer never sees sap taken straight from a leaf.
+    // Loose intake includes food swallowed from a filter. Only direct
+    // bites have a particle to observe at the time of payment.
     loose:Math.max(0,looseIntake(b)),
+    filtered:b.filterWeb?.meals ?? 0,
     nectar:b.nectarEaten??0,
     seeds:b.observation.seedIntake ?? 0, prey:b.energyGainedFromPredation, light:b.energyGainedFromPhotosynthesis,
     movement, upkeep:b.energyCostFromBaseNodes+b.energyCostFromNeuronNodes+b.energyCostFromEyeNodes+
@@ -315,7 +317,8 @@ export async function runArm(w,id,ticks,mode,report=()=>{},capture=true,{bearing
     delete grid.observeRecoil;
     if (grid.observeLoad===seeStrike) delete grid.observeLoad;
   }
-  if (Math.abs(frames.at(-1).loose-eaten)>1e-7*Math.max(1,eaten))
+  const {loose,filtered}=frames.at(-1);
+  if (Math.abs(loose-filtered-eaten)>1e-7*Math.max(1,eaten))
     throw new Error('Particle transfers did not match the energy record.');
   const pursuit=watch?.summary();
   if (match && 'target' in match && !!match.target!==!!pursuit)

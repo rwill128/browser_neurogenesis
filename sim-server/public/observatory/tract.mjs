@@ -1,3 +1,4 @@
+import { reconcileTract } from '../full-sim/js/engine/organPattern.mjs';
 import { RESPONSE_FIELDS } from '../full-sim/js/classes/membraneResponse.mjs';
 import { MovementType, NodeType } from '../full-sim/js/classes/constants.js';
 import { CLASP_FIELDS } from '../full-sim/js/classes/claspGenes.mjs';
@@ -105,5 +106,6 @@ export function copyTract(frame, donor, draw) {
       frontier.push(k);
     }
   }
+  reconcileTract(blueprintPoints, frame.blueprintPoints);
   return { blueprintPoints, loci };
 }

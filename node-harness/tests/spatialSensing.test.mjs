@@ -65,7 +65,9 @@ test('the indexed eye search matches an ordered full scan throughout live motion
     assert.deepEqual(eyes.map(stateOf), result);
     checks += eyes.length;
   };
-  for (let i = 0; i < 12; i++) w.step();
+  // Repeated organ plans can have no eyes at all. Exercise the same
+  // minimum number of comparisons even when fewer eyes were seeded.
+  for (let i = 0; i < 48 && (i < 12 || checks <= 500); i++) w.step();
   assert.ok(checks > 500);
   assert.equal(w.state.spatialGrid.stationaryFoodCellSize, 0);
 });

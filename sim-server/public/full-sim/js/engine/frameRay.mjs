@@ -65,6 +65,7 @@ export function divideRay(body, config, linked, pick) {
     copy.radius = p.radius;
     copy.frameRay = true;
     copy.frameSite = 16 * (n + 1) + (p.frameSite & 15);
+    if (p.organRepeat) copy.organRepeat = true;
     rotate(copy, hub, -half);
     images.set(i, next.length);
     next.push(copy);

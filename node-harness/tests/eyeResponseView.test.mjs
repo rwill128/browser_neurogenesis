@@ -50,7 +50,7 @@ test('Food and body eyes requires both living specializations even when neither 
   assert.equal(count(body, { ...body }), 0);
 });
 
-test('live, worker and recorded inspections preserve both eyes and a legacy frame restores shared sight', async t => {
+for (const rules of [181, 182]) test(`R${rules} eye targets survive worker transfer and recording`, async t => {
   const pane = {}, previous = globalThis.document;
   globalThis.document = { getElementById: id => id === 'details' ? pane : null };
   t.after(() => {
@@ -58,14 +58,24 @@ test('live, worker and recorded inspections preserve both eyes and a legacy fram
     else delete globalThis.document;
   });
   const options = { gpu: false, seed: 1321, controller: 'adaptive' };
-  const world = await createBasin(options);
+  // R182 includes a fork with one food eye and one body eye on each arm.
+  const world = await createBasin({ ...options, rules, ...(rules === 182 && { habitat: 'tidelands', scale: 2 }) });
   t.after(() => world.dispose());
   for (let i = 0; i < 8; i++) world.step();
   const mixed = world.population.filter(b =>
     new Set(b.massPoints.filter(p => !p.detached && p.nodeType === NodeType.EYE).map(p => p.eyeTargetType)).size > 1);
-  const animal = mixed.find(activeModulation);
+  const animal = mixed.find(b => activeModulation(b) && (rules === 181 ||
+    b.blueprintPoints.some(p => p.organRepeat && p.nodeType === NodeType.EYE)));
   assert.ok(animal);
   const expected = inspectEyeResponses(animal);
+  if (rules === 182) {
+    for (const target of ['food', 'body']) {
+      const eyes = expected.filter(row => row.target === target);
+      assert.ok(eyes.length >= 2);
+      assert.equal(new Set(eyes.map(row => row.index)).size, eyes.length);
+      assert.ok(new Set(eyes.map(row => row.drive)).size > 1);
+    }
+  }
   const live = unpackDisplay(packView(world, animal.id).packet);
   const dir = await mkdtemp(join(tmpdir(), 'ng-eye-view-'));
   const path = join(dir, 'eyes.ngv');

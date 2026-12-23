@@ -52,6 +52,31 @@ test('ordinary observation preserves every checkpoint byte and records real loos
   assert.deepEqual(end.pose,viewOfBody(control,other));
 });
 
+test('filtered meals count toward loose intake without inventing direct bites', async t => {
+  const w=await createBasin({rules:182, gpu:false, seed:42, scale:2, habitat:'tidelands', controller:'adaptive'});
+  t.after(()=>w.dispose());
+  advance(w,12);
+  const b=w.living.get(5);
+  const {frames}=await runArm(w,b.id,40,'silence');
+  let direct=0;
+  for (const f of frames) {
+    for (let i=2;i<f.paid.length;i+=3) direct+=f.paid[i];
+    assert.ok(Math.abs(f.loose-direct-f.filtered)<1e-8);
+  }
+  const end=frames.at(-1);
+  assert.ok(direct>0 && end.filtered>0);
+  assert.equal(end.filtered,b.filterWeb.meals);
+  assert.equal(end.loose,b.energyGainedFromEating);
+  // Starting again with cargo in the web must not count earlier meals.
+  const next=await runArm(w,b.id,3,'ordinary',undefined,false);
+  const last=next.frames.at(-1);
+  assert.equal(next.frames[0].filtered,0);
+  assert.equal(last.filtered,b.filterWeb.meals-end.filtered);
+  assert.ok(last.filtered>0 && Math.abs(last.loose-last.filtered)<1e-8);
+  assert.equal(last.receipts,0);
+  clean(w,b);
+});
+
 test('the first mixed training batch is shared, then only the subject stops changing coefficients', async t => {
   const w = await start(t,7), reference = await start(t,11);
   const b=w.living.get(9), peer=w.living.get(7), first=reference.living.get(9);

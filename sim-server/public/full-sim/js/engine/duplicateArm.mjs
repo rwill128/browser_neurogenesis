@@ -1,3 +1,4 @@
+import { ORGAN_PATTERN_RULES } from './organPattern.mjs';
 import { newOrganLocus } from '../classes/neuralInheritance.mjs';
 import { clearGeometry } from './inheritedGeometry.mjs';
 
@@ -79,6 +80,9 @@ function copyPath(body, config, hub, axis, path, copies) {
   // organ labels survive, so only the additions need new neural channels.
   next[hub].frameSite = 0;
   for (const [i, k] of path.entries()) next[k].frameSite = 17 + i;
+  if (config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES) {
+    for (const p of next) if (p.frameSite) p.organRepeat = true;
+  }
   body.blueprintPoints = next;
   body.blueprintSprings = edges;
   body.planChange = { duplication: { mirrored, copies, rows: path.length } };

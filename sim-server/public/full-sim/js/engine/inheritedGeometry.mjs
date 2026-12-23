@@ -266,7 +266,7 @@ export function varyGeometry(body, config, rng) {
       frameSite(siteB) &&
       row <= 7 &&
       Math.abs((Math.abs(siteA) & 15) - (Math.abs(siteB) & 15)) === 1 &&
-      rng() < 0.55
+      rng() < (body.blueprintPoints[a].organRepeat || body.blueprintPoints[b].organRepeat ? 0.9 : 0.55)
     ) {
       const copies = reshapeRepeat(body, row, stretch, bend, limit);
       if (copies) (body.planChange ??= {}).repeat = { row, copies, stretch, bend };

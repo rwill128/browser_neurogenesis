@@ -1,3 +1,4 @@
+import { rowOf } from '../engine/organPattern.mjs';
 import { mulberry32 } from '../engine/random.mjs';
 import { NodeType } from './constants.js';
 
@@ -19,7 +20,7 @@ export function setWeaponGenes(target, source, mirror = false) {
 }
 
 // Mirrored rows share chirality in their own local frame. A repeated row
-// starts with a common allele, but each locus can diverge independently.
+// starts with a common allele. Unlinked loci can diverge independently.
 export function seedWeapons(body, seed) {
   const draw = mulberry32(seed ^ 0x57454150 ^ Math.imul(body.id, 0x9e3779b1));
   const rows = [];
@@ -43,8 +44,15 @@ export function seedWeapons(body, seed) {
 export function mutateWeapons(body, rate, draw) {
   // Some inheritance probes request only the organism-wide traits.
   if (!(rate > 0) || !body.blueprintPoints?.length) return;
+  const repeated = [];
   for (let i = 0; i < body.blueprintPoints.length; i++) {
     const p = body.blueprintPoints[i];
+    const source = p.organRepeat && (repeated[rowOf(p)] ??= p);
+    if (source && source !== p) {
+      setWeaponGenes(p, source, (p.frameSite < 0) !== (source.frameSite < 0));
+      if (body.massPoints?.[i]) setWeaponGenes(body.massPoints[i], p);
+      continue;
+    }
     if (draw() < rate) {
       const delta = (2 * draw() - 1) * (draw() < .12 ? Math.PI : .4);
       let angle = p.fangAngle + delta;

@@ -419,6 +419,7 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
     const note=!other.changed ? 'No '+treatment[3]+' in this interval.' :
       full(other.changed)+' '+treatment[3]+'. <button type="button" id="trialFirst">First intervention at +'+full(other.first-r.start)+'</button>';
     const final=k=>r.arms[k].frames.at(-1);
+    const filtering=final(0).filtered>0 || final(1).filtered>0;
     const summary=rock?'Gripping a rock for '+full(final(0).gripped)+' ticks normally and '+full(final(1).gripped)+' with the motor blocked.':
       travel?'The body center traveled '+fmt(final(0).path,2)+' units normally and '+fmt(final(1).path,2)+' with the motor blocked.':
       Math.abs(offset)<.005?'Less than 0.01 difference in energy from '+foodName+'.':
@@ -643,20 +644,21 @@ export default function playTrial(root,r,signal,{N,icons,treatment,approach,moti
       ['Learning updates',f=>full(f.neural.updates)],['Offspring',f=>full(f.births)],
     ]:mouth?[
       ['Contacts here',f=>full(f.mouth.contacts)], ['Particles touched here',f=>full(f.mouth.particles)],
-      ['Other mouths',f=>fmt(f.loose-f.mouth.intake,2)], ['Reserve',f=>fmt(f.reserve,2)],
+      ['Other mouths',f=>fmt(Math.max(0,f.loose-(f.filtered??0)-f.mouth.intake),2)], ['Reserve',f=>fmt(f.reserve,2)],
     ]:fang?[
       ['Loose food',f=>fmt(f.loose)],['Seeds',f=>fmt(f.seeds)],['Nectar',f=>fmt(f.nectar??0)],['Light',f=>fmt(f.light)],
       ['Upkeep',f=>fmt(f.upkeep)],['Reserve',f=>fmt(f.reserve)],['Movement cost',f=>fmt(f.movement)],
       ['Path length',f=>fmt(f.path)],['Offspring',f=>full(f.births)],
     ]:[
       ...(single ? [['Chosen motor pushes',f=>full(f.outlet.pushes)],rock?['Loose food',f=>fmt(f.loose)]:['Ticks gripping rock',f=>full(f.gripped)]] : []),
-      ['Particles eaten',f=>full(f.particles)], ['Contact ticks',f=>full(f.encounters)],
-      ['Reserve',f=>fmt(f.reserve)], ['Feeding ticks',f=>full(f.meals)],
+      [filtering?'Particles bitten directly':'Particles eaten',f=>full(f.particles)], ['Contact ticks',f=>full(f.encounters)],
+      ['Reserve',f=>fmt(f.reserve)], [filtering?'Direct feeding ticks':'Feeding ticks',f=>full(f.meals)],
       ...(history ? [['Live prey',f=>fmt(f.prey)],['Seeds',f=>fmt(f.seeds)],['Nectar',f=>fmt(f.nectar??0)],['Light',f=>fmt(f.light)]]
         : [['Other intake',f=>fmt(f.light+f.seeds+f.prey+(f.nectar??0))]]),['Upkeep',f=>fmt(f.upkeep)],
       ['Ticks with thrust',f=>full(f.pushes)], travel?['Loose food',f=>fmt(f.loose)]:['Path length',f=>fmt(f.path)],
       ['Movement cost',f=>fmt(f.movement)], ['Offspring',f=>full(f.births)],
     ];
+    if (filtering) rows.push(['Loose food from filter',f=>fmt(f.filtered,2)]);
     el('.trial-ledger').innerHTML=rows.map(([label])=>'<div><span>'+label+'</span><b></b><b></b></div>').join('');
     const values=[...root.querySelectorAll('.trial-ledger b')];
     const commands=el('.cue-commands'), cursor=el('#cueCursor'), cueSeek=el('#cueSeek');

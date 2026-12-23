@@ -59,6 +59,7 @@ import { fieldPanel } from './fieldView.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife, pastLifespan } from './activity.mjs';
 import { repeatedArmLabel } from './frameArms.mjs';
+import { segmentKeys, segmentLabel, segmentPanel } from './segmentView.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { formColor } from './pigment.mjs';
 import { pointColor } from './tissues.mjs';
@@ -236,7 +237,10 @@ export function overview(w, view, advance = false) {
     '. Banks follow the starting resource map. The region filter uses current location.';
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
-  const hint = includes('thornArms') ? 'At least two living arms carry thorns at the same position. Read outward from the center. The supports can differ.'
+  const hint = includes('pairedLimbs') ? 'At least two sections of the spine still have a limb on each side. Select an animal to see its spine.'
+    : includes('distinctEnds') ? 'The cells at the two ends of the longest intact stretch of spine are different tissue types.'
+    : includes('segmented') ? 'At least three spine cells remain linked in a row. Select an animal to see its spine.'
+    : includes('thornArms') ? 'At least two living arms carry thorns at the same position. Read outward from the center. The supports can differ.'
     : includes('matchingArms') ? 'At least two living arms have the same first two tissues, reading outward from the central cell.'
     : includes('mountedStroke') ? 'The stroke is enabled and every copy has a matching joint. Its age window may be closed. Growth still needs space and energy.'
     : includes('birthTurn') ? 'A parent gave birth in the last 60 ticks and energy is still flowing the other way. Follow it to see up to two partners. A dotted rim marks the newborn.'
@@ -271,7 +275,8 @@ export function overview(w, view, advance = false) {
     const branch = findBranch && extendedBranch(body);
     const past = includes('pastLifespan') && pastLifespan(body);
     const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
-    const pattern = includes('thornArms') ? repeatedArmLabel(body, 'thornArms') :
+    const pattern = segmentKeys.has(main) || segmentKeys.has(also) ? segmentLabel(body) :
+      includes('thornArms') ? repeatedArmLabel(body, 'thornArms') :
       includes('matchingArms') && repeatedArmLabel(body);
     sample.innerHTML = `${portrait(body, !!pattern)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}
       <small>${area.name} · Gen ${body.generation} · ${quantity(body.massPoints.length, 'cell')}</small>
@@ -374,6 +379,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   const energy = alive && energyTrailPanel(development?.path, trailAge, pin === 'life-path', body.nectarEaten > 0);
   const grainFocus = el('watchGrain')?.matches?.(':focus-visible');
   const feedFocus = pane.querySelector?.('[data-feed]:focus-visible');
+  const segmentFocus = pane.querySelector?.('[data-segment]:focus-visible')?.dataset?.segment;
   const trailFocus = energy && el('energyTrail')?.querySelector?.('button:focus-visible');
   const turn = sample && traceTurnPanel(sample.turn,w.rules,w.tick);
   const lesson = !genetic && alive && mealLessonPanel(w,body);
@@ -487,6 +493,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       <span>Food &amp; reserves</span><b>${development.path.age.toLocaleString('en-US')} ticks</b>${icon('right')}</button>` : ''}
     ${alive ? islandLink(w, body) : ''}
     </section>
+    ${alive ? segmentPanel(w, body, pin) : ''}
     ${family?.html ?? ''}
     ${clasp?.html ?? ''}
     ${canopy?.html ?? ''}
@@ -624,6 +631,8 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
   if (coatScroll) el('coatCells').scrollTop = coatScroll;
   if (coatFocus) el('coatCells').focus({ preventScroll:true });
   if (coatKey) (pane.querySelector('[data-coat-cell="' + coatKey + '"]') ?? el('coatCells')).focus({ preventScroll:true });
+  if (/^segment--?\d+$/.test(segmentFocus))
+    pane.querySelector('[data-segment="' + segmentFocus + '"]')?.focus({preventScroll:true});
   if (feedFocus && /^feed-[\d-]+$/.test(feedFocus.dataset.feed)) {
     const container = feedFocus.closest('.feed-map') ? '.feed-map' : '.feeding-watch';
     pane.querySelector(container + ' [data-feed="' + feedFocus.dataset.feed + '"]')?.focus({preventScroll:true});

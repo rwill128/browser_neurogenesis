@@ -1,3 +1,4 @@
+import { depthOf, sectionOf, validSegments, MAX_SECTIONS } from './segmentPlan.mjs';
 import { MovementType, NodeType } from '../classes/constants.js';
 
 // The low four bits of a frame address identify the same position on
@@ -6,13 +7,14 @@ import { MovementType, NodeType } from '../classes/constants.js';
 // reserves, learned responses, damage and independent motor clocks.
 export const ORGAN_PATTERN_RULES = 182;
 
-export const rowOf = point => Math.abs(point.frameSite) & 15;
+export const rowOf = p => p.segmentSite ? 16 + p.segmentGroup * 3 + depthOf(p) : Math.abs(p.frameSite) & 15;
+export const reflected = p => (p.segmentSite ?? p.frameSite) < 0;
 
 const fields = ['nodeType', 'eyeTargetType', 'canBeGrabber', 'activationIntervalGene',
   'predatorRadiusGene', 'thorn', 'venom'];
 
 function angleAt(from, to) {
-  return from.fangAngle && (from.frameSite < 0) !== (to.frameSite < 0) ? -from.fangAngle : from.fangAngle;
+  return from.fangAngle && reflected(from) !== reflected(to) ? -from.fangAngle : from.fangAngle;
 }
 
 export function sameOrgan(a, b) {
@@ -28,6 +30,7 @@ export function expressOrgan(to, from) {
 }
 
 export function validPattern(points, rules) {
+  if (!validSegments(points, rules)) return false;
   const templates = [];
   for (const p of points) {
     if (p?.organRepeat === undefined) continue;
@@ -38,12 +41,40 @@ export function validPattern(points, rules) {
   return true;
 }
 
+// Release a whole section from its siblings or move a boundary by
+// adopting the adjacent region's pattern. Each left/right pair stays
+// linked unless it already had a local exception. No control loci move.
+export function specializeSection(points, section, neighbor) {
+  const target = points.filter(p => sectionOf(p) === section);
+  const source = points.find(p => sectionOf(p) === neighbor && !depthOf(p));
+  if (!section || !neighbor || Math.abs(section-neighbor)!==1 ||
+      !source || !target.some(p => !depthOf(p))) return false;
+  let group = source.segmentGroup;
+  if (target[0].segmentGroup === group) {
+    const used = new Set(points.map(p=>p.segmentGroup));
+    group = 1;
+    while (used.has(group)) group++;
+    if (group>MAX_SECTIONS) return false;
+  }
+  for (const p of target) {
+    const prior = points.find(q => q.segmentGroup===group && depthOf(q)===depthOf(p) && q.organRepeat);
+    p.segmentGroup = group;
+    if (prior && p.organRepeat) expressOrgan(p,prior);
+  }
+  return true;
+}
+
 // A regulatory mutation can release a site, join an existing group, or
 // recruit the whole row from one independent locus. A released cell keeps
 // its old identity until another mutation changes it.
 export function varyPattern(points, rate, draw) {
-  if (!(rate > 0) || !points.some(p => p.frameSite) || draw() >= rate * .12) return;
+  if (!(rate > 0) || !points.some(p => p.frameSite || p.segmentSite) || draw() >= rate * .12) return;
   const site = points[Math.floor(draw() * points.length)];
+  if (site.segmentSite && draw() < .52) {
+    const n = sectionOf(site);
+    specializeSection(points, n, n + (draw()<.5 ? -1 : 1));
+    return;
+  }
   const row = rowOf(site);
   if (!row) return;
   const peers = points.filter(p => p !== site && rowOf(p) === row);

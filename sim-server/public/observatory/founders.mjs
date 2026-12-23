@@ -1,6 +1,8 @@
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { LINK_RULES, seedLinks } from '../full-sim/js/engine/linkGenes.mjs';
+import { SEGMENT_RULES, segmentLinkKey } from '../full-sim/js/engine/segmentPlan.mjs';
+import { segmentFrame, segmentTissues } from '../full-sim/js/engine/segmentFrame.mjs';
 import { symmetricFrame } from '../full-sim/js/engine/symmetricFrame.mjs';
 import { ORGAN_PATTERN_RULES, expressOrgan, rowOf } from '../full-sim/js/engine/organPattern.mjs';
 import { seedWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -148,7 +150,11 @@ export class Founder extends SoftBody {
     const count = 7 + Math.floor(rand() * 6);
     let mesh;
     const patterns = config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES;
-    if (patterns && rand() < .78) {
+    const layout = patterns ? rand() : 1;
+    if (config.EVOLUTION_RULES >= SEGMENT_RULES && layout < .26) {
+      for (let trial = 0; trial < 5 && !mesh; trial++) mesh = segmentFrame(rand, canAttach);
+    }
+    if (!mesh && layout < .78) {
       for (let trial = 0; trial < 5 && !mesh; trial++) mesh = symmetricFrame(count, rand, canAttach);
     }
     const patterned = !!mesh;
@@ -177,7 +183,8 @@ export class Founder extends SoftBody {
     while (roles && roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
     const sites = mesh.sites;
-    const tissues = patterned ? patternedTissues(sites, first, organs, rand, pick)
+    const tissues = mesh.sections ? segmentTissues(mesh.sections, first, organs, rand, pick, config.ADAPTIVE_RHYTHMS)
+      : patterned ? patternedTissues(sites, first, organs, rand, pick)
       : sites ? repeatedTissues(sites, roles, rand) : null;
     for (const [i, [u, v]] of points.entries()) {
       const address = sites?.[i];
@@ -186,12 +193,13 @@ export class Founder extends SoftBody {
         relX: ((u - cx) * Math.cos(angle) - (v - cy) * Math.sin(angle)) * size,
         relY: ((u - cx) * Math.sin(angle) + (v - cy) * Math.cos(angle)) * size,
         nodeType,
-        ...(sites
+        ...(sites || mesh.sections
           ? {
               radius: size * mesh.cells[i].radius,
               mass: tissues[i].mass,
               bending: tissues[i].bending,
               ...(tissues[i].organRepeat ? { organRepeat: true } : {}),
+              ...mesh.sections?.[i],
               ...(address === undefined ? {} : { frameSite: address }),
             }
           : {
@@ -213,7 +221,7 @@ export class Founder extends SoftBody {
     // nor grip placement. Repeated arms share their link material.
     const muscle = config.DRY_LAND
       ? mulberry32(config.EXPLORATION_SEED ^ Math.imul(1 + this.id, 0x2c1b3c6d)) : null;
-    const materials = sites ? new Map() : null;
+    const materials = sites || mesh.sections ? new Map() : null;
     for (const [a, b] of edges) {
       const p = this.blueprintPoints[a],
         q = this.blueprintPoints[b];
@@ -221,7 +229,8 @@ export class Founder extends SoftBody {
       // the arm bases without locking their movements together.
       const chord =
         sites && sites[a] && sites[b] && Math.abs(sites[a]) % 16 === 1 && Math.abs(sites[b]) % 16 === 1;
-      const key = !sites || !sites[b] ? null : chord ? 0 : Math.abs(sites[b]) % 16;
+      const key = mesh.sections ? segmentLinkKey(p, q)
+        : !sites || !sites[b] ? null : chord ? 0 : Math.abs(sites[b]) % 16;
       let material = materials?.get(key);
       if (!material) {
         material = { isRigid: !chord && rand() < 0.24, stiffness: 170 + rand() * 110 };

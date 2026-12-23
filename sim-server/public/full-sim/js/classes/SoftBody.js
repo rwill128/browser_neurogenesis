@@ -55,6 +55,8 @@ import { tryRegeneration } from '../engine/regeneration.mjs';
 import { budSite, carryBud, clearGrowthSite, growthFrame, reflectSite } from '../engine/growthSites.mjs';
 import { applyBends, bending, bindBends, varyBending } from '../engine/bending.mjs';
 import { branchGenes, duplicateBranch, mutateBranchGenes } from '../engine/branches.mjs';
+import { varySegments } from '../engine/segmentMutation.mjs';
+import { SEGMENT_RULES, validSegmentSite } from '../engine/segmentPlan.mjs';
 import { ORGAN_PATTERN_RULES, varyPattern } from '../engine/organPattern.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
@@ -2004,8 +2006,12 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= 11 ? { policyLocus: rawPoint.policyLocus } : {}),
                 ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(rawPoint.bending) } : {}),
                 ...(config.EVOLUTION_RULES >= FRAME_RULES && frameSite(rawPoint.frameSite) ? { frameSite: rawPoint.frameSite } : {}),
+                ...(config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite)
+                    ? { segmentSite: rawPoint.segmentSite, segmentGroup: rawPoint.segmentGroup } : {}),
                 ...(config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES && rawPoint.organRepeat === true &&
-                    rawPoint.frameSite && frameSite(rawPoint.frameSite) ? { organRepeat: true } : {}),
+                    ((rawPoint.frameSite && frameSite(rawPoint.frameSite)) ||
+                     (config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite)))
+                    ? { organRepeat: true } : {}),
                 ...(config.EVOLUTION_RULES >= BUD_RULES && rawPoint.frameBud === true ? { frameBud: true } : {}),
                 ...(config.EVOLUTION_RULES >= RAY_RULES && rawPoint.frameRay === true ? { frameRay: true } : {}),
                 relX: Number(rawPoint.relX) || 0,
@@ -3607,7 +3613,11 @@ export class SoftBody {
                 )
             );
             const additionDraw = Math.random();
-            if (additionDraw < extrusionChance) {
+            // A splice or a new row uses an existing addition opportunity.
+            // Do not also divide the newborn mesh in the same birth.
+            const segmentChanged = config.EVOLUTION_RULES >= SEGMENT_RULES && config.VARY_ANATOMY &&
+                additionDraw < extrusionChance && varySegments(this, config, Math.random, additionDraw);
+            if (additionDraw < extrusionChance && !segmentChanged) {
                 const plan = this.growthGenome?.growthPlan;
                 const choice = branching ? Math.random() : 1;
                 const branchChance = branching ? (1 + plan.appendageBias) / 2 : 0;
@@ -3615,7 +3625,7 @@ export class SoftBody {
                 // consumes additional randomness. Keep old worlds on their stream.
                 if (config.EVOLUTION_RULES >= DUPLICATION_RULES && config.VARY_ANATOMY &&
                     choice < branchChance / 2 && plan.branchDepthCap >= 2 &&
-                    !this.blueprintPoints.some(p => p.frameSite !== undefined)) {
+                    !this.blueprintPoints.some(p => p.frameSite !== undefined || p.segmentSite !== undefined)) {
                     const added = duplicateArm(this, config, Math.random);
                     this._bumpMutationStat(added ? 'armDuplicated' : 'armDuplicationBlocked');
                 } else if (choice < branchChance) {
@@ -3624,11 +3634,11 @@ export class SoftBody {
                 } else {
                     this._attemptTriangleBoundaryExtrusionMutation();
                 }
-            } else if (config.EVOLUTION_RULES >= BUD_RULES && config.VARY_ANATOMY) {
+            } else if (!segmentChanged && config.EVOLUTION_RULES >= BUD_RULES && config.VARY_ANATOMY) {
                 varyFrameBuds(this, config, extrusionChance, additionDraw);
             }
 
-            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !this.planChange?.duplication && !this.planChange?.buds && !this.planChange?.ray)
+            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !segmentChanged && !this.planChange?.duplication && !this.planChange?.buds && !this.planChange?.ray)
                 varyJoints(this, config, Math.random);
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
             if (config.CONTRACTILE_SPRINGS) varyMuscles(this.blueprintSprings, config);

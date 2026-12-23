@@ -1,4 +1,5 @@
 import { LINK_RULES, linkRadius } from './linkTissue.mjs';
+import { segmentLinkKey } from './segmentPlan.mjs';
 import { matchedRows } from './embryonicStroke.mjs';
 import { clearGeometry } from './inheritedGeometry.mjs';
 import { mulberry32 } from './random.mjs';
@@ -41,13 +42,15 @@ function material(rng) {
 // tips, chords and longitudinal segments distinct even at the same depth.
 // Unaddressed sites mutate separately, including those on a central stem.
 function group(points, edge) {
+  const key = segmentLinkKey(points[edge.p1Index], points[edge.p2Index]);
+  if (key !== undefined) return key;
   const a = Math.abs(points[edge.p1Index].frameSite), b = Math.abs(points[edge.p2Index].frameSite);
   if (!Number.isFinite(a + b)) return edge;
   const i = a & 15, j = b & 15;
   return ((a >> 4) === (b >> 4) ? 256 : 0) + 16 * Math.min(i,j) + Math.max(i,j);
 }
 
-function room(points, edge) {
+export function room(points, edge) {
   const a = points[edge.p1Index], b = points[edge.p2Index];
   const dx = b.relX - a.relX, dy = b.relY - a.relY;
   const pad = linkRadius(edge, a.radius, b.radius);

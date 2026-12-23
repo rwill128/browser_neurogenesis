@@ -61,7 +61,8 @@ import { collectIslets, readIslets } from './islets.mjs';
 import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES, RAY_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { unpackArrivals } from './bankArrivals.mjs';
 import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
-import { armSite } from './frameArms.mjs';
+import { materialSite } from './frameArms.mjs';
+import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { chemistryFlags, dyeTarget, DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
@@ -78,7 +79,7 @@ import { checkRates } from './siteRates.mjs';
 import { tipSpringReach, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
-import { frameBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
+import { frameBits, segmentBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
 import { packFang, validFangScalar } from './fangGeometry.mjs';
 import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
@@ -643,14 +644,16 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       points[k++] = p.pos.y;
       points[k++] = p.radius;
       const flags = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
-      const site = tagged ? armSite(b.blueprintPoints, p, i) : undefined;
+      const material = tagged ? materialSite(b.blueprintPoints, p, i) : undefined;
+      const site = material?.frameSite;
       // Only bodies still carrying their hub can supply a full set.
       if (site === 0 && mountedSites) {
         const id = mountedSiteId(b);
         if (id) mountedSites.push(slot, id);
       }
       points[k++] = flags + (p.impactLoad === undefined ? 0 : impactBits(p.impactLoad)) +
-        (site === undefined ? 0 : frameBits(site));
+        (site !== undefined ? frameBits(site) : material?.segmentSite !== undefined && world.rules >= SEGMENT_RULES
+          ? segmentBits(material.segmentSite) : 0);
       // The two motor scalars carry the signed impulse offered to the
       // water. No extra per-cell bytes. Only a selected body needs its
       // requested exertion and the distinction between idle and unsampled.

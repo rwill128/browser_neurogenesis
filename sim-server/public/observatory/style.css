@@ -1594,6 +1594,62 @@ dialog select,
 }
 .branch-measure strong, .specimen .branch-label { color: #83f3cb; }
 .branch-measure small { display: block; margin: 3px 0 0; line-height: 1.4; }
+.spine-map {
+  margin: 12px 0;
+  border-radius: 10px;
+  background: #08111d;
+  padding: 8px;
+}
+.spine-row {
+  display: grid;
+  grid-template-columns: 42px repeat(5, minmax(0, 1fr));
+  align-items: center;
+  height: 32px;
+}
+.spine-row:first-child small, .spine-row:last-child small { color: var(--mint); }
+.spine-row > span {
+  position: relative;
+  display: grid;
+  height: 100%;
+  place-items: center;
+}
+.spine-row .left::before, .spine-row .right::before,
+.spine-row + .spine-row .center::before {
+  content: '';
+  position: absolute;
+  height: 2px;
+  width: 100%;
+  background: #55718c;
+}
+.spine-row .left::before { left: 50%; }
+.spine-row .right::before { right: 50%; }
+.spine-row + .spine-row .center::before {
+  bottom: 50%;
+  width: 3px;
+  height: 100%;
+  background: #85b6c3;
+}
+.spine-row button {
+  z-index: 1;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--tissue);
+  color: #09131e;
+  font: 650 12px var(--mono);
+}
+.spine-row button:hover { outline: 1px solid var(--ink); outline-offset: 2px; }
+.spine-row button[aria-pressed="true"] { box-shadow: 0 0 0 2px #08111d, 0 0 0 4px #fff7cf; }
+.spine-key { display: flex; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.spine-key span { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; }
+.spine-key span::before {
+  content: '';
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  background: var(--tissue);
+}
+#segmentPlan p { font-size: 12px; color: var(--dim); }
 .profile .arm-legend {
   display: flex;
   flex-wrap: wrap;

@@ -1,3 +1,4 @@
+import { rowOf } from '../engine/organPattern.mjs';
 import { mulberry32 } from '../engine/random.mjs';
 
 export const CLASP_RULES = 155;
@@ -30,7 +31,7 @@ export function seedClaspGenes(body, seed) {
   const draw = mulberry32(seed ^ 0x434c4153 ^ Math.imul(body.id, 0x9e3779b1));
   const rows = [];
   for (const p of body.blueprintPoints) {
-    const row = Math.abs(p.frameSite || 0) % 16;
+    const row = rowOf(p);
     if (!validClaspGenes(p)) {
       if (row && rows[row]) setClaspGenes(p, rows[row]);
       else {

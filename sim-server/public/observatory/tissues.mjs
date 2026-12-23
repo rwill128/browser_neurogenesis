@@ -1,3 +1,4 @@
+import { rowOf } from '../full-sim/js/engine/organPattern.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 
 // Stable display vocabulary shared by the simulation and its detached viewer.
@@ -45,7 +46,8 @@ export function repeatedChanges(parent, child) {
     if (!q.organRepeat || !q.policyLocus) continue;
     const p = parent.blueprintPoints.find(p => p.policyLocus === q.policyLocus && p.frameSite === q.frameSite);
     if (!p?.organRepeat) continue;
-    const row = Math.abs(q.frameSite) & 15;
+    const row = rowOf(q);
+    if (q.segmentSite && (!p.segmentSite || rowOf(p) !== row)) continue;
     const oldRole = tissueName(p), newRole = tissueName(q);
     if (oldRole === newRole) continue;
     const record = rows[row] ??= { row, oldRole, newRole, from:p.nodeType, to:q.nodeType, copies:0 };

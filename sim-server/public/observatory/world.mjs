@@ -1,3 +1,4 @@
+import { segmentEdit } from '../full-sim/js/engine/segmentPlan.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { transportDye } from './dyeTransport.mjs';
 import { islands } from './tidelands.mjs';
@@ -229,7 +230,7 @@ export function compareTraits(parent, child) {
   const { buds, ray } = child.planChange ?? {};
   if (a.length !== b.length)
     changes.push((b.length > a.length ? '+' : '−') + Math.abs(b.length - a.length) + ' inherited cell' +
-      ((buds || ray) && Math.abs(b.length - a.length) > 1 ? 's' : ''));
+      (Math.abs(b.length - a.length) > 1 ? 's' : ''));
   const before = new Int32Array(nodeNames.length);
   for (const p of a) before[p.nodeType]--;
   for (const p of b) before[p.nodeType]++;
@@ -237,8 +238,8 @@ export function compareTraits(parent, child) {
   // including transitions between a thorn and a fang of the same type.
   const anatomyChanged = changes.length > 0 || before.some(n => n !== 0);
   if (b.some(p => p.organRepeat)) {
-    for (const { copies, oldRole, newRole, from, to } of repeatedChanges(parent, child)) {
-      changes.push(oldRole + ' → ' + newRole + ' on ' + copies + ' arms');
+    for (const { row, copies, oldRole, newRole, from, to } of repeatedChanges(parent, child)) {
+      changes.push(oldRole + ' → ' + newRole + ' on ' + copies + (row >= 16 ? ' linked sites' : ' arms'));
       before[from] += copies;
       before[to] -= copies;
     }
@@ -246,6 +247,13 @@ export function compareTraits(parent, child) {
   before.forEach((n, i) => {
     if (n) changes.push((n > 0 ? 'Gained ' : 'Lost ') + nodeNames[i].toLowerCase());
   });
+  if (child.pollenParentId==null && b.length!==a.length && b.some(p=>p.segmentSite)) {
+    const edit=segmentEdit(a,b);
+    if (edit?.kind==='axis') changes.unshift('New spine with '+edit.to+' sections');
+    if (edit?.kind==='row') changes.unshift(edit.pairs===1 ? 'Added a pair of limbs' : 'Added '+edit.pairs+' pairs of limbs');
+    if (edit?.kind==='splice') changes.unshift((edit.to>edit.from ? 'Added' : 'Lost')+
+      ' section '+edit.section+' · '+edit.from+' → '+edit.to+' sections');
+  }
   if (ray) changes.unshift('Gained a radial arm · ' + ray.from + ' → ' + ray.to);
   if (buds) changes.unshift((buds.fork ? 'Side branches added to ' : 'Tips extended on ') + buds.copies + ' arms');
   if (child.planChange?.scale) changes.push('Frame resized');

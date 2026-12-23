@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Segmented bodies and paired limbs
+
+[Checkpoint 467](docs/SEGMENTED-BODIES.md) adds rules 186. In new worlds, look for **Paired limbs along spine** in the body plan filters. In 4× Tidelands seed 502223776, one direct line started with eight cells, added a pair at the tail, then six pairs along the trunk. Fourteen repulsors became mouths together in generation nine. The tenth generation inherited them. The tracked branch died out by tick 19,301 while other segmented animals persisted. Test how feeding, folding, exposure and active movement affect survival across seeds. Compare the same material budget in different arrangements before changing upkeep. The 24-cell cap now limits further growth in some successful lines.
+
 ## Mutation strength and body plan continuity
 
 Checkpoint 466 introduces rules 185. The default mutation strength drops from 80% to 75%, and Fast Channel drops from 125% to 120%. Saved settings and historical launches keep their previous values. Recombination, growth and learning are unchanged.

@@ -1,4 +1,4 @@
-import { rowOf } from '../engine/organPattern.mjs';
+import { reflected, rowOf } from '../engine/organPattern.mjs';
 import { mulberry32 } from '../engine/random.mjs';
 import { NodeType } from './constants.js';
 
@@ -25,11 +25,11 @@ export function seedWeapons(body, seed) {
   const draw = mulberry32(seed ^ 0x57454150 ^ Math.imul(body.id, 0x9e3779b1));
   const rows = [];
   for (const p of body.blueprintPoints) {
-    const row = Math.abs(p.frameSite || 0) % 16;
+    const row = rowOf(p);
     const prior = row && rows[row];
     if (validWeaponGenes(p)) continue;
     if (prior) {
-      setWeaponGenes(p, prior, (p.frameSite < 0) !== (prior.frameSite < 0));
+      setWeaponGenes(p, prior, reflected(p) !== reflected(prior));
     } else {
       p.fangAngle = (2 * draw() - 1) * (draw() < .54 ? .16 : Math.PI);
       p.thorn = draw() < .27;
@@ -49,7 +49,7 @@ export function mutateWeapons(body, rate, draw) {
     const p = body.blueprintPoints[i];
     const source = p.organRepeat && (repeated[rowOf(p)] ??= p);
     if (source && source !== p) {
-      setWeaponGenes(p, source, (p.frameSite < 0) !== (source.frameSite < 0));
+      setWeaponGenes(p, source, reflected(p) !== reflected(source));
       if (body.massPoints?.[i]) setWeaponGenes(body.massPoints[i], p);
       continue;
     }

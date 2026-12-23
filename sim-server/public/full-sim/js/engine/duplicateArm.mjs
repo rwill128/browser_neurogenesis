@@ -95,7 +95,7 @@ function copyPath(body, config, hub, axis, path, copies) {
 export function duplicateArm(body, config, rng) {
   const points = body.blueprintPoints,
     plan = body.growthGenome.growthPlan;
-  if (body.planChange || points.some((p) => p.frameSite !== undefined) || plan.branchDepthCap < 2)
+  if (body.planChange || points.some((p) => p.frameSite !== undefined || p.segmentSite !== undefined) || plan.branchDepthCap < 2)
     return false;
   const graph = points.map(() => []);
   for (const { p1Index: a, p2Index: b } of body.blueprintSprings) {

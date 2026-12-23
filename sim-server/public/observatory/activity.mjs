@@ -22,6 +22,8 @@ import { UPTAKE_RULES } from '../full-sim/js/classes/uptake.mjs';
 import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
 import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
+import { segmentChoices, segmentKeys, segmentRank } from './segmentView.mjs';
+import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { mountedKey } from './mountFinder.mjs';
 import { RETURN_RULES, returnIndex } from '../full-sim/js/engine/growthReturn.mjs';
@@ -113,6 +115,7 @@ export const filterGroups = [
     ['radialArms', 'Radial arms'],
     ['matchingArms', 'Matching arm tissues'],
     ['thornArms', 'Repeated thorns'],
+    ...segmentChoices,
     ['duplicatedArm', 'Arm duplicated at birth'],
     ['extraRay', 'Gained a radial arm'],
     ['armBuds', 'Arm cells divided at birth'],
@@ -453,17 +456,18 @@ export function pastLifespan(body) {
 }
 
 function rankOf(world, body, key) {
+  if (segmentKeys.has(key)) return world.rules >= SEGMENT_RULES ? segmentRank(body, key) : 0;
   if (key !== 'pastLifespan') return armRank(body, key);
   return world.rules >= RENEWAL_RULES ? pastLifespan(body) : 0;
 }
 
-// Rank by the number of surviving old cells or by arm pose, breaking
+// Rank by surviving old cells, arm pose or connected spine length, breaking
 // ties by ID. Other filters keep the ID cycle. Retain no candidate array.
 // Hold the current match until the user advances or it stops qualifying.
 export function observeLife(world, filter = 'all', region = null, current = null, advance = false, also = 'all') {
   // Apply the cheaper filters before reading a recorded mesh. Either
   // selector can request pose ranking. No second population scan.
-  const priority = k => k === 'pastLifespan' ? 4 : k === 'thornArms' ? 3 : k === 'matchingArms' ? 2 :
+  const priority = k => k === 'pastLifespan' ? 4 : k === 'thornArms' || segmentKeys.has(k) ? 3 : k === 'matchingArms' ? 2 :
     k === 'mirroredArms' || k === 'radialArms' ? 1 : 0;
   if (priority(also) > priority(filter)) [filter, also] = [also, filter];
   const ranked = priority(filter) > 0;
@@ -573,7 +577,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (extra && !check(b, flags, also, modulation)) continue;
     const rank = ranked ? (b === pivot ? target : rankOf(world, b, filter)) : 0;
     if (ranked ? !rank : primary && !check(b, flags, filter, modulation)) continue;
-    if (requirePose && !armRank(b, also)) continue;
+    if (requirePose && !rankOf(world, b, also)) continue;
     count++;
     if (!first || rank > firstRank || (rank === firstRank && b.id < first.id)) {
       first = b;

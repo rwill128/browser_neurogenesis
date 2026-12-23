@@ -32,6 +32,7 @@ import { showImpacts } from './impactView.mjs';
 import { showDyeEffects, dyeTints, showBoundDye, stainInk, stainHeight, canvasStain } from './chemistryView.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { shellByte, shellFlash, pinnedCoatCell } from './surfaceView.mjs';
+import { pinnedSegment } from './segmentView.mjs';
 import { ARC_RULES, SECTORS } from '../full-sim/js/classes/shellRing.mjs';
 import { gains } from './dyeField.mjs';
 import { makeShapeReader, visitDrift } from './displayGeometry.mjs';
@@ -838,7 +839,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       quad(5, m.x, m.y, r + 1, r + 1, [1, 0.83, 0.39], 1, 0, r);
     }, null, x, y, w / (2 * z) + 6 / z + 4, h / (2 * z) + 6 / z + 4);
     const feeder = pinnedFeeder(world, focus, pin);
-    const organ = feeder?.point ?? pinnedCoatCell(world, focus, pin) ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
+    const organ = feeder?.point ?? pinnedCoatCell(world, focus, pin) ?? pinnedSegment(focus, pin) ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
     if (organ) {
       const r = organ.radius * 1.48 + 0.25 + (feeder ? 5 / z : 0);
       quad(5, organ.pos.x, organ.pos.y, r + 1, r + 1, [1, 0.98, 0.8], 1, 0, r);
@@ -1424,7 +1425,7 @@ function simpleRenderer(canvas) {
         ctx.stroke();
       });
       const feeder = pinnedFeeder(world, focus, pin);
-      const organ = feeder?.point ?? pinnedCoatCell(world, focus, pin) ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
+      const organ = feeder?.point ?? pinnedCoatCell(world, focus, pin) ?? pinnedSegment(focus, pin) ?? hinge?.pivot ?? pinnedNeuron(world, focus, pin) ?? pinnedMotor(world, focus, pin);
       if (organ) {
         ctx.strokeStyle = '#fff7cf';
         ctx.lineWidth = 1.6 / z;

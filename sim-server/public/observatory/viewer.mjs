@@ -1,4 +1,6 @@
 import { affinityKeys } from './affinityView.mjs';
+import { pinnedSegment, segmentKeys } from './segmentView.mjs';
+import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { shoreGroups, placeName } from './shoreLife.mjs';
 import { hasShelves } from './dimensions.mjs';
@@ -107,6 +109,12 @@ import { installIcons, icon } from './icons.mjs';
 import { overview, details, tune, clock } from './panels.mjs';
 import { REGIONAL_RULES } from './epochs.mjs';
 import { epochView } from './epochView.mjs';
+
+const partSelector = '[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], ' +
+  '[data-feed], [data-coat-cell], [data-site], [data-segment]';
+function partKey({ dataset: d }) {
+  return d.muscle ?? d.neuron ?? d.motor ?? d.hinge ?? d.response ?? d.feed ?? d.coatCell ?? d.site ?? d.segment;
+}
 
 export function mountViewer(source) {
   const $ = (id) => document.getElementById(id);
@@ -519,6 +527,7 @@ export function mountViewer(source) {
         !selectSite(world.development?.sites, pinnedPart) &&
         !pinnedFeeder(world, selected, pinnedPart) &&
         !pinnedCoatCell(world, selected, pinnedPart) &&
+        !pinnedSegment(selected, pinnedPart) &&
         !world.development?.motors?.some(c => c.key === pinnedPart)) pinnedPart = null;
     const close = (span >= 54 || pinnedPart) && camera.view.z >= 1 &&
       x >= 0 && y >= 0 && x <= camera.view.w && y <= camera.view.h;
@@ -757,7 +766,7 @@ export function mountViewer(source) {
       }
       return;
     }
-    const part = b.dataset.muscle ?? b.dataset.neuron ?? b.dataset.motor ?? b.dataset.hinge ?? b.dataset.response ?? b.dataset.feed ?? b.dataset.coatCell ?? b.dataset.site;
+    const part = partKey(b);
     if (part && selected && world.living.has(selected.id)) {
       pair.stop();
       const parentSite = b.dataset.site?.includes('/') ? part.split('/')[0] : null;
@@ -766,12 +775,12 @@ export function mountViewer(source) {
       // Endpoint identities survive the loss of cells elsewhere in the body.
       if (pinnedPart) {
         following = true;
-        if (b.dataset.feed || b.dataset.coatCell) showLayer(0);
+        if (b.dataset.feed || b.dataset.coatCell || b.dataset.segment) showLayer(0);
         camera.focus(selected, 'part');
         if (narrow.matches) togglePanel(false);
       }
-      for (const row of $('details').querySelectorAll('[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], [data-feed], [data-coat-cell], [data-site]'))
-        row.setAttribute('aria-pressed', (row.dataset.muscle ?? row.dataset.neuron ?? row.dataset.motor ?? row.dataset.hinge ?? row.dataset.response ?? row.dataset.feed ?? row.dataset.coatCell ?? row.dataset.site) === pinnedPart);
+      for (const row of $('details').querySelectorAll(partSelector))
+        row.setAttribute('aria-pressed', partKey(row) === pinnedPart);
       dirty = true;
     }
     if (b.id === 'follow') {
@@ -968,6 +977,11 @@ export function mountViewer(source) {
           pendingSignal = {id:target.id, panel:'parentGrip'};
         else if (selectors.some(p => claspKeys.has(p.value)))
           pendingSignal = {id:target.id, panel:'livingGrips',history:selectors.some(p=>gripHistoryKeys.has(p.value))};
+        else if (selectors.some(p => segmentKeys.has(p.value))) {
+          if (layer !== 0) showLayer(0);
+          camera.focus(target, 'part');
+          pendingSignal = { id:target.id, panel:'segmentPlan' };
+        }
         else if (selectors.some(p => affinityKeys.has(p.value))) {
           if (layer !== 0 && layer !== DYE_LAYER) showLayer(DYE_LAYER);
           camera.focus(target,'part');
@@ -2237,6 +2251,7 @@ export function mountViewer(source) {
         ['shellBreach', next.rules >= SURFACE_RULES],
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
+        ...Array.from(segmentKeys, key => [key, next.rules >= SEGMENT_RULES && next.hasFrameArms !== false]),
         ['matchingArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['thornArms', next.rules >= WEAPON_RULES && (next.hasFrameArms ?? next.rules >= FRAME_RULES)],
         ['duplicatedArm', next.hasDuplications ?? next.rules >= DUPLICATION_RULES],

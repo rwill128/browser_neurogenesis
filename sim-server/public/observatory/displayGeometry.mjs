@@ -4,7 +4,7 @@ import { readArmorPoint } from './claspState.mjs';
 import { readWeaponPoint } from './weaponState.mjs';
 import { readFangState } from './fangState.mjs';
 import { PERIODIC_RULES } from '../full-sim/js/engine/topology.mjs';
-import { readImpact, readFrameSite } from './impactView.mjs';
+import { readImpact, readFrameSite, readSegmentSite } from './impactView.mjs';
 import { readFangStrength } from './fangGeometry.mjs';
 import { readShell } from './surfaceView.mjs';
 import { readFoodMotion } from './foodMotion.mjs';
@@ -66,6 +66,7 @@ export function readPoint(p, x, y, radius, flags, first, second, eyeBearings, mo
   if (type === 0 || p.nodeType === 0) p.fangStrength = type === 0 ? readFangStrength(second) : undefined;
   p.impactPressure = readImpact(flags);
   p.frameSite = readFrameSite(flags);
+  p.segmentSite = readSegmentSite(flags);
   p.nodeType = type;
   p.neuronData = flags & 2 ? activeBrain : null;
   p.reefContact = flags & 1 ? gripped : null;

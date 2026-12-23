@@ -1,3 +1,4 @@
+import { depthOf, sectionOf, SEGMENT_RULES } from './segmentPlan.mjs';
 import { FRAME_RULES, frameSite } from './embryonicStroke.mjs';
 // Shape variation operates on the inherited rest frame, before any live
 // particles or learned channels are created. Sites are indexed by the
@@ -39,6 +40,12 @@ function cutsDisk(a, b, p) {
 }
 
 function crosses(a, b, c, d) {
+  // Rotation can put nearly collinear, widely separated spinal joints
+  // on opposite sides of the infinite line by a few units of roundoff.
+  if (Math.max(a.relX,b.relX) < Math.min(c.relX,d.relX) ||
+      Math.max(c.relX,d.relX) < Math.min(a.relX,b.relX) ||
+      Math.max(a.relY,b.relY) < Math.min(c.relY,d.relY) ||
+      Math.max(c.relY,d.relY) < Math.min(a.relY,b.relY)) return false;
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
@@ -226,6 +233,41 @@ export function reshapeRepeat(body, row, stretch, bend, maxLength) {
   return copies >= 2 && accept(body, next, maxLength) ? copies : 0;
 }
 
+// Transform corresponding limbs about their own hinges. For a root
+// move, the distal tips follow without stretching their own ligaments.
+// Existing cross braces must still fit after the complete edit.
+export function reshapeLimbs(body, index, stretch, bend, limit) {
+  const { blueprintPoints: ps, blueprintSprings: springs } = body;
+  const site = ps[index], depth = site && depthOf(site);
+  if (!depth || !site.organRepeat || !(stretch > 0) || !Number.isFinite(stretch+bend) ||
+      (stretch===1 && bend===0)) return 0;
+  const linked=(a,b)=>springs.some(s=>(s.p1Index===a && s.p2Index===b) ||
+                                    (s.p1Index===b && s.p2Index===a));
+  const next = ps.map(p=>({...p}));
+  let copies=0;
+  for (const [i,p] of ps.entries()) {
+    if (!p.organRepeat || p.segmentGroup!==site.segmentGroup || depthOf(p)!==depth) continue;
+    const hand = Math.sign(p.segmentSite);
+    const pivot = depth === 1 ? sectionOf(p)*8 : p.segmentSite-hand;
+    const j = ps.findIndex(q=>q.segmentSite===pivot);
+    if (j<0 || !linked(i,j)) continue;
+    const dx=p.relX-ps[j].relX, dy=p.relY-ps[j].relY;
+    const c=Math.cos(bend), s=hand*Math.sin(bend);
+    next[i].relX = ps[j].relX+stretch*(c*dx-s*dy);
+    next[i].relY = ps[j].relY+stretch*(s*dx+c*dy);
+    if (depth === 1) {
+      const k=ps.findIndex(q=>q.segmentSite===p.segmentSite+hand);
+      if (k>=0 && linked(i,k)) {
+        const u=ps[k].relX-p.relX, v=ps[k].relY-p.relY;
+        next[k].relX=next[i].relX+c*u-s*v;
+        next[k].relY=next[i].relY+s*u+c*v;
+      }
+    }
+    copies++;
+  }
+  return copies>1 && accept(body,next,limit) ? copies : 0;
+}
+
 export function varyGeometry(body, config, rng) {
   const rate = config.GLOBAL_MUTATION_RATE_MODIFIER;
   const edges = body.blueprintSprings;
@@ -260,7 +302,15 @@ export function varyGeometry(body, config, rng) {
     const siteA = body.blueprintPoints[a].frameSite,
       siteB = body.blueprintPoints[b].frameSite;
     const row = Math.max(Math.abs(siteA) & 15, Math.abs(siteB) & 15);
-    if (
+    const points = body.blueprintPoints, u = points[a], v = points[b];
+    const limb = depthOf(u)>depthOf(v) ? a : b;
+    if (config.EVOLUTION_RULES >= SEGMENT_RULES && u.segmentSite && v.segmentSite &&
+        sectionOf(u)===sectionOf(v) && Math.abs(depthOf(u)-depthOf(v))===1 &&
+        points[limb].organRepeat && rng()<.88) {
+      const copies=reshapeLimbs(body,limb,stretch,bend,limit);
+      if (copies) (body.planChange ??= {}).joint = { a,b,before,after:link.restLength,bend };
+      body._bumpMutationStat(copies ? 'limbsReshaped' : 'limbsBlocked');
+    } else if (
       config.EVOLUTION_RULES >= FRAME_RULES &&
       frameSite(siteA) &&
       frameSite(siteB) &&

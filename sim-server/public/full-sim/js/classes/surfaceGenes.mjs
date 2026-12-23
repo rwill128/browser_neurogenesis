@@ -1,3 +1,4 @@
+import { rowOf } from '../engine/organPattern.mjs';
 import { validRing } from './shellRing.mjs';
 import { mulberry32 } from '../engine/random.mjs';
 
@@ -18,7 +19,7 @@ export function seedCoatTargets(body, seed, rules = SPARSE_COAT_RULES) {
   let draw;
   const rows = [];
   for (const p of body.blueprintPoints) {
-    const row = Math.abs(p.frameSite || 0) % 16;
+    const row = rowOf(p);
     if (!validCoatTarget(p.coatTarget)) {
       if (row && rows[row] !== undefined) p.coatTarget = rows[row];
       else {

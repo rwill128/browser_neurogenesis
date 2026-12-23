@@ -5,15 +5,19 @@ import { nodeNames } from './tissues.mjs';
 
 // Surviving cells can change index after shedding. A bud's material
 // address can mention its supports, but cannot match an entire frame key.
-export function armSite(plan, p, i) {
+export function materialSite(plan, p, i) {
   if (p.detached) return;
-  if (!plan) return p.frameSite; // Display geometry already matched at capture.
+  if (!plan) return p; // Display geometry already matched at capture.
   const key = p.policyOrigin;
   if (!key) return;
-  if (plan[i]?.policyLocus === key) return plan[i].frameSite;
+  if (plan[i]?.policyLocus === key) return plan[i];
   if (key.startsWith('locus/')) {
-    for (const q of plan) if (q.policyLocus === key) return q.frameSite;
+    for (const q of plan) if (q.policyLocus === key) return q;
   }
+}
+
+export function armSite(plan, p, i) {
+  return materialSite(plan, p, i)?.frameSite;
 }
 
 // Only the finder and the selected animal need these measurements. The

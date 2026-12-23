@@ -1,3 +1,4 @@
+import { rowOf } from '../engine/organPattern.mjs';
 import { mulberry32 } from '../engine/random.mjs';
 
 export const RESPONSE_RULES=162;
@@ -20,7 +21,7 @@ export function seedResponse(body,seed){
   const value=()=>draw()<.5?0:2*draw()-1;
   const rows=[];
   for(const p of body.blueprintPoints){
-    const row=Math.abs(p.frameSite||0)%16;
+    const row=rowOf(p);
     if(!validResponse(p)){
       if(row && rows[row])copyResponse(p,rows[row]);
       else {p.poreBias=value();p.washBias=value()}

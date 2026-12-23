@@ -1,3 +1,4 @@
+import { MAX_SECTIONS, SEGMENT_RULES } from './segmentPlan.mjs';
 import { canAttach } from './inheritedGeometry.mjs';
 import { newOrganLocus } from '../classes/neuralInheritance.mjs';
 
@@ -121,6 +122,7 @@ export function duplicateBranch(body, config, rng) {
     const source = edges[direction >> 1];
     let from = direction % 2 ? source.p1Index : source.p2Index;
     let anchor = direction % 2 ? source.p2Index : source.p1Index;
+    const base = anchor;
     let count = 0;
     while (count < limit) {
       const p = points[anchor],
@@ -149,6 +151,18 @@ export function duplicateBranch(body, config, rng) {
       if (count === limit || rng() >= plan.continuation) break;
       from = anchor;
       anchor = index;
+    }
+    // A chain of copied cells already has an order and the same tissue
+    // at each position. Let it found a new axis without displacing any
+    // inherited radial or longitudinal organization.
+    if (count >= 2 && count < MAX_SECTIONS && config.EVOLUTION_RULES >= SEGMENT_RULES && config.VARY_ANATOMY &&
+        !points.some(p=>p.frameSite!==undefined || p.segmentSite!==undefined)) {
+      for (let j=0; j<=count; j++) {
+        const p=points[j ? points.length-count+j-1 : base];
+        p.segmentSite=8*(j+1);
+        p.segmentGroup=j===0 ? 1 : j===count ? 3 : 2;
+        p.organRepeat=true;
+      }
     }
     if (count) return count;
   }

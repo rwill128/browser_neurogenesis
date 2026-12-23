@@ -81,12 +81,19 @@ export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
 
 export const habitats = {
-  basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 80 },
-  archipelago: { name: 'Archipelago', light: 100, food: 100, current: 65, mutation: 80 },
-  tidelands: { name: 'Tidelands', light: 100, food: 100, current: 65, mutation: 80 },
-  twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 80 },
-  rapids: { name: 'Fast Channel', light: 85, food: 85, current: 175, mutation: 125 },
+  basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 75 },
+  archipelago: { name: 'Archipelago', light: 100, food: 100, current: 65, mutation: 75 },
+  tidelands: { name: 'Tidelands', light: 100, food: 100, current: 65, mutation: 75 },
+  twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 75 },
+  rapids: { name: 'Fast Channel', light: 85, food: 85, current: 175, mutation: 120 },
 };
+
+// Historical launches and the environment reset button share the same preset.
+export function habitatDefaults(habitat, rules = CURRENT_RULES) {
+  const controls = { ...habitats[habitat] };
+  if (rules < 185) controls.mutation = habitat === 'rapids' ? 125 : 80;
+  return controls;
+}
 
 // The legacy engine imports this singleton from its classes. Install the basin
 // profile only in this entry point. The original full-sim retains its defaults.
@@ -278,7 +285,7 @@ export async function createBasin({
   const archipelago = hasShelves(habitat);
   const coastal = archipelago && rules >= COAST_RULES;
   const { width, height, area, fieldSize } = size;
-  const controls = { ...habitats[habitat] };
+  const controls = habitatDefaults(habitat, rules);
   const epochOrigin = resume?.epochOrigin;
   const regional = rules >= REGIONAL_RULES;
   let tracker, bankTracker;
@@ -333,7 +340,7 @@ export async function createBasin({
       ? (resume?.controls?.light ?? controls.light) / 100 * (initialEpoch?.light ?? 1) : controls.light / 100,
     solarCompetition: 1,
     globalNutrientMultiplier: 1,
-    GLOBAL_MUTATION_RATE_MODIFIER: controls.mutation / 100,
+    GLOBAL_MUTATION_RATE_MODIFIER: (resume?.controls?.mutation ?? controls.mutation) / 100,
   };
   const rng = mulberry32(seed);
   // Adapter setup can yield while another basin is running. Give the water

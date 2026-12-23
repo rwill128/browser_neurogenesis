@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Mutation strength and body plan continuity
+
+Checkpoint 466 introduces rules 185. The default mutation strength drops from 80% to 75%, and Fast Channel drops from 125% to 120%. Saved settings and historical launches keep their previous values. Recombination, growth and learning are unchanged.
+
+Run `node scripts/compare-mutation-defaults.mjs` to compare first direct offspring from matched founders in 32 pairs of 4× Tidelands worlds. The test supplies energy and favorable conditions for a single round of births and excludes pollen. Of 4,134 parents that reproduced at both settings, 1,197 offspring matched the parent's cell roles, relative positions, radii and joint endpoints at 80%, versus 1,316 at 75% (29.0% versus 31.8%). Exact matches increased in 23 seeds, fell in seven and tied in two. This measures one generation. Follow surviving branches over many generations to assess whether distinctive forms persist while new ones still emerge.
+
 ## Attracting and repelling dye
 
 [Checkpoint 465](docs/DYE-TRANSPORT.md) introduces rules 184. Cells can evolve separate strengths and directions for six colors. Look for recent movement in **Find an organism → Dye movement**. In 4× Tidelands seed 1321, #108 drew blue to eight repeated tips. At tick 12,000 ten live cells had evolved more than one response each. In a separate cyan challenge, repulsion preserved more fang function, but a neighboring cell can receive the displaced dye. Compare offspring and dose in matched descendants across seeds before concluding the response confers a fitness advantage. Measure transport cost again in dense late worlds.

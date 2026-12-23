@@ -5,7 +5,7 @@ import config from '../../js/config.js';
 import { SoftBody } from '../../js/classes/SoftBody.js';
 import { mulberry32 } from '../../js/engine/random.mjs';
 import { withRandomSource } from '../../js/engine/randomScope.mjs';
-import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
+import { createBasin, DT, habitatDefaults } from '../../sim-server/public/observatory/world.mjs';
 import { createDispersal } from '../../sim-server/public/observatory/dispersal.mjs';
 import { checkpointFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
@@ -14,6 +14,42 @@ const tissue = (b) => b.brain?.brainNode?.neuronData;
 const spawn = (parent, id, rng = mulberry32(id)) =>
   withRandomSource(rng, () => new SoftBody(id, 300, 220, parent));
 const genes = (b) => ({ ...b.exportBlueprint(), shapeType: b.shapeType, dispersalGenes: b.dispersalGenes });
+
+test('rules 185 lower each habitat preset five points while preserving historical launches', async () => {
+  for (const habitat of ['basin', 'tidelands', 'archipelago', 'twilight', 'rapids']) {
+    const previous = habitat === 'rapids' ? 125 : 80;
+    for (const rules of [184, 185]) {
+      const expected = rules === 184 ? previous : previous - 5;
+      const w = await createBasin({ habitat, rules, gpu: false });
+      try {
+        assert.equal(w.controls.mutation, expected);
+        assert.equal(config.GLOBAL_MUTATION_RATE_MODIFIER, expected / 100);
+        w.controls.mutation = 12;
+        assert.equal(habitatDefaults(habitat, rules).mutation, expected);
+      } finally {
+        w.dispose();
+      }
+    }
+  }
+});
+
+test('a saved mutation setting including zero overrides the preset on load and the next step', async () => {
+  for (const [rules, mutation] of [[184, 80], [184, 0], [185, 91]]) {
+    const w = await createBasin({ habitat: 'tidelands', controller: 'adaptive', rules, gpu: false });
+    let restored;
+    try {
+      w.controls.mutation = mutation;
+      restored = await loadStream(saveStream(w));
+      assert.equal(restored.controls.mutation, mutation);
+      assert.equal(config.GLOBAL_MUTATION_RATE_MODIFIER, mutation / 100);
+      restored.step();
+      assert.equal(config.GLOBAL_MUTATION_RATE_MODIFIER, mutation / 100);
+    } finally {
+      restored?.dispose();
+      w.dispose();
+    }
+  }
+});
 
 test('zero preserves direct germlines and naive matched policies across two generations', async (t) => {
   const w = await createBasin({ rules: 32, gpu: false });

@@ -62,7 +62,7 @@ import { repeatedArmLabel } from './frameArms.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { formColor } from './pigment.mjs';
 import { pointColor } from './tissues.mjs';
-import { branchName, nodeNames, habitats } from './world.mjs';
+import { branchName, nodeNames, habitatDefaults } from './world.mjs';
 import { icon } from './icons.mjs';
 import { arrivalLabel, arrivalMask } from './bankArrivals.mjs';
 import { armGroup, armGroupPanel, armOrigin } from './armOrigins.mjs';
@@ -692,8 +692,9 @@ export function tune(world) {
     el(key + 'Value').textContent = target.value + '%';
   };
   el('resetSettings').onclick = () => {
-    Object.assign(world.controls, habitats[world.habitat]);
-    world.setControls?.(habitats[world.habitat]);
+    const defaults = habitatDefaults(world.habitat, world.rules);
+    Object.assign(world.controls, defaults);
+    world.setControls?.(defaults);
     tune(world);
   };
 }

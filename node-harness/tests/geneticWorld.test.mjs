@@ -63,6 +63,7 @@ test('the controller choice preserves stocking and bypasses inference, learning 
 
 test('genetic motion mutates on an independent reproducible channel, with cyclic phase and bounded drive', async t => {
   const w = await world(t), [a, b] = w.population;
+  const chance = 0.1 * (w.controls.mutation / 100);
   const { reproduce, fertilize } = organismDraws(w.seed);
   const differences = new Set();
   for (const channel of [reproduce, fertilize]) {
@@ -74,7 +75,7 @@ test('genetic motion mutates on an independent reproducible channel, with cyclic
       assert.ok(validMotion(child.motionGene));
       const after = [draw.recycling(), draw.growthStroke()];
       const repeat = channel(a.id, tick);
-      assert.deepEqual(child.motionGene, inheritMotion(a.motionGene, donor?.motionGene, 0.08, repeat.motion));
+      assert.deepEqual(child.motionGene, inheritMotion(a.motionGene, donor?.motionGene, chance, repeat.motion));
       const control = {};
       w.dispersal.inherit(control, a, donor, repeat);
       assert.deepEqual(after, [repeat.recycling(), repeat.growthStroke()]);

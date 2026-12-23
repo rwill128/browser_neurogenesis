@@ -1,19 +1,71 @@
 import { groundAt } from '../full-sim/js/engine/land.mjs';
+import { BodyMotion, PARALLEL_WATER_RULES, publishContact, rigidShare, TOTALS,
+  WaterContact, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
 
-// A row is x, y, grid X, grid Y, wrapped index, and bilinear land cover.
-// Stay in doubles even though the immutable terrain plane is Float32.
-const STRIDE = 6;
-export function sampleCells(field, { values, from, to, remaining }) {
-  for (let j = from; j < to; j += STRIDE) {
-    const x = values[j], y = values[j + 1];
-    const gx = Math.floor(x / field.scaleX), gy = Math.floor(y / field.scaleY);
-    values[j + 2] = gx;
-    values[j + 3] = gy;
-    values[j + 4] = field.IX(gx, gy);
-    values[j + 5] = groundAt(field, x, y);
-  }
-  Atomics.sub(remaining, 0, 1);
+// Terrain rows store x, y, grid X/Y, wrapped index and bilinear land cover.
+// Water rows append previous x/y, mobile mass, rigidity, movement, then the
+// updated previous position, drag force and wake. Keep doubles throughout.
+const TERRAIN = 6;
+const WATER = 17;
+// Body offsets, entrainment, current strength, coupling, seven motion values,
+// then the contact measurements. The next offset ends the current body.
+const BODY = 11 + TOTALS;
+
+function terrain(field, v, j) {
+  const x = v[j], y = v[j+1];
+  const gx = v[j+2] = Math.floor(x / field.scaleX);
+  const gy = v[j+3] = Math.floor(y / field.scaleY);
+  v[j+4] = field.IX(gx, gy);
+  v[j+5] = groundAt(field, x, y);
 }
+
+function sampleWater(field, { values: v, meta: b, from, to, Vx, Vy, settings }) {
+  const frame = new BodyMotion(), contact = new WaterContact();
+  for (let k = from; k < to; k += BODY) {
+    const first = b[k], end = b[k+BODY];
+    frame.reset();
+    for (let j = first; j < end; j += WATER) {
+      terrain(field, v, j);
+      if (v[j+8]) frame.add(v[j+8], v[j], v[j+1], v[j+6], v[j+7]);
+    }
+    frame.center();
+    for (let j = first; j < end; j += WATER)
+      if (v[j+8]) frame.rotate(v[j+8], v[j], v[j+1], v[j+6], v[j+7]);
+    frame.finish();
+    b[k+4] = frame.cx;
+    b[k+5] = frame.cy;
+    b[k+6] = frame.dx;
+    b[k+7] = frame.dy;
+    b[k+8] = frame.inverseMass;
+    b[k+9] = frame.inverseInertia;
+    b[k+10] = frame.turn;
+    contact.reset(settings, b[k+1], b[k+2], b[k+3], frame);
+    for (let j = first; j < end; j += WATER) {
+      const index = v[j+4];
+      const wet = field.land?.[index] === 1 ? 0 : 1 - v[j+5];
+      if (!wet || !v[j+10]) continue;
+      const vx = Vx[index], vy = Vy[index];
+      contact.sample(v[j], v[j+1], v[j+6], v[j+7], v[j+9], v[j+10], wet,
+        Number.isFinite(vx) ? vx : 0, Number.isFinite(vy) ? vy : 0);
+      v[j+11] = contact.px;
+      v[j+12] = contact.py;
+      v[j+13] = contact.fx;
+      v[j+14] = contact.fy;
+      v[j+15] = contact.wx;
+      v[j+16] = contact.wy;
+    }
+    b.set(contact.totals, k+11);
+  }
+}
+
+export function sampleCells(field, job) {
+  if (job.meta) sampleWater(field, job);
+  else for (let j = job.from; j < job.to; j += TERRAIN) terrain(field, job.values, j);
+  Atomics.sub(job.remaining, 0, 1);
+}
+
+const mobileMass = p => !p.isFixed && p.invMass > 0 ? p.mass : 0;
+const movement = p => p.isFixed ? 0 : p.movementType;
 
 // Only one body is integrated at a time. Reuse a cursor rather than
 // allocating a view per creature or attaching worker state to its cells.
@@ -22,66 +74,144 @@ class CellSamples {
   values = null;
   at(slot, points) {
     const start = this.starts[slot];
-    if (this.starts[slot + 1] !== start + STRIDE * points.length) return;
+    if (this.starts[slot + 1] !== start + this.stride * points.length) return;
     // Surgery and earlier contacts can change the mesh before its turn.
     // Any mismatch leaves the entire body on the original sampling path.
     const rows = this.values;
-    for (let i = 0, j = start; i < points.length; i++, j += STRIDE) {
+    for (let i = 0, j = start; i < points.length; i++, j += this.stride) {
       const { x, y } = points[i].pos;
       if (x !== rows[j] || y !== rows[j + 1]) return;
     }
     this.start = start;
+    this.offset = slot * BODY;
     return this;
   }
-  gridX(i) { return this.values[this.start + STRIDE * i + 2]; }
-  gridY(i) { return this.values[this.start + STRIDE * i + 3]; }
-  index(i) { return this.values[this.start + STRIDE * i + 4]; }
-  ground(i) { return this.values[this.start + STRIDE * i + 5]; }
+  // Test again after joint counts are current. Changes to mass, momentum
+  // or grip can invalidate the motion frame without changing positions.
+  matches(body) {
+    if (!this.settings) return;
+    const v = this.values, b = this.meta, k = this.offset;
+    if (b[k+1] !== body.fluidEntrainment || b[k+2] !== body.fluidCurrentStrength ||
+        b[k+3] !== (body.waterCoupling ?? 1)) return;
+    for (let i = 0, j = this.start; i < body.massPoints.length; i++, j += WATER) {
+      const p = body.massPoints[i];
+      if (p.prevPos.x !== v[j+6] || p.prevPos.y !== v[j+7] || mobileMass(p) !== v[j+8] ||
+          rigidShare(p) !== v[j+9] || movement(p) !== v[j+10]) return;
+    }
+    return this;
+  }
+  motion(frame) {
+    const k = this.offset, b = this.meta;
+    frame.cx = b[k+4];
+    frame.cy = b[k+5];
+    frame.dx = b[k+6];
+    frame.dy = b[k+7];
+    frame.inverseMass = b[k+8];
+    frame.inverseInertia = b[k+9];
+    frame.turn = b[k+10];
+  }
+  apply(i, p, fluid, x, y, index) {
+    const j = this.start + i * WATER, v = this.values;
+    p.prevPos.x = v[j+11];
+    p.prevPos.y = v[j+12];
+    p.force.x += v[j+13];
+    p.force.y += v[j+14];
+    if (v[j+15] || v[j+16]) fluid.addVelocity(x, y, v[j+15], v[j+16], index);
+  }
+  publish(body) {
+    this.stats.coupled += body.massPoints.length;
+    publishContact(body, this.meta, this.offset + 11);
+  }
+  gridX(i) { return this.values[this.start + this.stride * i + 2]; }
+  gridY(i) { return this.values[this.start + this.stride * i + 3]; }
+  index(i) { return this.values[this.start + this.stride * i + 4]; }
+  ground(i) { return this.values[this.start + this.stride * i + 5]; }
 }
 
-// Run on the drift workers during the spatial index build. This has a
-// separate buffer and completion counter from particle drift. No live
-// water, energy, tissue state or random draws are read speculatively.
+function packWater(batch, population) {
+  if (!batch.meta || batch.meta.length < BODY * (population.length + 1))
+    batch.meta = new Float64Array(new SharedArrayBuffer(8 * BODY * (population.length + 256)));
+  const v = batch.values, b = batch.meta;
+  let k = 0, j = 0;
+  for (const body of population) {
+    b[k] = j;
+    b[k+1] = body.fluidEntrainment;
+    b[k+2] = body.fluidCurrentStrength;
+    b[k+3] = body.waterCoupling ?? 1;
+    for (const p of body.massPoints) {
+      v[j] = p.pos.x;
+      v[j+1] = p.pos.y;
+      v[j+6] = p.prevPos.x;
+      v[j+7] = p.prevPos.y;
+      v[j+8] = mobileMass(p);
+      v[j+9] = rigidShare(p);
+      v[j+10] = movement(p);
+      j += WATER;
+    }
+    k += BODY;
+  }
+  b[k] = j;
+  return b;
+}
+
+// While the world builds its spatial index, the drift workers can read the
+// published water bank. Only the world thread ever writes the next bank.
 export function cellPool(field, workers, pool, minimum = 512) {
   const { land, size, scaleX, scaleY, IX } = field;
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   const batch = new CellSamples();
-  const stats = { batches: 0, missed: 0, predicted: 0 };
+  const stats = batch.stats = { batches: 0, missed: 0, predicted: 0 };
   let launched = 0;
   function compatible() {
     return pool.stats.workers && field.solver && field.periodic && field.land === land &&
       field.size === size && field.scaleX === scaleX && field.scaleY === scaleY && field.IX === IX;
   }
 
-  function launch(population) {
+  function launch(population, dt, config) {
     launched = 0;
     if (!compatible() || Atomics.load(remaining, 0)) return;
+    const settings = dt > 0 && config?.EVOLUTION_RULES >= PARALLEL_WATER_RULES &&
+      field.solver.worker && field.Vx.buffer instanceof SharedArrayBuffer &&
+      field.Vy.buffer instanceof SharedArrayBuffer && config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 &&
+      config.MAX_JET_OUTPUT_MAGNITUDE > 0 && !(Number(config.SWIMMER_TO_FLUID_FEEDBACK) < 0)
+      ? waterSettings(config, field, dt) : null;
+    batch.settings = settings;
+    const stride = batch.stride = settings ? WATER : TERRAIN;
     const starts = batch.starts;
     let length = 0;
     for (let i = 0; i < population.length; i++) {
       starts[i] = length;
-      length += population[i].massPoints.length * STRIDE;
+      length += population[i].massPoints.length * stride;
     }
     starts[population.length] = length;
-    const n = length / STRIDE;
+    const n = length / stride;
     if (n < minimum) return;
     if (!batch.values || batch.values.length < length) {
       const capacity = Math.ceil(n / 2048) * 2048;
-      batch.values = new Float64Array(new SharedArrayBuffer(8 * STRIDE * capacity));
+      batch.values = new Float64Array(new SharedArrayBuffer(8 * stride * capacity));
     }
     const values = batch.values;
-    let j = 0;
-    for (const body of population) for (const point of body.massPoints) {
+    let j = 0, meta;
+    if (settings) {
+      stats.coupled ??= 0;
+      meta = packWater(batch, population);
+      batch.Vx = field.Vx;
+      batch.Vy = field.Vy;
+    } else for (const body of population) for (const point of body.massPoints) {
       values[j] = point.pos.x;
       values[j + 1] = point.pos.y;
-      j += STRIDE;
+      j += TERRAIN;
     }
-    const count = Math.min(workers.length, n);
+    const rows = settings ? population.length : n;
+    const unit = settings ? BODY : TERRAIN;
+    const count = Math.min(workers.length, rows);
     Atomics.store(remaining, 0, count);
     try {
       for (let i = 0; i < count; i++) {
-        const from = Math.floor(n * i / count) * STRIDE, to = Math.floor(n * (i + 1) / count) * STRIDE;
-        workers[i].postMessage({ cells: true, values, from, to, remaining });
+        const from = Math.floor(rows * i / count) * unit, to = Math.floor(rows * (i + 1) / count) * unit;
+        const job = { cells: true, values, from, to, remaining };
+        if (settings) Object.assign(job, { meta, settings, Vx: field.Vx, Vy: field.Vy });
+        workers[i].postMessage(job);
       }
     } catch {
       pool.close();
@@ -95,7 +225,8 @@ export function cellPool(field, workers, pool, minimum = 512) {
     const count = launched;
     launched = 0;
     if (!count || !compatible()) return;
-    if (Atomics.load(remaining, 0)) {
+    if (Atomics.load(remaining, 0) ||
+        (batch.settings && (field.Vx !== batch.Vx || field.Vy !== batch.Vy))) {
       stats.missed++;
       return;
     }

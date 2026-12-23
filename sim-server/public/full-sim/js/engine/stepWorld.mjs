@@ -1,3 +1,4 @@
+import { SHARED_SIGHT_RULES, visualTick } from './visionTick.mjs';
 import { SOLAR_RULES } from './solarBudget.mjs';
 import { PERIODIC_RULES, wrap } from './topology.mjs';
 /**
@@ -1376,7 +1377,10 @@ export function stepWorld(state, dt, options = {}) {
   // shares these slots. Otherwise direct births still build lazily below.
   const population = state.softBodyPopulation;
   const cellPool = state.drift?.cells;
-  cellPool?.launch(population);
+  cellPool?.launch(population, dt, runtimeConfig);
+  const sharedSight = runtimeConfig.EVOLUTION_RULES >= SHARED_SIGHT_RULES && runtimeConfig.SENSORY_CONTROL;
+  const sightPool = sharedSight && state.drift?.sight;
+  if (sightPool) sightPool.launch(population, state.particles, runtimeConfig, state.simulationStep);
   const shareCenters = trackContacts && state.spatialGrid && allowReproduction &&
     (options.useReproductionIndex ?? population.length >= 128) &&
     population.length < runtimeConfig.CREATURE_POPULATION_CEILING && dispersal?.hasReadySeed?.(dt);
@@ -1512,6 +1516,20 @@ export function stepWorld(state, dt, options = {}) {
       sampleChemistry(body, state.fluidField, dt, samples?.at(slot, body.massPoints));
     }
   }
+  // All visible targets are still in their indexed positions. Even when
+  // the helpers are late the ordinary search sees this same scene. Leave
+  // the outcome of a race for food to the mouths during integration.
+  if (sharedSight) {
+    const batch = sightPool ? sightPool.collect() : undefined;
+    for (let slot = 0; slot < population.length; slot++) {
+      const body = population[slot];
+      if (body.isUnstable || body.numEyeNodes === 0) continue;
+      const due = visualTick(body, state.simulationStep);
+      if (!due && body._retainVision?.(state.fluidField, body.lightField, dt)) continue;
+      body._updateEyeNodes?.(state.fluidField, body.lightField, dt,
+        !!(body.motionGene || body.brain?.brainNode), due ? batch?.at(slot, body.massPoints) : undefined);
+    }
+  }
   const impacts = contacts?.impacts;
   const filters = runtimeConfig.EVOLUTION_RULES >= FILTER_RULES && state.spatialGrid
     ? new FilterPass(state,runtimeConfig,dt,scatter) : null;
@@ -1552,7 +1570,7 @@ export function stepWorld(state, dt, options = {}) {
         }
       }
       const cells = samples?.at(originalSlots ? originalSlots.get(body) : slot, body.massPoints);
-      body.updateSelf(dt, state.fluidField, scatter, cells);
+      body.updateSelf(dt, state.fluidField, scatter, cells, sharedSight);
     });
     if (oldCells) reindexFilter(body,oldCells,filters);
     if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals);

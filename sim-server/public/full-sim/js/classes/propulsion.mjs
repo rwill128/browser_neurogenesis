@@ -1,3 +1,4 @@
+import { BodyMotion } from './waterContact.mjs';
 import { submerged } from '../engine/footing.mjs';
 import { TRIAL } from './trialControl.mjs';
 import { NodeType } from './constants.js';
@@ -38,44 +39,29 @@ export const swimStrength = (point, capacity, dye) =>
 // The surviving mesh is connected. Split the stroke into rigid translation,
 // rotation and a residual deformation. Keep both components of momentum.
 // Accumulate the rigid share of every motor before visiting the cells once.
-export class Propulsion {
-  constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0, terrain = null, cells) {
+export class Propulsion extends BodyMotion {
+  constructor(body, sx, sy, swimmerFeedback, config, swimmerDye = 1, minImpulse = 0, terrain = null, cells, passive) {
+    super();
     this.body = body;
     this.points = body.massPoints;
-    let mass = 0,
-      x = 0,
-      y = 0,
-      tx = 0,
-      ty = 0;
-    for (const p of this.points)
-      if (!p.isFixed && p.invMass > 0) {
-        mass += p.mass;
-        x += p.mass * p.pos.x;
-        y += p.mass * p.pos.y;
-        tx += p.mass * (p.pos.x - (p.prevPos?.x ?? p.pos.x));
-        ty += p.mass * (p.pos.y - (p.prevPos?.y ?? p.pos.y));
-      }
-    this.cx = x / (mass || 1);
-    this.cy = y / (mass || 1);
-    this.inverseMass = mass > 0 ? 1 / mass : 0;
-    this.dx = tx * this.inverseMass;
-    this.dy = ty * this.inverseMass;
+    if (passive) passive.motion(this);
+    else {
+      this.reset();
+      for (const p of this.points)
+        if (!p.isFixed && p.invMass > 0)
+          this.add(p.mass, p.pos.x, p.pos.y, p.prevPos?.x ?? p.pos.x, p.prevPos?.y ?? p.pos.y);
+      this.center();
+    }
     const gated = config.EVOLUTION_RULES >= STROKE_GATE_RULES;
     this.share = strokeShare(body.motorImpulseMagnitudeCap);
     const local = (1 - this.share) ** 2;
     this.swimmerWater = Math.sqrt(sx * sy) * swimmerFeedback;
-    let inertia = 0,
-      motors = 0,
-      levers = 0,
-      turn = 0;
-    for (let i = 0; i < this.points.length; i++) {
+    let motors = 0, levers = 0;
+    const n = passive && !body.numSwimmerNodes && !body.numJetNodes ? 0 : this.points.length;
+    for (let i = 0; i < n; i++) {
       const p = this.points[i];
       if (!p.isFixed && p.invMass > 0) {
-        const dx = p.pos.x - this.cx,
-          dy = p.pos.y - this.cy;
-        inertia += p.mass * (dx * dx + dy * dy);
-        if (p.prevPos)
-          turn += p.mass * (dx * (p.pos.y - p.prevPos.y - this.dy) - dy * (p.pos.x - p.prevPos.x - this.dx));
+        if (!passive) this.rotate(p.mass, p.pos.x, p.pos.y, p.prevPos?.x, p.prevPos?.y);
         let angle;
         if (p.nodeType === NodeType.SWIMMER && p.swimmerActuation?.magnitude > 0)
           angle = Number(p.swimmerActuation.angle) || 0;
@@ -106,13 +92,12 @@ export class Propulsion {
             if (Math.abs((maxWake * cos) / sx) + Math.abs((maxWake * sin) / sy) < minImpulse) continue;
           }
         }
-        const arm = dx * sin - dy * cos;
+        const arm = (p.pos.x - this.cx) * sin - (p.pos.y - this.cy) * cos;
         motors += p.mass;
         levers += p.mass * arm * arm;
       }
     }
-    this.inverseInertia = inertia > 1e-12 ? 1 / inertia : 0;
-    this.turn = turn * this.inverseInertia;
+    if (!passive) this.finish();
     // The largest eigenvalue of a restricted orthogonal projection is
     // bounded by both 1 and its trace. This is exact for one motor and
     // keeps simultaneous aligned strokes within their summed kick budgets.
@@ -130,14 +115,6 @@ export class Propulsion {
     this.sx = sx;
     this.sy = sy;
     this.px = this.py = this.angular = 0;
-  }
-
-  // Keep the old damping on relative cell motion (flex and vibration).
-  // Only mass-weighted translation and spin coast. The residual has zero
-  // linear and angular momentum, including for unequal point masses.
-  coast(p, displacement, retained) {
-    displacement.x += retained * (this.dx - this.turn * (p.pos.y - this.cy));
-    displacement.y += retained * (this.dy + this.turn * (p.pos.x - this.cx));
   }
 
   // Jet angles name the exhaust. Swimmer angles name the thrust.

@@ -1,3 +1,4 @@
+import { WaterContact, waterSettings, publishContact, clipWake, rigidShare } from './waterContact.mjs';
 import { exposedRate, footing, submerged } from '../engine/footing.mjs';
 import { TOUCH_RULES } from './touchResponse.mjs';
 import { localPower, setLocalPower } from './tissuePower.mjs';
@@ -58,12 +59,12 @@ import { MAX_PARTICLE_RADIUS, takeFood } from './Particle.js';
 import { PLANKTON_RULES, foodConcentration } from './plankton.mjs';
 import {Spring, assignBudMuscle} from "./Spring.js";
 import {Brain} from "./Brain.js";
-import { applyGeneticMotion } from './geneticMotion.mjs';
+import { applyGeneticMotion, scheduleMotor } from './geneticMotion.mjs';
 import { pruneDeferred } from './pruneDeferred.mjs';
 import { localUnits } from './tissuePolicy.mjs';
 import { ensurePolicyOrigin, setOrganLoci } from './neuralInheritance.mjs';
 import { SEED_SIGHT_RULES } from './seedPigment.mjs';
-import { incidentLight, sightCandidate, exposeEye } from './organSenses.mjs';
+import { incidentLight, sightCandidate, exposeEye, adaptEye } from './organSenses.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES, EYE_UPKEEP_RULES } from './receptorGenes.mjs';
 import { aimEyes } from './eyeAperture.mjs';
 import { receiveMeal, UPTAKE_RULES } from './uptake.mjs';
@@ -1086,7 +1087,7 @@ export class SoftBody {
         }
     }
 
-    _prepareActuationStateForTick() {
+    _prepareActuationStateForTick(plan) {
         let brainNode;
         // Every cell in this pass sees the same limits. Leave valid genes
         // alone and keep the legacy draw order for incomplete specimens.
@@ -1122,6 +1123,7 @@ export class SoftBody {
             if (!point.swimmerActuation) {
                 point.swimmerActuation = { magnitude: 0, angle: 0 };
             }
+            if (plan) scheduleMotor(this, point, plan);
         }
         return brainNode;
     }
@@ -4089,20 +4091,22 @@ export class SoftBody {
     }
 
     // --- Main Update Method ---
-    updateSelf(dt, fluidFieldRef, scatter, cells) {
+    updateSelf(dt, fluidFieldRef, scatter, cells, eyesReady = false) {
         if (this.isUnstable) return;
 
         this._enforcePhotosyntheticPhenotypeConstraints();
-        const brainNode = this._prepareActuationStateForTick();
+        const plan = eyesReady && this.motionGene
+            ? { fresh: false, turning: false, neurons: 0, impaired: false } : undefined;
+        const brainNode = this._prepareActuationStateForTick(plan);
         this._updateSensoryInputsAndDefaultActivations(
             fluidFieldRef,
             this.nutrientField,
             this.lightField,
-            { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL, dt, brainNode }
+            { applyDefaultActivations: !brainNode && !config.SENSORY_CONTROL, dt, brainNode, eyesReady }
         ); // Removed particles argument
 
         if (this.motionGene) {
-            const commands = applyGeneticMotion(this, dt, fluidFieldRef);
+            const commands = applyGeneticMotion(this, dt, fluidFieldRef, plan, cells);
             this.spatialGrid?.observeFood?.genetic?.(this);
             if (commands && this.observation?.experience) this.observation.experience.choices++;
         } else if (brainNode) {
@@ -4142,11 +4146,11 @@ export class SoftBody {
     }
 
     // --- Refactored Helper Methods (Shells) ---
-    _updateSensoryInputsAndDefaultActivations(fluidFieldRef, nutrientField, lightField, { applyDefaultActivations = true, dt, brainNode } = {}) {
+    _updateSensoryInputsAndDefaultActivations(fluidFieldRef, nutrientField, lightField, { applyDefaultActivations = true, dt, brainNode, eyesReady } = {}) {
         if (applyDefaultActivations) {
             this._applyDefaultActivationPatterns();
         }
-        this._updateEyeNodes(fluidFieldRef, lightField, dt, !!(brainNode || this.motionGene));
+        if (!eyesReady) this._updateEyeNodes(fluidFieldRef, lightField, dt, !!(brainNode || this.motionGene));
         if (!this.motionGene) this._updateJetAndSwimmerFluidSensor(fluidFieldRef);
     }
 
@@ -4208,7 +4212,28 @@ export class SoftBody {
         });
     }
 
-    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField, dt = 1 / 60, observing) {
+    // Retain the last measured bearing in world coordinates. Pigment
+    // adapts every tick and a drained eye can immediately lose its signal.
+    // New tissue must receive a reading before any signal can be held.
+    _retainVision(fluid, light, dt) {
+        for (const p of this.massPoints) {
+            if (p.nodeType === NodeType.EYE && p.eyeScanX === undefined) return false;
+        }
+        const gain = receptorGain(this.surfaceGenes.sensitivity);
+        for (const p of this.massPoints) {
+            if (p.nodeType !== NodeType.EYE) continue;
+            adaptEye(p, fluid, light, gain, dt);
+            if (!p.seesTarget) continue;
+            p.eyeTransmission = Math.min(p.eyeTransmission, p.pigmentReady * localPower(p) * (p.senescenceScale ?? 1));
+            if (p.eyeTransmission >= MIN_RESPONSE && config.globalLightMultiplier > 0) continue;
+            p.seesTarget = false;
+            p.nearestTargetMagnitude = p.nearestTargetDirection = p.eyeTransmission = p.eyeIrradiance = 0;
+            p.eyeDyeIndex = p.eyeSeedCoat = -1;
+        }
+        return true;
+    }
+
+    _updateEyeNodes(fluidFieldRef = runtimeState.fluidField, lightField = this.lightField, dt = 1 / 60, observing, batch) {
         const grid = this.spatialGrid, split = grid?.pointCounts;
         const bounds = grid?.contactBounds;
         const radius = config.EYE_DETECTION_RADIUS, optical = config.SENSORY_CONTROL;
@@ -4219,7 +4244,8 @@ export class SoftBody {
         const observer = receptors && observing ? grid?.observeFood : undefined;
         let gain;
         const size = config.GRID_CELL_SIZE, cols = config.GRID_COLS;
-        for (const point of this.massPoints) {
+        for (let i = 0; i < this.massPoints.length; i++) {
+            const point = this.massPoints[i];
             if (point.nodeType !== NodeType.EYE) continue;
             const previous = point.nearestTargetMagnitude;
             point.seesTarget = false;
@@ -4252,6 +4278,7 @@ export class SoftBody {
                 if (particle) observer?.sight(this, point, particle);
                 continue;
             }
+            if (batch?.resolve(this, point, food, fluidFieldRef, lightField, gain, observer, i)) continue;
             const left = Math.max(0, Math.floor((x - radius) / size));
             const right = Math.min(cols - 1, Math.floor((x + radius) / size));
             const top = Math.max(0, Math.floor((y - radius) / size));
@@ -4799,8 +4826,8 @@ export class SoftBody {
         let emitterDyeScale;
 
         if (fluidFieldRef) {
-            const safeScaleX = Math.max(1e-6, Number(fluidFieldRef.scaleX) || 1);
-            const safeScaleY = Math.max(1e-6, Number(fluidFieldRef.scaleY) || 1);
+            const settings = cells?.settings ?? waterSettings(config, fluidFieldRef, dt);
+            const { sx: safeScaleX, sy: safeScaleY, cap: baseImpulseCap, epsilon: minImpulseEpsilon, swimmerFeedback } = settings;
             const hasIX = typeof fluidFieldRef.IX === 'function';
             // Scratch counts live on the points. Rebuild after every topology
             // change without allocating two Maps per body per simulation step.
@@ -4821,46 +4848,18 @@ export class SoftBody {
 
             if (config.EVOLUTION_RULES >= SURFACE_RULES)
                 depositShell(this, dt, this.spatialGrid?.surfaceTick, config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES, config.EVOLUTION_RULES);
-            const softDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_SOFT) || 0.5);
-            const rigidDrag = Math.max(0, Number(config.BODY_FLUID_DRAG_COEFF_RIGID) || 1.0);
-            const softFeedback = Math.max(0, Number(config.BODY_TO_FLUID_FEEDBACK_SOFT) || 0.02);
-            const rigidFeedback = Math.max(0, Number(config.BODY_TO_FLUID_FEEDBACK_RIGID) || 0.06);
-            const swimmerFeedback = Math.max(0, Number(config.SWIMMER_TO_FLUID_FEEDBACK) || 0.25);
-            const neutralCarryFactor = Math.max(0, Number(config.BODY_FLUID_CARRY_NEUTRAL_FACTOR) || 0.18);
-            const rigidCarryBoost = Math.max(0, Number(config.BODY_FLUID_CARRY_RIGID_BOOST) || 0.35);
-            const couplingMaxRelativeSpeed = Math.max(5, Number(config.BODY_FLUID_COUPLING_MAX_REL_SPEED) || 120);
-            const baseImpulseCap = Number.isFinite(Number(config.BODY_FLUID_IMPULSE_COMPONENT_CAP))
-                ? Math.max(0.05, Number(config.BODY_FLUID_IMPULSE_COMPONENT_CAP))
-                : Math.max(0.05, Number(fluidFieldRef.maxVelComponent) || 10);
             const swimmerImpulseCap = Number.isFinite(Number(config.SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP))
                 ? Math.max(0.05, Number(config.SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP))
                 : baseImpulseCap;
             const jetImpulseCap = Number.isFinite(Number(config.JET_TO_FLUID_IMPULSE_COMPONENT_CAP))
                 ? Math.max(0.05, Number(config.JET_TO_FLUID_IMPULSE_COMPONENT_CAP))
                 : baseImpulseCap;
-            const minImpulseEpsilon = Math.max(0, Number(config.BODY_FLUID_MIN_IMPULSE_EPSILON) || 1e-4);
-            const capImpulseVectorMagnitude = config.BODY_FLUID_CAP_VECTOR_MAGNITUDE === true;
-
-            const clampImpulseComponent = (value, cap) => {
-                const n = Number(value);
-                if (!Number.isFinite(n)) return 0;
-                return Math.max(-cap, Math.min(cap, n));
-            };
-
-            // Callers accumulate only the applied impulse magnitude. Keep
-            // the capped vector local and reuse its norm when unchanged.
+            const wake = {};
             const addFluidVelocitySafe = (idx, gx, gy, amountX, amountY, cap = baseImpulseCap, outflow = null) => {
                 if (!Number.isFinite(Number(gx)) || !Number.isFinite(Number(gy))) return 0;
-                let safeX = clampImpulseComponent(amountX, cap);
-                let safeY = clampImpulseComponent(amountY, cap);
-                let magnitude = Math.hypot(safeX, safeY);
-                if (capImpulseVectorMagnitude && magnitude > cap && magnitude > 1e-12) {
-                    const scale = cap / magnitude;
-                    safeX *= scale;
-                    safeY *= scale;
-                    magnitude = Math.hypot(safeX, safeY);
-                }
-                if (Math.abs(safeX) + Math.abs(safeY) < minImpulseEpsilon) return 0;
+                const magnitude = clipWake(wake, amountX, amountY, cap, settings);
+                if (!magnitude) return 0;
+                const safeX = wake.wx, safeY = wake.wy;
                 if (cells) fluidFieldRef.addVelocity(gx, gy, safeX, safeY, idx);
                 else fluidFieldRef.addVelocity(gx, gy, safeX, safeY);
                 if (outflow) {
@@ -4870,29 +4869,19 @@ export class SoftBody {
                 }
                 return magnitude;
             };
-            const rawCarryCap = Number(config.BODY_FLUID_CARRY_MAX_DISPLACEMENT_PER_STEP);
-            const carryCapPerStep = Number.isFinite(rawCarryCap) && rawCarryCap > 0 ? rawCarryCap : null;
             const safeDt = Math.max(dt, 1e-6);
             const coupling = config.EVOLUTION_RULES >= 62 ? this.waterCoupling ?? 1 : 1;
             if (config.EVOLUTION_RULES >= STROKE_GATE_RULES && this.numSwimmerNodes)
                 swimmerDyeScale = this._swimmerDyeScale(dyeState);
+            const passive = cells?.matches?.(this);
             const stroke = config.EVOLUTION_RULES >= 62 && swimmerFeedback > 0 &&
                 config.MAX_SWIMMER_OUTPUT_MAGNITUDE > 0 && config.MAX_JET_OUTPUT_MAGNITUDE > 0 &&
                 (coupling < 1 || this.numSwimmerNodes || this.numJetNodes)
-                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config, swimmerDyeScale, minImpulseEpsilon, terrain, cells) : null;
+                ? new Propulsion(this, safeScaleX, safeScaleY, swimmerFeedback, config, swimmerDyeScale, minImpulseEpsilon, terrain, cells, passive) : null;
 
-            let carryDisplacementAccum = 0;
-            let softCarryDisplacementAccum = 0;
-            let rigidCarryDisplacementAccum = 0;
-            let dragForceAccum = 0;
-            let softDragForceAccum = 0;
-            let rigidDragForceAccum = 0;
-            let bodyToFluidImpulseAccum = 0;
+            const contact = passive ? null : new WaterContact();
+            if (contact) contact.reset(settings, this.fluidEntrainment, this.fluidCurrentStrength, coupling, stroke);
             let swimToFluidImpulseAccum = 0;
-            let softFeedbackImpulseAccum = 0;
-            let rigidFeedbackImpulseAccum = 0;
-            let couplingSamples = 0;
-
             for (let i = 0; i < this.massPoints.length; i++) {
                 const point = this.massPoints[i];
                 if (adaptive) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
@@ -4909,19 +4898,18 @@ export class SoftBody {
                 // part of the organ can push water and receive recoil.
                 const wet = terrain ? submerged(terrain, point, idx, cells?.ground(i)) : 1;
                 let fluidVx = 0, fluidVy = 0;
-                if (Number.isInteger(idx) && fluidFieldRef.Vx && fluidFieldRef.Vy && idx >= 0 && idx < fluidFieldRef.Vx.length) {
-                    fluidVx = Number(fluidFieldRef.Vx[idx]);
-                    fluidVy = Number(fluidFieldRef.Vy[idx]);
-                } else if (typeof fluidFieldRef.getVelocityAtWorld === 'function') {
-                    const sampled = fluidFieldRef.getVelocityAtWorld(point.pos.x, point.pos.y);
-                    fluidVx = Number(sampled?.vx);
-                    fluidVy = Number(sampled?.vy);
+                if (!passive || point.nodeType === NodeType.JET) {
+                    if (Number.isInteger(idx) && fluidFieldRef.Vx && fluidFieldRef.Vy && idx >= 0 && idx < fluidFieldRef.Vx.length) {
+                        fluidVx = Number(fluidFieldRef.Vx[idx]);
+                        fluidVy = Number(fluidFieldRef.Vy[idx]);
+                    } else if (typeof fluidFieldRef.getVelocityAtWorld === 'function') {
+                        const sampled = fluidFieldRef.getVelocityAtWorld(point.pos.x, point.pos.y);
+                        fluidVx = Number(sampled?.vx);
+                        fluidVy = Number(sampled?.vy);
+                    }
+                    if (!Number.isFinite(fluidVx)) fluidVx = 0;
+                    if (!Number.isFinite(fluidVy)) fluidVy = 0;
                 }
-                if (!Number.isFinite(fluidVx)) fluidVx = 0;
-                if (!Number.isFinite(fluidVy)) fluidVy = 0;
-
-                const totalSprings = point.linkCount;
-                const rigidMix = totalSprings > 0 ? Math.min(1, point.rigidLinkCount / totalSprings) : 0;
 
                 // --- Fluid Interactions (should occur even if fixed) ---
                 if (point.nodeType === NodeType.EMITTER && localPower(point) > 0) {
@@ -4991,100 +4979,26 @@ export class SoftBody {
                 // --- Physics Updates for Mobile Points Only ---
                 if (point.isFixed) continue;
 
-                const carryGate = point.movementType === MovementType.FLOATING
-                    ? 1
-                    : (point.movementType === MovementType.NEUTRAL ? neutralCarryFactor : 0);
-                if (carryGate > 0) {
-                    const entrainment = this.fluidEntrainment * wet;
-                    const rigidCarryGain = 1 + (rigidMix * rigidCarryBoost);
-                    this._tempVec1.copyFrom(point.pos).subInPlace(point.prevPos).mulInPlace(1.0 - entrainment);
-                    this._tempVec2.x = fluidVx * safeScaleX * dt;
-                    this._tempVec2.y = fluidVy * safeScaleY * dt;
-                    this._tempVec2
-                        .mulInPlace(this.fluidCurrentStrength)
-                        .mulInPlace(entrainment)
-                        .mulInPlace(carryGate * rigidCarryGain);
-                    let appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
-                    if (carryCapPerStep !== null && appliedCarryMag > carryCapPerStep) {
-                        this._tempVec2.mulInPlace(carryCapPerStep / Math.max(1e-12, appliedCarryMag));
-                        appliedCarryMag = Math.hypot(this._tempVec2.x, this._tempVec2.y);
-                    }
-                    if (stroke && coupling < 1) {
-                        stroke.coast(point, this._tempVec1, entrainment * (1 - coupling));
-                        this._tempVec2.mulInPlace(coupling);
-                        appliedCarryMag *= coupling;
-                    }
-                    this._tempVec1.addInPlace(this._tempVec2);
-                    point.prevPos.copyFrom(point.pos).subInPlace(this._tempVec1);
-                    carryDisplacementAccum += appliedCarryMag;
-                    softCarryDisplacementAccum += appliedCarryMag * (1 - rigidMix);
-                    rigidCarryDisplacementAccum += appliedCarryMag * rigidMix;
+                if (passive) {
+                    passive.apply(i, point, fluidFieldRef, fluidGridX, fluidGridY, idx);
+                    continue;
                 }
-
-                const dragCoeff = (softDrag + (rigidDrag - softDrag) * rigidMix) * coupling * wet;
-                const feedbackCoeff = (softFeedback + (rigidFeedback - softFeedback) * rigidMix) * coupling * wet;
-
-                const bodyVx = (point.pos.x - point.prevPos.x) / safeDt;
-                const bodyVy = (point.pos.y - point.prevPos.y) / safeDt;
-                const fluidWorldVx = fluidVx * safeScaleX;
-                const fluidWorldVy = fluidVy * safeScaleY;
-                let relVx = bodyVx - fluidWorldVx;
-                let relVy = bodyVy - fluidWorldVy;
-                if (!Number.isFinite(relVx) || !Number.isFinite(relVy)) {
-                    relVx = 0;
-                    relVy = 0;
-                } else {
-                    const relMagSq = relVx * relVx + relVy * relVy;
-                    const relCapSq = couplingMaxRelativeSpeed * couplingMaxRelativeSpeed;
-                    if (relMagSq > relCapSq) {
-                        const scale = couplingMaxRelativeSpeed / Math.sqrt(Math.max(1e-12, relMagSq));
-                        relVx *= scale;
-                        relVy *= scale;
-                    }
+                contact.sample(point.pos.x, point.pos.y, point.prevPos.x, point.prevPos.y,
+                    rigidShare(point), point.movementType, wet, fluidVx, fluidVy);
+                point.prevPos.x = contact.px;
+                point.prevPos.y = contact.py;
+                point.force.x += contact.fx;
+                point.force.y += contact.fy;
+                if (contact.wx || contact.wy) {
+                    if (cells) fluidFieldRef.addVelocity(fluidGridX, fluidGridY, contact.wx, contact.wy, idx);
+                    else fluidFieldRef.addVelocity(fluidGridX, fluidGridY, contact.wx, contact.wy);
                 }
-
-                // Fluid->body drag/carry term (two-way half #1).
-                const dragForceX = -relVx * dragCoeff;
-                const dragForceY = -relVy * dragCoeff;
-                this._tempVec3.x = Number.isFinite(dragForceX) ? dragForceX : 0;
-                this._tempVec3.y = Number.isFinite(dragForceY) ? dragForceY : 0;
-                point.applyForce(this._tempVec3);
-                const dragMag = Math.hypot(dragForceX, dragForceY);
-                dragForceAccum += dragMag;
-                softDragForceAccum += dragMag * (1 - rigidMix);
-                rigidDragForceAccum += dragMag * rigidMix;
-
-                // Body->fluid feedback term (two-way half #2): moving mass pushes local fluid.
-                const rawFeedbackX = relVx * feedbackCoeff / safeScaleX;
-                const rawFeedbackY = relVy * feedbackCoeff / safeScaleY;
-                const feedbackX = Number.isFinite(rawFeedbackX) ? rawFeedbackX : 0;
-                const feedbackY = Number.isFinite(rawFeedbackY) ? rawFeedbackY : 0;
-                const feedbackMag = addFluidVelocitySafe(
-                    idx,
-                    fluidGridX,
-                    fluidGridY,
-                    feedbackX,
-                    feedbackY,
-                    baseImpulseCap
-                );
-                bodyToFluidImpulseAccum += feedbackMag;
-                softFeedbackImpulseAccum += feedbackMag * (1 - rigidMix);
-                rigidFeedbackImpulseAccum += feedbackMag * rigidMix;
-                couplingSamples += 1;
             }
 
             if (stroke) stroke.apply(safeDt);
-            this.fluidCouplingCarryDisplacement = carryDisplacementAccum;
-            this.fluidCouplingSoftCarryDisplacement = softCarryDisplacementAccum;
-            this.fluidCouplingRigidCarryDisplacement = rigidCarryDisplacementAccum;
-            this.fluidCouplingDragForce = dragForceAccum;
-            this.fluidCouplingSoftDragForce = softDragForceAccum;
-            this.fluidCouplingRigidDragForce = rigidDragForceAccum;
-            this.fluidCouplingBodyToFluidImpulse = bodyToFluidImpulseAccum;
+            if (passive) passive.publish(this);
+            else publishContact(this, contact.totals);
             this.fluidCouplingSwimToFluidImpulse = swimToFluidImpulseAccum;
-            this.fluidCouplingSoftFeedbackImpulse = softFeedbackImpulseAccum;
-            this.fluidCouplingRigidFeedbackImpulse = rigidFeedbackImpulseAccum;
-            this.fluidCouplingSamples = couplingSamples;
         } else {
             this.fluidCouplingCarryDisplacement = 0;
             this.fluidCouplingSoftCarryDisplacement = 0;

@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Larger browser worlds and creature updates
+
+[Checkpoint 462](docs/CREATURE-PERFORMANCE.md) adds experimental 32× Tidelands and Archipelago in Chrome. Keep 8× as the default. Prioritize throughput and viable evolution over reproducing the previous rule set. Change sensor timing explicitly and keep actual feeding, contact, energy and inheritance local to the simulation. Compare the amount of living tissue as well as ticks per second. Fewer surviving organisms can make a slower algorithm look faster. The next large opportunity is keeping more physical state resident on workers across ticks so they can own a substantial part of integration. Measure the cost of moving cells across worker boundaries, especially when a large body straddles a boundary or grips another animal. Check peak heap during sustained 32× population growth and reloads before removing the experimental label.
+
 ## Preparing the world and the live map in parallel
 
 [Checkpoint 461](docs/TIDELANDS-PERFORMANCE.md) keeps rules 180. Idle organs avoid redundant work, drift workers sample the shore beneath each cell and WebGPU prepares live maps alongside the creature geometry. With the same number of display packets, 8× and 12× Tidelands ran 11.4% and 18.0% faster respectively. Compare simulation-only runs separately. The paired benchmark now accepts `--parallel --pack-every N` to require identical packet counts as well as matching final save bytes.

@@ -25,7 +25,10 @@ test('an Archipelago trades starting density for space, keeping cell spacing and
     assert.deepEqual({ ...island, founders: island.founders * 4 }, basin);
   }
   assert.equal(maxBrowserScale('basin'), 16);
-  assert.equal(maxBrowserScale('archipelago'), 24);
+  for (const habitat of ['archipelago', 'tidelands']) {
+    assert.equal(maxBrowserScale(habitat), 32);
+    assert.equal(dimensions(32, undefined, habitat).founders, 11264);
+  }
   const args = ['--webgpu', '--scale', '24', '--out', '.', '--ticks', '1'];
   assert.equal(DEFAULT_HABITAT, 'tidelands');
   assert.equal(parseOptions(args).habitat, DEFAULT_HABITAT);

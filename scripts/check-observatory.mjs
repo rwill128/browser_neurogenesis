@@ -409,11 +409,14 @@ try {
   const hardwareFlow = (await text('#engine')).includes('WebGPU');
   await click('#habitat');
   assert.equal(await page.inputValue('#worldSize'), '8');
-  assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24']);
+  assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24', '32']);
   assert.equal(await page.inputValue('#preset'), 'tidelands');
   assert.equal(await page.locator('#preset option').first().getAttribute('value'), 'tidelands');
   assert.match(await text('#worldSize option:checked'), /704 organisms/);
+  await page.locator('#worldSize').selectOption('32');
+  assert.match(await page.locator('#worldSizeHint').textContent(), /11,264 organisms/);
   await page.locator('#worldSize').selectOption('24');
+  assert.doesNotMatch(await page.locator('#worldSizeHint').textContent(), /Experimental/);
   assert.match((await text('#worldSize option:checked')).replace(/[^0-9]/g, ''), /14400105606336$/);
   await page.locator('#preset').selectOption('basin');
   assert.equal(await page.inputValue('#worldSize'), '16');

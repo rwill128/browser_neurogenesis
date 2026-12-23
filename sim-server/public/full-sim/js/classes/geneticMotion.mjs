@@ -3,7 +3,7 @@ import config from '../config.js';
 import { TOUCH_RULES, expressedTouch, noteTouch } from './touchResponse.mjs';
 import { sigmoid } from '../utils.js';
 import { NodeType as N } from './constants.js';
-import { GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
+import { NODE_EVALUATED, GRIP_EVALUATED, GRIP_SWITCHED, GRIP_THRESHOLD, gripClosed } from './gripLatch.mjs';
 import { combineEyes } from './eyeMotion.mjs';
 import { FANG_CONTROL_RULES, fangTarget } from './fangControl.mjs';
 import { localPower } from './tissuePower.mjs';
@@ -53,10 +53,10 @@ export function motorOffset(point, gene) {
   return Math.PI * signed(gene.lag) * site(point);
 }
 
-function touching(p, tick, fluid) {
+function touching(p, tick, fluid, ground) {
   // An open pad can feel the ground before choosing whether to close.
   return p.reefContact || p.feedingContact || p.impactLoad !== undefined ||
-    (p.canBeGrabber && groundAt(fluid, p.pos.x, p.pos.y) > 0) ||
+    (p.canBeGrabber && (ground ?? groundAt(fluid, p.pos.x, p.pos.y)) > 0) ||
     (p.shellHit !== undefined && tick >= p.shellHit && tick - p.shellHit <= 1);
 }
 
@@ -72,14 +72,31 @@ function canDrive(p) {
     (type === N.PREDATOR && !p.thorn && config.EVOLUTION_RULES >= FANG_CONTROL_RULES);
 }
 
-function correction(body, phase, signal, direction, tick, scan, fluid) {
+// A clock advances once, even when its command is held. Collect these
+// decisions while preparing the point instead of looking ahead and then
+// revisiting every channel to advance it during the controller pass.
+export function scheduleMotor(body, p, plan) {
+  if (p.nodeType === N.NEURON && !p.detached) {
+    plan.neurons++;
+    if (localPower(p) < 1) plan.impaired = true;
+  }
+  if (canDrive(p) && body._shouldEvaluatePointActuation(p, 'node')) {
+    plan.fresh = true;
+    if (p.nodeType === N.SWIMMER || p.nodeType === N.JET) plan.turning = true;
+  }
+  if (p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber')) plan.fresh = true;
+}
+
+function correction(body, phase, signal, direction, tick, scan, fluid, plan, cells) {
   const g = body.modulation.gene;
-  if (!g.enabled || !g.reliance) return;
-  let impaired = false, fresh = false, turning = false, touch = 0, light = 0;
-  for (const p of body.massPoints) {
-    if (touching(p, tick, fluid)) touch = 1;
+  if (!g.enabled || !g.reliance || plan?.neurons === 0) return;
+  let impaired = false, fresh = plan?.fresh ?? false, turning = plan?.turning ?? false, touch = 0, light = 0;
+  for (let i = 0; i < body.massPoints.length; i++) {
+    const p = body.massPoints[i];
+    if (!touch && touching(p, tick, fluid, cells?.ground(i))) touch = 1;
     if (p.nodeType === N.NEURON && localPower(p) < 1) impaired = true;
     if (p.nodeType === N.EYE) light = Math.max(light, (p.eyeIrradiance ?? 0) * localPower(p));
+    if (plan) continue;
     if (p.canBeGrabber && ready(p, 'grabber')) fresh = true;
     if (canDrive(p) && ready(p, 'node')) {
       fresh = true;
@@ -97,7 +114,12 @@ function correction(body, phase, signal, direction, tick, scan, fluid) {
 // Called after the normal sensor pass. Only issue commands here. Cooldowns,
 // tissue aging, fluid recoil, latch work and spring tension stay in SoftBody.
 // The return value counts channels actually sampled on this tick.
-export function applyGeneticMotion(body, dt, fluidField) {
+export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
+  if (plan && !plan.fresh && !body.muscles?.length) {
+    if (plan.impaired && body.modulation?.gene.enabled && body.modulation.gene.reliance &&
+        circuitSupply(body)?.common === 0) interruptModulation(body);
+    return 0;
+  }
   const g = motionPhenotype(body.motionGene);
   const phase = g.phase + TAU * (body.absoluteAgeTicks % g.period) / g.period;
   const tick = body.spatialGrid?.surfaceTick;
@@ -115,14 +137,14 @@ export function applyGeneticMotion(body, dt, fluidField) {
       }
     }
   }
-  const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField);
+  const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField, plan, cells);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
   let heading, center, count = 0;
   for (const p of body.massPoints) {
     const type = p.nodeType;
     const thrust = type === N.SWIMMER || type === N.JET;
-    const issue = canDrive(p) && body._shouldEvaluatePointActuation(p, 'node');
-    const grip = p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber');
+    const issue = plan ? p.__actuationEvaluatedThisTick & NODE_EVALUATED : canDrive(p) && body._shouldEvaluatePointActuation(p, 'node');
+    const grip = plan ? p.__actuationEvaluatedThisTick & GRIP_EVALUATED : p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber');
     if (!issue && !grip) continue;
 
     const angle = phase + g.lag * site(p);

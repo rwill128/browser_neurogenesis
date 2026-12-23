@@ -125,11 +125,15 @@ export function incidentLight(fluid, base, x, y, receiver) {
 
 // Update once before searching, including in complete darkness. Every ray
 // in the search, including retries and seeds, uses the same pigmentation.
-export function exposeEye(eye, fluid, lightField, gain, dt) {
+export function adaptEye(eye, fluid, lightField, gain, dt) {
   const { x, y } = eye.pos;
   const light = fluid?.IX ? incidentLight(fluid, lightField?.[fieldCell(fluid, eye.pos)] ?? 0, x, y, eye) : 1;
   const ambient = clamp01(light * (config.globalLightMultiplier ?? 1));
   eye.pigmentReady = adaptPigment(eye.pigmentReady ?? 1, ambient, gain, dt);
+}
+export function exposeEye(eye, fluid, lightField, gain, dt) {
+  adaptEye(eye, fluid, lightField, gain, dt);
+  const { x, y } = eye.pos;
   eye.eyeIrradiance = 0;
   eye.eyeScanX = x;
   eye.eyeScanY = y;

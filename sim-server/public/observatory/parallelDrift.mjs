@@ -1,3 +1,5 @@
+import { sightPool } from './parallelSight.mjs';
+import { SHARED_SIGHT_RULES } from '../full-sim/js/engine/visionTick.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { Vec2 } from '../full-sim/js/utils.js';
@@ -132,6 +134,7 @@ export async function enableParallelDrift(world, count, minimum = 1) {
     shareCurrent(fluid);
     if (land && fluid.IX === FluidField.prototype.IX && scaleX >= 1e-6 && scaleY >= 1e-6)
       pool.cells = cellPool(fluid, workers, pool);
+    if (world.rules >= SHARED_SIGHT_RULES) pool.sight = sightPool(fluid, workers, pool);
     state.drift = pool;
     return true;
   } catch {

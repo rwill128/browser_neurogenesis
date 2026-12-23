@@ -83,3 +83,76 @@ test('Tidelands consumes worker terrain and serial water with identical checkpoi
   const bytes = async w => Buffer.from(await new Response(checkpointFrames(w)).arrayBuffer());
   assert.ok((await bytes(world)).equals(await bytes(copy)));
 });
+
+test('the water pass rejects changed grips, impulses, joint counts and velocity banks', () => {
+  const { field, jobs, pool, population, a } = fixture();
+  for (const body of population) {
+    Object.assign(body, { fluidEntrainment: .2, fluidCurrentStrength: .7, waterCoupling: .3 });
+    for (const p of body.massPoints) Object.assign(p, { prevPos: { ...p.pos },
+      movementType: 1, mass: 1, invMass: 1, linkCount: 2, rigidLinkCount: 1, isFixed: false });
+  }
+  field.Vx = new Float32Array(new SharedArrayBuffer(16));
+  field.Vy = new Float32Array(new SharedArrayBuffer(16));
+  field.solver.worker = true;
+  const config = { EVOLUTION_RULES: 180, MAX_SWIMMER_OUTPUT_MAGNITUDE: 2, MAX_JET_OUTPUT_MAGNITUDE: 3 };
+  function launch() {
+    pool.launch(population, 1/60, config);
+    for (const job of jobs.splice(0).reverse()) sampleCells(field, job);
+  }
+  launch();
+  assert.equal(pool.collect().at(0, a).matches(population[0]), undefined);
+  config.EVOLUTION_RULES++;
+  launch();
+  const batch = pool.collect().at(0, a);
+  assert.equal(batch.matches(population[0]), batch);
+  for (const [object, key, change] of [[a[0], 'isFixed', true], [a[1], 'rigidLinkCount', 0],
+    [a[2].prevPos, 'x', 42], [a[2], 'mass', 2], [population[0], 'waterCoupling', .55]]) {
+    const old = object[key];
+    object[key] = change;
+    assert.equal(batch.matches(population[0]), undefined);
+    object[key] = old;
+  }
+  launch();
+  field.Vx = new Float32Array(new SharedArrayBuffer(16));
+  assert.equal(pool.collect(), undefined);
+});
+
+test('worker coasting and drag match the serial motor, spring and wake pass', async t => {
+  const world = await createBasin({ seed: 1321, scale: 4, habitat: 'tidelands',
+    gpu: false, controller: 'adaptive', rules: 181 });
+  t.after(() => world.dispose());
+  const copy = await loadFrames(checkpointFrames(world), undefined, { gpu: false });
+  t.after(() => copy.dispose());
+  // Hold a velocity bank read-only during integration, like the GPU solver.
+  // Resolve every deposit in order on the real CPU solver after each tick.
+  function deferred(w) {
+    const f = w.fluid, pending = [];
+    const add = f.addVelocity.bind(f), step = f.step.bind(f);
+    f.addVelocity = (x, y, vx, vy) => pending.push([x, y, vx, vy]);
+    f.step = () => {};
+    return tick => {
+      w.step();
+      for (const args of pending) add(...args);
+      pending.length = 0;
+      step(tick);
+    };
+  }
+  const serial = deferred(world), parallel = deferred(copy);
+  for (const key of ['Vx','Vy']) {
+    const old = copy.fluid[key];
+    copy.fluid[key] = new Float32Array(new SharedArrayBuffer(old.byteLength));
+    copy.fluid[key].set(old);
+  }
+  const field = Object.assign(Object.create(copy.fluid), { solver: { worker: true } });
+  const worker = { postMessage(job) { sampleCells(field, job); } };
+  const mock = { stats: { workers: 2 }, launch() {}, collect() {}, close() {} };
+  mock.cells = cellPool(field, [worker, worker], mock);
+  copy.state.drift = mock;
+  for (let j = 0; j < 12; j++) {
+    serial(j);
+    parallel(j);
+  }
+  assert.ok(mock.cells.stats.coupled > mock.cells.stats.predicted * .80);
+  const bytes = async w => Buffer.from(await new Response(checkpointFrames(w)).arrayBuffer());
+  assert.ok((await bytes(world)).equals(await bytes(copy)));
+});

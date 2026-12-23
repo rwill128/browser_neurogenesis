@@ -190,6 +190,8 @@ test('live optical readings match the unbounded search throughout real spring in
       return scan.call(this, fluid);
     checked += compareEyes(this, scan, fluid).length;
   };
-  for (let i = 0; i < 12; i++) w.step();
+  // Rhythmic controllers sample once every three ticks under R181.
+  // Compare at least the same number of real optical searches.
+  for (let i = 0; i < 36; i++) w.step();
   assert.ok(checked > 1000);
 });

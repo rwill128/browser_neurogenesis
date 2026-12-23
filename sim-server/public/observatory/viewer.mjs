@@ -1417,6 +1417,13 @@ export function mountViewer(source) {
     twilight: 'Dim water favors organisms that can forage for food.',
     rapids: 'Strong currents carry organisms away from their feeding grounds.',
   };
+  const ordinarySizeHint = $('worldSizeHint').textContent;
+  function showSizeHint() {
+    $('worldSizeHint').textContent = Number($('worldSize').value) >= 32
+      ? 'Experimental. A 32× world starts with 11,264 organisms. It can take several gigabytes of memory and run at only a few ticks per second. Save your current world before starting.'
+      : ordinarySizeHint;
+  }
+  $('worldSize').onchange = showSizeHint;
   function showSizes(selected) {
     const preset = $('preset').value;
     $('presetText').textContent = descriptions[preset];
@@ -1428,6 +1435,7 @@ export function mountViewer(source) {
         ' · ' + d.founders.toLocaleString() + ' organisms';
       return new Option(text, String(n), false, n === selected);
     }));
+    showSizeHint();
   }
   function newDialog(randomize) {
     if (review || token || !world) return;

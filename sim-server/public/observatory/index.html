@@ -795,8 +795,8 @@
           </select></label
         >
         <p id="presetText"></p>
-        <label>World size<select id="worldSize"></select></label>
-        <p>Choose 4× for faster steps, 8× for wider channels or 12× and up for distant islands. Life continues offscreen at every size.</p>
+        <label>World size<select id="worldSize" aria-describedby="worldSizeHint"></select></label>
+        <p id="worldSizeHint">Choose 4× for faster steps or 12× and up for distant islands. Life continues offscreen at every size.</p>
         <label
           >World seed
           <div class="inputrow">
@@ -1428,6 +1428,12 @@
         may be looking at different cells of one animal. Vision lists the distance
         between the first matching pair. Each eye reports the nearest object
         it can detect.
+      </p>
+      <p>
+        In worlds started under rules 181, eyes scan before animals move or feed.
+        Adaptive and Genetic rhythms keep the last image between scans, up to two
+        ticks. A drained eye can lose its signal immediately. Neural control reads
+        every tick to estimate motion. Food can be gone by the time a mouth arrives.
       </p>
       <p>
         Target light includes shade and dye along the path. Inherited gain amplifies weak

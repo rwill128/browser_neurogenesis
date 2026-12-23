@@ -197,3 +197,26 @@ test('contact can close one latch and retract a fang at another site, without ch
   assert.equal(expressedTouch(.5,-1),-1);
   assert.equal(expressedTouch(-0,0),-0);
 });
+
+test('scheduled controls keep independent motor and grip clocks through held commands', t => {
+  const b = fixture(t, [N.SWIMMER, N.JET], { drive: .85, pulse: .75 });
+  config.EVOLUTION_RULES = 181;
+  const [swimmer, jet] = b.massPoints;
+  swimmer.canBeGrabber = true;
+  swimmer.activationIntervalGene = 4;
+  jet.activationIntervalGene = 5;
+  const reference = Object.assign(Object.create(SoftBody.prototype), structuredClone(b));
+  let holds = 0;
+  for (let age = 0; age < 35; age++) {
+    const plan = { fresh: false, turning: false, neurons: 0, impaired: false };
+    b.absoluteAgeTicks = age;
+    b._prepareActuationStateForTick(plan);
+    const n = applyGeneticMotion(b, 1/60, null, plan);
+    if (!n) holds++;
+    assert.equal(n, issue(reference, age));
+    assert.deepEqual(b.massPoints, reference.massPoints);
+    assert.deepEqual(b.actuationSkipsByNodeType, reference.actuationSkipsByNodeType);
+    assert.deepEqual(b.actuationEvaluationsByNodeType, reference.actuationEvaluationsByNodeType);
+  }
+  assert.ok(holds > 0);
+});

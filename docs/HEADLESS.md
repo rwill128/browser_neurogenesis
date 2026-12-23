@@ -16,12 +16,12 @@ Use the exact `file` path from a checkpoint event in the last command. Each invo
 | --- | --- | --- |
 | `--ticks N` or `--forever` | Required | Run a finite number of steps or continue until stopped. Zero steps saves the initial state. |
 | `--out DIR` | Required | Parent directory for an isolated run. Use a filesystem that supports hard links. |
-| `--scale` | 8 | 4, 8, 12, 16, 24, 32 or 40. Browser hosting reaches 16× for the original habitats and 24× for Tidelands and Archipelago. Chrome can serve as a linked viewer at all sizes. |
+| `--scale` | 8 | 4, 8, 12, 16, 24, 32 or 40. Browser hosting reaches 16× for the original habitats and 32× for Tidelands and Archipelago. Chrome can serve as a linked viewer at all sizes. |
 | `--habitat` | tidelands | tidelands, archipelago, basin, twilight or rapids. Use `--habitat basin` for older dense comparisons. |
 | `--seed` | 1321 | Nonnegative integer for a new run |
 | `--resume FILE.ngz` | None | Load instead of creating a world. Omit seed, habitat and scale. |
 | `--parallel-water` | Off | Run the CPU solver on a helper thread while the main thread builds the spatial index. |
-| `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 24× for Tidelands and Archipelago and 16× otherwise. |
+| `--webgpu` | Off | Run WebGPU water in headless Chrome, up to 32× for Tidelands and Archipelago and 16× otherwise. |
 | `--native-gpu` | Off | Use optional Dawn bindings in Node for WebGPU water up to 40×. Choose one GPU mode. |
 | `--audit-contacts` | Off | Check [link crossings and tissue overlap](#do-animals-pass-through-one-another) every completed step. |
 | `--report-every N` | 120 | Progress interval in completed steps since launch or resume |
@@ -130,7 +130,7 @@ For large native runs with ample free RAM, Node 24.24.0 also accepts `--external
 
 For an established native GPU run on a machine with spare RAM, try adding `--max-semi-space-size=256` before the script name. It gives Node more room for short-lived objects. In a [paired 8× replay](LARGE-WORLDS.md#short-lived-allocations-in-node) this cut mean step time by 6.4% and raised resident memory at the end of the timed interval by about 316 MiB. Leave it off on memory-constrained machines. The setting applies only to the Node process.
 
-Chrome's JavaScript heap can run out before a large simulation has even initialized. The standalone browser and headless Chrome host up to 16× in all habitats and 24× in Tidelands and Archipelago. For larger worlds load the save using the Node command with `--resume FILE.ngz` in place of `--scale N` and attach the viewer. To make a video above the browser limit, [record from a paused Node viewer](LARGE-WORLDS.md#record-a-linked-world). Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
+Chrome's JavaScript heap can run out before a large simulation has even initialized. The standalone browser and headless Chrome host up to 16× in all habitats and 32× in Tidelands and Archipelago. The [32× browser option](CREATURE-PERFORMANCE.md) is experimental. Long runs with growing populations can exceed the available heap. For larger worlds load the save using the Node command with `--resume FILE.ngz` in place of `--scale N` and attach the viewer. To make a video above the browser limit, [record from a paused Node viewer](LARGE-WORLDS.md#record-a-linked-world). Watching uses additional memory and transfer time. An initial 32× display snapshot took about 137 MiB.
 
 ## Attach the Observatory
 

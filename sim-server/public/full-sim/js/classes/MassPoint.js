@@ -12,6 +12,7 @@ import config from '../config.js';
 import {Vec2} from "../utils.js";
 import {EyeTargetType, MovementType, NodeType} from "./constants.js";
 import { LOCAL_COAT_RULES, SURFACE_RULES } from './surfaceGenes.mjs';
+import { AFFINITY_RULES } from './dyeAffinity.mjs';
 import { RING_RULES } from './shellRing.mjs';
 import { CIRCULATION_RULES } from '../engine/circulation.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from './receptorGenes.mjs';
@@ -233,6 +234,7 @@ export class MassPoint {
         if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) this.renewalBias = 0;
         if (config.EVOLUTION_RULES >= TOUCH_RULES) this.touchBias = 0;
         if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) this.coatTarget = 0;
+        if (config.EVOLUTION_RULES >= AFFINITY_RULES) this.dyeAffinity = 0;
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

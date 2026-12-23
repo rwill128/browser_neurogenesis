@@ -1,3 +1,5 @@
+import { affinityKeys } from './affinityView.mjs';
+import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { shoreGroups, placeName } from './shoreLife.mjs';
 import { hasShelves } from './dimensions.mjs';
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
@@ -534,13 +536,14 @@ export function mountViewer(source) {
   const neuralOnly = new Set([
     'reshapedLearned', 'waitingPolicy', 'lateController', 'biteInputs', 'biteCommands', 'bearingShift', 'uptakeShift',
   ]);
-  const learningGroups = [], dyeGroups = [], linkGroups = [], adaptiveGroups = [], adaptiveOnly = new Set();
+  const learningGroups = [], dyeGroups = [], affinityGroups = [], linkGroups = [], adaptiveGroups = [], adaptiveOnly = new Set();
   for (const picker of selectors) {
     picker.add(new Option(picker === selectors[0] ? 'All organisms' : 'Also require…', 'all'));
     for (const [title, group] of filterGroups) {
       const menu = document.createElement('optgroup');
       menu.label = title;
       if (title === 'Learning') learningGroups.push(menu);
+      if (title === 'Dye movement') affinityGroups.push(menu);
       if (title === 'Living links') linkGroups.push(menu);
       if (title === 'Dye chemistry') dyeGroups.push(menu);
       if (title === 'Adaptive rhythms') adaptiveGroups.push(menu);
@@ -965,6 +968,11 @@ export function mountViewer(source) {
           pendingSignal = {id:target.id, panel:'parentGrip'};
         else if (selectors.some(p => claspKeys.has(p.value)))
           pendingSignal = {id:target.id, panel:'livingGrips',history:selectors.some(p=>gripHistoryKeys.has(p.value))};
+        else if (selectors.some(p => affinityKeys.has(p.value))) {
+          if (layer !== 0 && layer !== DYE_LAYER) showLayer(DYE_LAYER);
+          camera.focus(target,'part');
+          pendingSignal = {id:target.id, panel:'dyeAffinity'};
+        }
         else if (selectors.some(p => linkKeys.has(p.value))) {
           if (layer !== 0) showLayer(0);
           camera.focus(target,'part');
@@ -2145,12 +2153,13 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
-  let linkOption, touchOption, feedingTestOptions, renewalOption, extraRenewalOption, advancedBudOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
+  let affinityOption, linkOption, touchOption, feedingTestOptions, renewalOption, extraRenewalOption, advancedBudOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
     const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
+    const affinity = next.hasAffinity ?? next.rules >= AFFINITY_RULES;
     const links = next.hasLinkTissue ?? next.rules >= LINK_RULES;
     const chemistry = next.hasChemistry ?? next.rules >= DYE_CHEMISTRY_RULES;
     const mixedEyes = next.hasMixedEyes ?? next.rules >= EYE_RESPONSE_RULES;
@@ -2174,7 +2183,7 @@ export function mountViewer(source) {
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
     const touch = next.hasOppositeTouch ?? (next.rules >= TOUCH_RULES && usesRhythm(next.controller));
     const controller = next.controller ?? 'neural';
-    if (reset || !world || linkOption !== links || controllerOption !== controller || touchOption !== touch || world.rules !== next.rules || mountedOption !== mounted || returnOption !== growthReturns || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
+    if (reset || !world || affinityOption !== affinity || linkOption !== links || controllerOption !== controller || touchOption !== touch || world.rules !== next.rules || mountedOption !== mounted || returnOption !== growthReturns || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData) {
@@ -2187,6 +2196,8 @@ export function mountViewer(source) {
       biteCommandOption = next.hasBiteCommands;
       biteInputOption = next.hasBiteInputs;
       dimSightOption = dimSight;
+      affinityOption = affinity;
+      for (const group of affinityGroups) group.hidden = !affinity;
       linkOption = links;
       for (const group of linkGroups) group.hidden = !links;
       dyeOption = chemistry;
@@ -2249,6 +2260,7 @@ export function mountViewer(source) {
         ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
         ...Array.from(claspKeys,key=>[key,key==='birthTurn' ? next.hasBirthTurns : next.rules >= claspRulesFor(key)]),
         ...Array.from(fieldKeys,key=>[key,next.rules >= FIELD_VIEW_RULES]),
+        ...Array.from(affinityKeys.keys(),key=>[key,affinity]),
         ...Array.from(linkKeys,key=>[key,links]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
         ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),

@@ -1,3 +1,6 @@
+import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
+import { dyeFlowAges } from '../full-sim/js/classes/dyeFlow.mjs';
+import { readAffinityRows, readAffinity } from './affinityPacket.mjs';
 import { readSevers, snapshotSevers } from './severView.mjs';
 import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { LINK_BYTES, validLinkPlane, writeLink, readLinkMarks } from './linkPacket.mjs';
@@ -303,12 +306,13 @@ export function attachFeeding(rows, buffer, packet) {
 
 // File-backed frames need stricter checks than buffers from a local
 // worker. Bound every variable-length body walk before allocating proxies.
-export function validateReviewGeometry({buffers, counts, areas, mixes, meta, frays, linkMarks, remnants}) {
+export function validateReviewGeometry({buffers, counts, areas, mixes, meta, frays, linkMarks, affinityRows, remnants}) {
   if (!validLinkPlane(counts, meta?.rules)) throw new Error('Invalid connection tissue.');
   if (!validDyePlane(counts, meta?.rules)) throw new Error('Invalid bound dye plane.');
   validateFrays(frays, counts.springs, meta?.rules);
   const { bodies, points, links, particles, foodMotion, foodStock, dyeLoad, linkTissue } = geometry(buffers, counts);
   readLinkMarks(linkMarks, linkTissue, meta?.tick);
+  readAffinityRows(affinityRows, counts.points, meta?.rules, meta?.tick);
   readRemnants(remnants, meta?.rules, particles, foodMotion);
   if (foodStock && !validFoodStock(foodStock)) throw new Error('Invalid food energy in recording.');
   let cells=0, edges=0;
@@ -456,7 +460,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const mountedSites = world.rules >= MOUNT_RULES ? [] : undefined;
   const growthReturns = world.rules >= RETURN_RULES ? [] : undefined;
   const nectar = world.rules >= NECTAR_RULES;
-  let tipReaches, frays, linkMarks, embeddedTeeth, reservoirs, nectarRows;
+  let tipReaches, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows;
   const canFray = world.rules >= FRACTURE_RULES;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
@@ -626,6 +630,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (world.fluid.land && plantedFoot(world.fluid,p)) (plantedSlots ??= []).push(k / POINT);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
+      if (p.dyeAffinity && world.rules >= AFFINITY_RULES)
+        (affinityRows ??= []).push(k / POINT, p.dyeAffinity, dyeFlowAges(p,tick));
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
       if (paidRenewal) {
@@ -711,7 +717,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -942,7 +948,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -968,6 +974,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(rings && { rings }),
     ...(frays && { frays }),
     ...(linkMarks && { linkMarks }),
+    ...(affinityRows && { affinityRows }),
     ...(severedLinks && { severedLinks }),
     ...(remnants && { remnants }),
     ...(powerRows && { powerRows }),
@@ -1100,6 +1107,8 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const rings = readRings(packet, surface);
   const { frays } = packet;
   const linkMarks = readLinkMarks(packet.linkMarks, linkTissue, view.tick);
+  const affinities = readAffinityRows(packet.affinityRows, points.length / POINT, view.rules, view.tick);
+  view.hasAffinity = view.rules >= AFFINITY_RULES && !packet.affinitySkipped;
   validateFrays(frays, links.length / 2, view.rules);
   let fray;
   if (frays) {
@@ -1152,7 +1161,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       planted.add(i);
     }
   }
-  const source = recording ? { points, links, planted, surface, rings, dyeLoad, fray, linkTissue, linkMarks, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
+  const source = recording ? { points, links, planted, surface, rings, dyeLoad, fray, linkTissue, linkMarks, affinities, tick: view.tick, eyeBearings: view.eyeBearings, motorVectors: packet.meta.motorVectors } : null;
   const { population, living } = view;
   const version = ++view.version;
   view.hasArrivals = unpackArrivals(packet);
@@ -1461,6 +1470,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
         readPoint(p, x, y, r, flags, first, second, view.eyeBearings, packet.meta.motorVectors);
         if (planted || p.planted) p.planted = !!planted?.has(k / POINT - 1);
         readCoating(p, surface, rings, k / POINT - 1, view.tick, dyeLoad);
+        readAffinity(p, affinities, k / POINT - 1);
         if (b.fangState || p.fangExtension !== undefined)
           fangCursor = readFangState(p,n,b.fangState,fangCursor);
         if (b.armorState || p.reactionArmor !== undefined)

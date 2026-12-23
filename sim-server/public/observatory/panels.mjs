@@ -1,3 +1,4 @@
+import { affinityPanel } from './affinityView.mjs';
 import { footingLabel, showShore } from './shoreLife.mjs';
 import { familyPanel, familyFilter, familyTarget } from './gripFamily.mjs';
 import { mountedKey } from './mountFinder.mjs';
@@ -494,6 +495,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar, brainOff) : ''}
     ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin) : ''}
     ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}
+    ${alive ? affinityPanel(w,body) : ''}
     ${alive ? chemistryPanel(body, development?.chemistry) : ''}
     ${lesson?.html ?? ''}
     ${bites}

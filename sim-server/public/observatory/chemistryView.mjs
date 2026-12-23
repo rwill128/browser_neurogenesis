@@ -2,7 +2,7 @@ import { DYE_CHEMISTRY_RULES, DYE_BLOCK, dyeTarget, dyeActivity, inspectChemistr
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { tissueName } from './tissues.mjs';
 import { weightChange } from './eyeResponseView.mjs';
-import { DYE_LAYER } from './dyeField.mjs';
+import { DYE_LAYER, dyeColors as colors } from './dyeField.mjs';
 import { PULSE_TICKS, mutualWashes, washedMaterials } from './surfacePulses.mjs';
 import { cleanerWoundLabels, PUNCTURE_COLOR } from './surfaceDraw.mjs';
 import { pointRole } from './displayGeometry.mjs';
@@ -149,7 +149,6 @@ export function chemistryFinder(button,{current,tracking,track,notify}) {
   return {reset,refresh};
 }
 
-const colors = { Cyan: '#66ecfa', Amber: '#ffd06c', Violet: '#d599ff', Red: '#ff8c85', Blue: '#78a6ff', Green: '#6deab6' };
 export const dyeTints = Object.values(colors);
 const wheel = ['Red', 'Amber', 'Green', 'Cyan', 'Blue', 'Violet'];
 const nearest = hue => wheel[Math.round(hue / 60) % wheel.length];

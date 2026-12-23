@@ -25,6 +25,7 @@ import { validPressure } from '../full-sim/js/classes/pressureBearing.mjs';
 import { validMembrane } from '../full-sim/js/classes/membrane.mjs';
 import { validForecast } from '../full-sim/js/classes/energyForecast.mjs';
 import { ANTICIPATION_RULES } from '../full-sim/js/classes/expectation.mjs';
+import { AFFINITY_RULES, validAffinity } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { LOCAL_COAT_RULES, validCoatTarget, validSurfacePlan, validShell } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { CIRCULATION_RULES } from '../full-sim/js/engine/circulation.mjs';
 import { validAxis, validRestAxis } from '../full-sim/js/classes/materialAxis.mjs';
@@ -564,6 +565,7 @@ function decode(bytes, state, kind, rules) {
   let hasClaspGenes = rules === undefined ? undefined : rules >= CLASP_RULES;
   let hasResponse = rules === undefined ? undefined : rules >= RESPONSE_RULES;
   let hasTouchBias = rules === undefined ? undefined : rules >= TOUCH_RULES;
+  let hasAffinity = rules === undefined ? undefined : rules >= AFFINITY_RULES;
   let hasCoatTarget = rules === undefined ? undefined : rules >= LOCAL_COAT_RULES;
   let hasRenewalBias = rules === undefined ? undefined : rules >= LOCAL_RENEWAL_RULES;
   function read(depth, inputMatrix = false, inputRow = false) {
@@ -751,6 +753,8 @@ function decode(bytes, state, kind, rules) {
       if (touchBias) check(renewalBias);
       const coatTarget = fields.includes('coatTarget');
       if (coatTarget) check(touchBias);
+      const affinity = fields.includes('dyeAffinity');
+      if (affinity) check(coatTarget && weapon);
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
@@ -762,6 +766,8 @@ function decode(bytes, state, kind, rules) {
         check(hasTouchBias === touchBias);
         hasCoatTarget ??= coatTarget;
         check(hasCoatTarget === coatTarget);
+        hasAffinity ??= affinity;
+        check(hasAffinity === affinity);
       }
       const nectar = fields.includes('nectar');
       if (nectar) check(kind === BODY && proto === MassPoint.prototype && !(rules < NECTAR_RULES));
@@ -855,6 +861,7 @@ function decode(bytes, state, kind, rules) {
       if (hasResponse) check(validResponse(v));
       if (hasTouchBias) check(Number.isFinite(v.touchBias) && Math.abs(v.touchBias) <= 1);
       if (hasCoatTarget) check(validCoatTarget(v.coatTarget));
+      if (hasAffinity) check(validAffinity(v.dyeAffinity));
       if (hasRenewalBias) check(Number.isFinite(v.renewalBias) && Math.abs(v.renewalBias) <= 1);
       if (schema.reacted) check(Number.isFinite(v.reactionArmor) && v.reactionArmor >= 0 && v.reactionArmor <= v.hardening);
       if (proto === MassPoint.prototype) (weaponPoints ??= []).push(v);
@@ -913,7 +920,8 @@ function decode(bytes, state, kind, rules) {
         root.massPoints[i]?.policyOrigin === (p.policyLocus ?? 'embryo/' + i) &&
         root.massPoints[i].renewalBias === p.renewalBias &&
         (!hasTouchBias || root.massPoints[i].touchBias === p.touchBias) &&
-        (!hasCoatTarget || root.massPoints[i].coatTarget === p.coatTarget)));
+        (!hasCoatTarget || root.massPoints[i].coatTarget === p.coatTarget) &&
+        (!hasAffinity || root.massPoints[i].dyeAffinity === p.dyeAffinity)));
       else if (hasTouchBias) {
         let grown = 0;
         for (const p of root.massPoints) if (!loci.has(p?.policyOrigin))
@@ -928,7 +936,8 @@ function decode(bytes, state, kind, rules) {
       const site = loci.get(p.policyOrigin);
       if (site) check(sameWeaponGenes(p, site) && (!hasClaspGenes || sameClaspGenes(p, site)) &&
         (!hasResponse || sameResponse(p, site)) && (!hasRenewalBias || p.renewalBias === site.renewalBias) &&
-        (!hasTouchBias || p.touchBias === site.touchBias) && (!hasCoatTarget || p.coatTarget === site.coatTarget));
+        (!hasTouchBias || p.touchBias === site.touchBias) && (!hasCoatTarget || p.coatTarget === site.coatTarget) &&
+        (!hasAffinity || p.dyeAffinity === site.dyeAffinity));
       else if (hasRenewalBias && typeof p.policyOrigin === 'string') check(!p.policyOrigin.startsWith('locus/'));
     }
   }

@@ -1,3 +1,4 @@
+import { showFlow, showAffinity } from './affinityDraw.mjs';
 import { showClasps, canvasClasps, canvasArmor } from './claspDraw.mjs';
 import { recentSevers, showSevers } from './severView.mjs';
 import { showLinks } from './linkDraw.mjs';
@@ -664,6 +665,7 @@ export function makeRenderer(canvas, fallbackSurface) {
       if (frayed) for (const { x, y, angle, half, unit, amount, alpha } of frayed)
         quad(29, x, y, half, 2.1 * unit + 1/z, tint, alpha * (background ? .47 : 1), angle, unit, amount);
       if (severs && severs.has(b.id)) showSevers(severs.get(b.id), massPoints, tick, z, background ? .47 : 1, quad);
+      if (showFlow(world,layer,z)) showAffinity(massPoints,tick,z,background ? .47 : 1,b === focus,quad);
       function membrane(dx, dy) {
         if (row === rows) flush(true);
         let i = row * stride * 4, bands;
@@ -1262,6 +1264,7 @@ function simpleRenderer(canvas) {
       if (showTissue) showLinks(springs, z, world.tick, tint, ctx.globalAlpha, null, ctx);
       if (frayed) for (const pose of frayed) canvasFray(ctx, pose, z, tint);
       if (severs && severs.has(b.id)) showSevers(severs.get(b.id), massPoints, world.tick, z, ctx.globalAlpha, null, ctx);
+      if (showFlow(world,layer,z)) showAffinity(massPoints,world.tick,z,ctx.globalAlpha,b === focus,null,ctx);
       if (dx || dy) ctx.translate(-dx, -dy);
     }
     ctx.globalAlpha = 1;

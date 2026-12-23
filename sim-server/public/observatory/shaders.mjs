@@ -1,3 +1,4 @@
+import { affinityShader } from './affinityDraw.mjs';
 import { DEPLOYED } from '../full-sim/js/engine/filterShape.mjs';
 import { DEFENSE, LOSS, lightColors } from './biteLight.mjs';
 import { contactShader } from './contactSkin.mjs';
@@ -501,6 +502,7 @@ void main() {
   if(kind==0){ frag=vec4(water(),1.); return; }
   float d=length(local);
   ${linkShader}
+  ${affinityShader}
   ${remnantShader}
   ${embeddedShader}
   ${reservoirShader}

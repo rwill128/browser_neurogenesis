@@ -7,6 +7,7 @@ import { NodeType } from '../classes/constants.js';
 import { WEAPON_FIELDS } from '../classes/thornVenom.mjs';
 import { CLASP_FIELDS, validClaspGenes } from '../classes/claspGenes.mjs';
 import { RESPONSE_FIELDS, validResponse } from '../classes/membraneResponse.mjs';
+import { AFFINITY_RULES, validAffinity } from '../classes/dyeAffinity.mjs';
 import { LOCAL_COAT_RULES, validCoatTarget } from '../classes/surfaceGenes.mjs';
 import { validWeaponGenes } from '../classes/weaponGenes.mjs';
 import { tissueEnergy } from '../classes/tissue.mjs';
@@ -27,6 +28,12 @@ import { withRandomSource } from './randomScope.mjs';
 // A postnatal organ has no blueprint row, so retain its developmental recipe.
 const originalTraits = [...WEAPON_FIELDS, ...CLASP_FIELDS, ...RESPONSE_FIELDS, 'renewalBias', 'touchBias'];
 const coatTraits = [...originalTraits, 'coatTarget'];
+const affinityTraits = [...coatTraits, 'dyeAffinity'];
+function traitsFor(rules, point) {
+  if (rules === undefined) return point?.dyeAffinity !== undefined ? affinityTraits :
+    point?.coatTarget !== undefined ? coatTraits : originalTraits;
+  return rules >= AFFINITY_RULES ? affinityTraits : rules >= LOCAL_COAT_RULES ? coatTraits : originalTraits;
+}
 const template = (body, id) => body.blueprintPoints.find(p => p.policyLocus === id);
 const profile = body => body._resolveGrowthProfileForAge(body.growthGenome, body.absoluteAgeTicks);
 const other = (s, p) => s.p1 === p ? s.p2 : s.p2 === p ? s.p1 : null;
@@ -44,7 +51,7 @@ function recipe(body, point) {
     canBeGrabber: point.canBeGrabber, activationIntervalGene: point.activationIntervalGene,
     predatorRadiusGene: point.predatorRadiusGene, eyeTargetType: point.eyeTargetType,
     hidden: point.neuronData?.hiddenLayerSize, branchDepth: point.branchDepth,
-    traits: (point.coatTarget === undefined ? originalTraits : coatTraits).map(k => point[k]),
+    traits: traitsFor(undefined,point).map(k => point[k]),
     materialProof: point.materialProof,
   };
 }
@@ -128,7 +135,7 @@ function sprout(body, a, axis, job, price, config, reefs) {
   p.predatorRadiusGene = plan.predatorRadiusGene;
   p.branchDepth = plan.branchDepth;
   p.maxEffectiveJetVelocity = bud.jet;
-  const traits = config.EVOLUTION_RULES >= LOCAL_COAT_RULES ? coatTraits : originalTraits;
+  const traits = traitsFor(config.EVOLUTION_RULES,plan);
   for (const [i,k] of traits.entries()) p[k] = bud.recipe ? plan.traits[i] : plan[k];
   p.actuationCooldownByChannel = {node:0,grabber:0,default_pattern:0};
   p.swimmerActuation = {magnitude:0,angle:0};
@@ -215,10 +222,9 @@ export function tryRegeneration(body,config,reefs) {
 
 const positive = n => Number.isFinite(n) && n > 0;
 const site = s => typeof s === 'string' && s.length <= 216 && /^(locus|grown|dev)\//.test(s);
-function validRecipe(body,job,postnatalOrigin,localCoat) {
+function validRecipe(body,job,postnatalOrigin,traits) {
   const plan = job.bud.recipe;
   if (!plan) return plan === undefined && !!template(body,job.b);
-  const traits = localCoat ? coatTraits : originalTraits;
   if (template(body,job.b) || !Array.isArray(plan.traits) || plan.traits.length !== traits.length) return false;
   const genes = Object.fromEntries(traits.map((k,i) => [k,plan.traits[i]]));
   const point = {policyOrigin:job.b,materialProof:plan.materialProof};
@@ -227,7 +233,8 @@ function validRecipe(body,job,postnatalOrigin,localCoat) {
     validWeaponGenes(genes) && validClaspGenes(genes) && validResponse(genes) &&
     Number.isFinite(genes.renewalBias) && Math.abs(genes.renewalBias) <= 1 &&
     Number.isFinite(genes.touchBias) && Math.abs(genes.touchBias) <= 1 &&
-    (!localCoat || validCoatTarget(genes.coatTarget)) &&
+    (traits === originalTraits || validCoatTarget(genes.coatTarget)) &&
+    (traits !== affinityTraits || validAffinity(genes.dyeAffinity)) &&
     positive(plan.radius) && plan.radius <= 12 && positive(plan.mass) && plan.mass <= 2.5 &&
     Number.isInteger(plan.nodeType) && plan.nodeType >= 0 && plan.nodeType <= NodeType.REPULSOR &&
     [0,1,2].includes(plan.movementType) && typeof plan.canBeGrabber === 'boolean' &&
@@ -245,7 +252,7 @@ export function validRegeneration(body,rules,postnatalOrigin) {
       Array.isArray(r.jobs) && r.jobs.length > 0 && r.jobs.length <= jobLimit)) return false;
   // A standalone specimen has no world header. Its plan and all repair
   // jobs must still agree on which generation of traits they carry.
-  const localCoat = rules === undefined ? body.blueprintPoints[0]?.coatTarget !== undefined : rules >= LOCAL_COAT_RULES;
+  const traits = traitsFor(rules,body.blueprintPoints[0]);
   const buds = new Set();
   for (const j of r.jobs) {
     if (!site(j?.a) || !site(j.b) || j.a === j.b ||
@@ -258,7 +265,7 @@ export function validRegeneration(body,rules,postnatalOrigin) {
         !(j.bud.axis === undefined || site(j.bud.axis) && j.bud.axis !== j.a && j.bud.axis !== j.b) ||
         !(Number.isFinite(j.bud.turn) &&
         Math.abs(j.bud.turn) <= 2*Math.PI && Number.isFinite(j.bud.jet) && j.bud.jet >= 0) ||
-        !validRecipe(body,j,postnatalOrigin,localCoat)) return false;
+        !validRecipe(body,j,postnatalOrigin,traits)) return false;
     buds.add(j.b);
   }
   return true;

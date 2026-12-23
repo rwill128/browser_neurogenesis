@@ -52,7 +52,7 @@ function copyOrgan(base, source) {
   const point = { ...base, nodeType: source.nodeType };
   if (point.nodeType === NodeType.SWIMMER) point.movementType = MovementType.NEUTRAL;
   for (const key of ['canBeGrabber', 'eyeTargetType', 'activationIntervalGene', 'predatorRadiusGene',
-    'fangAngle', 'thorn', 'venom', ...CLASP_FIELDS, ...RESPONSE_FIELDS, 'renewalBias', 'touchBias', 'coatTarget']) {
+    'fangAngle', 'thorn', 'venom', ...CLASP_FIELDS, ...RESPONSE_FIELDS, 'renewalBias', 'touchBias', 'coatTarget', 'dyeAffinity']) {
     if (Object.hasOwn(source, key)) point[key] = source[key];
     else delete point[key];
   }

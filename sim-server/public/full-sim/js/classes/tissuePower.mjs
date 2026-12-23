@@ -49,14 +49,26 @@ function available(body, p) {
   return p.localReserve ?? (body.massPoints.length === 1 ? body.creatureEnergy : undefined);
 }
 
+function suppliedPower(body, p, rules, local, ref) {
+  let power = powerFraction(available(body,p), ref,local);
+  if (rules >= WEAPON_RULES && p.venomLoad > 0) power *= Math.max(0, 1 - p.venomLoad);
+  return power;
+}
+
+// Water starts before motor preparation. Use the same opening reserves,
+// without reading a previous tick's transient or changing a latch.
+export function openingPower(body, p, rules) {
+  const local = rules >= LOCAL_ENERGY_RULES && body.massPoints.length > 1;
+  return suppliedPower(body,p,rules,local,reference(body,local));
+}
+
 export function prepareTissuePower(body, rules = POWER_RULES) {
   const local = rules >= LOCAL_ENERGY_RULES && body.massPoints.length > 1;
   const ref = reference(body,local);
   for (const p of body.massPoints) {
     // Apply venom once across all consumers of local power, including the
     // eyes and motors. Further rationing acts on that reduced power.
-    let power = powerFraction(available(body,p), ref,local);
-    if (rules >= WEAPON_RULES && p.venomLoad > 0) power *= Math.max(0, 1 - p.venomLoad);
+    const power = suppliedPower(body,p,rules,local,ref);
     // The passive latch costs nothing to maintain. Complete local failure
     // releases it, including during a long controller cooldown. A fresh
     // close command is needed once supply returns.

@@ -32,6 +32,7 @@ import { reflectAtWalls } from '../engine/arenaWalls.mjs';
 import { braceSkew, splitBrace } from '../engine/growthShape.mjs';
 import { cleanSite, expression, mutateSites } from '../engine/developmentLoci.mjs';
 import { buildTissue } from './tissue.mjs';
+import { AFFINITY_RULES, seedAffinities, affinityUpkeep } from './dyeAffinity.mjs';
 import { LOCAL_COAT_RULES, seedCoatTargets, SURFACE_RULES, validSurface } from './surfaceGenes.mjs';
 import { LINK_RULES } from '../engine/linkTissue.mjs';
 import { maintainLinks } from '../engine/linkMetabolism.mjs';
@@ -2024,6 +2025,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: rawPoint.renewalBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= TOUCH_RULES && { touchBias: rawPoint.touchBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: rawPoint.coatTarget }),
+                ...(config.EVOLUTION_RULES >= AFFINITY_RULES && { dyeAffinity: rawPoint.dyeAffinity }),
                 // Founders can carry a latent target before a cell becomes an eye.
                 eyeTargetType: nodeType === NodeType.EYE || (variationScale() === 0 && rawPoint.eyeTargetType != null)
                     ? (Number(rawPoint.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
@@ -2410,6 +2412,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: sourcePoint.renewalBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= TOUCH_RULES && { touchBias: sourcePoint.touchBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: sourcePoint.coatTarget }),
+                ...(config.EVOLUTION_RULES >= AFFINITY_RULES && { dyeAffinity: sourcePoint.dyeAffinity }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(sourcePoint?.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2671,6 +2674,7 @@ export class SoftBody {
                 ...(config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES && { renewalBias: src.renewalBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= TOUCH_RULES && { touchBias: src.touchBias ?? 0 }),
                 ...(config.EVOLUTION_RULES >= LOCAL_COAT_RULES && { coatTarget: src.coatTarget }),
+                ...(config.EVOLUTION_RULES >= AFFINITY_RULES && { dyeAffinity: src.dyeAffinity }),
                 eyeTargetType: nodeType === NodeType.EYE
                     ? (Number(src.eyeTargetType) === EyeTargetType.FOREIGN_BODY_POINT
                         ? EyeTargetType.FOREIGN_BODY_POINT
@@ -2890,6 +2894,7 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) newPoint.renewalBias = anchor.renewalBias;
         if (config.EVOLUTION_RULES >= TOUCH_RULES) newPoint.touchBias = anchor.touchBias;
         if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) newPoint.coatTarget = anchor.coatTarget;
+        if (config.EVOLUTION_RULES >= AFFINITY_RULES) newPoint.dyeAffinity = anchor.dyeAffinity;
         newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
         newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
         newPoint.eyeTargetType = (development?.roll(6) ?? Math.random()) < 0.5 ? EyeTargetType.PARTICLE : EyeTargetType.FOREIGN_BODY_POINT;
@@ -3439,6 +3444,7 @@ export class SoftBody {
                     if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) mirrorPoint.renewalBias = newPoint.renewalBias;
                     if (config.EVOLUTION_RULES >= TOUCH_RULES) mirrorPoint.touchBias = newPoint.touchBias;
                     if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) mirrorPoint.coatTarget = newPoint.coatTarget;
+                    if (config.EVOLUTION_RULES >= AFFINITY_RULES) mirrorPoint.dyeAffinity = newPoint.dyeAffinity;
                     mirrorPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
                     mirrorPoint.swimmerActuation = { magnitude: 0, angle: 0 };
                     mirrorPoint.eyeTargetType = newPoint.eyeTargetType;
@@ -4019,6 +4025,7 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) {
             seedCoatTargets(this, config.EXPLORATION_SEED, config.EVOLUTION_RULES);
         }
+        if (config.EVOLUTION_RULES >= AFFINITY_RULES) seedAffinities(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -4046,6 +4053,7 @@ export class SoftBody {
             if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) newPoint.renewalBias = bp.renewalBias;
             if (config.EVOLUTION_RULES >= TOUCH_RULES) newPoint.touchBias = bp.touchBias;
             if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) newPoint.coatTarget = bp.coatTarget;
+            if (config.EVOLUTION_RULES >= AFFINITY_RULES) newPoint.dyeAffinity = bp.dyeAffinity;
             newPoint.actuationCooldownByChannel = { node: 0, grabber: 0, default_pattern: 0 };
             newPoint.swimmerActuation = { magnitude: 0, angle: 0 };
             newPoint.eyeTargetType = bp.eyeTargetType === undefined ? EyeTargetType.PARTICLE : bp.eyeTargetType;
@@ -4617,7 +4625,8 @@ export class SoftBody {
             } else baseNodeCostThisFrame = basalRate(baseRate, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
-            const resistance = local ? .25 * chemicalUnits(this, point, chemistry) : 0;
+            const resistance = local ? .25 * chemicalUnits(this, point, chemistry) +
+                (point.dyeAffinity && config.EVOLUTION_RULES >= AFFINITY_RULES ? affinityUpkeep(point.dyeAffinity) : 0) : 0;
             if (local) protection += resistance;
             const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
             // A fang may pay to retract even if the new command is zero.

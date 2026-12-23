@@ -1,3 +1,5 @@
+import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
+import { transportDye } from './dyeTransport.mjs';
 import { islands } from './tidelands.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
 import { bankRecolonization, recolonization } from './recolonization.mjs';
@@ -775,6 +777,8 @@ export async function createBasin({
 
   function step() {
     if (fluid.transportPending) throw new Error('Await fluid.settled() before advancing the next nutrient step.');
+    if (rules >= AFFINITY_RULES && fluid.solver?.pending.size)
+      throw new Error('Await fluid.settled() before the next dye transport step.');
     activate();
     config.particleEmissionDebt = world.checkpoint.emissionDebt;
     world.tick++;
@@ -802,6 +806,9 @@ export async function createBasin({
       fluid.addVelocity(gx, gy, f * Math.cos(a), f * Math.sin(a));
     }
     if (circulate) circulate(t, controls.current);
+    // Use one completed snapshot, including outstanding deposits, before
+    // either the parallel CPU or WebGPU solver takes ownership of the water.
+    if (rules >= AFFINITY_RULES) transportDye(fluid, population, DT, world.tick, state.spatialGrid);
     // With emitters off, the remaining setup up to Flow.step reads only
     // field geometry. No organism samples the new state until that join.
     if (fluid.overlap && !opts.applyEmitters && !opts.applySelectedPointPush &&

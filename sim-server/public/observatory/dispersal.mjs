@@ -20,6 +20,7 @@ import { LIFE_RULES, pollenRateScale } from '../full-sim/js/engine/germline.mjs'
 import { PRESSURE_RULES, ruptures, sinkReserve } from './seedPressure.mjs';
 import { OCEAN_RULES, wetSeed } from './seaExposure.mjs';
 import { SEED_DIET_RULES, seedDiet, inheritDiet } from './seedDiet.mjs';
+import { AFFINITY_RULES, mutateAffinities } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { LOCAL_COAT_RULES, mutateCoatTargets, SURFACE_RULES, seedSurface, inheritSurface, inheritAllele } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { seedMeals } from './seedFeeding.mjs';
 import { seedModulation, inheritModulation, transmitModulation } from '../full-sim/js/classes/modulation.mjs';
@@ -276,6 +277,10 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) {
       const coat = draw.coatTarget ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x434d5553);
       mutateCoatTargets(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, coat);
+    }
+    if (config.EVOLUTION_RULES >= AFFINITY_RULES) {
+      const affinity = draw.dyeAffinity ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x44414646);
+      mutateAffinities(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, affinity);
     }
     const a = parent.dispersalGenes;
     const b = donor?.dispersalGenes ?? a;

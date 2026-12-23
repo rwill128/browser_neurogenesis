@@ -1,3 +1,4 @@
+import { readAffinity } from './affinityPacket.mjs';
 import { readLink } from './linkPacket.mjs';
 import { readArmorPoint } from './claspState.mjs';
 import { readWeaponPoint } from './weaponState.mjs';
@@ -138,6 +139,7 @@ function readShape(body, shape, cells = shape.massPoints, edges = shape.springs)
     );
     if (body.source.planted || p.planted) p.planted = !!body.source.planted?.has(k / POINT);
     readCoating(p, surface, rings, k / POINT, tick, dyeLoad);
+    readAffinity(p, body.source.affinities, k / POINT);
     if (body.fangState || p.fangExtension !== undefined)
       fangCursor = readFangState(p,i,body.fangState,fangCursor);
     if (body.armorState || p.reactionArmor !== undefined)

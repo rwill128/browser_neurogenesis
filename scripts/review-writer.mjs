@@ -62,6 +62,10 @@ export function reviewDescription(packet, limit = limits.description) {
     const { fieldForces, ...prior } = packet;
     return { ...reviewDescription(prior, limit), fieldForcesSkipped: reason };
   }
+  if (packet.affinityRows !== undefined) {
+    const { affinityRows, ...prior } = packet;
+    return { ...reviewDescription({ ...prior, affinitySkipped: true }, limit), affinitySkipped: reason };
+  }
   if (packet.surfacePulses !== undefined) {
     const { surfacePulses, ...prior } = packet;
     return { ...reviewDescription(prior, limit), surfacePulsesSkipped: reason };

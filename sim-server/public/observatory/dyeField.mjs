@@ -4,6 +4,7 @@ import { rayTransmittance } from '../full-sim/js/classes/organSenses.mjs';
 // Same exposure curve for every world and tick. Scale all channels together
 // so a faint violet plume stays violet. Keep the original 0.92 headroom.
 export const DYE_LAYER = 5;
+export const dyeColors = { Cyan: '#66ecfa', Amber: '#ffd06c', Violet: '#d599ff', Red: '#ff8c85', Blue: '#78a6ff', Green: '#6deab6' };
 const knee = 4;
 const full = Math.asinh(255 / knee);
 export const gains = Float64Array.from({ length: 256 }, (_, peak) =>

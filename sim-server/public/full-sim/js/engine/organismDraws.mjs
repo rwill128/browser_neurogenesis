@@ -71,6 +71,7 @@ function sequence(seed, phase) {
     draw.touchBias = birthChannel(0x2f000000);
     draw.renewalBias = birthChannel(0x2d000000);
     draw.growthShape = birthChannel(0x20000000);
+    draw.dyeAffinity = birthChannel(0x27000000);
     draw.chemistry = birthChannel(0x26000000);
     draw.receptors = birthChannel(0x2a000000);
     draw.eyes = birthChannel(0x22000000);
@@ -120,6 +121,7 @@ function sequence(seed, phase) {
       draw.touchBias.reset();
       draw.renewalBias.reset();
       draw.growthShape.reset();
+      draw.dyeAffinity.reset();
       draw.chemistry.reset();
       draw.receptors.reset();
       draw.eyes.reset();

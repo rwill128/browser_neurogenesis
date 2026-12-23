@@ -1,3 +1,4 @@
+import { affinityChoices, affinityKeys, affinityMatch } from './affinityView.mjs';
 import { claspChoices, claspKeys, claspMatch, claspIndex } from './claspView.mjs';
 import { fieldChoices, fieldIndex, fieldKeys } from './fieldView.mjs';
 import { tipChoices, tipMatch, tipKeys } from './tipView.mjs';
@@ -172,6 +173,7 @@ export const filterGroups = [
     ['dyeSignal', 'Detecting dye at 5%+'],
   ]],
   ['Fangs and defense', [...tipChoices,...defenseChoices]],
+  ['Dye movement',affinityChoices],
   ['Living links',linkChoices],
   ['Living grips',claspChoices],
   ['Push and pull',fieldChoices],
@@ -530,6 +532,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (tipKeys.has(key)) return tipMatch(world,b,key);
     if (claspKeys.has(key)) return claspMatch(world,b,key,clasps ??= claspIndex(world));
     if (fieldKeys.has(key)) return ((fields??={})[key]??=fieldIndex(world,key)).has(b.id);
+    if (affinityKeys.has(key)) return affinityMatch(world,b,key);
     if (linkKeys.has(key)) return linkMatch(world,b,key,severs);
     if (defenseKeys.has(key)) return defenseMatch(world,b,key);
     if (key === 'dyeLoss' || key === 'dyeSignal')

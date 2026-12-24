@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
 const { values: options, positionals } = parseArgs({allowPositionals:true, options:{
+  phases:{type:'boolean',default:false},
   warm:{type:'string',default:'52'}, ticks:{type:'string',default:'180'},
   dpr:{type:'string',default:'1'},
   speed:{type:'string',default:'4'}, order:{type:'string',default:'on,off,off,on,off,on,on,off'},
@@ -61,7 +62,7 @@ worker = replace(worker, 'await world.fluid.settled();', `
               births:world.births-bench.births, deaths:world.deaths-bench.deaths,
               physics:(world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0)-bench.physics,
               workers:1+world.state.drift.stats.workers, cells:world.state.drift.cells.stats,
-              sight:world.state.drift.sight?.stats, sharedPoses:world.state.drift.stats.sharedPoses,
+              sight:world.state.drift.sight?.stats, drift:world.state.drift.stats, sharedPoses:world.state.drift.stats.sharedPoses,
               bytes:bytes.byteLength, speed, visible, tick:world.tick, scale:world.scale, seed:world.seed} });
             bench = undefined;
           }`);
@@ -73,6 +74,43 @@ const viewer = replace(await read('viewer.mjs'), 'function drawFrame(timestamp) 
   'function drawFrame(timestamp) { if (window.packetsOnly) return;');
 const patched = new Map([['/observatory/simulation-worker.mjs',worker],
   ['/observatory/session.mjs',session], ['/observatory/viewer.mjs',viewer]]);
+
+// Optional coordinator timings in a separate diagnostic run. Measure only
+// phase boundaries, never inside the per-animal or per-particle loops.
+// Include dispatch and fallback work. Other workers can run concurrently.
+if (options.phases) {
+  const path = 'full-sim/js/engine/stepWorld.mjs';
+  let step = await readFile(new URL(path,root),'utf8');
+  const boundaries = [
+    ['cellPool?.launch(population', 'opening'],
+    ['const sightPool = sharedSight', 'cellDispatch'],
+    ['const shareCenters = trackContacts', 'sightAndParticlePacking'],
+    ['const contacts = updateSpatialGrid', 'birthAndLightSetup'],
+    ['stepTiming.spatialGridMs +=', 'contactGrid'],
+    ['state.drift?.launch(state.particles', 'emissionAndWater'],
+    ['const creatureLoopStart =', 'driftAndDispersal'],
+    ['if (sharedSight) {', 'chemistry'],
+    ['samples ??= cellPool?.collect()', 'vision'],
+    ['stepTiming.creatureUpdateMs += now() - creatureLoopStart', 'motionSetup'],
+    ['if (billing) billing.pendingBodies = undefined', 'bodyTurnsAndBirths'],
+    ['const creatureLoopMs =', 'contactsAndFilters'],
+    ['stepTiming.totalMs =', 'cleanup'],
+  ];
+  for (const [key,name] of boundaries) {
+    step = replace(step, '\n  '+key, `\n  globalThis.measurePhase('${name}');\n  ${key}`);
+  }
+  patched.set('/'+path,step);
+  worker = replace(worker, 'const startedStep = performance.now();',
+    'const startedStep = phaseStart = performance.now();');
+  worker = replace(worker, 'let bench, world,', `let phaseStart;
+    globalThis.measurePhase = name => {
+      if (!bench) return;
+      const now = performance.now(), sums = bench.phasesMs ??= {};
+      sums[name] = (sums[name] ?? 0) + now - phaseStart;
+      phaseStart = now;
+    };\n  let bench, world,`);
+  patched.set('/observatory/simulation-worker.mjs',worker);
+}
 let origin;
 const server = createServer(async (req,res)=>{
   const path=req.url.split('?')[0];

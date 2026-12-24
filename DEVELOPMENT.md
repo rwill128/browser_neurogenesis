@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Shared spatial grids and particle storage
+
+[Checkpoint 497](docs/RESIDENT-GRIDS.md) keeps particle rows and ordered food and tissue lists in shared memory. On the rendered 4× Archipelago replay, the median rose from 103.16 to 105.59 ticks/s, 44% of 240. Alternating 40-tick intervals favored 497 in 42 of 60 pairs with a median gain of 1.87%. Both versions produced the same save. The new `--phases` benchmark measured 0.81 ms for sight preparation, particle packing and contact indexing together. Motion setup, ordered body turns, births and contacts still took 5.32 ms against a total budget of 4.17 ms. Measure how much of each solved mesh can stay with its worker through feeding and stability checks while resolving competing claims in order.
+
 ## Worker collision detection and food searches
 
 [Checkpoint 496](docs/WORKER-COLLISIONS.md) reuses the worker mesh for swept cell and spring contacts and shares food indexing between sight and feeding. The 4× Archipelago viewer reached a median 102.32 ticks/s against 102.53 on 495. Pooled throughput fell from 95.09 to 81.67. Alternating the two builds every 40 ticks favored 496 in 49 of 60 matched blocks, with a median gain of 3.59%. Keep both measurements. Every replay produced the same final save. The remaining gap to 240 ticks/s is larger than the entire time spent preparing frames. Profile persistent particle storage and shared spatial buckets next.

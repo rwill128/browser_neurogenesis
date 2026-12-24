@@ -1,3 +1,4 @@
+import { reserveBins } from '../full-sim/js/engine/residentBins.mjs';
 import { visualTick } from '../full-sim/js/engine/visionTick.mjs';
 import { EyeTargetType, NodeType } from '../full-sim/js/classes/constants.js';
 import { sightCandidate } from '../full-sim/js/classes/organSenses.mjs';
@@ -18,7 +19,7 @@ class SightBatch {
     if (this.size !== size || this.cols !== cols || this.count !== count ||
         !Atomics.load(this.indexed,0)) return;
     this.stats.indexedFood += count;
-    return this.bins;
+    return this.foodGrid.keys;
   }
 
   at(slot, points) {
@@ -84,8 +85,24 @@ export function sightPool(field, workers, pool, minimum = 512) {
   const remaining = shared(Int32Array, 1);
   const batch = new SightBatch();
   batch.indexed = shared(Int32Array, 1);
-  const stats = batch.stats = { indexedFood: 0, batches: 0, missed: 0, predicted: 0, resolved: 0, retries: 0 };
-  let launched = 0;
+  const stats = batch.stats = {
+    indexedFood: 0, linked: 0, relinked: 0, residentFood: 0, boundJobs: 0,
+    batches: 0, missed: 0, predicted: 0, resolved: 0, retries: 0,
+  };
+  const bindings = [];
+  function dispatch(worker, job, grid, food, from, to, start, end) {
+    // A single lane can run both searches. Keep the two bindings apart.
+    const layer = food ? 1 : 0, previous = bindings[layer];
+    if (pool.retainBuffers && previous?.grid === grid && previous.xy === batch.xy && previous.owners === batch.owners) {
+      worker.postMessage({ ...job, food, from, to, start, end, epoch: grid.epoch, stride: grid.stride });
+      stats.boundJobs++;
+    } else {
+      const { xy, owners, eyes, results, indexed } = batch;
+      worker.postMessage({ ...job, food, from, to, start, end, grid, xy, owners, eyes, results, indexed, remaining });
+      if (pool.retainBuffers) bindings[layer] = { grid, xy, owners };
+    }
+  }
+  let launched = 0, tissueWork = false, foodWork = false;
   function launch(population, particles, config, tick) {
     launched = 0;
     if (!pool.stats.workers || !field.solver || !field.periodic || Atomics.load(remaining, 0)) return;
@@ -110,7 +127,7 @@ export function sightPool(field, workers, pool, minimum = 512) {
     if (!batch.xy || batch.xy.length < total * 2) {
       batch.xy = shared(Float64Array, Math.ceil(total / 2048) * 2048 * 2);
     }
-    const { xy, owners, eyes, results } = batch;
+    const { xy, owners, eyes } = batch;
     // Eye indices grow in from opposite ends so the two jobs own disjoint
     // output rows and each builds just one grid, regardless of eye count.
     let bodyEnd = 0, foodStart = n;
@@ -133,6 +150,7 @@ export function sightPool(field, workers, pool, minimum = 512) {
     batch.population = population;
     batch.particles = particles;
     batch.radius = radius;
+    batch.driftEntries = undefined;
     if (foodStart < n && !pool.stageSight?.(batch, particles, config)) {
       for (let j = 0; j < particles.length; j++) {
         const p = particles[j], id = n + j;
@@ -140,31 +158,45 @@ export function sightPool(field, workers, pool, minimum = 512) {
         xy[2 * id + 1] = p.pos.y;
       }
     }
+    if (bodyEnd) {
+      batch.bodyGrid = reserveBins(batch.bodyGrid, cols * rows, n, false);
+      batch.bodyGrid.epoch++;
+    }
     if (foodStart < n) {
-      if (!(batch.bins?.length >= particles.length))
-        batch.bins = shared(Int32Array, Math.ceil(particles.length/2048)*2048);
+      const capacity = batch.driftEntries ? batch.driftCapacity : particles.length;
+      const grid = batch.foodGrid = reserveBins(batch.foodGrid, cols * rows, capacity, true);
+      grid.epoch++;
+      grid.stride = batch.driftEntries ? batch.driftStride : 0;
+      // A late optical job may outlive the next drift launch. Freeze
+      // just the ordinal-to-row map, never the particle records.
+      if (grid.stride) grid.order.set(batch.driftRows.subarray(0, particles.length));
       batch.size = size;
       batch.cols = cols;
       batch.count = particles.length;
       Atomics.store(batch.indexed,0,0);
     }
-    const job = { sight: true, xy, owners, eyes, results, width, height, cols, rows, size, radius, remaining };
+    const job = { sight: true, width, height, cols, size, radius };
     Atomics.store(remaining, 0, Number(bodyEnd > 0) + Number(foodStart < n));
     try {
-      if (bodyEnd) workers[0].postMessage({ ...job, food: false, from: 0, to: bodyEnd, start: 0, end: n });
-      if (foodStart < n) (workers[1] || workers[0]).postMessage({
-        ...job, food: true, indexed:batch.indexed, foodBins:batch.bins, from: foodStart, to: n, start: n, end: total,
-      });
+      if (bodyEnd) dispatch(workers[0], job, batch.bodyGrid, false, 0, bodyEnd, 0, n);
+      if (foodStart < n) dispatch(workers[1] || workers[0], job, batch.foodGrid, true, foodStart, n, n, total);
     } catch {
       pool.close();
       return;
     }
+    tissueWork = bodyEnd > 0;
+    foodWork = foodStart < n;
     launched = n - foodStart + bodyEnd;
     stats.batches++;
     // Only this branch filled both the cell and food ranges. The spatial
     // grid may read those inputs immediately, even while the workers are
     // preparing the results. A later launch can reuse the buffer.
     if (foodStart < n) return batch;
+  }
+
+  function account({ counts }) {
+    stats.linked += counts[1];
+    stats.relinked += counts[2];
   }
 
   // Never block the body pass. A missed batch stays locked until all
@@ -177,6 +209,8 @@ export function sightPool(field, workers, pool, minimum = 512) {
       stats.missed++;
       return;
     }
+    if (tissueWork) account(batch.bodyGrid);
+    if (foodWork) account(batch.foodGrid);
     stats.predicted += count;
     return batch;
   }

@@ -2,6 +2,7 @@ import { solarPool } from '../full-sim/js/engine/parallelSun.mjs';
 import { sightPool } from './parallelSight.mjs';
 import { SHARED_SIGHT_RULES } from '../full-sim/js/engine/visionTick.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
+import { OFFSHORE_RULES } from '../full-sim/js/engine/deepPassage.mjs';
 import { Particle, spoilageScale } from '../full-sim/js/classes/Particle.js';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
@@ -26,56 +27,154 @@ function shareCurrent(field) {
   field.Vy = planes[1] = y;
 }
 
-// Particles are stationary while bodies take their turns. Bites can change
-// size and stock, but radius enters currentAt only at non-periodic walls.
-// Reuse its slot for the local spoilage rate. The moving depth plane stays
-// on the main thread, and the worker never needs the particle's food state.
-// New debris still receives its first step in the ordinary cleanup loop.
-export function driftPool(field, workers, minimum = 1) {
+// The public array closes gaps after every death. Its order still defines
+// vision and contacts, while a particle keeps the same row on the workers.
+// Most survivors stay in order. Only an insertion, deletion or rearrangement
+// needs the lookup table to find the next run of consecutive survivors.
+export function driftPool(field, workers, minimum = 1, retainBuffers = false) {
+  const bindings = [];
   const remaining = new Int32Array(new SharedArrayBuffer(4));
-  let launched = 0, closed = false, values;
+  const live = new Set(), order = [], free = [], retired = [];
+  let next = 0, generation = 0;
+  let launched = 0, closed = false, values, rows, reusable = false;
   let stagedSight, stagedItems, stagedDepth, stagedRules, stagedCount = 0;
+  let carried = 0;
   const stats = {
     get workers() { return closed ? 0 : workers.length; },
-    batches: 0, missed: 0, predicted: 0, sharedPoses: 0,
+    batches: 0, missed: 0, predicted: 0, sharedPoses: 0, carried: 0, depthSamples: 0, boundJobs: 0,
   };
+  function reset() {
+    order.length = free.length = retired.length = next = 0;
+    live.clear();
+    bindings.length = 0;
+    generation++;
+    reusable = false;
+  }
   function close() {
     if (closed) return;
     closed = true;
+    reset();
     for (const worker of workers) worker.terminate();
   }
   function ready(n, config) {
     return !closed && field.solver && workers.length && n && n >= minimum && !Atomics.load(remaining, 0) &&
       config.IS_WORLD_WRAPPING && config.EVOLUTION_RULES >= CURRENT_DRIFT_RULES;
   }
-
-  function pack(items, rules, first, sight) {
-    const n = items.length;
-    if (!values || values.length < STRIDE * n) {
-      const capacity = Math.ceil(n / 2048) * 2048;
-      const previous = values;
-      values = new Float64Array(new SharedArrayBuffer(8 * STRIDE * capacity));
-      if (first) values.set(previous.subarray(0, first * STRIDE));
+  function grow(n) {
+    const capacity = Math.ceil(Math.max(n, (rows?.length ?? 0) * 1.5) / 2048) * 2048;
+    const slots = new Int32Array(new SharedArrayBuffer(4 * capacity));
+    const data = new Float64Array(new SharedArrayBuffer(8 * STRIDE * capacity));
+    if (rows) {
+      slots.set(rows);
+      data.set(values);
     }
-    const xy = sight?.xy;
-    let cursor = xy ? sight.n * 2 : 0;
-    for (let i = first, j = first * STRIDE; i < n; i++, j += STRIDE) {
+    rows = slots;
+    values = data;
+  }
+
+  // The offshore multiplier depends on depth and dry land at the opening
+  // pose. Read only a shared depth snapshot with the ordinary tile indexing.
+  // Terrain refresh precedes sight. A late proposal is never accepted.
+  function sharedDepth(rules) {
+    return rules >= OFFSHORE_RULES && field.IX === FluidField.prototype.IX &&
+      field.depthField?.buffer instanceof SharedArrayBuffer ? field.depthField : undefined;
+  }
+
+  // Shift only the suffix affected by public-array compaction. The ordinary
+  // case is a subsequence (survivors) plus a few new arrivals. Hold skipped
+  // slots aside until we know whether a later entry still owns them.
+  function remap(items, from) {
+    const old = order.length;
+    let read = from, skipped;
+    for (let i = from; i < items.length; i++) {
       const p = items[i];
-      if (p.update !== Particle.prototype.update || p.walkKey === undefined || p.fluidField !== field) return false;
+      while (read < old && order[read].particleRef !== p) {
+        (skipped ??= new Map()).set(order[read].particleRef,order[read]);
+        read++;
+      }
+      let entry;
+      if (read < old) entry = order[read++];
+      else if (skipped?.has(p)) {
+        entry = skipped.get(p);
+        skipped.delete(p);
+      } else {
+        if (live.has(p)) { reset(); return false; } // duplicate identity
+        live.add(p);
+        const slot = free.length ? free.pop() : next++;
+        if (slot >= rows.length) grow(slot + 1);
+        entry = { type:'particle', particleRef:p, x:0, y:0, at:slot * STRIDE };
+        values[entry.at+7] = NaN; // a new resident always gets a fresh clock
+      }
+      order[i] = entry;
+      rows[i] = entry.at;
+    }
+    for (; read < old; read++) {
+      live.delete(order[read].particleRef);
+      retired.push(order[read].at / STRIDE);
+    }
+    if (skipped) for (const [p,entry] of skipped) {
+      live.delete(p);
+      retired.push(entry.at / STRIDE);
+    }
+    order.length = items.length;
+    return true;
+  }
+
+  function pack(items, rules, first, sight, bed) {
+    const n = items.length;
+    if (!first) {
+      carried = 0;
+      generation++;
+      // A death must be absent from the spatial index for a full pass
+      // before a fresh arrival may occupy its slot, including appends.
+      while (retired.length) free.push(retired.pop());
+    }
+    if (!rows || rows.length < n) grow(n);
+    const xy = sight?.xy;
+    let pos = xy ? sight.n * 2 : 0;
+    for (let i = first; i < n; i++) {
+      const p = items[i];
+      if (p.update !== Particle.prototype.update || p.walkKey === undefined || p.fluidField !== field) {
+        reset();
+        return false;
+      }
+      let entry = order[i];
+      if (entry?.particleRef !== p) {
+        if (!remap(items,i)) return false;
+        entry = order[i];
+      }
+      const j = entry.at;
       const x = p.pos.x, y = p.pos.y, life = p.life;
       if (xy) {
-        xy[cursor++] = life <= 0 ? NaN : x;
-        xy[cursor++] = y;
+        entry.x = x;
+        entry.y = y;
+        xy[pos++] = life <= 0 ? NaN : x;
+        xy[pos++] = y;
+      }
+      // When the bed is shared the worker needs only the class of food.
+      // Partial bites never change that class. Keep the live serial helper
+      // for earlier worlds, private fields and custom coordinate indexing.
+      const food = bed ? (p.detritusEnergy === undefined && !p.isEaten ? p.planktonEnergy ?? 0 : 0)
+        : spoilageScale(p, rules);
+      // Respect edits to any live field, including a reversed signed zero.
+      // A completed worker row already holds all seven most recent values.
+      if (reusable && Object.is(x,values[j]) && Object.is(y,values[j+1]) &&
+          Object.is(p.vel.x,values[j+2]) && Object.is(p.vel.y,values[j+3]) &&
+          Object.is(life,values[j+4]) && p.walkKey === values[j+6] && p.walkAge === values[j+7]) {
+        if (values[j+5] !== food) values[j+5] = food;
+        carried++;
+        continue;
       }
       values[j] = x;
-      values[j + 1] = y;
-      values[j + 2] = p.vel.x;
-      values[j + 3] = p.vel.y;
-      values[j + 4] = life;
-      values[j + 5] = spoilageScale(p, rules);
-      values[j + 6] = p.walkKey;
-      values[j + 7] = p.walkAge;
+      values[j+1] = y;
+      values[j+2] = p.vel.x;
+      values[j+3] = p.vel.y;
+      values[j+4] = life;
+      values[j+5] = food;
+      values[j+6] = p.walkKey;
+      values[j+7] = p.walkAge;
     }
+    if (n < order.length) remap(items, n);
     return true;
   }
 
@@ -85,7 +184,17 @@ export function driftPool(field, workers, minimum = 1) {
   // new particles. A missing food search or a late drift uses ordinary pack.
   function stageSight(sight, items, config) {
     stagedCount = 0;
-    if (!ready(items.length, config) || !pack(items, config.EVOLUTION_RULES, 0, sight)) return false;
+    sight.driftRows = sight.driftEntries = undefined;
+    sight.driftGeneration = 0;
+    sight.driftCapacity = 0;
+    if (!ready(items.length, config) || !pack(items, config.EVOLUTION_RULES, 0, sight, sharedDepth(config.EVOLUTION_RULES))) return false;
+    // Valid through synchronous sight dispatch. A worker retaining the
+    // ordinal mapping across turns needs a private copy of the prefix.
+    sight.driftEntries = order;
+    sight.driftGeneration = generation;
+    sight.driftRows = rows;
+    sight.driftCapacity = values.length / STRIDE;
+    sight.driftStride = STRIDE;
     stagedSight = sight;
     stagedItems = items;
     stagedDepth = field.depthField;
@@ -101,18 +210,34 @@ export function driftPool(field, workers, minimum = 1) {
       stagedDepth === field.depthField && stagedRules === config.EVOLUTION_RULES ? stagedCount : 0;
     stagedCount = 0;
     stagedSight = stagedItems = stagedDepth = undefined;
-    if (!ready(n, config) || (first !== n && !pack(items, config.EVOLUTION_RULES, first))) return;
+    if (!ready(n, config)) { reusable = false; return; }
+    const bed = sharedDepth(config.EVOLUTION_RULES);
+    if (first !== n && !pack(items, config.EVOLUTION_RULES, first, undefined, bed)) return;
+    reusable = false;
     const { EVOLUTION_RULES, IS_WORLD_WRAPPING, WORLD_WIDTH, WORLD_HEIGHT, PARTICLE_FLUID_INFLUENCE,
       PARTICLE_BASE_LIFE_DECAY, PARTICLE_LIFE_DECAY_RANDOM_FACTOR, IS_PARTICLE_LIFE_INFINITE } = config;
     const settings = { EVOLUTION_RULES, IS_WORLD_WRAPPING, WORLD_WIDTH, WORLD_HEIGHT, PARTICLE_FLUID_INFLUENCE,
       PARTICLE_BASE_LIFE_DECAY, PARTICLE_LIFE_DECAY_RANDOM_FACTOR, IS_PARTICLE_LIFE_INFINITE };
     const { Vx, Vy } = field;
+    // Dedicated lanes keep their views until a plane is replaced or
+    // the arena grows. Ordinary ArrayBuffers are clones, never resident.
+    const shared = retainBuffers && Vx.buffer instanceof SharedArrayBuffer && Vy.buffer instanceof SharedArrayBuffer;
+    // ParallelFlow alternates two current banks on consecutive ticks.
+    // Always check the actual view identities, including after a restore.
+    const bank = field.solver.front === 1 ? 1 : 0;
     const count = Math.min(workers.length, n);
     Atomics.store(remaining, 0, count);
     try {
       for (let i = 0; i < count; i++) {
         const from = Math.floor(n * i / count) * STRIDE, to = Math.floor(n * (i + 1) / count) * STRIDE;
-        workers[i].postMessage({ Vx, Vy, from, to, settings, values, remaining, dt });
+        const previous = bindings[2 * i + bank];
+        if (shared && previous?.values === values && previous.Vx === Vx && previous.Vy === Vy && previous.bed === bed) {
+          workers[i].postMessage({ bank, from, to, settings, dt });
+          stats.boundJobs++;
+        } else {
+          workers[i].postMessage({ bank, Vx, Vy, from, to, settings, values, rows, bed, remaining, dt });
+          if (retainBuffers) bindings[2 * i + bank] = shared ? { Vx, Vy, values, bed } : undefined;
+        }
       }
     } catch {
       close();
@@ -120,6 +245,8 @@ export function driftPool(field, workers, minimum = 1) {
     }
     launched = n;
     stats.sharedPoses += first;
+    stats.carried += carried;
+    if (bed) stats.depthSamples += n;
     stats.batches++;
   }
 
@@ -133,11 +260,12 @@ export function driftPool(field, workers, minimum = 1) {
       stats.missed++;
       return;
     }
+    reusable = true;
     stats.predicted += count;
     return { count, commit };
   }
   function commit(i, p) {
-    const j = i * STRIDE;
+    const j = rows[i];
     // The opening Vec2 may still be held by an observer.
     p.pos = new Vec2(values[j], values[j + 1]);
     p.vel.x = values[j + 2];
@@ -145,7 +273,7 @@ export function driftPool(field, workers, minimum = 1) {
     p.life = values[j + 4];
     p.walkAge = values[j + 7];
   }
-  return { launch, collect, stats, close, stageSight };
+  return { launch, collect, stats, close, stageSight, retainBuffers };
 }
 
 // Set the pool size once, on opening a world. On machines with room
@@ -169,7 +297,7 @@ export async function enableParallelDrift(world, count, minimum = 1) {
       !fluid.periodic || world.rules < CURRENT_DRIFT_RULES || state.drift) return false;
   const { size, scaleX, scaleY, referenceSize, periodic, useWrapping } = fluid;
   const workers = [];
-  const pool = driftPool(fluid, workers, minimum);
+  const pool = driftPool(fluid, workers, minimum, true);
   let timer;
   try {
     // Share one immutable shoreline across all drift workers. Never send

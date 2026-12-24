@@ -613,6 +613,27 @@ function expandContactBounds(scratch, slot, body, meals) {
   contactGrid.contactExtent = extent;
 }
 
+// The contact grid exposes live entries, in body order then particle
+// order. Drift already refreshed the entries' starting positions. Leave
+// the food suffix in place unless its links or the prefix length changed.
+function shareFood(scratch, grid, sight) {
+  const { split, used: previousSplit, prior } = scratch;
+  const { foodGrid, driftEntries, driftGeneration } = sight;
+  const { heads, revisions, next, epoch, ranks } = foodGrid;
+  const consecutive = scratch.foodGrid === foodGrid && scratch.driftGeneration + 1 === driftGeneration;
+  for (let k = 0; k < grid.length; k++) {
+    let slot = split[k];
+    if (consecutive && slot === previousSplit[k] && revisions[k] !== epoch) continue;
+    const bucket = grid[k];
+    for (let i = heads[k] - 1; i >= 0; i = next[i] - 1) bucket[slot++] = driftEntries[ranks[i]];
+    if (prior[k] > slot) bucket.length = slot;
+    prior[k] = slot;
+  }
+  sight.stats.residentFood += sight.count;
+  scratch.foodGrid = foodGrid;
+  scratch.driftGeneration = driftGeneration;
+}
+
 function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null, indexReceiver = null, canopy = null, sight = null) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
@@ -649,6 +670,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   const trackSockets = impacts && config.EVOLUTION_RULES >= FANG_REACH_RULES;
   const refresh = bounds || impacts || (beforeIntegration && factor);
   let maxRadius = 0;
+  if (scratch.foodGrid) used.set(split);
   split.fill(0);
   let nPoints = 0, nFood = 0;
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
@@ -687,8 +709,8 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
           type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0,
           extension0: undefined, bend0: undefined,
         };
-        entry.pointRef = point;
-        entry.bodyRef = body;
+        if (entry.pointRef !== point) entry.pointRef = point;
+        if (entry.bodyRef !== body) entry.bodyRef = body;
         entry.originalIndex = i;
         // Record only this tick's starting actuator pose. Both the staged
         // and ordinary energy updates move the socket after grid indexing.
@@ -709,7 +731,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
           includeContactPoint(bounds, k, entry, x, y, radius, slot === 0);
         }
         nPoints++;
-        bucket[slot] = entry;
+        if (bucket[slot] !== entry) bucket[slot] = entry;
       }
     }
     if (centers) centers.refresh(b);
@@ -719,7 +741,6 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   // All collector poses are now frozen. Fill particle bins and advance
   // water while the helper prices this tick's shared light.
   canopy?.launch?.();
-  used.set(split);
   // Food may be eaten but is stationary during the creature pass. The
   // eye search checks its own span for possible aliased edge columns.
   // Use the contiguous sight inputs only if this very launch filled
@@ -727,40 +748,50 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   const xy = sight?.xy;
   let offset = xy ? sight.n * 2 : 0;
   const bins = sight?.foodCells?.(gridCellSize, cols, particles.length);
-  for (let i = 0; i < particles.length; i++) {
-    const particle = particles[i];
-    let x, y;
-    if (xy) {
-      // Sight marks dead food with NaN in x, which fails the index check.
-      x = xy[offset++];
-      y = xy[offset++];
-    } else {
-      if (particle.life <= 0) continue;
-      x = particle.pos.x;
-      y = particle.pos.y;
-    }
-    const index = bins ? bins[i] : Math.floor(x / gridCellSize) + Math.floor(y / gridCellSize) * cols;
-    if (index >= 0 && index < spatialGrid.length) {
-      const bucket = spatialGrid[index];
-      const slot = used[index]++;
-      const entry = food[nFood++] ??= { type: 'particle', particleRef: null, x: 0, y: 0 };
-      entry.particleRef = particle;
-      if (bounds) {
-        entry.x = x;
-        entry.y = y;
+  // A failed sunlight dispatch can close the pool after the search
+  // published its bins. The frozen poses survive, the entry list may not.
+  if (bins && sight.driftEntries?.length === particles.length && sight.foodGrid.heads.length === spatialGrid.length) {
+    shareFood(scratch, spatialGrid, sight);
+  } else {
+    // A late job or a serial refill invalidates the materialized suffix.
+    // Reconcile every bucket on the next successful publication.
+    scratch.foodGrid = null;
+    used.set(split);
+    for (let i = 0; i < particles.length; i++) {
+      const particle = particles[i];
+      let x, y;
+      if (xy) {
+        // Sight marks dead food with NaN in x, which fails the index check.
+        x = xy[offset++];
+        y = xy[offset++];
+      } else {
+        if (particle.life <= 0) continue;
+        x = particle.pos.x;
+        y = particle.pos.y;
       }
-      bucket[slot] = entry;
+      const index = bins ? bins[i] : Math.floor(x / gridCellSize) + Math.floor(y / gridCellSize) * cols;
+      if (index >= 0 && index < spatialGrid.length) {
+        const bucket = spatialGrid[index];
+        const slot = used[index]++;
+        const entry = food[nFood++] ??= { type: 'particle', particleRef: null, x: 0, y: 0 };
+        entry.particleRef = particle;
+        if (bounds) {
+          entry.x = x;
+          entry.y = y;
+        }
+        bucket[slot] = entry;
+      }
     }
+    // Only buckets that shrank need truncation. Compare contiguous counts
+    // without following references into empty or unchanged buckets.
+    for (let i = 0; i < prior.length; i++) {
+      if (prior[i] > used[i]) spatialGrid[i].length = used[i];
+    }
+    scratch.prior = used;
+    scratch.used = prior;
   }
   if (periodic) spatialGrid.seamDepth = seamDepth;
   spatialGrid.stationaryFoodCellSize = beforeIntegration ? gridCellSize : 0;
-  // Only buckets that shrank need truncation. Compare contiguous counts
-  // without following references into empty or unchanged buckets.
-  for (let i = 0; i < prior.length; i++) {
-    if (prior[i] > used[i]) spatialGrid[i].length = used[i];
-  }
-  scratch.prior = used;
-  scratch.used = prior;
   // Do not keep departed organisms alive through a pool's unused tail.
   points.length = nPoints;
   food.length = nFood;

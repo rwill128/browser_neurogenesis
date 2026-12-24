@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can one animal afford multiple feeding fangs?
+
+[Checkpoint 490](docs/FANG-ECONOMY.md) lowers feeding fang base upkeep in fresh rules 203 worlds. Each fang pays 10% of an ordinary cell's rate plus a charge for its actual extension and inherited reach. **Organism → Fang mechanics** quotes the next step. Earlier saves retain their original prices.
+
+In four pairs of 4× Tidelands runs, 51 of 734 animals that maintained multiple feeding fangs over their lives covered all their fangs' tracked costs and self-injury from prey outside the immediate family, up from 7 of 548. In seed 1321, #289, its child #420 and grandchild #590 each did so. All three still took much more energy from light. No animal getting most of its intake from prey reproduced. The share of fang owners that ever fed outside their family barely moved. Investigate the approach to prey and repeated contact in those families, including siblings that carried fangs but never used them.
+
 ## Do feeding fangs earn their upkeep?
 
 [Checkpoint 489](docs/FANG-RETURNS.md) measured four seeds for 18,000 ticks each under rules 201 and 202. In the new worlds, 1,310 of 2,506 fangs on completed lives never had a foreign cell within maximum reach. Of the 454 that made actual tissue contact, 434 fed. Only 74 covered tracked running costs and self-injury with live prey. Counting seeds raised that to 92. Founder #33 in seed 17 paid for four fangs. The conspicuous attacker #225 took 204 from prey while inflicting 4,106 in self-injury.

@@ -179,7 +179,7 @@ test('private accounting leaves the real world unchanged and reconciles against 
       return await digest(w);
     } finally { w.dispose(); }
   }
-  for (const rules of [201,202]) assert.equal(await run(true,rules),await run(false,rules));
+  for (const rules of [201,202,203]) assert.equal(await run(true,rules),await run(false,rules));
 });
 
 test('shielding only the owner cannot expose the animal behind its own tissue',()=>{

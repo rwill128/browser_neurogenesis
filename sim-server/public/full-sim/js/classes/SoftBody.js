@@ -46,7 +46,7 @@ import { maintainLinks } from '../engine/linkMetabolism.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_BIAS_RULES, FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
 import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn,
-    isSurfaceThorn, thornBasalRate, surfaceThornCost } from './weaponGenes.mjs';
+    isSurfaceThorn, tissueBasalRate, FANG_UPKEEP_RULES, surfaceThornCost } from './weaponGenes.mjs';
 import { MOTOR_GAIN_RULES, copyMotorGains } from './motorGains.mjs';
 import { KIN_RULES } from './kinGene.mjs';
 import { CLASP_RULES, seedClaspGenes, setClaspGenes } from './claspGenes.mjs';
@@ -4599,6 +4599,10 @@ export class SoftBody {
         // An offline control can change the price of cellular work alone.
         // Sensing, acclimation, digestion and the water keep their own readings.
         const quoteMaintenance = this.spatialGrid?.quoteMaintenance;
+        // A private matched replay can restore full fang upkeep for one
+        // owner without altering its neighbors, descendants or motor price.
+        const tissueRules = config.EVOLUTION_RULES >= FANG_UPKEEP_RULES && this.spatialGrid?.fullFangBillAt === this
+            ? FANG_UPKEEP_RULES - 1 : config.EVOLUTION_RULES;
         // A replay can change expression in one individual. Never change
         // its inheritable recipe or expose that choice to other animals.
         const recycling = membrane && hasNutrientField && config.EVOLUTION_RULES >= RECYCLING_RULES;
@@ -4659,8 +4663,8 @@ export class SoftBody {
             }
 
 
-            const baseRate = thornBasalRate(exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point,
-                cells?.ground(i)), point, config.EVOLUTION_RULES);
+            const baseRate = tissueBasalRate(exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point,
+                cells?.ground(i)), point, tissueRules);
             let baseNodeCostThisFrame;
             if (recycling) {
                 const before = point.reclaim ?? 0;

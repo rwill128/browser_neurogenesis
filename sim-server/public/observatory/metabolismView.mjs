@@ -2,7 +2,7 @@ import { motionCharge, otherCharge } from './energyTrail.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
 import { EYE_UPKEEP_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { RECYCLING_RULES, EXCHANGE_RULES, collectionRate, reclaimCapacity, validExchange } from '../full-sim/js/classes/recycling.mjs';
-import { nodeNames } from './tissues.mjs';
+import { tissueName } from './tissues.mjs';
 import { renewalPanel } from './renewalView.mjs';
 
 const nonnegative = value => Number.isFinite(value) && value >= 0;
@@ -157,7 +157,7 @@ function anatomy(body, cells) {
   const x = p => coord(70 + (Math.fround(p.pos.x) - (left+right)/2) * scale);
   const y = p => coord(60 + (Math.fround(p.pos.y) - (top+bottom)/2) * scale);
   const links = body.springs.map(({ p1, p2 }) => `M${x(p1)} ${y(p1)}L${x(p2)} ${y(p2)}`).join('');
-  const label = i => `Cell ${i+1} · ${nodeNames[points[i].nodeType] ?? 'Tissue'}`;
+  const label = i => `Cell ${i+1} · ${tissueName(points[i]) ?? 'Tissue'}`;
   const nodes = points.map((p, i) => {
     const r = Math.max(2, Math.fround(p.radius) * scale);
     return `<circle cx="${x(p)}" cy="${y(p)}" r="${coord(r)}" fill="${tint(cells[i])}" stroke="#0d1828" stroke-width=".7">

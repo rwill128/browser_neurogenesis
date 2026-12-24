@@ -312,6 +312,9 @@ function meal(tooth, body, fang, grid, paid) {
   const { pointRef: target, bodyRef: prey } = tooth.item;
   if (paid > 0 && body.creatureEnergy + paid > body.creatureEnergy && prey.creatureEnergy - paid < prey.creatureEnergy) {
     prey.creatureEnergy -= paid;
+    // Matched replay only. Keep the wound, coating loss, recoil and
+    // local prey debit, but forfeit this animal's meal before storage.
+    if (grid.forfeitFangMeal?.(body,prey,fang,target,paid)) return paid;
     body.creatureEnergy = Math.min(body.currentMaxEnergy, body.creatureEnergy + paid);
     body.energyGainedFromPredation += paid;
     if (body.provisions) packMeal(body, 'prey', paid);

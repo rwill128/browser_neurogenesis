@@ -3,7 +3,7 @@ import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangProjection } from '../full-sim
 import { toxinCapacity } from '../full-sim/js/classes/fangDefense.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { recognizesKin } from './weaponState.mjs';
-import { WEAPON_RULES, isThorn, isSurfaceThorn, validFangBias } from '../full-sim/js/classes/weaponGenes.mjs';
+import { WEAPON_RULES, FANG_UPKEEP_RULES, isThorn, isSurfaceThorn, tissueBasalRate, validFangBias } from '../full-sim/js/classes/weaponGenes.mjs';
 import { JAW_RULES, validBend } from '../full-sim/js/classes/jawGenes.mjs';
 import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
@@ -203,6 +203,8 @@ export function defensePanel(world,body,development,reading) {
     if(current && !thorn && (!socket || hit?.i===i))socket=socketPose(body,reach,links,world.rules) ?? socket;
     rows += reading((surface?'Surface thorn · '+tissueName(p)+' ':thorn?'Thorn ':'Fang ')+(i+1),reach?.unsupported === true ? 'No outward support' :
       thorn ? 'Fixed' : !fangProjection(p) ? 'Withdrawn' : percent(fangProjection(p))+' extended');
+    if (!thorn && world.rules >= FANG_UPKEEP_RULES)
+      rows += reading('Base upkeep',percent(tissueBasalRate(1,p,world.rules))+' of a normal cell');
     if (bias && !thorn) {
       if (reach?.unsupported) rows += reading('Socket travel',percent(fangProjection(p)));
       rows += reading('Extension bias',signedBias(bias[i]));

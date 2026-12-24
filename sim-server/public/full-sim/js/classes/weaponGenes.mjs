@@ -1,3 +1,4 @@
+import { fangProjection } from './fangControl.mjs';
 import { copyJawGenes } from './jawGenes.mjs';
 import { reflected, rowOf } from '../engine/organPattern.mjs';
 import { mulberry32 } from '../engine/random.mjs';
@@ -5,6 +6,7 @@ import { NodeType } from './constants.js';
 
 export const WEAPON_RULES = 154;
 export const SURFACE_THORN_RULES = 202;
+export const FANG_UPKEEP_RULES = 203;
 
 // An ordinary tissue can express its latent fixed-point instruction. The
 // same heritable resting bias that sets a mobile fang's extension controls
@@ -15,8 +17,17 @@ export const isSurfaceThorn = (p,rules) => rules >= SURFACE_THORN_RULES &&
 // A dedicated spine has a smaller metabolically active base. Its own
 // membrane, tip, venom, cleaning and defense bills still apply. The whole
 // cell remains present for circulation, mass, crowding and collisions.
-export const thornBasalRate = (base,p,rules) =>
-  rules >= SURFACE_THORN_RULES && isThorn(p) ? .35 * base : base;
+// A feeding socket maintains a small living root plus the deployed shaft.
+// Bill the opening pose, before local supply limits this tick's movement.
+// Extension, rotation, pressure, resistance and repair still have their
+// own bills. An idle, unsupported or depleted tooth still pays for its root.
+export function tissueBasalRate(base,p,rules) {
+  if (p.nodeType !== NodeType.PREDATOR || !(rules >= SURFACE_THORN_RULES)) return base;
+  if (isThorn(p)) return .35 * base;
+  if (rules < FANG_UPKEEP_RULES) return base;
+  const deployment = (p.fangReach ?? 1) * fangProjection(p);
+  return base * (.1 + .1 * deployment);
+}
 
 // The host already pays for its living tissue. A dry, shorter projection
 // needs material even at the narrowest genetically possible tip.

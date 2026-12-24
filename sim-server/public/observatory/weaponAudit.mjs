@@ -194,6 +194,10 @@ export function startWeaponAudit(w, final) {
     const r=cell(b,p), reason=kinReason(b,v);
     r.prey += payment;
     if (reason && reason!=='similar') r.preyKin += payment;
+    else if (payment > 0) {
+      const owner=owners.get(b.id);
+      if (owner) owner.firstOutsideMeal ??= w.tick;
+    }
     if (predator(q)) cell(v,q).incoming += payment;
   });
   watch('observeSeedBite',(b,p,m,child,tick,gain)=>{
@@ -221,12 +225,26 @@ export function startWeaponAudit(w, final) {
     const r = crumbs.get(grain);
     if (r && b.id === r.id) r.trapped += amount;
   });
+  // A dying animal can eat on its last tick. Read its final counters
+  // after the step without retaining dead bodies in the observation.
+  const alive = new Map();
+  function diet(o,b) {
+    o.intakePrey=b.energyGainedFromPredation ?? 0;
+    o.intakeLight=b.energyGainedFromPhotosynthesis ?? 0;
+    o.intakeOther=b.energyGainedFromEating ?? 0;
+  }
   function census() {
+    if (w.living) for (const [id,b] of alive) if (!w.living.has(id)) {
+      diet(owners.get(id),b);
+      alive.delete(id);
+    }
     let thorns=0, fangs=0, thornCells=0, fangCells=0, cells=0, surfaces=0, surfaceCells=0;
     for (const b of w.population) {
       let owner = owners.get(b.id);
       if (!owner) {
-        owner = { id:b.id, born:w.tick, gen:b.generation, children:0 };
+        owner = { id:b.id, born:w.tick, gen:b.generation, children:0,
+          parentBodyId:b.parentBodyId ?? null, pollenParentId:b.pollenParentId ?? null, firstOutsideMeal:null };
+        if (w.living) alive.set(b.id,b);
         owners.set(b.id,owner);
         for (const id of new Set([b.parentBodyId,b.pollenParentId])) {
           const parent = owners.get(id);
@@ -234,6 +252,7 @@ export function startWeaponAudit(w, final) {
         }
       }
       owner.last = w.tick;
+      diet(owner,b);
       let thorn=false, fang=false, surface=false;
       cells += b.massPoints.length;
       for (const p of b.massPoints) if (predator(p) || isSurfaceThorn(p,w.rules)) {
@@ -264,6 +283,14 @@ export function reconcileWeapons(w,a) {
     if (!(Math.abs(x-y) <= 1e-8*Math.max(1,x,y))) throw Error('Unmatched weapon energy '+x+' vs '+y);
   };
   check(prey,a.rows.reduce((s,r)=>s+r.prey,0));
+  if (w.living) {
+    const owners = [...a.owners.values()];
+    check(prey,owners.reduce((s,o)=>s+o.intakePrey,0));
+    check(rolled(w.state.globalEnergyGains.photosynthesis,'energyGainedFromPhotosynthesis'),
+      owners.reduce((s,o)=>s+o.intakeLight,0));
+    check(rolled(w.state.globalEnergyGains.eating,'energyGainedFromEating'),
+      owners.reduce((s,o)=>s+o.intakeOther,0));
+  }
   check(costs,a.rows.reduce((s,r)=>s+r.point+r.motor+r.drive,0));
   if (a.rows.some(r=>r.surface && (r.base || r.protection || r.venom))) throw Error('Surface billed for host');
   if (a.rows.some(r=>r.thorn && (r.prey || r.seed))) throw Error('Thorn credited with a meal');

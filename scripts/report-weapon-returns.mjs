@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const sum = (rows,f) => rows.reduce((n,r)=>n+f(r),0);
 const count = (rows,f) => rows.filter(f).length;
 const overhead = r => r.point+r.motor+r.drive+r.resistance+r.venom+r.clean+r.repair;
-const upkeep = r => r.base+r.protection+overhead(r);
+export const upkeep = r => r.base+r.protection+overhead(r);
 const received = r => r.prey+r.seed+r.returned;
 
 // Censor the entire owner if still living, even if some points were lost.

@@ -35,6 +35,7 @@ export function maintainVenom(body, p, dt, remainingEnergy) {
     const refill = Math.min(capacity - stock, .25 * dt * power * capacity);
     const bill = spendLocal(body, p, Math.min(refill * price, remainingEnergy - paid));
     if (bill || p.venomStock !== undefined) p.venomStock = Math.min(capacity, stock + bill / price);
+    body.spatialGrid?.weaponAudit?.spend(body,p,'venom',bill);
     paid += bill;
   }
   return paid;

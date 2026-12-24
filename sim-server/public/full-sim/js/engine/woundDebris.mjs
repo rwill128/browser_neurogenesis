@@ -24,6 +24,6 @@ export function shedWound(state, scatter, body, point, victim, target, load, los
   const n = state.particles.length;
   withRandomSource(mulberry32(seed),()=>scatter(film,energy));
   const parcel = state.particles[n];
-  state.spatialGrid.observeWoundDebris?.(body,point,victim,target,lost,parcel);
+  state.spatialGrid.observeWoundDebris?.(body,point,victim,target,lost,parcel,load);
   return parcel;
 }

@@ -4759,12 +4759,15 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.PREDATOR: {
+                    const audit = this.spatialGrid?.weaponAudit;
+                    audit?.upkeep(this, point, baseNodeCostThisFrame * dt, resistance * dt);
                     // A rigid spine has no motor. It pays ordinary tissue
                     // upkeep, plus a small premium for maintaining its point.
                     if (config.EVOLUTION_RULES >= WEAPON_RULES && isThorn(point)) {
                         const cost = baseNodeCostThisFrame * .12 * point.predatorRadiusGene / config.PREDATOR_RADIUS_GENE_MAX;
                         currentFrameEnergyCost += cost;
                         this.energyCostFromPredatorNodes += cost * dt;
+                        audit?.spend(this, point, 'point', cost * dt);
                         break;
                     }
                     if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES && (wasActuationEvaluated || config.EVOLUTION_RULES >= JAW_RULES)) {
@@ -4775,6 +4778,7 @@ export class SoftBody {
                             : moveFang(point, power, price, workBudget);
                         currentFrameEnergyCost += paid / dt;
                         this.energyCostFromPredatorNodes += paid;
+                        audit?.spend(this, point, 'motor', paid);
                         this.energyCostFromActuationEvents += paid;
                     }
                     if (config.EVOLUTION_RULES >= 61) break;

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## What do thorns return to the owner?
+
+[Checkpoint 488](docs/THORN-RETURNS.md) measures rules 201 without changing ordinary play. In four 4× Tidelands runs, 457 of 2,254 thorns on completed lives reached another animal’s cells. Once in contact, 82% of encounters drew energy. Just four points produced enough debris eaten by their own animal to cover tracked running costs. The six-armed #253 paid 632 energy for its 18 thorn cells and none ever reached another animal’s cells. Only one of four worlds saw the share of owners increase.
+
+Judge viability by what owners keep and pass on. Measure the cost of the entire cell as well as the extra cost of a point. In five incoming fang encounters the thorns never reduced intake. In four the attacker’s nearest cell was outside maximum reach. Test actual interception and cheaper protrusions separately. Compare self-wounds, harm to close relatives, avoided feeding, survival and offspring before making stronger hits the default. Rerun this accounting for feeding fangs too. Only 124 of 2,820 covered tracked running costs from live prey.
+
 ## When a branch forks again
 
 [Checkpoint 487](docs/SHAFT-FORKS.md) adds recursive shaft forks in fresh rules 201 worlds. A link can divide and sprout a new organ on one or both sides. One change can repeat through radial, mirrored or segmented limbs. Earlier saves keep their rules. Use **Find an organism → Body plan → Nested forks** to look for living offshoots that have branched again.

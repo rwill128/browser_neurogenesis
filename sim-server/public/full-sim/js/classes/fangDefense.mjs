@@ -39,6 +39,7 @@ export function maintainDefense(body, p, dt, remainingEnergy) {
     if (p.toxinLoad > 0) p.toxinLoad = Math.max(0, p.toxinLoad - .2 * dt);
     const cost = .12 * dt * area * power * (genes.resistance ?? 0) ** 2;
     paid = spendLocal(body, p, Math.min(cost, remainingEnergy));
+    body.spatialGrid?.weaponAudit?.spend(body,p,'resistance',paid);
   }
   if (capacity) {
     const stock = (p.toxinStock ?? 0) * Math.max(0, 1 - .025 * dt);

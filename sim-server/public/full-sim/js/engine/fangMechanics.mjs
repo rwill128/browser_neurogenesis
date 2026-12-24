@@ -111,6 +111,7 @@ export function mendFang(body, p, dt, remaining) {
   const price=area*(3*recover+2*sharpen);
   if (!(price>0)) return 0;
   const paid=spendLocal(body,p,Math.min(price,availableLocal(body,p),.1*remaining));
+  body.spatialGrid?.weaponAudit?.spend(body,p,'repair',paid);
   const fraction=paid/price;
   if (recover>0) p.rootStrain=Math.max(0,root-fraction*recover);
   if (sharpen>0) p.edgeWear=Math.max(0,edge-fraction*sharpen);

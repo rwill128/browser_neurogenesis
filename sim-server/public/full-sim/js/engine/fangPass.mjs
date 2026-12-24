@@ -248,6 +248,9 @@ export class FangPass {
         // Recognition happens after finding the first physical obstruction.
         // A protected limb still screens everything behind it. Give up the
         // stroke (including any hold) before pressure, cutting or feeding.
+        // Private replay control. Keep the first obstruction, including
+        // a folded limb, so a spared surface never exposes the one behind.
+        if (tooth.thorn && tooth.item.bodyRef === body && grid.omitOwnThorn?.(body,fang)) continue;
         if (config.EVOLUTION_RULES >= KIN_RULES && withholdBite(body, fang, tooth, grid)) {
           if (hold) fang.embedded = undefined;
           continue;
@@ -323,6 +326,9 @@ export class FangPass {
       const load = config.EVOLUTION_RULES >= LOAD_RULES
         ? toothLoad(tooth, body, fang, true, grid.omitFangFriction?.(body, prey, fang, target ?? link) === true, drive)
         : undefined;
+      // Count resolved geometry even when relative motion supplies no work.
+      // The wound and meal observers below only see successful transfers.
+      grid.weaponAudit?.contact(body,fang,tooth,load);
       if (load?.driveCost) {
         const cost = load.driveCost;
         debitCell(body,fang,receiver.share,cost);

@@ -57,7 +57,9 @@ export function depositShell(body, dt, tick, local = false, rules = 0) {
       const clean = Math.min(p.fouling, .4 * dt * localPower(p),
         availableLocal(body,p) / unit, (body.creatureEnergy - spent) * .1 / unit);
       if (clean > 0) {
-        spent += spendLocal(body,p,clean * unit);
+        const paid = spendLocal(body,p,clean * unit);
+        spent += paid;
+        body.spatialGrid?.weaponAudit?.spend(body,p,'clean',paid);
         p.fouling -= clean;
       }
     }

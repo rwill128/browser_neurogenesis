@@ -17,6 +17,8 @@ import { INVESTMENT_RULES, invest } from './investment.mjs';
 import { MATERIAL_AXIS_RULES, inheritedHeading, materialHeading } from './materialAxis.mjs';
 import { duplicateArm } from '../engine/duplicateArm.mjs';
 import { FRAME_RULES, DUPLICATION_RULES, BUD_RULES, RAY_RULES, frameSite } from '../engine/embryonicStroke.mjs';
+import { varyShaftFork } from '../engine/forkMutation.mjs';
+import { SHAFT_FORK_RULES, validForkSite } from '../engine/shaftForks.mjs';
 import { varyFrameBuds } from '../engine/frameBuds.mjs';
 import { nearJoin, seamSight } from './periodicSenses.mjs';
 import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
@@ -2009,11 +2011,14 @@ export class SoftBody {
             sanitizedPoints.push({
                 ...(config.EVOLUTION_RULES >= 11 ? { policyLocus: rawPoint.policyLocus } : {}),
                 ...(config.EVOLUTION_RULES >= 41 ? { bending: bending(rawPoint.bending) } : {}),
+                ...(config.EVOLUTION_RULES >= SHAFT_FORK_RULES && validForkSite(rawPoint.fork)
+                    ? { fork: { ...rawPoint.fork } } : {}),
                 ...(config.EVOLUTION_RULES >= FRAME_RULES && frameSite(rawPoint.frameSite) ? { frameSite: rawPoint.frameSite } : {}),
                 ...(config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite, config.EVOLUTION_RULES)
                     ? { segmentSite: rawPoint.segmentSite, segmentGroup: rawPoint.segmentGroup } : {}),
                 ...(config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES && rawPoint.organRepeat === true &&
                     ((rawPoint.frameSite && frameSite(rawPoint.frameSite)) ||
+                     (config.EVOLUTION_RULES >= SHAFT_FORK_RULES && validForkSite(rawPoint.fork)) ||
                      (config.EVOLUTION_RULES >= SEGMENT_RULES && validSegmentSite(rawPoint.segmentSite, config.EVOLUTION_RULES)))
                     ? { organRepeat: true } : {}),
                 ...(config.EVOLUTION_RULES >= FLEXION_RULES && validFlexGene(rawPoint.flexGene)
@@ -3651,7 +3656,7 @@ export class SoftBody {
                 // consumes additional randomness. Keep old worlds on their stream.
                 if (config.EVOLUTION_RULES >= DUPLICATION_RULES && config.VARY_ANATOMY &&
                     choice < branchChance / 2 && plan.branchDepthCap >= 2 &&
-                    !this.blueprintPoints.some(p => p.frameSite !== undefined || p.segmentSite !== undefined)) {
+                    !this.blueprintPoints.some(p => p.frameSite !== undefined || p.segmentSite !== undefined || p.fork)) {
                     const added = duplicateArm(this, config, Math.random);
                     this._bumpMutationStat(added ? 'armDuplicated' : 'armDuplicationBlocked');
                 } else if (choice < branchChance) {
@@ -3661,10 +3666,13 @@ export class SoftBody {
                     this._attemptTriangleBoundaryExtrusionMutation();
                 }
             } else if (!segmentChanged && config.EVOLUTION_RULES >= BUD_RULES && config.VARY_ANATOMY) {
-                varyFrameBuds(this, config, extrusionChance, additionDraw);
+                if (!varyFrameBuds(this, config, extrusionChance, additionDraw) && config.EVOLUTION_RULES >= SHAFT_FORK_RULES)
+                    varyShaftFork(this, config, extrusionChance, additionDraw, Math.random);
             }
 
-            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !segmentChanged && !this.planChange?.duplication && !this.planChange?.buds && !this.planChange?.ray)
+            if (config.EVOLUTION_RULES >= 31 && config.VARY_ANATOMY && !segmentChanged &&
+                !this.planChange?.duplication && !this.planChange?.buds &&
+                !this.planChange?.ray && !this.planChange?.shaftFork)
                 varyJoints(this, config, Math.random);
             if (config.EVOLUTION_RULES >= 2) varyOrganGenes(this, config);
             if (config.CONTRACTILE_SPRINGS) varyMuscles(this.blueprintSprings, config);

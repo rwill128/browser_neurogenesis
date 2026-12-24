@@ -156,7 +156,7 @@ export function duplicateBranch(body, config, rng) {
     // at each position. Let it found a new axis without displacing any
     // inherited radial or longitudinal organization.
     if (count >= 2 && count < maxSections(config.EVOLUTION_RULES) && config.EVOLUTION_RULES >= SEGMENT_RULES && config.VARY_ANATOMY &&
-        !points.some(p=>p.frameSite!==undefined || p.segmentSite!==undefined)) {
+        !points.some(p=>p.frameSite!==undefined || p.segmentSite!==undefined || p.fork)) {
       for (let j=0; j<=count; j++) {
         const p=points[j ? points.length-count+j-1 : base];
         p.segmentSite=8*(j+1);

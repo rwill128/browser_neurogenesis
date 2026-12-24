@@ -1,4 +1,6 @@
 import { affinityKeys } from './affinityView.mjs';
+import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
+import { forkKeys } from './shaftForkView.mjs';
 import { pinnedSegment, segmentKeys } from './segmentView.mjs';
 import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
@@ -978,6 +980,10 @@ export function mountViewer(source) {
         else if (grain) pendingSignal = { id: target.id, grain };
         else if (selectors.some(p => p.value === 'hasFoot' || p.value === 'footPush')) {
           showLayer(0);
+          camera.focus(target, 'part');
+        }
+        else if (selectors.some(p => forkKeys.has(p.value))) {
+          if (layer !== 0) showLayer(0);
           camera.focus(target, 'part');
         }
         else if (selectors.some(p => filterChoices.some(([key]) => key === p.value)))
@@ -2208,7 +2214,7 @@ export function mountViewer(source) {
     const controller = next.controller ?? 'neural';
     if (reset || !world || affinityOption !== affinity || linkOption !== links || controllerOption !== controller || touchOption !== touch || world.rules !== next.rules || mountedOption !== mounted || returnOption !== growthReturns || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
         lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
-        next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
+        next.hasShaftForks !== world.hasShaftForks || next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData ||
         next.hasFlexion !== world.hasFlexion || next.hasLinkMouth !== world.hasLinkMouth ||
         supportsFeet(world) !== supportsFeet(next)) {
@@ -2263,6 +2269,7 @@ export function mountViewer(source) {
         ['shellBreach', next.rules >= SURFACE_RULES],
         ['mirroredArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
         ['radialArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],
+        ...Array.from(forkKeys, key => [key, next.hasShaftForks ?? next.rules >= SHAFT_FORK_RULES]),
         ...Array.from(segmentKeys, key => [key, next.rules >= SEGMENT_RULES && next.hasFrameArms !== false]),
         ['activeSpine', next.hasFlexion ?? next.rules >= FLEXION_RULES],
         ['matchingArms', next.hasFrameArms ?? next.rules >= FRAME_RULES],

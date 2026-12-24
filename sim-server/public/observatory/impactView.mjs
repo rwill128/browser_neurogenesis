@@ -1,3 +1,4 @@
+import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
 import { FRAME_RULES, frameSite } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { MAX_SECTIONS, validSegmentSite } from '../full-sim/js/engine/segmentPlan.mjs';
 import { impactPressure } from '../full-sim/js/classes/organSenses.mjs';
@@ -39,6 +40,13 @@ export function readSegmentSite(flags) {
   return side < 0 ? -axis + side : axis + side;
 }
 
+// A fork pivot can divide an existing frame span without replacing
+// either endpoint. Only pivots on the original shaft get this code.
+// The new side tips and any forks growing from them stay off the axis.
+const pivotCode = 504;
+export const pivotBits = pivotCode / 262144;
+export const readPivot = flags => ((flags * 262144) & 511) === pivotCode;
+
 export function impactCode(flags) {
   return (flags * 512) & 511;
 }
@@ -49,7 +57,8 @@ export function validCellFlags(value, types, rules, tagged = rules >= FRAME_RULE
   if (code && !(rules >= 70 && code <= 256)) return false;
   if (Number.isInteger(value * 512)) return true;
   return tagged && rules >= FRAME_RULES && Number.isInteger(value * 262144) &&
-    (frameSite(readFrameSite(value)) || validSegmentSite(readSegmentSite(value), rules));
+    (frameSite(readFrameSite(value)) || validSegmentSite(readSegmentSite(value), rules) ||
+      (rules >= SHAFT_FORK_RULES && readPivot(value)));
 }
 
 export function readImpact(flags) {

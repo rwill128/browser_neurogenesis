@@ -1,0 +1,269 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1584" height="668" viewBox="0 0 1584 668">
+<title>Branching on five matching arms</title>
+<desc>Four controlled body plans with identical scale and orientation. Gold marks the latest five side branches. As tissue divides, cell count rises from 16 to 46 without adding mass. Each new joint is a chloroplast ringed in mint.</desc>
+<style>
+text{font-family:"Avenir Next",system-ui,sans-serif;fill:#e6f5fc;font-size:19px}
+.title{font-size:38px;font-weight:600;letter-spacing:-1px}
+.kind{font-size:16px;letter-spacing:2px;font-weight:600;fill:#84e6d2}
+.desc{font-size:21px;fill:#b2cde2}
+.count{font-size:32px;font-weight:600;letter-spacing:-.8px}
+.detail{fill:#adcadc}
+</style>
+<defs>
+ <radialGradient id="pool"><stop stop-color="#145061" stop-opacity=".57"/><stop offset="1" stop-color="#0b2a38" stop-opacity="0"/></radialGradient>
+ <radialGradient id="leaf" cx=".34" cy=".25" r=".83"><stop stop-color="#a5f177"/><stop offset=".72" stop-color="#328763"/><stop offset="1" stop-color="#0a3940"/></radialGradient>
+ <radialGradient id="violet" cx=".34" cy=".24" r=".8"><stop stop-color="#ddaeff"/><stop offset=".55" stop-color="#9158dc"/><stop offset="1" stop-color="#42216d"/></radialGradient>
+ <radialGradient id="pearl" cx=".4" cy=".2" r=".85"><stop stop-color="#fffef4"/><stop offset=".6" stop-color="#ffefcb"/><stop offset="1" stop-color="#9e9372"/></radialGradient>
+ <g id="neuron">
+  <circle r="1.14" fill="#cf8bff" opacity=".2"/>
+  <circle r="1" fill="url(#violet)" stroke="#d5b9ff" stroke-width=".08"/>
+  <path d="M0-.8V.8M-.7-.4L.7.4M.7-.4L-.7.4" stroke="#e1baff" stroke-width=".1"/>
+  <circle r=".49" fill="#813dbb" stroke="#f0ceff" stroke-width=".13"/>
+  <circle r=".18" fill="#dfa8ff"/>
+ </g>
+ <g id="chloroplast">
+  <circle r="1.14" fill="#78f2a9" opacity=".16"/>
+  <circle r="1" fill="url(#leaf)" stroke="#a1e398" stroke-width=".1"/>
+  <path d="M-.57-.36V.36M-.2-.65V.65M.2-.65V.65M.57-.36V.36" stroke="#145646" stroke-width=".19" stroke-linecap="round" transform="rotate(-25)"/>
+ </g>
+ <g id="thorn">
+  <path d="M-.18-.8L0-1.91.18-.8" fill="#fff1d0"/>
+  <circle r="1.16" fill="#fff7d1" opacity=".16"/>
+  <circle r="1" fill="url(#pearl)" stroke="#ffefce" stroke-width=".1"/>
+  <path d="M0-.72L.4 0 0 .64-.4 0Z" fill="#382745"/>
+ </g>
+ <circle id="pivot" r="1" fill="none" stroke="#74ffdc" stroke-width=".18"/>
+</defs>
+<rect width="100%" height="100%" fill="#071522"/>
+<text x="40" y="55" class="title">Branching on five matching arms</text>
+<text x="1544" y="49" class="kind" text-anchor="end">CONTROLLED GEOMETRY STUDY</text>
+<text x="40" y="94" class="desc">Each mutation splits five shafts at their midpoints. The new side branches end in thorns and can branch again.</text>
+<g transform="translate(210 310)">
+<title>16 cells, 10 thorns and 0 inserted joints</title>
+<circle r="210" fill="url(#pool)"/>
+<g fill="none" stroke-linecap="round" stroke="#52c6c5">
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.369 -143.128M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L130.447 -61.699M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L98.989 104.996M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-69.268 126.59M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-141.799 -26.759M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788" stroke-width="8" opacity=".16"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.369 -143.128M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L130.447 -61.699M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L98.989 104.996M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-69.268 126.59M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-141.799 -26.759M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788" stroke-width="3.3"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.369 -143.128M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L130.447 -61.699M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L98.989 104.996M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-69.268 126.59M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-141.799 -26.759M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788" stroke-width="1.2" stroke="#c8fff6" opacity=".75"/>
+</g>
+<use xlink:href="#neuron" transform="translate(0 0) rotate(0) scale(17.786)"/>
+<use xlink:href="#chloroplast" transform="translate(-18.438 -55.788) rotate(0) scale(13.161)"/>
+<use xlink:href="#thorn" transform="translate(-18.369 -143.128) rotate(0.046) scale(10.138)"/>
+<use xlink:href="#thorn" transform="translate(18.593 -112.211) rotate(33.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.36 -34.775) rotate(0) scale(13.161)"/>
+<use xlink:href="#thorn" transform="translate(130.447 -61.699) rotate(72.046) scale(10.138)"/>
+<use xlink:href="#thorn" transform="translate(112.465 -16.992) rotate(105.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.708 34.296) rotate(0) scale(13.161)"/>
+<use xlink:href="#thorn" transform="translate(98.989 104.996) rotate(144.046) scale(10.138)"/>
+<use xlink:href="#thorn" transform="translate(50.914 101.709) rotate(177.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-17.874 55.971) rotate(0) scale(13.161)"/>
+<use xlink:href="#thorn" transform="translate(-69.268 126.59) rotate(216.046) scale(10.138)"/>
+<use xlink:href="#thorn" transform="translate(-80.998 79.852) rotate(249.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-58.755 0.296) rotate(0) scale(13.161)"/>
+<use xlink:href="#thorn" transform="translate(-141.799 -26.759) rotate(-71.954) scale(10.138)"/>
+<use xlink:href="#thorn" transform="translate(-100.974 -52.358) rotate(-38.723) scale(10.138)"/>
+<text y="222" class="count" text-anchor="middle">16 cells</text>
+<text y="254" class="detail" text-anchor="middle">10 thorns  ·  0 inserted joints</text>
+</g>
+<path d="M383 522h42l-9-8m9 8-9 8" fill="none" stroke="#559aab" stroke-width="2" stroke-linecap="round"/>
+<g transform="translate(598 310)">
+<title>26 cells, 15 thorns and 5 inserted joints</title>
+<circle r="210" fill="url(#pool)"/>
+<g fill="none" stroke-linecap="round" stroke="#52c6c5">
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M88.903 -48.237L130.447 -61.699M73.349 69.646L98.989 104.996M-43.571 91.28L-69.268 126.59M-100.277 -13.231L-141.799 -26.759" stroke-width="8" opacity=".16"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M88.903 -48.237L130.447 -61.699M73.349 69.646L98.989 104.996M-43.571 91.28L-69.268 126.59M-100.277 -13.231L-141.799 -26.759" stroke-width="3.3"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M88.903 -48.237L130.447 -61.699M73.349 69.646L98.989 104.996M-43.571 91.28L-69.268 126.59M-100.277 -13.231L-141.799 -26.759" stroke-width="1.2" stroke="#c8fff6" opacity=".75"/>
+</g>
+<g fill="none" stroke-linecap="round" stroke="#ffbb45">
+<path d="M-18.403 -99.458L-84.863 -114.431M88.903 -48.237L82.606 -116.07M73.349 69.646L135.916 42.695M-43.571 91.28L1.395 142.458M-100.277 -13.231L-135.054 45.348" stroke-width="8" opacity=".16"/>
+<path d="M-18.403 -99.458L-84.863 -114.431M88.903 -48.237L82.606 -116.07M73.349 69.646L135.916 42.695M-43.571 91.28L1.395 142.458M-100.277 -13.231L-135.054 45.348" stroke-width="5"/>
+<path d="M-18.403 -99.458L-84.863 -114.431M88.903 -48.237L82.606 -116.07M73.349 69.646L135.916 42.695M-43.571 91.28L1.395 142.458M-100.277 -13.231L-135.054 45.348" stroke-width="1.2" stroke="#fff4a0" opacity=".75"/>
+</g>
+<use xlink:href="#neuron" transform="translate(0 0) rotate(0) scale(17.786)"/>
+<use xlink:href="#chloroplast" transform="translate(-18.438 -55.788) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-18.369 -143.128) rotate(0.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(18.593 -112.211) rotate(33.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.36 -34.775) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(130.447 -61.699) rotate(72.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(112.465 -16.992) rotate(105.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.708 34.296) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(98.989 104.996) rotate(144.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(50.914 101.709) rotate(177.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-17.874 55.971) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-69.268 126.59) rotate(216.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(-80.998 79.852) rotate(249.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-58.755 0.296) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-141.799 -26.759) rotate(-71.954) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(-100.974 -52.358) rotate(-38.723) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-18.403 -99.458) rotate(0) scale(8.307)"/>
+<use xlink:href="#pivot" transform="translate(-18.403 -99.458) rotate(0) scale(11.607)"/>
+<use xlink:href="#thorn" transform="translate(-84.863 -114.431) rotate(-77.304) scale(8.307)"/>
+<use xlink:href="#chloroplast" transform="translate(88.903 -48.237) rotate(0) scale(8.307)"/>
+<use xlink:href="#pivot" transform="translate(88.903 -48.237) rotate(0) scale(11.607)"/>
+<use xlink:href="#thorn" transform="translate(82.606 -116.07) rotate(-5.304) scale(8.307)"/>
+<use xlink:href="#chloroplast" transform="translate(73.349 69.646) rotate(0) scale(8.307)"/>
+<use xlink:href="#pivot" transform="translate(73.349 69.646) rotate(0) scale(11.607)"/>
+<use xlink:href="#thorn" transform="translate(135.916 42.695) rotate(66.696) scale(8.307)"/>
+<use xlink:href="#chloroplast" transform="translate(-43.571 91.28) rotate(0) scale(8.307)"/>
+<use xlink:href="#pivot" transform="translate(-43.571 91.28) rotate(0) scale(11.607)"/>
+<use xlink:href="#thorn" transform="translate(1.395 142.458) rotate(138.696) scale(8.307)"/>
+<use xlink:href="#chloroplast" transform="translate(-100.277 -13.231) rotate(0) scale(8.307)"/>
+<use xlink:href="#pivot" transform="translate(-100.277 -13.231) rotate(0) scale(11.607)"/>
+<use xlink:href="#thorn" transform="translate(-135.054 45.348) rotate(210.696) scale(8.307)"/>
+<text y="222" class="count" text-anchor="middle">26 cells</text>
+<text y="254" class="detail" text-anchor="middle">15 thorns  ·  5 inserted joints</text>
+</g>
+<path d="M771 522h42l-9-8m9 8-9 8" fill="none" stroke="#559aab" stroke-width="2" stroke-linecap="round"/>
+<g transform="translate(986 310)">
+<title>36 cells, 20 thorns and 10 inserted joints</title>
+<circle r="210" fill="url(#pool)"/>
+<g fill="none" stroke-linecap="round" stroke="#52c6c5">
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M-18.403 -99.458L-51.633 -106.944M88.903 -48.237L130.447 -61.699M88.903 -48.237L85.755 -82.154M73.349 69.646L98.989 104.996M73.349 69.646L104.632 56.171M-43.571 91.28L-69.268 126.59M-43.571 91.28L-21.088 116.869M-100.277 -13.231L-141.799 -26.759M-100.277 -13.231L-117.666 16.058M-51.633 -106.944L-84.863 -114.431M85.755 -82.154L82.606 -116.07M104.632 56.171L135.916 42.695M-21.088 116.869L1.395 142.458M-117.666 16.058L-135.054 45.348" stroke-width="8" opacity=".16"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M-18.403 -99.458L-51.633 -106.944M88.903 -48.237L130.447 -61.699M88.903 -48.237L85.755 -82.154M73.349 69.646L98.989 104.996M73.349 69.646L104.632 56.171M-43.571 91.28L-69.268 126.59M-43.571 91.28L-21.088 116.869M-100.277 -13.231L-141.799 -26.759M-100.277 -13.231L-117.666 16.058M-51.633 -106.944L-84.863 -114.431M85.755 -82.154L82.606 -116.07M104.632 56.171L135.916 42.695M-21.088 116.869L1.395 142.458M-117.666 16.058L-135.054 45.348" stroke-width="3.3"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M-18.403 -99.458L-51.633 -106.944M88.903 -48.237L130.447 -61.699M88.903 -48.237L85.755 -82.154M73.349 69.646L98.989 104.996M73.349 69.646L104.632 56.171M-43.571 91.28L-69.268 126.59M-43.571 91.28L-21.088 116.869M-100.277 -13.231L-141.799 -26.759M-100.277 -13.231L-117.666 16.058M-51.633 -106.944L-84.863 -114.431M85.755 -82.154L82.606 -116.07M104.632 56.171L135.916 42.695M-21.088 116.869L1.395 142.458M-117.666 16.058L-135.054 45.348" stroke-width="1.2" stroke="#c8fff6" opacity=".75"/>
+</g>
+<g fill="none" stroke-linecap="round" stroke="#ffbb45">
+<path d="M-51.633 -106.944L-43.651 -159.479M85.755 -82.154L138.185 -90.796M104.632 56.171L129.053 103.364M-21.088 116.869L-58.425 154.678M-117.666 16.058L-165.162 -7.768" stroke-width="8" opacity=".16"/>
+<path d="M-51.633 -106.944L-43.651 -159.479M85.755 -82.154L138.185 -90.796M104.632 56.171L129.053 103.364M-21.088 116.869L-58.425 154.678M-117.666 16.058L-165.162 -7.768" stroke-width="5"/>
+<path d="M-51.633 -106.944L-43.651 -159.479M85.755 -82.154L138.185 -90.796M104.632 56.171L129.053 103.364M-21.088 116.869L-58.425 154.678M-117.666 16.058L-165.162 -7.768" stroke-width="1.2" stroke="#fff4a0" opacity=".75"/>
+</g>
+<use xlink:href="#neuron" transform="translate(0 0) rotate(0) scale(17.786)"/>
+<use xlink:href="#chloroplast" transform="translate(-18.438 -55.788) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-18.369 -143.128) rotate(0.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(18.593 -112.211) rotate(33.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.36 -34.775) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(130.447 -61.699) rotate(72.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(112.465 -16.992) rotate(105.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.708 34.296) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(98.989 104.996) rotate(144.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(50.914 101.709) rotate(177.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-17.874 55.971) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-69.268 126.59) rotate(216.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(-80.998 79.852) rotate(249.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-58.755 0.296) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-141.799 -26.759) rotate(-71.954) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(-100.974 -52.358) rotate(-38.723) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-18.403 -99.458) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-18.403 -99.458) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(-84.863 -114.431) rotate(-77.304) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(88.903 -48.237) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(88.903 -48.237) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(82.606 -116.07) rotate(-5.304) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(73.349 69.646) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(73.349 69.646) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(135.916 42.695) rotate(66.696) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-43.571 91.28) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-43.571 91.28) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(1.395 142.458) rotate(138.696) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-100.277 -13.231) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-100.277 -13.231) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(-135.054 45.348) rotate(210.696) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-51.633 -106.944) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-51.633 -106.944) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(-43.651 -159.479) rotate(8.64) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(85.755 -82.154) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(85.755 -82.154) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(138.185 -90.796) rotate(80.64) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(104.632 56.171) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(104.632 56.171) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(129.053 103.364) rotate(152.64) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-21.088 116.869) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-21.088 116.869) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(-58.425 154.678) rotate(224.64) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-117.666 16.058) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-117.666 16.058) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(-165.162 -7.768) rotate(-63.36) scale(5.874)"/>
+<text y="222" class="count" text-anchor="middle">36 cells</text>
+<text y="254" class="detail" text-anchor="middle">20 thorns  ·  10 inserted joints</text>
+</g>
+<path d="M1159 522h42l-9-8m9 8-9 8" fill="none" stroke="#559aab" stroke-width="2" stroke-linecap="round"/>
+<g transform="translate(1374 310)">
+<title>46 cells, 25 thorns and 15 inserted joints</title>
+<circle r="210" fill="url(#pool)"/>
+<g fill="none" stroke-linecap="round" stroke="#52c6c5">
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M-18.403 -99.458L-51.633 -106.944M88.903 -48.237L130.447 -61.699M88.903 -48.237L85.755 -82.154M73.349 69.646L98.989 104.996M73.349 69.646L104.632 56.171M-43.571 91.28L-69.268 126.59M-43.571 91.28L-21.088 116.869M-100.277 -13.231L-141.799 -26.759M-100.277 -13.231L-117.666 16.058M-51.633 -106.944L-84.863 -114.431M-51.633 -106.944L-47.642 -133.212M85.755 -82.154L82.606 -116.07M85.755 -82.154L111.97 -86.475M104.632 56.171L135.916 42.695M104.632 56.171L116.843 79.767M-21.088 116.869L1.395 142.458M-21.088 116.869L-39.757 135.774M-117.666 16.058L-135.054 45.348M-117.666 16.058L-141.414 4.145M-47.642 -133.212L-43.651 -159.479M111.97 -86.475L138.185 -90.796M116.843 79.767L129.053 103.364M-39.757 135.774L-58.425 154.678M-141.414 4.145L-165.162 -7.768" stroke-width="8" opacity=".16"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M-18.403 -99.458L-51.633 -106.944M88.903 -48.237L130.447 -61.699M88.903 -48.237L85.755 -82.154M73.349 69.646L98.989 104.996M73.349 69.646L104.632 56.171M-43.571 91.28L-69.268 126.59M-43.571 91.28L-21.088 116.869M-100.277 -13.231L-141.799 -26.759M-100.277 -13.231L-117.666 16.058M-51.633 -106.944L-84.863 -114.431M-51.633 -106.944L-47.642 -133.212M85.755 -82.154L82.606 -116.07M85.755 -82.154L111.97 -86.475M104.632 56.171L135.916 42.695M104.632 56.171L116.843 79.767M-21.088 116.869L1.395 142.458M-21.088 116.869L-39.757 135.774M-117.666 16.058L-135.054 45.348M-117.666 16.058L-141.414 4.145M-47.642 -133.212L-43.651 -159.479M111.97 -86.475L138.185 -90.796M116.843 79.767L129.053 103.364M-39.757 135.774L-58.425 154.678M-141.414 4.145L-165.162 -7.768" stroke-width="3.3"/>
+<path d="M0 0L-18.438 -55.788M-18.438 -55.788L-18.403 -99.458M-18.438 -55.788L18.593 -112.211M0 0L47.36 -34.775M47.36 -34.775L88.903 -48.237M47.36 -34.775L112.465 -16.992M0 0L47.708 34.296M47.708 34.296L73.349 69.646M47.708 34.296L50.914 101.709M0 0L-17.874 55.971M-17.874 55.971L-43.571 91.28M-17.874 55.971L-80.998 79.852M0 0L-58.755 0.296M-58.755 0.296L-100.277 -13.231M-58.755 0.296L-100.974 -52.358M-18.438 -55.788L47.36 -34.775M47.36 -34.775L47.708 34.296M47.708 34.296L-17.874 55.971M-17.874 55.971L-58.755 0.296M-58.755 0.296L-18.438 -55.788M-18.403 -99.458L-18.369 -143.128M-18.403 -99.458L-51.633 -106.944M88.903 -48.237L130.447 -61.699M88.903 -48.237L85.755 -82.154M73.349 69.646L98.989 104.996M73.349 69.646L104.632 56.171M-43.571 91.28L-69.268 126.59M-43.571 91.28L-21.088 116.869M-100.277 -13.231L-141.799 -26.759M-100.277 -13.231L-117.666 16.058M-51.633 -106.944L-84.863 -114.431M-51.633 -106.944L-47.642 -133.212M85.755 -82.154L82.606 -116.07M85.755 -82.154L111.97 -86.475M104.632 56.171L135.916 42.695M104.632 56.171L116.843 79.767M-21.088 116.869L1.395 142.458M-21.088 116.869L-39.757 135.774M-117.666 16.058L-135.054 45.348M-117.666 16.058L-141.414 4.145M-47.642 -133.212L-43.651 -159.479M111.97 -86.475L138.185 -90.796M116.843 79.767L129.053 103.364M-39.757 135.774L-58.425 154.678M-141.414 4.145L-165.162 -7.768" stroke-width="1.2" stroke="#c8fff6" opacity=".75"/>
+</g>
+<g fill="none" stroke-linecap="round" stroke="#ffbb45">
+<path d="M-47.642 -133.212L-88.076 -142.321M111.97 -86.475L108.139 -127.745M116.843 79.767L154.909 63.371M-39.757 135.774L-12.399 166.91M-141.414 4.145L-162.572 39.785" stroke-width="8" opacity=".16"/>
+<path d="M-47.642 -133.212L-88.076 -142.321M111.97 -86.475L108.139 -127.745M116.843 79.767L154.909 63.371M-39.757 135.774L-12.399 166.91M-141.414 4.145L-162.572 39.785" stroke-width="5"/>
+<path d="M-47.642 -133.212L-88.076 -142.321M111.97 -86.475L108.139 -127.745M116.843 79.767L154.909 63.371M-39.757 135.774L-12.399 166.91M-141.414 4.145L-162.572 39.785" stroke-width="1.2" stroke="#fff4a0" opacity=".75"/>
+</g>
+<use xlink:href="#neuron" transform="translate(0 0) rotate(0) scale(17.786)"/>
+<use xlink:href="#chloroplast" transform="translate(-18.438 -55.788) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-18.369 -143.128) rotate(0.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(18.593 -112.211) rotate(33.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.36 -34.775) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(130.447 -61.699) rotate(72.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(112.465 -16.992) rotate(105.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(47.708 34.296) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(98.989 104.996) rotate(144.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(50.914 101.709) rotate(177.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-17.874 55.971) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-69.268 126.59) rotate(216.046) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(-80.998 79.852) rotate(249.277) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-58.755 0.296) rotate(0) scale(9.306)"/>
+<use xlink:href="#thorn" transform="translate(-141.799 -26.759) rotate(-71.954) scale(7.169)"/>
+<use xlink:href="#thorn" transform="translate(-100.974 -52.358) rotate(-38.723) scale(10.138)"/>
+<use xlink:href="#chloroplast" transform="translate(-18.403 -99.458) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-18.403 -99.458) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(-84.863 -114.431) rotate(-77.304) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(88.903 -48.237) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(88.903 -48.237) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(82.606 -116.07) rotate(-5.304) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(73.349 69.646) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(73.349 69.646) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(135.916 42.695) rotate(66.696) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-43.571 91.28) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-43.571 91.28) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(1.395 142.458) rotate(138.696) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-100.277 -13.231) rotate(0) scale(5.874)"/>
+<use xlink:href="#pivot" transform="translate(-100.277 -13.231) rotate(0) scale(9.174)"/>
+<use xlink:href="#thorn" transform="translate(-135.054 45.348) rotate(210.696) scale(5.874)"/>
+<use xlink:href="#chloroplast" transform="translate(-51.633 -106.944) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(-51.633 -106.944) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(-43.651 -159.479) rotate(8.64) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(85.755 -82.154) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(85.755 -82.154) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(138.185 -90.796) rotate(80.64) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(104.632 56.171) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(104.632 56.171) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(129.053 103.364) rotate(152.64) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(-21.088 116.869) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(-21.088 116.869) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(-58.425 154.678) rotate(224.64) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(-117.666 16.058) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(-117.666 16.058) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(-165.162 -7.768) rotate(-63.36) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(-47.642 -133.212) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(-47.642 -133.212) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(-88.076 -142.321) rotate(-77.304) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(111.97 -86.475) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(111.97 -86.475) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(108.139 -127.745) rotate(-5.304) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(116.843 79.767) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(116.843 79.767) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(154.909 63.371) rotate(66.696) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(-39.757 135.774) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(-39.757 135.774) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(-12.399 166.91) rotate(138.696) scale(4.153)"/>
+<use xlink:href="#chloroplast" transform="translate(-141.414 4.145) rotate(0) scale(4.153)"/>
+<use xlink:href="#pivot" transform="translate(-141.414 4.145) rotate(0) scale(7.453)"/>
+<use xlink:href="#thorn" transform="translate(-162.572 39.785) rotate(210.696) scale(4.153)"/>
+<text y="222" class="count" text-anchor="middle">46 cells</text>
+<text y="254" class="detail" text-anchor="middle">25 thorns  ·  15 inserted joints</text>
+</g>
+<path d="M40 594H1544" stroke="#254353"/>
+<use xlink:href="#neuron" transform="translate(52 631) rotate(0) scale(10)"/>
+<text x="73" y="638">Neuron</text>
+<use xlink:href="#chloroplast" transform="translate(192 631) rotate(0) scale(10)"/>
+<text x="213" y="638">Chloroplast</text>
+<use xlink:href="#thorn" transform="translate(372 631) rotate(0) scale(10)"/>
+<text x="393" y="638">Thorn</text>
+<use xlink:href="#pivot" transform="translate(495 631) rotate(0) scale(10)"/>
+<text x="516" y="638">Inserted joint</text>
+<path d="M677 631h34" stroke="#ffbb45" stroke-width="5" stroke-linecap="round"/>
+<text x="724" y="638">Newest branches</text>
+<text x="1544" y="638" text-anchor="end" class="detail">All four plans have the same mass and use the same scale.</text>
+</svg>

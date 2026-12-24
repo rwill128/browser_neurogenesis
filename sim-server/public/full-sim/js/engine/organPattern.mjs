@@ -1,3 +1,4 @@
+import { forkRow } from './shaftForks.mjs';
 import { depthOf, sectionOf, validSegments, maxSections, recruitSpine, SPINE_RECRUITMENT_RULES } from './segmentPlan.mjs';
 import { MovementType, NodeType } from '../classes/constants.js';
 
@@ -7,8 +8,8 @@ import { MovementType, NodeType } from '../classes/constants.js';
 // reserves, learned responses, damage and independent motor clocks.
 export const ORGAN_PATTERN_RULES = 182;
 
-export const rowOf = p => p.segmentSite ? 16 + p.segmentGroup * 3 + depthOf(p) : Math.abs(p.frameSite) & 15;
-export const reflected = p => (p.segmentSite ?? p.frameSite) < 0;
+export const rowOf = p => p.fork ? forkRow(p.fork) : p.segmentSite ? 16 + p.segmentGroup * 3 + depthOf(p) : Math.abs(p.frameSite) & 15;
+export const reflected = p => (p.fork?.copy ?? p.segmentSite ?? p.frameSite) < 0;
 
 const fields = ['nodeType', 'eyeTargetType', 'canBeGrabber', 'activationIntervalGene',
   'predatorRadiusGene', 'thorn', 'venom'];
@@ -75,7 +76,7 @@ export function specializeSection(points, section, neighbor, rules) {
 // recruit the whole row from one independent locus. A released cell keeps
 // its old identity until another mutation changes it.
 export function varyPattern(points, rate, draw, rules, springs) {
-  if (!(rate > 0) || !points.some(p => p.frameSite || p.segmentSite) || draw() >= rate * .12) return;
+  if (!(rate > 0) || !points.some(p => p.frameSite || p.segmentSite || p.fork) || draw() >= rate * .12) return;
   const site = points[Math.floor(draw() * points.length)];
   if (site.segmentSite && draw() < .52) {
     const n = sectionOf(site);

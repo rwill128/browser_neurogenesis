@@ -23,6 +23,8 @@ import { inspectRenewal, inspectCellWear } from './renewalView.mjs';
 import { copyPath } from './lifePath.mjs';
 import { inspectExperience } from './experience.mjs';
 import { armLegend, armRings } from './armOrigins.mjs';
+import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
+import { forkDiagram, inspectForks } from './shaftForkView.mjs';
 import { armCaption, inspectArms } from './frameArms.mjs';
 import { FLEXION_RULES, inspectFlexion } from '../full-sim/js/engine/flexion.mjs';
 import { inspectDiet } from './seedDietView.mjs';
@@ -157,6 +159,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
   }
   const bend = inspectBend(body);
   const arms = inspectArms(body);
+  const shaftForks = rules >= SHAFT_FORK_RULES && inspectForks(body);
   const flexion = rules >= FLEXION_RULES && body.bends?.length && inspectFlexion(body);
   const grips = rules >= LATCH_RULES && inspectGrips(body.massPoints);
   const buds = budReceipt(body.planChange?.buds, body.blueprintPoints.length);
@@ -215,6 +218,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
       ? { retention: retentionKeys.map((key) => body.temporalGene[key]) } : {}),
     ...(bend ? { bend } : {}),
     ...(arms ? { arms } : {}),
+    ...(shaftForks && { shaftForks }),
     ...(grips && { grips }),
     ...(seed ? { seed } : {}),
     ...(diet ? { diet } : {}),
@@ -446,6 +450,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
       '</small>'
     : '';
   const live = body.massPoints.map((p) => [p.pos.x, p.pos.y, p.radius, p.nodeType]);
+  const forks = forkDiagram(data.shaftForks, data.points.length, live.length, alive);
   const tips = tipDiagram(alive ? data.sites : null,live,pin);
   const delayed = new Map();
   if (Array.isArray(data.advanced) && data.advanced.length <= live.length) {
@@ -532,7 +537,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
         const early = ages && delayed.has(i) ? `<circle r="${Math.max(2.1*r, .048*side)}" fill="none"
           stroke="#d5b0ff" stroke-width="${.016*side}" pathLength="16" stroke-dasharray="3 1"/>` : '';
         return `<g transform="translate(${x} ${y})"><title>${thorn ? 'Thorn' : names[role]}${copy ? ' · new radial arm at birth' : daughter ? ' · added by arm division at birth' : ''}${grip == null ? '' : ' · Grip ' + (i + 1) + ' · ' + gripLabels[grip]}${grown ? ' · grew after birth' : ''}${extending ? ' · growing' : ''}</title>
-        ${locus}${tracking}${marker}${arc}${ring}${tip}${latch}${early}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
+        ${forks?.mark(i, ages, r, side) ?? ''}${locus}${tracking}${marker}${arc}${ring}${tip}${latch}${early}<circle r="${r}" stroke="${color}" stroke-width=".32" fill="#152532"/>
         <circle r="${r * 0.67}" fill="${role === N.PREDATOR && !thorn ? '#ec443e' : color}"/>
         ${role === N.EATER ? `<circle r="${r*.37}" fill="#060c19"/>` :
           thorn ? `<path d="M0 ${-.5*r} L${.29*r} 0 L0 ${.5*r} L${-.29*r} 0 Z" fill="#352547"/>` :
@@ -555,7 +560,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
     ${tips.buttons}
     ${grips?.html ?? ''}
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
-    ${order}${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive, body)}${measure}${notes}${angle}
+    ${forks?.note ?? ''}${order}${budNote}${rayNote}${armLegend(armPair)}${armCaption(data.arms, alive, body)}${measure}${notes}${angle}
     ${alive && angle && bend.key ? `<button class="bend-pin" data-hinge="${bend.key}" aria-pressed="${pin === bend.key}">
       <svg aria-hidden="true" width="25" height="16" viewBox="0 0 25 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 13 12 5 23 12"/><circle cx="12" cy="5" r="3" fill="#162432"/></svg>
       <span>Trace hinge</span></button>` : ''}

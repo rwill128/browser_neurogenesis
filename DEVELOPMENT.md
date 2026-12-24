@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## When a branch forks again
+
+[Checkpoint 487](docs/SHAFT-FORKS.md) adds recursive shaft forks in fresh rules 201 worlds. A link can divide and sprout a new organ on one or both sides. One change can repeat through radial, mirrored or segmented limbs. Earlier saves keep their rules. Use **Find an organism → Body plan → Nested forks** to look for living offshoots that have branched again.
+
+Eight 4× Tidelands worlds produced 99 new fork mutations among 6,790 births. One nested fork appeared. In seed 42, #453 inherited a single fork, split its lateral and expressed [two working jets](docs/shaft-jets.svg). It died without offspring. In seed 17, [#253's six matching junctions](docs/shaft-lineage.svg) persisted as twelve thorns became mouths. In #573 the six side mouths took 631 of 1,547 particle energy units acquired by its inherited mouth cells. All six fed. Compare the same bodies with transfer through only those tips suppressed before drawing conclusions about their fitness. Check tissue budgets and space on surviving offshoots before raising mutation rates.
+
 ## Can an animal pull another into a bite?
 
 [Checkpoint 486](docs/JAW-GRIPS.md) added inherited reach, reversible socket rotation and a signed local touch response on contractile links. These are the default in new rules 200 worlds. Preserve existing saves under their own rules. The field guide and Fang mechanics diagram show the linkage. No cell recognizes a jaw or chooses a victim for these movements.

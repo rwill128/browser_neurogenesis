@@ -1,4 +1,5 @@
 import { JAW_RULES, JAW_FIELDS, sameJawGenes } from '../full-sim/js/classes/jawGenes.mjs';
+import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
 import { hasShelves } from './dimensions.mjs';
 import { EPOCH_RULES, REGIONAL_RULES, epochAt, noteEpoch, validEpochData } from './epochs.mjs';
 import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
@@ -106,6 +107,9 @@ const check = (ok) => {
 function sameTemporalGene(a, b) {
   return b && a.mask === b.mask && a.halfLife === b.halfLife && a.rate === b.rate &&
     a.mix === b.mix && a.creditDecay === b.creditDecay && a.anticipation === b.anticipation && sameRetention(a, b);
+}
+function sameForkSite(a, b) {
+  return a === b || (a && b && a.group === b.group && a.copy === b.copy && a.role === b.role && a.on === b.on);
 }
 function planes({ state, fluid, checkpoint }) {
   return [
@@ -811,6 +815,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
             (h.rules < FANG_BIAS_RULES || p.fangBias === live.blueprintPoints[i].fangBias) &&
             (h.rules < MOTOR_GAIN_RULES || sameMotorGains(p, live.blueprintPoints[i])) &&
             (h.rules < JAW_RULES || sameJawGenes(p, live.blueprintPoints[i])) &&
+            (h.rules < SHAFT_FORK_RULES || sameForkSite(p.fork, live.blueprintPoints[i].fork)) &&
             (h.rules < KIN_RULES || p.spareKin === live.blueprintPoints[i].spareKin) &&
             (h.rules < LOCAL_RENEWAL_RULES || (p.policyLocus === live.blueprintPoints[i].policyLocus &&
               p.renewalBias === live.blueprintPoints[i].renewalBias))));

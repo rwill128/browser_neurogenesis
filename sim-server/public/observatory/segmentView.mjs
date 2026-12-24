@@ -1,6 +1,6 @@
 import { SEGMENT_RULES, MAX_SECTIONS, validSegmentSite } from '../full-sim/js/engine/segmentPlan.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
-import { materialSite } from './frameArms.mjs';
+import { frameConnections, materialSite, shaftPivot } from './frameArms.mjs';
 import { pointColor, tissueName } from './tissues.mjs';
 import { flexionMeter } from './flexionView.mjs';
 
@@ -17,9 +17,11 @@ const read = makeShapeReader();
 function spine(body) {
   const shape = read(body), points = shape.massPoints;
   if (!points?.length || !shape.springs?.length) return;
-  let cells;
+  let cells, pivots;
   for (let i = 0; i < points.length; i++) {
-    const site = materialSite(shape.blueprintPoints, points[i], i)?.segmentSite;
+    const material = materialSite(shape.blueprintPoints, points[i], i);
+    if (shaftPivot(material)) (pivots ??= new Set()).add(points[i]);
+    const site = material?.segmentSite;
     if (site === undefined) continue;
     if (!validSegmentSite(site) || cells?.has(site)) return;
     cells ??= new Map();
@@ -27,10 +29,11 @@ function spine(body) {
     cells.set(site, { site, i, name, color:pointColor(p), loaded:name === 'Thorn' && p.venomStock > 0 });
   }
   if (!cells) return;
+  const connections = frameConnections(shape, pivots);
   function linked(a, b) {
     if (!a || !b) return false;
     const p = points[a.i], q = points[b.i];
-    return shape.springs.some(s => (s.p1 === p && s.p2 === q) || (s.p1 === q && s.p2 === p));
+    return connections.some(s => (s.p1 === p && s.p2 === q) || (s.p1 === q && s.p2 === p));
   }
   // A diagonal brace can hold two sections together after a spinal
   // joint breaks. Of equally long runs, prefer more paired limbs.

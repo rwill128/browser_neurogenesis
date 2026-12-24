@@ -20,6 +20,46 @@ export function armSite(plan, p, i) {
   return materialSite(plan, p, i)?.frameSite;
 }
 
+export const shaftPivot = p => p?.shaftPivot || (p?.fork?.role === 0 && !p.fork.on);
+
+// Trace an old material span through a chain of inserted pivots. Each
+// pivot needs exactly two neighbors along the frame. Ignore lateral tips,
+// growth tissue and ambiguous paths through extra braces. This is a local
+// lookup for the finder only. The drawings still show every real spring.
+export function frameConnections(shape, pivots) {
+  const { springs, massPoints, blueprintPoints } = shape;
+  if (!pivots) return springs;
+  const anchors = new Set();
+  for (let i = 0; i < massPoints.length; i++) {
+    const p = materialSite(blueprintPoints, massPoints[i], i);
+    if (p?.frameSite !== undefined || p?.segmentSite !== undefined) anchors.add(massPoints[i]);
+  }
+  const neighbors = new Map();
+  for (const p of pivots) neighbors.set(p, []);
+  for (const { p1, p2, detached } of springs) {
+    if (detached) continue;
+    if (anchors.has(p2) || neighbors.has(p2)) neighbors.get(p1)?.push(p2);
+    if (anchors.has(p1) || neighbors.has(p1)) neighbors.get(p2)?.push(p1);
+  }
+  let connections;
+  for (const start of pivots) {
+    const chain = new Set([start]), ends = [];
+    let simple = true;
+    for (const p of chain) {
+      pivots.delete(p);
+      const adjacent = neighbors.get(p);
+      if (adjacent.length !== 2) simple = false;
+      for (const q of adjacent) {
+        if (anchors.has(q)) ends.push(q);
+        else chain.add(q);
+      }
+    }
+    if (simple && ends.length === 2 && ends[0] !== ends[1])
+      (connections ??= springs.slice()).push({ p1:ends[0], p2:ends[1] });
+  }
+  return connections ?? springs;
+}
+
 // Only the finder and the selected animal need these measurements. The
 // recording reader borrows one shape, so a search never wakes a whole frame.
 const read = makeShapeReader();
@@ -37,8 +77,7 @@ function linked(springs, a, b) {
 const paths = new Uint32Array(slots.length);
 const thornRole = nodeNames.length + 1;
 
-function repeats(shape, linkedRays, arms, pose, thorns, detail) {
-  const points = shape.massPoints;
+function repeats(points, connections, linkedRays, arms, pose, thorns, detail) {
   paths.fill(0);
   let best = 0;
   for (let ray = 1; ray <= 8; ray++) {
@@ -51,7 +90,7 @@ function repeats(shape, linkedRays, arms, pose, thorns, detail) {
       for (let fork = row > 1 ? 8 : 0; fork >= 0; fork -= 8) {
         const key = base + row + fork, p = points[slots[key]];
         if (!p || !Number.isInteger(p.nodeType) || !nodeNames[p.nodeType]) continue;
-        if ((row > 2 || fork) && !linked(shape.springs, points[slots[previous]], p)) continue;
+        if ((row > 2 || fork) && !linked(connections, points[slots[previous]], p)) continue;
         const role = isThorn(p) ? thornRole : p.nodeType + 1;
         const path = ((row > 1 ? paths[previous] : 0) << 4) | role;
         paths[key] = path;
@@ -110,9 +149,11 @@ function outerRing({ massPoints, springs }) {
 function measure(body, detail, filter) {
   const shape = read(body), points = shape.massPoints;
   if (!points?.length) return 0;
-  let tissue = 0, rays = 0, reflected = 0;
+  let tissue = 0, rays = 0, reflected = 0, pivots;
   for (let i = 0; i < points.length; i++) {
-    const site = armSite(shape.blueprintPoints, points[i], i);
+    const material = materialSite(shape.blueprintPoints, points[i], i);
+    if (shaftPivot(material)) (pivots ??= new Set()).add(points[i]);
+    const site = material?.frameSite;
     if (site === undefined) continue;
     if (!frameSite(site)) return 0;
     const key = Math.abs(site), bit = 1 << (key >> 4);
@@ -127,16 +168,16 @@ function measure(body, detail, filter) {
   if (detail) detail.surviving = tissue;
   if (!rays || slots[0] < 0 || !shape.springs?.length) return 0;
 
-  // Require the two inner links of the same ray. Extra branches at a
+  // Require a connection through the first two sites of the same ray. Extra branches at a
   // fork count as tissue, never as independent arms. A brace between
   // neighboring rays cannot substitute for a missing link to the hub.
-  const hub = points[slots[0]];
+  const hub = points[slots[0]], connections = frameConnections(shape, pivots);
   let linkedRays = 0, arms = 0, cos = 0, sin = 0, shortest = Infinity, longest = 0;
   for (let ray = 1; ray <= 8; ray++) {
     const bit = 1 << ray;
     if (!(rays & bit)) continue;
     const a = points[slots[ray * 16 + 1]], b = points[slots[ray * 16 + 2]];
-    if (!a || !b || !linked(shape.springs, hub, a) || !linked(shape.springs, a, b)) continue;
+    if (!a || !b || !linked(connections, hub, a) || !linked(connections, a, b)) continue;
     // Match the display's Float32 coordinates even when reading the local
     // simulation. A body occupies one contiguous image across a seam.
     const x = Math.fround(a.pos.x), y = Math.fround(a.pos.y);
@@ -162,7 +203,7 @@ function measure(body, detail, filter) {
   const balance = longest > 0 ? Math.sqrt(shortest / longest) : 0;
   const rank = 1 + Math.round(100 * (extension + agreement + balance) + 8 * arms);
   if (filter === 'matchingArms' || filter === 'thornArms')
-    return repeats(shape, linkedRays, arms, rank, filter === 'thornArms', detail);
+    return repeats(points, connections, linkedRays, arms, rank, filter === 'thornArms', detail);
   return reflected ? -rank : rank;
 }
 
@@ -241,6 +282,6 @@ export function armCaption(detail, alive, body) {
   const pattern = body && linked >= 2 ? repeatedArmLabel(body) : '';
   const thorns = body && linked >= 2 ? repeatedArmLabel(body, 'thornArms') : '';
   return `<div class="branch-measure"><strong>${title}</strong>${inherited}
-    <small>${alive ? 'Now' : 'Last seen'} · ${surviving} of ${total} original arm cells · ${linked} ${linked === 1 ? 'arm' : 'arms'} with both inner links</small>
+    <small>${alive ? 'Now' : 'Last seen'} · ${surviving} of ${total} original arm cells · ${linked} ${linked === 1 ? 'arm' : 'arms'} linked through both inner sites</small>
     ${pattern ? '<small>' + pattern + '</small>' : ''}${pattern.startsWith(thorns) ? '' : '<small>' + thorns + '</small>'}</div>`;
 }

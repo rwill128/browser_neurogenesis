@@ -22,6 +22,8 @@ import { UPTAKE_RULES } from '../full-sim/js/classes/uptake.mjs';
 import { arrivalOf, arrivalFilters, arrivalMask } from './bankArrivals.mjs';
 import { armOrigin, differentRoles } from './armOrigins.mjs';
 import { armRank } from './frameArms.mjs';
+import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
+import { forkChoices, forkKeys, forkRank } from './shaftForkView.mjs';
 import { segmentChoices, segmentKeys, segmentRank } from './segmentView.mjs';
 import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { activeFlexion, FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
@@ -117,6 +119,7 @@ export const filterGroups = [
     ['radialArms', 'Radial arms'],
     ['matchingArms', 'Matching arm tissues'],
     ['thornArms', 'Repeated thorns'],
+    ...forkChoices,
     ...segmentChoices,
     ['activeSpine', 'Active spine muscles'],
     ['duplicatedArm', 'Arm duplicated at birth'],
@@ -458,18 +461,19 @@ export function pastLifespan(body) {
 }
 
 function rankOf(world, body, key) {
+  if (forkKeys.has(key)) return world.rules >= SHAFT_FORK_RULES ? forkRank(body, key) : 0;
   if (segmentKeys.has(key)) return world.rules >= SEGMENT_RULES ? segmentRank(body, key) : 0;
   if (key !== 'pastLifespan') return armRank(body, key);
   return world.rules >= RENEWAL_RULES ? pastLifespan(body) : 0;
 }
 
-// Rank by surviving old cells, arm pose or connected spine length, breaking
+// Rank by fork depth, surviving old cells, arm pose or connected spine length, breaking
 // ties by ID. Other filters keep the ID cycle. Retain no candidate array.
 // Hold the current match until the user advances or it stops qualifying.
 export function observeLife(world, filter = 'all', region = null, current = null, advance = false, also = 'all') {
   // Apply the cheaper filters before reading a recorded mesh. Either
   // selector can request pose ranking. No second population scan.
-  const priority = k => k === 'pastLifespan' ? 4 : k === 'thornArms' || segmentKeys.has(k) ? 3 : k === 'matchingArms' ? 2 :
+  const priority = k => forkKeys.has(k) ? 5 : k === 'pastLifespan' ? 4 : k === 'thornArms' || segmentKeys.has(k) ? 3 : k === 'matchingArms' ? 2 :
     k === 'mirroredArms' || k === 'radialArms' ? 1 : 0;
   if (priority(also) > priority(filter)) [filter, also] = [also, filter];
   const ranked = priority(filter) > 0;

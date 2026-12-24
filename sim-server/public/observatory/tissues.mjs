@@ -49,7 +49,7 @@ export function repeatedChanges(parent, child) {
     const p = parent.blueprintPoints.find(p => p.policyLocus === q.policyLocus && p.frameSite === q.frameSite);
     if (!p?.organRepeat) continue;
     const row = rowOf(q);
-    if (q.segmentSite && (!p.segmentSite || rowOf(p) !== row)) continue;
+    if (rowOf(p) !== row) continue;
     const oldRole = tissueName(p), newRole = tissueName(q);
     if (oldRole === newRole) continue;
     const record = rows[row] ??= { row, oldRole, newRole, from:p.nodeType, to:q.nodeType, copies:0 };

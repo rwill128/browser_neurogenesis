@@ -9,7 +9,7 @@ const distance = (a, b) => Math.hypot(a.relX - b.relX, a.relY - b.relY);
 // A shorter segment of the same material has higher axial stiffness.
 // Apply the same bounds as the blueprint sanitizer. The ordinary physical
 // limits on newborns still apply after expression.
-function segment(s, p1Index, p2Index, t) {
+export function segment(s, p1Index, p2Index, t) {
   return {
     ...s,
     p1Index,

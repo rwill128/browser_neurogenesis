@@ -1,4 +1,5 @@
 import { validLinkPlane } from './linkPacket.mjs';
+import { checkForkDetail } from './shaftForkView.mjs';
 import { checkFootDetail } from './displayGeometry.mjs';
 import { checkWearDetail } from './renewalView.mjs';
 import { checkFlexionDetail } from './flexionView.mjs';
@@ -333,6 +334,7 @@ export async function openRecordings(files) {
           );
           const animal = view.living.get(id);
           checkFootDetail(view, animal, data.development);
+          checkForkDetail(view, animal, data.development);
           check(validClaspDetail(view.rules,animal,data.development.claspSites));
           check(validCoatDetail(view.rules,animal,data.development.surface));
           check(validParentSurfaces(view,animal,data.development));

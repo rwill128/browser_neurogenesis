@@ -60,6 +60,7 @@ import { validDepthSense } from '../full-sim/js/classes/depthSense.mjs';
 import { memoryPanel } from './neuralView.mjs';
 import { observeLife, pastLifespan } from './activity.mjs';
 import { repeatedArmLabel } from './frameArms.mjs';
+import { forkKeys, forkLabel } from './shaftForkView.mjs';
 import { segmentKeys, segmentLabel, segmentPanel } from './segmentView.mjs';
 import { extendedBranch, branchLabel } from './branchReach.mjs';
 import { formColor } from './pigment.mjs';
@@ -316,6 +317,9 @@ export function overview(w, view, advance = false) {
   const findBranch = includes('reach') || includes('activeTip');
   el('armHint').hidden = !includes('mirroredArms') && !includes('radialArms');
   const hint = includes('activeSpine') ? 'At least one muscle is pulling on a spinal joint this tick. Follow an animal to compare muscle effort with the actual bend.'
+    : includes('repeatedFork') ? 'At least two forks from the same mutation remain connected. Their tissues can differ.'
+    : includes('nestedFork') ? 'A branch forks again. Mint rings mark the junctions in the inherited and living body.'
+    : includes('shaftFork') ? 'A shaft has a joint with a side branch still attached. Deeper forks appear first.'
     : includes('pairedLimbs') ? 'At least two sections of the spine still have a limb on each side. Select an animal to see its spine.'
     : includes('distinctEnds') ? 'The cells at the two ends of the longest intact stretch of spine are different tissue types.'
     : includes('segmented') ? 'At least three spine cells remain linked in a row. Select an animal to see its spine.'
@@ -354,7 +358,8 @@ export function overview(w, view, advance = false) {
     const branch = findBranch && extendedBranch(body);
     const past = includes('pastLifespan') && pastLifespan(body);
     const origin = (includes('armCarrier') || includes('armRoles')) ? armOrigin(body, w.founders) : null;
-    const pattern = includes('activeSpine') || segmentKeys.has(main) || segmentKeys.has(also) ? segmentLabel(body) :
+    const pattern = forkKeys.has(main) || forkKeys.has(also) ? forkLabel(body) :
+      includes('activeSpine') || segmentKeys.has(main) || segmentKeys.has(also) ? segmentLabel(body) :
       includes('thornArms') ? repeatedArmLabel(body, 'thornArms') :
       includes('matchingArms') && repeatedArmLabel(body);
     sample.innerHTML = `${portrait(body, !!pattern)}<div class="barbox">${grain ? 'Watch' : 'Follow'} #${body.id}

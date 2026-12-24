@@ -1,4 +1,5 @@
 import { LINK_RULES } from './linkTissue.mjs';
+import { validForks } from './shaftForks.mjs';
 import { validPattern } from './organPattern.mjs';
 
 // A short path in material coordinates. The same construction is used at
@@ -256,7 +257,7 @@ function validRay(body, rules, note) {
 // are meaningful. Duplicate addresses or a reversed hand midway down a
 // single ray are not. Check inherited points, independent of the live mesh.
 export function validFrame(body, rules) {
-  if (!validPattern(body.blueprintPoints ?? [], rules)) return false;
+  if (!validForks(body, rules) || !validPattern(body.blueprintPoints ?? [], rules)) return false;
   const addedRay = body.planChange?.ray;
   if (addedRay !== undefined && !validRay(body, rules, addedRay)) return false;
   const duplication = body.planChange?.duplication;

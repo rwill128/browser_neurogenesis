@@ -65,6 +65,8 @@ import { collectIslets, readIslets } from './islets.mjs';
 import { BUD_RULES, DUPLICATION_RULES, FRAME_RULES, RAY_RULES } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { unpackArrivals } from './bankArrivals.mjs';
 import { displayOrigin, checkArmOrigins } from './armOrigins.mjs';
+import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
+import { readForks, recordForks, checkForkDetail } from './shaftForkView.mjs';
 import { materialSite } from './frameArms.mjs';
 import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
@@ -83,7 +85,7 @@ import { checkRates } from './siteRates.mjs';
 import { tipSpringReach, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
-import { frameBits, segmentBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
+import { frameBits, segmentBits, pivotBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
 import { packFang, validFangScalar } from './fangGeometry.mjs';
 import { crossedRegion, JOURNEY_RULES } from './seedJourney.mjs';
 import { hasVariedTurns } from './turnView.mjs';
@@ -484,6 +486,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const nectar = world.rules >= NECTAR_RULES;
   let tipReaches, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows;
   const canFray = world.rules >= FRACTURE_RULES;
+  const shaftForks = world.rules >= SHAFT_FORK_RULES ? [] : undefined;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
@@ -637,7 +640,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     let nectarRow = nectar && b.nectarEaten > 0 ? [slot, b.nectarEaten] : undefined;
     let filter = filters && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
-    let cx = 0, cy = 0, beyond = 0, exceeds = false, advanced = false, eyes = 0;
+    let cx = 0, cy = 0, beyond = 0, exceeds = false, advanced = false, hasFork = false, eyes = 0;
     for (let i = 0; i < nodes.length; i++) {
       const p = nodes[i],
         type = p.nodeType;
@@ -674,6 +677,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       points[k++] = p.radius;
       const flags = type * 4 + (p.neuronData?.isBrain ? 2 : 0) + (p.reefContact?.gripped ? 1 : 0);
       const material = tagged ? materialSite(b.blueprintPoints, p, i) : undefined;
+      const pivot = shaftForks && material?.fork?.role === 0;
+      if (pivot) hasFork = true;
       const site = material?.frameSite;
       // Only bodies still carrying their hub can supply a full set.
       if (site === 0 && mountedSites) {
@@ -682,7 +687,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       }
       points[k++] = flags + (p.impactLoad === undefined ? 0 : impactBits(p.impactLoad)) +
         (site !== undefined ? frameBits(site) : material?.segmentSite !== undefined && world.rules >= SEGMENT_RULES
-          ? segmentBits(material.segmentSite) : 0);
+          ? segmentBits(material.segmentSite) : pivot && !material.fork.on ? pivotBits : 0);
       // The two motor scalars carry the signed impulse offered to the
       // water. No extra per-cell bytes. Only a selected body needs its
       // requested exertion and the distinction between idle and unsampled.
@@ -728,6 +733,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (oppositeTouch && oppositeMotors(b)) oppositeTouch.push(slot);
     if (exceeds) extraRenewals.push(slot);
     if (advanced) advancedBuds.push(slot);
+    if (shaftForks && hasFork) recordForks(shaftForks, slot, b);
     if (growthReturns && returnIndex(b.growthGenome?.growthProgram) >= 0) growthReturns.push(slot);
     let supports, reaches;
     // Links index the small, current body-local point array. Rebuild them
@@ -753,7 +759,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, shaftForks, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -985,7 +991,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, shaftForks, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -1036,6 +1042,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(oppositeTouch && { oppositeTouch }),
     ...(extraRenewals && { extraRenewals }),
     ...(advancedBuds && { advancedBuds }),
+    ...(shaftForks && { shaftForks }),
     ...(tipSupports && { tipSupports }),
     ...(mountedSites && { mountedSites }),
     ...(growthReturns && { growthReturns }),
@@ -1240,6 +1247,12 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (nectarRows !== undefined && (!(view.rules >= NECTAR_RULES) || !Array.isArray(nectarRows) ||
       !nectarRows.length || nectarRows.length > packet.counts.bodies)) throw Error('Invalid nectar roster.');
   let nectarIndex = 0;
+  const shaftForks = packet.shaftForks;
+  view.hasShaftForks = shaftForks !== undefined;
+  if (view.hasShaftForks && (!(view.rules >= SHAFT_FORK_RULES) || !Array.isArray(shaftForks) ||
+      shaftForks.length % 4 || shaftForks.length > 4 * packet.counts.bodies))
+    throw Error('Invalid shaft fork roster.');
+  let forkIndex = 0;
   const advancedBuds = packet.advancedBuds;
   view.hasAdvancedBuds = advancedBuds !== undefined;
   if (view.hasAdvancedBuds && (!(view.rules >= INDEPENDENT_BUD_RULES) || !Array.isArray(advancedBuds) ||
@@ -1395,6 +1408,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.absoluteAgeTicks = bodies[j++];
     const cellCount = bodies[j++],
       springCount = bodies[j++];
+    if (shaftForks?.[forkIndex] === i) {
+      b.shaftForks = readForks(shaftForks, forkIndex, cellCount);
+      forkIndex += 4;
+    } else if (b.shaftForks) b.shaftForks = undefined;
     if (mountedSites?.[mountIndex] === i) {
       b.mountedSite = readMountedKey(mountedSites[mountIndex+1],points,k,cellCount,links,l,springCount);
       mountIndex += 2;
@@ -1578,6 +1595,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (renewalCounts && renewalIndex !== renewalCounts.length) throw new Error('Invalid renewal roster.');
   if (nectarRows && nectarIndex !== nectarRows.length) throw Error('Invalid nectar roster.');
   if (late && lateIndex !== late.length) throw new Error('Invalid neural inheritance roster.');
+  if (shaftForks && forkIndex !== shaftForks.length) throw Error('Invalid shaft fork roster.');
   if (advancedBuds && advancedIndex !== advancedBuds.length) throw new Error('Invalid advanced bud roster.');
   if (tipSupports && tipIndex !== tipSupports.length) throw Error('Invalid tip support roster.');
   if (mountedSites && mountIndex !== mountedSites.length) throw Error('Invalid growth joint roster.');
@@ -1621,6 +1639,7 @@ export function applyViewDetail(view, detail) {
   const b = detail && view.living.get(detail.id);
   if (detail) {
     checkFootDetail(view, b, detail.development);
+    checkForkDetail(view, b, detail.development);
     checkFlexionDetail(view, b, detail.development?.flexion);
     checkTipDetail(view,b,detail.development?.sites);
     checkMountDetail(view,b,detail.development?.sites);

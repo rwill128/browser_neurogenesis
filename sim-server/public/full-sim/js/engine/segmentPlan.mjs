@@ -55,7 +55,7 @@ export function hasIntactSpine({blueprintPoints, blueprintSprings}) {
 // dismantle a working axis or unlink a paired or repeating limb row.
 export function recruitSpine(points, springs, draw) {
   const n = points.length;
-  if (n < 3 || n > MAX_SECTIONS || springs?.length !== n-1 ||
+  if (n < 3 || n > MAX_SECTIONS || points.some(p=>p.fork) || springs?.length !== n-1 ||
       !validSegments(points, SPINE_RECRUITMENT_RULES)) return false;
   const center = p => p.segmentSite && !depthOf(p);
   const centers = points.filter(center);

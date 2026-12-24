@@ -227,7 +227,7 @@ export function compareTraits(parent, child) {
   const a = parent.blueprintPoints,
     b = child.blueprintPoints;
   const changes = [];
-  const { buds, ray } = child.planChange ?? {};
+  const { buds, ray, shaftFork } = child.planChange ?? {};
   if (a.length !== b.length)
     changes.push((b.length > a.length ? '+' : '−') + Math.abs(b.length - a.length) + ' inherited cell' +
       (Math.abs(b.length - a.length) > 1 ? 's' : ''));
@@ -262,6 +262,11 @@ export function compareTraits(parent, child) {
     if (edit?.kind==='tips') changes.unshift(edit.pairs===1 ? 'Extended one pair of limbs' : 'Extended '+edit.pairs+' pairs of limbs');
     if (edit?.kind==='splice') changes.unshift((edit.to>edit.from ? 'Added' : 'Lost')+
       ' section '+edit.section+' · '+edit.from+' → '+edit.to+' sections');
+  }
+  if (shaftFork) {
+    const { copies, sides, depth } = shaftFork;
+    const action = depth > 1 ? 'Branched again' : 'Added ' + (sides === 2 ? 'opposite branches' : 'a side branch');
+    changes.unshift(action + (copies === 1 ? ' on one shaft' : ' on ' + copies + ' matching shafts'));
   }
   if (ray) changes.unshift('Gained a radial arm · ' + ray.from + ' → ' + ray.to);
   if (buds) changes.unshift((buds.fork ? 'Side branches added to ' : 'Tips extended on ') + buds.copies + ' arms');

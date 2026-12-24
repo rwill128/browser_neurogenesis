@@ -2,6 +2,7 @@
 // retry nor a rejected result may debit a world tile or a live observer.
 import config from '../full-sim/js/config.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
+import { RATE_STRIDE, REUSED } from '../full-sim/js/engine/metabolicRates.mjs';
 
 export const budgetKeys = [
   'EVOLUTION_RULES', 'CONTRACTILE_SPRINGS', 'DYE_ECOLOGY_ENABLED',
@@ -41,7 +42,7 @@ export function seedBudget(body) {
 // Balances are updated in place. Keep the cumulative counters so the worker
 // accrues small charges in the same order as the main thread. Negative one
 // means a lazily allocated cost counter has never been used.
-const MAX = 21, TICK = 22, ACTIVE = 23, WORK = 24, LOST = 25, HEADER = 26;
+const MAX = 21, TICK = 22, ACTIVE = 23, WORK = 24, LOST = 25, RATES = 26, HEADER = 27;
 const CLAIM = 2;
 export function budgetSize(body) {
   return HEADER + CLAIM * body.massPoints.length;
@@ -108,21 +109,24 @@ export function packBudget(body, data, at) {
     Number.isFinite(data[at+MAX] + data[at+TICK] + data[at+WORK]) && writeBalances(body, data, at);
 }
 
-// Claims are ordered by cell and use the pre-movement tile. The host's
-// NutrientExchange.finish resolves actual availability and retained stock
-// after neighbors and births have submitted their own demand.
+// A valid quote already contains the opening stock, reuse and full-supply
+// prediction. Only send its tile. For an individually repriced cell, negate
+// tile+1 and supply the new fraction in the second half of the claim area.
+// Never edit the quote: a late worker may race a local fallback reading it.
 class Claims {
   startBody() { return this; }
-  request(body, receipt, point, index, dt, reused) {
+  request(body, receipt, point, index, dt, reused, trait, price, charged, raw, opening, work, nextStock) {
     const i = this.count++;
     if (point !== body.massPoints[i] || !Number.isInteger(index) || index < 0 ||
         index >= body.nutrientField.length || !(reused >= 0 && reused <= 1)) {
       this.invalid = true;
       return;
     }
-    const j = this.start + i * CLAIM;
-    this.data[j] = index;
-    this.data[j+1] = reused;
+    const j = this.start + i;
+    if (nextStock === undefined) {
+      this.data[j] = -1 - index;
+      this.data[j + body.massPoints.length] = reused;
+    } else this.data[j] = index;
   }
 }
 
@@ -154,6 +158,7 @@ export function runBudget(body, data, at, water, cells, dt) {
   body.energyCostFromMuscleWork = data[at+WORK];
   readBalances(body, data, at, true);
   body._updateEnergyBudget(dt, water, body.nutrientField, body.lightField, cells);
+  data[at+RATES] = cells?.rateStart ?? 0;
   // Retired bodies can outlive an arena expansion in the plan cache.
   // Drop the job views so they cannot pin the previous shared buffer.
   claims.data = body.lightField = body.nutrientField = null;
@@ -168,9 +173,16 @@ export function commitBudget(body, data, at, dt) {
   const receipt = pool && pool.startBody(body);
   readBalances(body, data, at, false);
   if (pool) {
-    const trait = body.surfaceGenes.recycling;
-    for (let i = 0, j = at + HEADER; i < body.massPoints.length; ++i, j += CLAIM)
-      pool.request(body, receipt, body.massPoints[i], data[j], dt, data[j+1], trait);
+    const first = at + HEADER, rates = data[at+RATES];
+    if (pool.requestOwner) pool.requestOwner(body, receipt, data, first, rates, dt);
+    else {
+      const n = body.massPoints.length;
+      for (let i = 0, row = rates; i < n; ++i, row += RATE_STRIDE) {
+        const tile = data[first+i];
+        pool.request(body, receipt, body.massPoints[i], tile < 0 ? -1 - tile : tile, dt,
+          tile < 0 ? data[first+n+i] : data[row+REUSED], body.surfaceGenes.recycling);
+      }
+    }
   }
   if (data[at+LOST] > 0) grid?.observeLightLoss?.(body, data[at+LOST]);
 }

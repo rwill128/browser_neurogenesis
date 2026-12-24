@@ -40,19 +40,47 @@ function makeIndex(width, height, periodic) {
   const col = (x) => clamp(Math.floor(x / side), 0, cols - 1);
   const row = (y) => clamp(Math.floor(y / side), 0, rows - 1);
   let range = 0;
-  function add(r) {
+  function bin(r) {
     const x = periodic ? wrap(r.x, width) : r.x;
     const y = periodic ? wrap(r.y, height) : r.y;
-    const bucket = (buckets[col(x) + row(y) * cols] ??= []);
+    return col(x) + row(y) * cols;
+  }
+  function insert(r, key) {
+    const bucket = (buckets[key] ??= []);
     if (!bucket.length) occupied.push(bucket);
     bucket.push(r);
+  }
+  function add(r) {
+    insert(r, bin(r));
     const travel = Math.max(Math.abs(r.x - (r.prevX ?? r.x)), Math.abs(r.y - (r.prevY ?? r.y)));
     range = Math.max(range, r.radius + travel);
   }
+  // Once generation finishes most rocks stay in the same bucket. Keep
+  // those lists in rock order, even if one rock crosses the world seam.
+  // The maximum swept radius must still be recalculated on every pass.
+  let bins, members;
   function rebuild(rocks) {
+    let changed = bins?.length !== rocks.length;
+    if (changed) {
+      bins = new Int32Array(rocks.length);
+      members = new Array(rocks.length);
+    }
+    range = 0;
+    for (let i = 0; i < rocks.length; i++) {
+      const r = rocks[i];
+      const key = bin(r);
+      if (bins[i] !== key || members[i] !== r) {
+        changed = true;
+        bins[i] = key;
+        members[i] = r;
+      }
+      const travel = Math.max(Math.abs(r.x - (r.prevX ?? r.x)), Math.abs(r.y - (r.prevY ?? r.y)));
+      range = Math.max(range, r.radius + travel);
+    }
+    if (!changed) return;
     for (const bucket of occupied) bucket.length = 0;
-    occupied.length = range = 0;
-    for (const r of rocks) add(r);
+    occupied.length = 0;
+    for (let i = 0; i < rocks.length; i++) insert(rocks[i], bins[i]);
   }
   function query(x0, y0, x1, y1, radius) {
     const margin = range + radius;
@@ -81,47 +109,89 @@ function makeIndex(width, height, periodic) {
       }
     return result;
   }
-  return { add, rebuild, query };
+  function separateNeighbors(r) {
+    // Pick the bins and periodic image relative to the *incoming* center.
+    // An earlier pair can move r during this scan. Each other rock occurs
+    // in exactly one bucket, in the same order as the full swept query.
+    let changed = false;
+    const { x, y } = r;
+    const margin = range + r.radius;
+    if (periodic && (x < margin || x + margin >= width || y < margin || y + margin >= height)) {
+      for (const other of query(x, y, x, y, r.radius))
+        if (other.id > r.id && separate(r, other)) changed = true;
+      return changed;
+    }
+    const l = col(x - margin), h = col(x + margin);
+    const t = row(y - margin), b = row(y + margin);
+    for (let j = t; j <= b; j++)
+      for (let i = l; i <= h; i++) {
+        const bucket = buckets[i + j * cols];
+        if (!bucket) continue;
+        for (const other of bucket) {
+          if (!(other.id > r.id)) continue;
+          const target = periodic ? localRock(other, x, y, width, height) : other;
+          if (separate(r, target)) changed = true;
+        }
+      }
+    return changed;
+  }
+  return { add, rebuild, query, separateNeighbors };
 }
 
 // Mark every tile touched by the swept bounds of a rock with an extra
 // eight units on each side. A short point or food trajectory whose radius
 // and travel fit that margin can reject empty water with one array read.
 // Long sweeps and active clasps always use the complete ordered query.
-function makeContactMask(width, height, query, periodic) {
+const MULTIPLE = 65535;
+function makeContactMask(width, height, query, periodic, rocks) {
   const runs = [];
   const stride = 16,
     pad = 8;
   const cols = Math.ceil(width / stride),
     rows = Math.ceil(height / stride);
-  const cells = new Uint8Array(cols * rows);
+  // Store a unique candidate by array offset, not by possibly sparse ID.
+  // Crowded tiles and very large indices fall back to the ordered query.
+  const cells = new Uint16Array(cols * rows);
 
-  function rebuild(rocks) {
+  function mark(start, end, tag) {
+    for (let i = start; i < end; i++) cells[i] = cells[i] ? MULTIPLE : tag;
+  }
+  function rebuild() {
     cells.fill(0);
-    for (const r of rocks) {
+    for (let i = 0; i < rocks.length; i++) {
+      const r = rocks[i], tag = Math.min(MULTIPLE, i + 1);
       const m = r.radius + pad;
-      if (periodic) {
-        const n = binRuns(runs, Math.min(r.prevX ?? r.x, r.x) - m, Math.min(r.prevY ?? r.y, r.y) - m,
-          Math.max(r.prevX ?? r.x, r.x) + m, Math.max(r.prevY ?? r.y, r.y) + m, width, height, stride);
-        for (let j = 0; j < n; j += 2) cells.fill(1, runs[j], runs[j + 1] + 1);
+      const x0 = Math.min(r.prevX ?? r.x, r.x) - m, y0 = Math.min(r.prevY ?? r.y, r.y) - m;
+      const x1 = Math.max(r.prevX ?? r.x, r.x) + m, y1 = Math.max(r.prevY ?? r.y, r.y) + m;
+      if (periodic && (x0 < 0 || y0 < 0 || x1 >= width || y1 >= height)) {
+        const n = binRuns(runs, x0, y0, x1, y1, width, height, stride);
+        for (let j = 0; j < n; j += 2) mark(runs[j], runs[j + 1] + 1, tag);
         continue;
       }
-      const left = Math.max(0, Math.floor((Math.min(r.prevX ?? r.x, r.x) - m) / stride));
-      const right = Math.min(cols, Math.floor((Math.max(r.prevX ?? r.x, r.x) + m) / stride) + 1);
-      const top = Math.max(0, Math.floor((Math.min(r.prevY ?? r.y, r.y) - m) / stride));
-      const bottom = Math.min(rows, Math.floor((Math.max(r.prevY ?? r.y, r.y) + m) / stride) + 1);
-      for (let j = top; j < bottom; j++) cells.fill(1, j * cols + left, j * cols + right);
+      const left = Math.max(0, Math.floor(x0 / stride));
+      const right = Math.min(cols, Math.floor(x1 / stride) + 1);
+      const top = Math.max(0, Math.floor(y0 / stride));
+      const bottom = Math.min(rows, Math.floor(y1 / stride) + 1);
+      for (let j = top; j < bottom; j++) mark(j * cols + left, j * cols + right, tag);
     }
   }
-  return { rebuild, query, cols, width, height, cells, stride, pad, periodic };
+  return { rebuild, query, cols, width, height, cells, stride, pad, periodic, rocks };
 }
 
 // Reject open water before calling the full query or building its iterator.
-function openWater(mask, x0, y0, x, y, radius) {
+function openWater(mask, x0, y0, x, y, radius, moving = true) {
   const { width, height, cols, cells, stride, pad } = mask;
-  return Math.max(Math.abs(x - x0), Math.abs(y - y0)) + radius < pad &&
-    x >= 0 && y >= 0 && x < width && y < height &&
-    cells[Math.floor(y / stride) * cols + Math.floor(x / stride)] === 0;
+  if (!(Math.max(Math.abs(x - x0), Math.abs(y - y0)) + radius < pad &&
+      x >= 0 && y >= 0 && x < width && y < height)) return false;
+  const tag = cells[Math.floor(y / stride) * cols + Math.floor(x / stride)];
+  if (!tag) return true;
+  if (tag === MULTIPLE) return false;
+  const r = mask.rocks[tag - 1];
+  const u = x - r.x, v = y - r.y;
+  // Defer translated images to the full query. A possible first hit can
+  // displace a particle onto another rock, so only shortcut proven misses.
+  if (mask.periodic && (Math.abs(u) + pad >= width * .5 || Math.abs(v) + pad >= height * .5)) return false;
+  return !collision(r, x0, y0, x, y, radius, moving);
 }
 
 // Sweep in the rock's moving frame. Project onto the first impact plane
@@ -243,7 +313,7 @@ function turnAtReef(body, mass, p, { nx, ny, depth }, dvx, dvy, mask, firstRock)
     const v = q.pos.y + (travel * ny + co * y + si * x);
     const r = q.radius;
     if (!mask.periodic && (u < r || u > mask.width - r || v < r || v > mask.height - r)) return false;
-    if (openWater(mask, u, v, u, v, r)) continue;
+    if (openWater(mask, u, v, u, v, r, false)) continue;
     // The caller already chose its first collision and breaks after
     // resolving it. Reusing the local query buffer cannot skip a hit.
     for (const rock of mask.query(u, v, u, v, r)) {
@@ -413,17 +483,21 @@ function resolveBody(body, mask, dt, rules) {
 
 // After the rigid translation, resolve one residual contact per cell.
 // In a tight gap the mesh can compress. Never turn projection into speed.
-function boundReefContact(p, width, height, query, periodic) {
+function boundReefContact(p, mask) {
+  const { width, height, query, periodic } = mask;
   const { x, y } = p.pos;
   if (!periodic) reflectAtWalls(p, width, height);
   const dx = x - p.pos.x, dy = y - p.pos.y;
   if (dx && dy) return;
+  if (openWater(mask, p.pos.x, p.pos.y, p.pos.x, p.pos.y, p.radius, false)) return;
   for (const rock of query(p.pos.x, p.pos.y, p.pos.x, p.pos.y, p.radius)) {
     if (!dx && !dy) {
       // Resolving another cell can invalidate an earlier contact. Relax
       // only that cell, at most one radius, without adding velocity.
       const rx = p.pos.x - rock.x, ry = p.pos.y - rock.y;
-      const reach = rock.radius + p.radius, d = Math.hypot(rx, ry);
+      const reach = rock.radius + p.radius;
+      if (Math.abs(rx) >= reach || Math.abs(ry) >= reach) continue;
+      const d = Math.hypot(rx, ry);
       if (d >= reach - 1e-7 || d < 1e-8) continue;
       const scale = Math.min(p.radius, reach - d) / d;
       const sx = rx * scale, sy = ry * scale;
@@ -449,13 +523,18 @@ function boundReefContact(p, width, height, query, periodic) {
   }
 }
 
-function resolveFood(p, mask, dt) {
-  if (p.isEaten || p.life <= 0) return;
-  // Particle.update integrates pos += vel * 100 * dt.
-  const radius = p.radius ?? p.size;
-  const x0 = p.pos.x - p.vel.x * 100 * dt,
-    y0 = p.pos.y - p.vel.y * 100 * dt;
-  if (openWater(mask, x0, y0, p.pos.x, p.pos.y, radius)) return;
+function resolveParticles(particles, mask, dt) {
+  for (const p of particles) {
+    if (p.isEaten || p.life <= 0) continue;
+    // Particle.update integrates pos += vel * 100 * dt.
+    const radius = p.radius ?? p.size;
+    const x = p.pos.x, y = p.pos.y;
+    const x0 = x - p.vel.x * 100 * dt, y0 = y - p.vel.y * 100 * dt;
+    if (!openWater(mask, x0, y0, x, y, radius)) resolveFood(p, mask, dt, x0, y0, radius);
+  }
+}
+
+function resolveFood(p, mask, dt, x0, y0, radius) {
   for (const r of mask.query(x0, y0, p.pos.x, p.pos.y, radius)) {
     const x = p.pos.x,
       y = p.pos.y;
@@ -559,7 +638,7 @@ function clearPinch(m, mask, radius, x0, y0) {
 // carriers. Never reuse the previous tick's rock displacement for both.
 function resolveCarrier(m, mask, x0, y0, moving) {
   const radius = m.kind === 'seed' ? SEED_RADIUS : 0.8;
-  if (!moving && openWater(mask, x0, y0, m.x, m.y, radius)) return false;
+  if (openWater(mask, x0, y0, m.x, m.y, radius, moving)) return false;
   let touched = false;
   for (const r of mask.query(x0, y0, m.x, m.y, radius)) {
     const hit = collision(r, x0, y0, m.x, m.y, radius, moving);
@@ -626,6 +705,7 @@ function separate(a, b) {
   const x = a.x - b.x,
     y = a.y - b.y,
     reach = a.radius + b.radius;
+  if (Math.abs(x) >= reach || Math.abs(y) >= reach) return;
   const d = Math.hypot(x, y);
   if (d >= reach) return;
   const nx = d ? x / d : 1,
@@ -642,6 +722,7 @@ function separate(a, b) {
   a.vy += ny * invA * impulse;
   b.vx -= nx * invB * impulse;
   b.vy -= ny * invB * impulse;
+  return true;
 }
 
 /**
@@ -657,7 +738,7 @@ export function createReefs({ state, config, rng, snapshot, coves }) {
   const rocks = snapshot ?? [];
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
   const index = makeIndex(width, height, periodic);
-  const mask = makeContactMask(width, height, index.query, periodic);
+  const mask = makeContactMask(width, height, index.query, periodic, rocks);
   mask.contacts = contactLists(config.EVOLUTION_RULES, freeShift);
   const scale = Math.min(1, Math.min(width, height) / 440);
   const count = snapshot ? 0 : Math.max(10, Math.round((width * height) / 26400));
@@ -684,7 +765,7 @@ export function createReefs({ state, config, rng, snapshot, coves }) {
   if (coves && !snapshot) formBreakwaters(rocks, index, width, height, coves);
   index.rebuild(rocks);
   const carriers = config.EVOLUTION_RULES >= 50;
-  if (carriers) mask.rebuild(rocks);
+  if (carriers) mask.rebuild();
   function deflect(m, x0, y0) {
     resolveCarrier(m, mask, x0, y0, false);
   }
@@ -721,14 +802,14 @@ export function createReefs({ state, config, rng, snapshot, coves }) {
     if (!(dt > 0 && Number.isFinite(dt))) return;
     for (const r of rocks) advanceRock(r, state.fluidField, dt);
     index.rebuild(rocks);
+    let changed = false;
     for (const r of rocks) {
-      for (const other of index.query(r.x, r.y, r.x, r.y, r.radius)) {
-        if (other.id > r.id) separate(r, other);
-      }
+      if (index.separateNeighbors(r)) changed = true;
       if (periodic) {
         // Keep the incoming sweep short in the rock's new image. In
         // particular, a lap must not inflate the next query's margin.
         const x = wrap(r.x, width), y = wrap(r.y, height);
+        if (x !== r.x || y !== r.y) changed = true;
         r.prevX += x - r.x;
         r.prevY += y - r.y;
         r.x = x;
@@ -737,13 +818,14 @@ export function createReefs({ state, config, rng, snapshot, coves }) {
       }
       const x = clamp(r.x, r.radius, width - r.radius);
       const y = clamp(r.y, r.radius, height - r.radius);
+      if (x !== r.x || y !== r.y) changed = true;
       if (r.x !== x) r.vx *= -0.24;
       if (r.y !== y) r.vy *= -0.24;
       r.x = x;
       r.y = y;
     }
-    index.rebuild(rocks);
-    mask.rebuild(rocks);
+    if (changed) index.rebuild(rocks);
+    mask.rebuild();
     light?.rebuild();
     const walls = config.EVOLUTION_RULES >= 20 && !config.IS_WORLD_WRAPPING && !config.KILL_ON_OUT_OF_BOUNDS;
     if (config.EVOLUTION_RULES >= 89) mask.population = state.softBodyPopulation;
@@ -752,7 +834,7 @@ export function createReefs({ state, config, rng, snapshot, coves }) {
       // Reef projection happens after integration. A mesh next to a wall
       // can have a point pressed outward even if its contact was elsewhere.
       if ((periodic || walls) && b.reefContacts) {
-        for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, width, height, index.query, periodic);
+        for (const p of b.massPoints) if (!p.isFixed) boundReefContact(p, mask);
       }
       if (!mask.contacts?.follow) observeBody?.(b);
     }
@@ -762,17 +844,11 @@ export function createReefs({ state, config, rng, snapshot, coves }) {
       for (const b of state.softBodyPopulation) observeBody(b);
     mask.contacts?.clear();
     mask.previous?.clear();
-    for (const p of state.particles) resolveFood(p, mask, dt);
+    resolveParticles(state.particles, mask, dt);
     if (carriers && motes) {
-      // The carrier starts and ends this leg at the same coordinates. Both
-      // radii fit inside the mask padding, also for a moving reef.
-      const { cells, stride, cols, pad } = mask;
-      const padded = Math.max(0.8, SEED_RADIUS) < pad;
+      // Only the reef moves in this leg of the carrier sweep.
       for (const m of motes) {
-        const x = m.x, y = m.y;
-        if (padded && x >= 0 && x < width && y >= 0 && y < height &&
-            cells[Math.floor(y / stride) * cols + Math.floor(x / stride)] === 0) continue;
-        if (resolveCarrier(m, mask, x, y, true)) {
+        if (resolveCarrier(m, mask, m.x, m.y, true)) {
           if (periodic) {
             m.x = wrap(m.x, width);
             m.y = wrap(m.y, height);

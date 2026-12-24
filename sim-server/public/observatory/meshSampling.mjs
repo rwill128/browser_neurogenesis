@@ -25,19 +25,22 @@ const parameters = [
   'PHYSICS_MAX_ACCELERATION_MAGNITUDE', 'PHYSICS_MAX_IMPLICIT_VELOCITY_PER_STEP',
   'RIGID_CONSTRAINT_PROJECTION_ENABLED', 'RIGID_CONSTRAINT_PROJECTION_ITERATIONS',
   'RIGID_CONSTRAINT_MAX_RELATIVE_ERROR', 'MAX_PIXELS_PER_FRAME_DISPLACEMENT',
+  'EDGE_LENGTH_HARD_CAP_ENABLED', 'EDGE_LENGTH_HARD_CAP_FACTOR',
+  'MAX_SPAN_PER_POINT_FACTOR', 'SPRING_OVERSTRETCH_KILL_ENABLED',
   'CONTRACTILE_SPRINGS', 'DYE_ECOLOGY_ENABLED', 'MAX_SWIMMER_OUTPUT_MAGNITUDE',
   'MAX_JET_OUTPUT_MAGNITUDE', 'JET_NODE_ENERGY_COST', 'SWIMMER_NODE_ENERGY_COST',
   'SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP', 'JET_TO_FLUID_IMPULSE_COMPONENT_CAP',
 ];
 // Header: edges, bends, link wake count, two projection totals, scratch x/y,
 // motor impulse cap, swimmer exhaust, cache hit, clean input, last solve,
-// starting and final common stock and joint work.
+// starting and final common stock and joint work, swept bounds and
+// a flag for meshes proven inside both the length and span limits.
 // Point: radius, inverse mass, current/previous pose, degree, mass, movement,
 // type, drive magnitude, angle, capacity, effort, jet cutoff and exhaust x/y,
 // followed by the recoil actually applied to the body, foot power and
 // the net external force carried into this turn.
 // Each flexing hinge also gets a sign, effort and two pivot balances.
-const HEADER = 16, POINT = 22, EDGE = 10, BEND = 11, WAKE = 5;
+export const HEADER = 21, POINT = 22, EDGE = 10, BEND = 11, WAKE = 5;
 const shared = n => new Float64Array(new SharedArrayBuffer(8 * n));
 const motor = p => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
 // The opening pass handles EARLY bodies. The second job consumes PENDING
@@ -46,10 +49,19 @@ const motor = p => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
 const EARLY = 0, PENDING = 1, READY = 2, LOCAL = 3, FUNDING = 4, FUNDED = 5;
 let generation = 0;
 
+// Only publication of a complete solve grants cross-lane read access.
+// A cancelled proposal may still be writing privately in its own lane.
+export function solvedMesh(mesh,slot) {
+  const start = mesh.offsets[slot];
+  if (start < 0) return false;
+  const state = Atomics.load(mesh.status,slot);
+  return (state === EARLY || state === READY || state === FUNDED) && mesh.data[start+2] >= 0;
+}
+
 // A closed grip can reach land during a later mechanical substep.
 const foot = p => p.canBeGrabber && p.isGrabbing && !p.reefContact?.gripped ? p.localPower ?? 1 : 0;
 
-function commands(body, d, plan) {
+function hingeInputs(body, d, plan) {
   const { start, flexors } = plan;
   if (flexors) {
     d[start+12] = body.creatureEnergy;
@@ -59,6 +71,11 @@ function commands(body, d, plan) {
       d[at+9] = bend.c.localReserve;
     }
   }
+}
+
+function commands(body,d,plan) {
+  const { start } = plan;
+  hingeInputs(body,d,plan);
   d[start+7] = body.motorImpulseMagnitudeCap ?? 1;
   let j = start + HEADER;
   if (body.numSwimmerNodes || body.numJetNodes || plan.feet) {
@@ -136,7 +153,7 @@ export class MeshBatch {
     if (plan.flexors && !(this.stage && body.motionGene)) return;
     const d = this.data, start = plan.start;
     plan.slot = slot;
-    plan.proposed = plan.accepted = plan.due = false;
+    plan.integrated = plan.proposed = plan.accepted = plan.due = false;
     let clean = d[start+11] === this.step - 1;
     const pricing = openRates(d, plan, body, field, this.settings);
     let r = plan.rates + RATE_HEADER;
@@ -321,33 +338,50 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
   const hasMotor = body.numSwimmerNodes || body.numJetNodes;
   if (hasMotor && ((body.motorImpulseMagnitudeCap ?? 1) !== d[start+7] || body[TRIAL]?.block)) return false;
   const points = body.massPoints, n = points.length;
+  const firstEdge = start + HEADER + POINT*n;
   let j = start + HEADER;
-  for (let i = 0, k = batch.start; i < n; i++, j += POINT, k += stride) {
-    const p = points[i];
-    if (p.pos.x !== v[k] || p.pos.y !== v[k+1] || p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] ||
-        p.mass !== v[k+8] || p.movementType !== v[k+10] || p.radius !== d[j] || p.invMass !== d[j+1] ||
-        p.linkCount * 256 + p.rigidLinkCount !== d[j+6] || p.force.x !== d[j+20] || p.force.y !== d[j+21] ||
-        p.planted !== undefined || (p.isGrabbing && p.isFixed) || p.detached || (p.nodeType ?? -1) !== d[j+9]) return false;
-    if (!Number.isFinite(d[j+2] + d[j+3] + d[j+4] + d[j+5])) return false;
-    if (p.nodeType === N.FOOT &&
-        (p.footActuation.magnitude !== d[j+10] || p.footActuation.angle !== d[j+11])) return false;
-    // The worker uses one power value per point. Only a potential
-    // landing with a distinct grip supply needs a separate local solve.
-    if (fluid.land && (foot(p) !== d[j+19] ||
-        (d[j+19] && motor(p) && d[j+12] !== d[j+19]))) return false;
-    if (hasMotor && motor(p)) {
-      const jet = p.nodeType === N.JET;
-      if (p.fouling > 0 || motorCapacity(body,p) !== d[j+12] ||
-          (p.currentExertionLevel || 0) !== d[j+13] ||
-          (jet ? p.jetData.currentMagnitude : p.swimmerActuation?.magnitude ?? 0) !== d[j+10] ||
-          ((jet ? p.jetData.currentAngle : p.swimmerActuation?.angle) || 0) !== d[j+11] ||
-          (jet && p.maxEffectiveJetVelocity !== d[j+14])) return false;
+  if (plan.accepted) {
+    // This draft paid for the same commands that were just committed.
+    // Shape, role, mass and damage were checked before dispatch. The
+    // ordered turn has already verified position in CellSamples.at.
+    // An earlier field can still add a force. Pins and changed implicit
+    // velocities also invalidate the entire solve before any live write.
+    for (let i=0,k=batch.start; i<n; i++,j+=POINT,k+=stride) {
+      const p=points[i];
+      if (p.force.x !== d[j+20] || p.force.y !== d[j+21] ||
+          p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] ||
+          p.linkCount*256 + p.rigidLinkCount !== d[j+6] ||
+          p.isFixed || p.planted !== undefined || p.detached ||
+          (p.fouling > 0 && motor(p))) return false;
     }
-  }
-  const firstEdge = j;
-  for (const s of body.springs) {
-    if ((s.muscleTension || 0) !== d[j+8] || s.detached || s.fray) return false;
-    j += EDGE;
+    j = firstEdge + EDGE*plan.m;
+  } else {
+    for (let i = 0, k = batch.start; i < n; i++, j += POINT, k += stride) {
+      const p = points[i];
+      if (p.pos.x !== v[k] || p.pos.y !== v[k+1] || p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] ||
+          p.mass !== v[k+8] || p.movementType !== v[k+10] || p.radius !== d[j] || p.invMass !== d[j+1] ||
+          p.linkCount * 256 + p.rigidLinkCount !== d[j+6] || p.force.x !== d[j+20] || p.force.y !== d[j+21] ||
+          p.planted !== undefined || (p.isGrabbing && p.isFixed) || p.detached || (p.nodeType ?? -1) !== d[j+9]) return false;
+      if (!Number.isFinite(d[j+2] + d[j+3] + d[j+4] + d[j+5])) return false;
+      if (p.nodeType === N.FOOT &&
+          (p.footActuation.magnitude !== d[j+10] || p.footActuation.angle !== d[j+11])) return false;
+      // The worker uses one power value per point. Only a potential
+      // landing with a distinct grip supply needs a separate local solve.
+      if (fluid.land && (foot(p) !== d[j+19] ||
+          (d[j+19] && motor(p) && d[j+12] !== d[j+19]))) return false;
+      if (hasMotor && motor(p)) {
+        const jet = p.nodeType === N.JET;
+        if (p.fouling > 0 || motorCapacity(body,p) !== d[j+12] ||
+            (p.currentExertionLevel || 0) !== d[j+13] ||
+            (jet ? p.jetData.currentMagnitude : p.swimmerActuation?.magnitude ?? 0) !== d[j+10] ||
+            ((jet ? p.jetData.currentAngle : p.swimmerActuation?.angle) || 0) !== d[j+11] ||
+            (jet && p.maxEffectiveJetVelocity !== d[j+14])) return false;
+      }
+    }
+    for (const s of body.springs) {
+      if ((s.muscleTension || 0) !== d[j+8] || s.detached || s.fray) return false;
+      j += EDGE;
+    }
   }
   if (plan.flexors) {
     if (!Number.isFinite(d[start+14] + d[start+15]) ||
@@ -412,6 +446,13 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
     stats.ownerSolved++;
     stats.ownerSolvedPoints += n;
     if (hasMotor) stats.ownerMotors++;
+  }
+  plan.integrated = true;
+  // Only the unchanged, staged owner's pose has the length and span
+  // checks from the same solve. Dynamic edits stay on the live path.
+  if (plan.accepted && d[start+20]) {
+    batch.checked = body;
+    stats.checkedMeshes = (stats.checkedMeshes ?? 0)+1;
   }
   stats.meshBodies++;
   stats.meshPoints += n;
@@ -600,8 +641,9 @@ export function sampleMeshes(field, job, stride, bodyStride) {
       // The paid stroke, potentially curtailed by low local reserves,
       // now drives this same worker's actual motion and spring solve.
       state.start = start;
-      state.feet = true;
-      commands(body,d,state);
+      // Its tissue receipt already carries the paid motor, foot and
+      // spring state. Only the pivot's pre-solve balance is still needed.
+      hingeInputs(body,d,state);
     }
     body._performPhysicalUpdates(settings.dt,water,{},samples,true);
     if (!body.isUnstable && !body.motionGuardAccelerationClampEvents && !body.motionGuardVelocityClampEvents &&
@@ -619,7 +661,21 @@ export function sampleMeshes(field, job, stride, bodyStride) {
         for (const {bend,at} of state.flexors) d[at+10] = bend.c.localReserve;
       }
       j=start+HEADER;
+      let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity, k=first;
       for (const p of points) {
+        if (!Number.isFinite(p.pos.x+p.pos.y+p.prevPos.x+p.prevPos.y)) {
+          // Reject before publishing even if the integrator didn't flag
+          // this pose. Invalidate both versions of the resident stamp.
+          state.step=d[start+11]=-1;
+          d[start+2]=-1;
+          break;
+        }
+        const r=p.radius;
+        left=Math.min(left,Math.min(v[k],p.pos.x)-r);
+        right=Math.max(right,Math.max(v[k],p.pos.x)+r);
+        top=Math.min(top,Math.min(v[k+1],p.pos.y)-r);
+        bottom=Math.max(bottom,Math.max(v[k+1],p.pos.y)+r);
+        k+=stride;
         d[j+2]=p.pos.x; d[j+3]=p.pos.y;
         d[j+4]=p.prevPos.x; d[j+5]=p.prevPos.y;
         if (motor(p)) {
@@ -631,9 +687,23 @@ export function sampleMeshes(field, job, stride, bodyStride) {
         }
         j+=POINT;
       }
-      for (const s of body.springs) {
-        if (s.muscleTension>0) d[j+9]=s.lengthAtActivation;
-        j+=EDGE;
+      if (state.step === mesh.step) {
+        d[start+16]=left; d[start+17]=right; d[start+18]=top; d[start+19]=bottom;
+        // The swept span bounds the final span. A possible clamp still
+        // runs in turn, after feeding and before growth, with live cells.
+        const span=points.length*config.MAX_SPAN_PER_POINT_FACTOR;
+        let stable=owned && !config.SPRING_OVERSTRETCH_KILL_ENABLED &&
+          right-left<=span && bottom-top<=span;
+        const cap=Math.max(1.01,Number(config.EDGE_LENGTH_HARD_CAP_FACTOR)||1.01);
+        for (const s of body.springs) {
+          if (stable && config.EDGE_LENGTH_HARD_CAP_ENABLED !== false) {
+            const x=s.p1.pos.x-s.p2.pos.x, y=s.p1.pos.y-s.p2.pos.y;
+            if (!(Math.sqrt(x*x+y*y) <= Math.max(1e-9,s.restLength)*cap)) stable=false;
+          }
+          if (s.muscleTension>0) d[j+9]=s.lengthAtActivation;
+          j+=EDGE;
+        }
+        d[start+20]=+stable;
       }
     } else state.step=-1;
     if (job.motion) {

@@ -3,29 +3,67 @@ import { reservedWork } from '../full-sim/js/classes/muscles.mjs';
 import { setLocalPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { sampledTouch, touchSignal } from '../full-sim/js/engine/touch.mjs';
 
-// These slots travel with the mesh job. Inputs become outputs in place.
-// No worker object (including a pending muscle reservation) aliases live
-// tissue. A missed job is discarded and the next one can start independently.
-const HEADER = 8, CELL = 16, MUSCLE = 3, BEND = 3;
-// The first byte carries the controller's actuation flags. Output bits
-// let the host skip writes to untouched reserves and optional counters.
-const GRAB = 256, ROCK = 512, POWER = 1024, RECLAIM = 2048, RENEW = 4096;
-const RESIDENT = 1, TACTILE = 2, DEPTH = 4;
+// The fixed row stores reserve, power, reclaim and flags. The temporary
+// stream holds at most a command, a shell, four impairment values and three
+// clocks per cell. Renewal outputs reuse that stream after it has been read.
+const HEADER = 8, CELL = 4, EXTRA = 9;
+const GRAB = 256, ROCK = 512, COMMAND = 1024, EFFECTS = 2048;
+const POWER = 4096, RECLAIM = 8192, RENEW = 16384, CHANGED = POWER | RECLAIM | RENEW;
+const RESIDENT = 1, ALL_SHELLS = 2;
+const installed = Symbol();
 const gripped = Object.freeze({ gripped: true });
 const optional = x => Number.isNaN(x) ? undefined : x;
-const flexing = j => !!j.flexor;
-const venomous = s => s.barb > 0 && s.venom > 0;
+const socket = p => p?.nodeType === N.PREDATOR && !p.thorn && p.touchTurn;
 
-export function tissueSize(body) {
-  let n = HEADER + CELL * body.massPoints.length + MUSCLE * (body.muscles?.length ?? 0);
-  for (const p of body.massPoints) if (p.nodeType === N.PREDATOR) n += 3;
-  for (const s of body.springs) if (venomous(s)) n++;
-  if (body.bends) for (const j of body.bends) if (j.flexor) n += BEND;
-  return n;
+// Build these lists once per topology, in mesh order on both sides. The
+// coordinator already checks array identities, roles and mesh shape before
+// dispatch. Keep every set of offsets fixed even on a cold restart.
+export function tissuePlan(body) {
+  const points = body.massPoints, edges = body.springs, joints = body.bends;
+  const leaves = [], strips = [], fangs = [], feet = [], jets = [], swimmers = [];
+  const emitters = [], venom = [], flexors = [], contact = new Set();
+  for (const p of points) {
+    switch (p.tissueRole ?? p.nodeType) {
+      case N.PHOTOSYNTHETIC: leaves.push(p); break;
+      case N.PREDATOR: fangs.push(p); if (socket(p)) contact.add(p); break;
+      case N.FOOT: feet.push(p); break;
+      case N.JET: jets.push(p); break;
+      case N.SWIMMER: swimmers.push(p); break;
+      case N.EMITTER: emitters.push(p); break;
+    }
+  }
+  // socketTouch reads the immediate neighbors, including passive cells.
+  // tactileExcitation reads only the two ends with a nonzero touch gain.
+  for (const s of edges) {
+    if (s.photo > 0) strips.push(s);
+    if (s.barb > 0 && s.venom > 0) venom.push(s);
+    if (socket(s.p1)) contact.add(s.p2);
+    if (socket(s.p2)) contact.add(s.p1);
+  }
+  if (body.muscles) for (const s of body.muscles) {
+    if (s.p1.touchGain) contact.add(s.p1);
+    if (s.p2.touchGain) contact.add(s.p2);
+  }
+  if (joints) for (const j of joints) if (j.flexor) flexors.push(j.flexor);
+  const muscles = body.muscles ?? [];
+  const roles = HEADER + (CELL + EXTRA) * points.length;
+  const outputs = roles + contact.size + 2 * (swimmers.length + jets.length);
+  const size = outputs + 2 * feet.length +
+    5 * fangs.length + leaves.length + venom.length + 3 * (muscles.length + flexors.length);
+  return { points, edges, joints, n:points.length, m:edges.length, l:joints?.length ?? 0,
+    muscles, nMuscles:muscles.length, roles, outputs, size, leaves, strips, fangs, feet, jets, swimmers,
+    emitters, venom, flexors, touch:[...contact], impaired:[] };
 }
 
-export function eligibleTissues(body) {
-  return body.massPoints.length > 0 && (!body.muscles || body.muscles.length <= body.springs.length);
+// Used by standalone adapters. The live coordinator keeps the plan itself.
+export const tissueSize = body => tissuePlan(body).size;
+
+export function eligibleTissues(body, plan) {
+  return body.massPoints.length > 0 && (!body.muscles || body.muscles.length <= body.springs.length) &&
+    (!plan || (body.massPoints === plan.points && plan.points.length === plan.n &&
+      body.springs === plan.edges && plan.edges.length === plan.m &&
+      body.bends === plan.joints && (plan.joints?.length ?? 0) === plan.l &&
+      (body.muscles?.length ?? 0) === plan.nMuscles && (!body.muscles || body.muscles === plan.muscles)));
 }
 
 // The controller already ran. The metabolic charge depends on network
@@ -66,12 +104,20 @@ export function seedTissues(body) {
 }
 
 export function initTissues(body, seed) {
-  seed.cells.forEach((p, i) => Object.assign(body.massPoints[i], p));
+  seed.cells.forEach((p, i) => {
+    const q = Object.assign(body.massPoints[i], p);
+    q.nodeType = p.tissueRole;
+    q.senescenceScale = 1;
+    q.dyeLoad = 0;
+    q.fouling = q.reactionArmor = undefined;
+  });
   seed.links.forEach((s, i) => Object.assign(body.springs[i], s));
   body.muscles = seed.muscles?.map(i => body.springs[i]) ?? null;
   seed.hinges?.forEach((f, i) => {
     if (f) Object.assign(body.bends[i].flexor, f);
   });
+  body[installed] = tissuePlan(body);
+  return body[installed];
 }
 
 function writeDepth(body, d, at) {
@@ -100,160 +146,183 @@ function readDepth(body, d, at) {
 // solve on the same lane and plan. Growth, missed deadlines, or local
 // fallback cause a full refresh. Commands, contact, shell, circulating
 // stock and all damage can change outside the worker on *every* tick.
-export function packTissues(body, d, at, resident = false) {
+export function packTissues(body, d, start, resident = false, plan = tissuePlan(body), dry = true) {
+  if (start < 0 || start + plan.size > d.length) return -1;
   const age = body.absoluteAgeTicks;
-  const carry = resident && d[at] + 1 === age;
-  const tactile = body.numPredatorNodes !== 0 || !!body.muscles;
-  const depth = body.bends?.some(flexing);
-  d[at] = age;
-  d[at+7] = (carry ? RESIDENT : 0) | (tactile ? TACTILE : 0) | (depth ? DEPTH : 0);
-  if (depth) writeDepth(body, d, at);
-  at += HEADER;
-  for (const p of body.massPoints) {
+  const carry = resident && d[start] + 1 === age;
+  const allShells = dry || plan.flexors.length > 0;
+  d[start] = age;
+  d[start+7] = (carry ? RESIDENT : 0) | (allShells ? ALL_SHELLS : 0);
+  if (plan.flexors.length) writeDepth(body, d, start);
+  let at = start + HEADER, extra = at + CELL * plan.n;
+  const points = plan.points;
+  for (let i = 0; i < points.length; i++, at += CELL) {
+    const p = points[i];
     d[at] = p.localReserve ?? NaN;
     d[at+1] = p.localPower ?? 1;
     d[at+2] = p.reclaim ?? NaN;
+    let flags = p.__actuationEvaluatedThisTick & 255;
+    if (p.isGrabbing) flags |= p.reefContact?.gripped ? GRAB | ROCK : GRAB;
+    if (p.currentExertionLevel) {
+      flags |= COMMAND;
+      d[extra++] = p.currentExertionLevel;
+    }
+    // Fresh cells dominate early Archipelago. Do not send stacks of
+    // undamaged defaults. Preserve zero vs absent on the shell inputs.
+    if (p.dyeLoad || p.fouling !== undefined || p.reactionArmor !== undefined ||
+        (p.senescenceScale ?? 1) !== 1) {
+      flags |= EFFECTS;
+      d[extra++] = p.dyeLoad ?? 0;
+      d[extra++] = p.fouling ?? NaN;
+      d[extra++] = p.reactionArmor ?? NaN;
+      d[extra++] = p.senescenceScale ?? 1;
+    }
+    d[at+3] = flags;
+    if (allShells) d[extra++] = p.shell ?? 0;
     if (!carry) {
-      d[at+3] = p.renewedTicks ?? NaN;
-      d[at+4] = p.renewalStep ?? NaN;
-      // Body and cell clocks advance together for the life of this mesh.
-      d[at+5] = age - p.ageTicks;
+      d[extra++] = p.ageTicks;
+      d[extra++] = p.renewedTicks ?? NaN;
+      d[extra++] = p.renewalStep ?? NaN;
     }
-    d[at+6] = p.senescenceScale ?? 1;
-    d[at+7] = p.shell ?? 0;
-    d[at+8] = p.dyeLoad ?? 0;
-    d[at+9] = p.fouling ?? NaN;
-    d[at+10] = p.reactionArmor ?? NaN;
-    d[at+11] = p.__actuationEvaluatedThisTick |
-      (p.isGrabbing ? (p.reefContact?.gripped ? ROCK | GRAB : GRAB) : 0);
-    d[at+12] = p.currentExertionLevel ?? 0;
-    if (tactile) d[at+13] = touchSignal(p);
-    // Only one tissue role can occupy a cell. Share its two command slots.
-    switch (p.nodeType) {
-      case N.SWIMMER:
-        d[at+14] = p.swimmerActuation?.magnitude ?? 0;
-        d[at+15] = p.swimmerActuation?.angle ?? 0;
-        break;
-      case N.JET:
-        d[at+14] = p.jetData.currentMagnitude;
-        d[at+15] = p.jetData.currentAngle;
-        break;
-      case N.FOOT:
-        d[at+15] = p.footActuation.angle;
-        break;
-      case N.PREDATOR:
-        if (!carry) {
-          d[at+14] = p.fangExtension ?? NaN;
-          d[at+15] = p.fangBend ?? NaN;
-        }
-        d[at+16] = p.edgeWear ?? NaN;
-        d[at+17] = p.rootStrain ?? NaN;
-        d[at+18] = p.toxinLoad ?? NaN;
-        at += 3;
-        break;
-      case N.PHOTOSYNTHETIC:
-        d[at+14] = p.nectar ?? NaN;
-        break;
-    }
-    at += CELL;
   }
-  for (const s of body.springs) if (venomous(s)) d[at++] = s.venomStock ?? NaN;
-  if (body.muscles) for (const s of body.muscles) {
+  // In open water only photosynthetic cells use shell thickness in
+  // metabolism. Flexing bodies always settle shell maintenance remotely.
+  if (!allShells) for (const p of plan.leaves) d[extra++] = p.shell ?? 0;
+  at = start + plan.roles;
+  for (const p of plan.touch) d[at++] = touchSignal(p);
+  for (const p of plan.swimmers) {
+    d[at++] = p.swimmerActuation?.magnitude ?? 0;
+    d[at++] = p.swimmerActuation?.angle ?? 0;
+  }
+  for (const p of plan.jets) {
+    d[at++] = p.jetData.currentMagnitude;
+    d[at++] = p.jetData.currentAngle;
+  }
+  for (const p of plan.feet) {
+    d[at+1] = p.footActuation.angle;
+    at += 2;
+  }
+  for (const p of plan.fangs) {
+    if (!carry) {
+      d[at] = p.fangExtension ?? NaN;
+      d[at+1] = p.fangBend ?? NaN;
+    }
+    d[at+2] = p.edgeWear ?? NaN;
+    d[at+3] = p.rootStrain ?? NaN;
+    d[at+4] = p.toxinLoad ?? NaN;
+    at += 5;
+  }
+  for (const p of plan.leaves) d[at++] = p.nectar ?? NaN;
+  for (const s of plan.venom) d[at++] = s.venomStock ?? NaN;
+  for (const s of plan.muscles) {
     if (!carry) d[at] = s.activation;
     d[at+1] = s.excitation;
     d[at+2] = s.dyeLoad ?? 0;
-    at += MUSCLE;
+    at += 3;
   }
-  if (body.bends) for (const { flexor: f } of body.bends) {
-    if (!f) continue;
+  for (const f of plan.flexors) {
     if (!carry) { d[at] = f.phase; d[at+1] = f.effort; }
-    at += BEND;
+    at += 3;
   }
   return at;
 }
 
-export function readTissues(body, d, at) {
-  const mode = d[at+7], age = d[at];
-  const carry = (mode & RESIDENT) && body.absoluteAgeTicks + 1 === age;
+export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan(body)) {
+  const mode = d[start+7], age = d[start], carry = mode & RESIDENT;
+  if (carry && body.absoluteAgeTicks + 1 !== age) return -1;
   body.absoluteAgeTicks = age;
-  if (!(mode & DEPTH) || Number.isNaN(d[at+1])) body.depthSense = undefined;
-  else readDepth(body, d, at);
-  at += HEADER;
-  for (const p of body.massPoints) {
-    p.nodeType = p.tissueRole;
+  if (plan.flexors.length) {
+    if (Number.isNaN(d[start+1])) body.depthSense = undefined;
+    else readDepth(body, d, start);
+  }
+  // Clear just the exceptional cells from the previous proposal. This
+  // includes rejected work, so a missed job cannot leave residual damage.
+  const impaired = plan.impaired;
+  for (let i = 0; i < impaired.length; i++) {
+    const p = impaired[i];
+    p.dyeLoad = 0;
+    p.fouling = p.reactionArmor = undefined;
+    p.senescenceScale = 1;
+  }
+  impaired.length = 0;
+  let at = start + HEADER, extra = at + CELL * plan.n;
+  const points = plan.points;
+  for (let i = 0; i < points.length; i++, at += CELL) {
+    const p = points[i], flags = d[at+3];
     p.localReserve = optional(d[at]);
     p.localPower = d[at+1];
     p.reclaim = optional(d[at+2]);
-    if (carry) p.ageTicks++;
-    else {
-      p.renewedTicks = optional(d[at+3]);
-      p.renewalStep = optional(d[at+4]);
-      p.ageTicks = age - d[at+5];
-    }
-    p.senescenceScale = d[at+6];
-    p.shell = d[at+7];
-    p.dyeLoad = d[at+8];
-    p.fouling = optional(d[at+9]);
-    p.reactionArmor = optional(d[at+10]);
-    const flags = d[at+11];
     p.__actuationEvaluatedThisTick = flags & 255;
-    p.currentExertionLevel = d[at+12];
     p.isGrabbing = !!(flags & GRAB);
     p.reefContact = flags & ROCK ? gripped : undefined;
-    p[sampledTouch] = mode & TACTILE ? d[at+13] : 0;
-    switch (p.nodeType) {
-      case N.SWIMMER:
-        p.swimmerActuation.magnitude = d[at+14];
-        p.swimmerActuation.angle = d[at+15];
-        break;
-      case N.JET:
-        p.jetData.currentMagnitude = d[at+14];
-        p.jetData.currentAngle = d[at+15];
-        break;
-      case N.FOOT:
-        p.footActuation.angle = d[at+15];
-        break;
-      case N.PREDATOR:
-        if (!carry) {
-          p.fangExtension = optional(d[at+14]);
-          p.fangBend = optional(d[at+15]);
-        }
-        p.edgeWear = optional(d[at+16]);
-        p.rootStrain = optional(d[at+17]);
-        p.toxinLoad = optional(d[at+18]);
-        at += 3;
-        break;
-      case N.PHOTOSYNTHETIC:
-        p.nectar = optional(d[at+14]);
-        break;
+    p.currentExertionLevel = flags & COMMAND ? d[extra++] : 0;
+    if (flags & EFFECTS) {
+      p.dyeLoad = d[extra++];
+      p.fouling = optional(d[extra++]);
+      p.reactionArmor = optional(d[extra++]);
+      p.senescenceScale = d[extra++];
+      impaired.push(p);
     }
-    at += CELL;
+    if (mode & ALL_SHELLS) p.shell = d[extra++];
+    if (carry) p.ageTicks++;
+    else {
+      p.ageTicks = d[extra++];
+      p.renewedTicks = optional(d[extra++]);
+      p.renewalStep = optional(d[extra++]);
+    }
   }
-  for (const s of body.springs) if (venomous(s)) s.venomStock = optional(d[at++]);
-  if (body.muscles) for (const s of body.muscles) {
+  if (!(mode & ALL_SHELLS)) for (const p of plan.leaves) p.shell = d[extra++];
+  at = start + plan.roles;
+  for (const p of plan.emitters) p.nodeType = N.EMITTER;
+  for (const p of plan.touch) p[sampledTouch] = d[at++];
+  for (const p of plan.swimmers) {
+    p.swimmerActuation.magnitude = d[at++];
+    p.swimmerActuation.angle = d[at++];
+  }
+  for (const p of plan.jets) {
+    p.jetData.currentMagnitude = d[at++];
+    p.jetData.currentAngle = d[at++];
+  }
+  for (const p of plan.feet) {
+    p.footActuation.angle = d[at+1];
+    at += 2;
+  }
+  for (const p of plan.fangs) {
+    if (!carry) {
+      p.fangExtension = optional(d[at]);
+      p.fangBend = optional(d[at+1]);
+    }
+    p.edgeWear = optional(d[at+2]);
+    p.rootStrain = optional(d[at+3]);
+    p.toxinLoad = optional(d[at+4]);
+    at += 5;
+  }
+  for (const p of plan.leaves) p.nectar = optional(d[at++]);
+  for (const s of plan.venom) s.venomStock = optional(d[at++]);
+  for (const s of plan.muscles) {
     if (!carry) s.activation = d[at];
     s.excitation = d[at+1];
     s.dyeLoad = d[at+2];
     s[reservedWork] = 0;
-    at += MUSCLE;
+    at += 3;
   }
-  if (body.bends) for (const { flexor: f } of body.bends) {
-    if (!f) continue;
+  for (const f of plan.flexors) {
     if (!carry) { f.phase = d[at]; f.effort = d[at+1]; }
-    at += BEND;
+    at += 3;
   }
   return at;
 }
 
-export function writeTissues(body, d, at) {
-  if (d[at+7] & DEPTH) writeDepth(body, d, at);
-  at += HEADER;
-  for (const p of body.massPoints) {
+// A shell receipt already includes each final reserve. In that case skip
+// writing and applying an intermediate reserve that would be overwritten.
+export function writeTissues(body, d, start, plan = body[installed] ?? tissuePlan(body), shell = false) {
+  if (plan.flexors.length) writeDepth(body, d, start);
+  let at = start + HEADER, extra = at + CELL * plan.n;
+  const points = plan.points;
+  for (let i = 0; i < points.length; i++, at += CELL) {
+    const p = points[i];
     if (!Number.isFinite(p.localReserve + p.localPower)) return -1;
-    d[at] = p.localReserve;
-    // Power only changes here on a rationed stroke, and the nutrient
-    // exchange settles ordinary recycling later. Keep the common case
-    // to one reserve write, with explicit bits for every exception.
+    if (!shell) d[at] = p.localReserve;
     let changed = 0;
     if (p.localPower !== d[at+1]) {
       changed |= POWER;
@@ -265,80 +334,85 @@ export function writeTissues(body, d, at) {
     }
     if (p.renewedTicks !== undefined || p.renewalStep !== undefined) {
       changed |= RENEW;
-      d[at+3] = p.renewedTicks ?? NaN;
-      d[at+4] = p.renewalStep ?? NaN;
+      d[extra++] = p.renewedTicks ?? NaN;
+      d[extra++] = p.renewalStep ?? NaN;
     }
-    d[at+11] = changed;
-    switch (p.nodeType) {
-      case N.EMITTER: p.nodeType = -1; break; // Host releases the paid dye.
-      case N.FOOT: d[at+14] = p.footActuation.magnitude; break;
-      case N.PHOTOSYNTHETIC: d[at+14] = p.nectar ?? NaN; break;
-      case N.PREDATOR:
-        d[at+14] = p.fangExtension ?? NaN;
-        d[at+15] = p.fangBend ?? NaN;
-        at += 3;
-        break;
-    }
-    at += CELL;
+    // Pack always clears output bits. The common case only writes stock.
+    if (changed) d[at+3] = changed;
   }
-  for (const s of body.springs) if (venomous(s)) d[at++] = s.venomStock ?? NaN;
-  if (body.muscles) for (const s of body.muscles) {
+  // The host alone releases the paid dye during the physical step.
+  for (const p of plan.emitters) p.nodeType = -1;
+  at = start + plan.outputs;
+  for (const p of plan.feet) {
+    d[at] = p.footActuation.magnitude;
+    at += 2;
+  }
+  for (const p of plan.fangs) {
+    d[at] = p.fangExtension ?? NaN;
+    d[at+1] = p.fangBend ?? NaN;
+    at += 5;
+  }
+  for (const p of plan.leaves) d[at++] = p.nectar ?? NaN;
+  for (const s of plan.venom) d[at++] = s.venomStock ?? NaN;
+  for (const s of plan.muscles) {
     if (!Number.isFinite(s.activation + s.muscleTension + s[reservedWork])) return -1;
     d[at++] = s.activation;
     d[at++] = s.muscleTension;
     d[at++] = s[reservedWork];
   }
-  if (body.bends) for (const { flexor: f } of body.bends) {
-    if (!f) continue;
+  for (const f of plan.flexors) {
     if (!Number.isFinite(f.phase + f.effort + f.drive)) return -1;
-    d[at] = f.phase;
-    d[at+1] = f.effort;
-    d[at+2] = f.drive;
-    at += BEND;
+    d[at++] = f.phase;
+    d[at++] = f.effort;
+    d[at++] = f.drive;
   }
   return at;
 }
 
-export function commitTissues(body, d, at) {
-  if (d[at+7] & DEPTH) readDepth(body, d, at);
-  at += HEADER;
-  for (const p of body.massPoints) {
-    if (!Number.isNaN(d[at])) p.localReserve = d[at];
-    const changed = d[at+11];
+export function commitTissues(body, d, start, plan = tissuePlan(body), shell = false) {
+  if (plan.flexors.length) readDepth(body, d, start);
+  let at = start + HEADER, extra = at + CELL * plan.n;
+  const points = plan.points;
+  for (let i = 0; i < points.length; i++, at += CELL) {
+    const p = points[i];
+    if (!shell) p.localReserve = d[at];
+    const changed = d[at+3];
+    if (!(changed & CHANGED)) continue;
     if (changed & POWER) setLocalPower(p, d[at+1]);
     if (changed & RECLAIM) p.reclaim = d[at+2];
     if (changed & RENEW) {
-      if (!Number.isNaN(d[at+3])) p.renewedTicks = d[at+3];
-      if (!Number.isNaN(d[at+4])) p.renewalStep = d[at+4];
+      if (!Number.isNaN(d[extra])) p.renewedTicks = d[extra];
+      if (!Number.isNaN(d[extra+1])) p.renewalStep = d[extra+1];
+      extra += 2;
     }
-    switch (p.nodeType) {
-      case N.FOOT: p.footActuation.magnitude = d[at+14]; break;
-      case N.PHOTOSYNTHETIC:
-        if (!Number.isNaN(d[at+14])) p.nectar = d[at+14];
-        break;
-      case N.PREDATOR:
-        if (!Number.isNaN(d[at+14])) p.fangExtension = d[at+14];
-        if (!Number.isNaN(d[at+15])) p.fangBend = d[at+15];
-        at += 3;
-        break;
-    }
-    at += CELL;
   }
-  for (const s of body.springs) if (venomous(s)) {
+  at = start + plan.outputs;
+  for (const p of plan.feet) {
+    p.footActuation.magnitude = d[at];
+    at += 2;
+  }
+  for (const p of plan.fangs) {
+    if (!Number.isNaN(d[at])) p.fangExtension = d[at];
+    if (!Number.isNaN(d[at+1])) p.fangBend = d[at+1];
+    at += 5;
+  }
+  for (const p of plan.leaves) {
+    if (!Number.isNaN(d[at])) p.nectar = d[at];
+    at++;
+  }
+  for (const s of plan.venom) {
     if (!Number.isNaN(d[at])) s.venomStock = d[at];
     at++;
   }
-  if (body.muscles) for (const s of body.muscles) {
+  for (const s of plan.muscles) {
     s.activation = d[at++];
     s.muscleTension = d[at++];
     s[reservedWork] = d[at++];
   }
-  if (body.bends) for (const { flexor: f } of body.bends) {
-    if (!f) continue;
-    f.phase = d[at];
-    f.effort = d[at+1];
-    f.drive = d[at+2];
-    at += BEND;
+  for (const f of plan.flexors) {
+    f.phase = d[at++];
+    f.effort = d[at++];
+    f.drive = d[at++];
   }
   return at;
 }

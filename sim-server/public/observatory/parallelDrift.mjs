@@ -31,39 +31,77 @@ function shareCurrent(field) {
 // Reuse its slot for the local spoilage rate. The moving depth plane stays
 // on the main thread, and the worker never needs the particle's food state.
 // New debris still receives its first step in the ordinary cleanup loop.
-export function driftPool(field, workers, minimum) {
+export function driftPool(field, workers, minimum = 1) {
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   let launched = 0, closed = false, values;
+  let stagedSight, stagedItems, stagedDepth, stagedRules, stagedCount = 0;
   const stats = {
     get workers() { return closed ? 0 : workers.length; },
-    batches: 0, missed: 0, predicted: 0,
+    batches: 0, missed: 0, predicted: 0, sharedPoses: 0,
   };
   function close() {
     if (closed) return;
     closed = true;
     for (const worker of workers) worker.terminate();
   }
-  function launch(items, dt, config) {
-    launched = 0;
+  function ready(n, config) {
+    return !closed && field.solver && workers.length && n && n >= minimum && !Atomics.load(remaining, 0) &&
+      config.IS_WORLD_WRAPPING && config.EVOLUTION_RULES >= CURRENT_DRIFT_RULES;
+  }
+
+  function pack(items, rules, first, sight) {
     const n = items.length;
-    if (closed || !field.solver || !workers.length || !n || n < minimum || Atomics.load(remaining, 0) ||
-        !config.IS_WORLD_WRAPPING || config.EVOLUTION_RULES < CURRENT_DRIFT_RULES) return;
     if (!values || values.length < STRIDE * n) {
       const capacity = Math.ceil(n / 2048) * 2048;
+      const previous = values;
       values = new Float64Array(new SharedArrayBuffer(8 * STRIDE * capacity));
+      if (first) values.set(previous.subarray(0, first * STRIDE));
     }
-    for (let i = 0, j = 0; i < n; i++, j += STRIDE) {
+    const xy = sight?.xy;
+    let cursor = xy ? sight.n * 2 : 0;
+    for (let i = first, j = first * STRIDE; i < n; i++, j += STRIDE) {
       const p = items[i];
-      if (p.update !== Particle.prototype.update || p.walkKey === undefined || p.fluidField !== field) return;
-      values[j] = p.pos.x;
-      values[j + 1] = p.pos.y;
+      if (p.update !== Particle.prototype.update || p.walkKey === undefined || p.fluidField !== field) return false;
+      const x = p.pos.x, y = p.pos.y, life = p.life;
+      if (xy) {
+        xy[cursor++] = life <= 0 ? NaN : x;
+        xy[cursor++] = y;
+      }
+      values[j] = x;
+      values[j + 1] = y;
       values[j + 2] = p.vel.x;
       values[j + 3] = p.vel.y;
-      values[j + 4] = p.life;
-      values[j + 5] = spoilageScale(p, config.EVOLUTION_RULES);
+      values[j + 4] = life;
+      values[j + 5] = spoilageScale(p, rules);
       values[j + 6] = p.walkKey;
       values[j + 7] = p.walkAge;
     }
+    return true;
+  }
+
+  // Sight and the contact grid read the same opening poses. Pack the rest
+  // of each particle while it is hot, but don't launch against the current
+  // until fluid.step. Between those phases the ordinary step only appends
+  // new particles. A missing food search or a late drift uses ordinary pack.
+  function stageSight(sight, items, config) {
+    stagedCount = 0;
+    if (!ready(items.length, config) || !pack(items, config.EVOLUTION_RULES, 0, sight)) return false;
+    stagedSight = sight;
+    stagedItems = items;
+    stagedDepth = field.depthField;
+    stagedRules = config.EVOLUTION_RULES;
+    stagedCount = items.length;
+    return true;
+  }
+
+  function launch(items, dt, config, sight) {
+    launched = 0;
+    const n = items.length;
+    const first = sight && sight === stagedSight && items === stagedItems && n >= stagedCount &&
+      stagedDepth === field.depthField && stagedRules === config.EVOLUTION_RULES ? stagedCount : 0;
+    stagedCount = 0;
+    stagedSight = stagedItems = stagedDepth = undefined;
+    if (!ready(n, config) || (first !== n && !pack(items, config.EVOLUTION_RULES, first))) return;
     const { EVOLUTION_RULES, IS_WORLD_WRAPPING, WORLD_WIDTH, WORLD_HEIGHT, PARTICLE_FLUID_INFLUENCE,
       PARTICLE_BASE_LIFE_DECAY, PARTICLE_LIFE_DECAY_RANDOM_FACTOR, IS_PARTICLE_LIFE_INFINITE } = config;
     const settings = { EVOLUTION_RULES, IS_WORLD_WRAPPING, WORLD_WIDTH, WORLD_HEIGHT, PARTICLE_FLUID_INFLUENCE,
@@ -81,6 +119,7 @@ export function driftPool(field, workers, minimum) {
       return;
     }
     launched = n;
+    stats.sharedPoses += first;
     stats.batches++;
   }
 
@@ -99,13 +138,14 @@ export function driftPool(field, workers, minimum) {
   }
   function commit(i, p) {
     const j = i * STRIDE;
+    // The opening Vec2 may still be held by an observer.
     p.pos = new Vec2(values[j], values[j + 1]);
     p.vel.x = values[j + 2];
     p.vel.y = values[j + 3];
     p.life = values[j + 4];
     p.walkAge = values[j + 7];
   }
-  return { launch, collect, stats, close };
+  return { launch, collect, stats, close, stageSight };
 }
 
 // Set the pool size once, on opening a world. On machines with room

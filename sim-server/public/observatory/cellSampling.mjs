@@ -1,3 +1,4 @@
+import { SweepSamples, searchSweeps } from './sweepSampling.mjs';
 import { lightFrame } from './bodyOwners.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
 import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, settleTurn, metabolicRates } from './meshSampling.mjs';
@@ -78,6 +79,7 @@ export function sampleCells(field, job) {
     current.owners = job.owners;
     if (current.owners) current.owners.data = current.mesh.data;
     sampleMeshes(field,current,WATER,BODY);
+    if (job.sweep) searchSweeps(field,current,job.sweep,WATER,BODY);
     Atomics.sub(current.remaining,0,1);
     return;
   }
@@ -101,6 +103,7 @@ class CellSamples {
   starts = [];
   values = null;
   at(slot, points) {
+    this.checked = null;
     const start = this.starts[slot];
     if (this.starts[slot + 1] !== start + this.stride * points.length) return;
     // Surgery and earlier contacts can change the mesh before its turn.
@@ -212,6 +215,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   const batch = new CellSamples();
   const mesh = new MeshBatch();
+  const sweeps = new SweepSamples();
   batch.owners = mesh.owners;
   batch.settle = (slot,plan,field,dt,cells) => settleTurn(batch,slot,plan,field,dt,cells);
   // A force field needs a living target. A successful birth
@@ -250,6 +254,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     });
     batch.fluid = light ? field : null;
     batch.flushed = false;
+    batch.sweeps = null;
     for (let i=jobs.length-1; i>=0; i--) {
       const job=jobs[i];
       const owners=light ? { light } : undefined;
@@ -259,7 +264,17 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
       Atomics.add(remaining,0,1);
       try {
         const { generation, step } = job.mesh;
-        workers[i].postMessage({cells:true, motion:true, lane:i, generation, step, owners});
+        let sweep;
+        // The last lane to receive its commands usually finishes after
+        // the others. No barrier is needed for outstanding bodies.
+        if (i === 0 && mesh.own && mesh.settings.PARALLEL_COLLISIONS !== false) {
+          if (stats.sweepPairs === undefined) Object.assign(stats,{
+            sweepReady:0, sweepLate:0, sweepOverflow:0, sweepPairs:0, sweepUsed:0, sweepHits:0,
+          });
+          sweep = sweeps.begin(mesh.settings,population,batch);
+          batch.sweeps = sweeps;
+        }
+        workers[i].postMessage({cells:true, motion:true, lane:i, generation, step, owners, sweep});
       } catch {
         pool.close();
       }

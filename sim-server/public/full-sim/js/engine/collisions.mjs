@@ -269,7 +269,31 @@ export class CollisionPass {
     this.used.push(b);
     return b;
   }
-  finish(population, config, recordPair, clasps) {
+  // Detection is read-only on both bodies. Workers can use the same
+  // swept disk and moving strut tests before any impulses are applied.
+  detect(a, b, sx, sy) {
+    const na = shortlist(a, b, this.first, sx, sy);
+    const nb = shortlist(b, a, this.second, -sx, -sy);
+    if (na && nb) cells(this, a, b, na, nb, sx, sy);
+    if (na) edges(this, a, b, this.first, na, sx, sy);
+    if (nb) edges(this, b, a, this.second, nb, -sx, -sy);
+  }
+  restore(a, b, sx, sy, rows, h) {
+    // A negative first index reverses the pair. A negative second
+    // index selects a struck spring, otherwise it selects a cell.
+    const end = rows[h+1];
+    for (h += 2; h < end; h += 7) {
+      const reverse = rows[h] < 0;
+      const first = reverse ? b : a, second = reverse ? a : b;
+      const p = first.body.massPoints[reverse ? ~rows[h] : rows[h]];
+      const other = rows[h+1];
+      const edge = other < 0 ? second.body.springs[~other] : null;
+      const q = edge ? edge.p1 : second.body.massPoints[other];
+      touch(this, first, second, p, q, edge ? edge.p2 : null, rows[h+2], rows[h+3],
+        rows[h+4], rows[h+5], reverse ? -sx : sx, reverse ? -sy : sy, rows[h+6], edge);
+    }
+  }
+  finish(population, config, recordPair, clasps, packet) {
     this.hits = this.barbs.length = 0;
     visitSweeps(
       this.boxes,
@@ -282,12 +306,10 @@ export class CollisionPass {
         const a = this.item(i, population),
           b = this.item(j, population);
 
-        const na = shortlist(a, b, this.first, sx, sy);
-        const nb = shortlist(b, a, this.second, -sx, -sy);
         const prior = this.hits;
-        if (na && nb) cells(this, a, b, na, nb, sx, sy);
-        if (na) edges(this, a, b, this.first, na, sx, sy);
-        if (nb) edges(this, b, a, this.second, nb, -sx, -sy);
+        const row = packet ? packet.find(i,j,a,b) : -1;
+        if (row >= 0) this.restore(a,b,sx,sy,packet.rows,row);
+        else this.detect(a,b,sx,sy);
         if (this.hits > prior) recordPair?.(a.body, b.body);
       },
       config.GRID_CELL_SIZE,

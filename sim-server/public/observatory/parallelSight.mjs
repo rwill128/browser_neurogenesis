@@ -12,6 +12,15 @@ function shared(Type, n) {
 class SightBatch {
   starts = [];
 
+  // The body grid is built concurrently with the optical search. Its
+  // food suffix may consume bin numbers as soon as indexing has finished.
+  foodCells(size,cols,count) {
+    if (this.size !== size || this.cols !== cols || this.count !== count ||
+        !Atomics.load(this.indexed,0)) return;
+    this.stats.indexedFood += count;
+    return this.bins;
+  }
+
   at(slot, points) {
     const start = this.starts[slot];
     if (this.starts[slot + 1] !== start + points.length || this.population[slot].massPoints !== points) return;
@@ -74,7 +83,8 @@ class SightBatch {
 export function sightPool(field, workers, pool, minimum = 512) {
   const remaining = shared(Int32Array, 1);
   const batch = new SightBatch();
-  const stats = batch.stats = { batches: 0, missed: 0, predicted: 0, resolved: 0, retries: 0 };
+  batch.indexed = shared(Int32Array, 1);
+  const stats = batch.stats = { indexedFood: 0, batches: 0, missed: 0, predicted: 0, resolved: 0, retries: 0 };
   let launched = 0;
   function launch(population, particles, config, tick) {
     launched = 0;
@@ -119,21 +129,31 @@ export function sightPool(field, workers, pool, minimum = 512) {
       }
     }
     if (!bodyEnd && foodStart === n) return;
-    if (foodStart < n) for (let j = 0; j < particles.length; j++) {
-      const p = particles[j], id = n + j;
-      xy[2 * id] = p.life <= 0 ? NaN : p.pos.x;
-      xy[2 * id + 1] = p.pos.y;
-    }
     batch.n = n;
     batch.population = population;
     batch.particles = particles;
     batch.radius = radius;
+    if (foodStart < n && !pool.stageSight?.(batch, particles, config)) {
+      for (let j = 0; j < particles.length; j++) {
+        const p = particles[j], id = n + j;
+        xy[2 * id] = p.life <= 0 ? NaN : p.pos.x;
+        xy[2 * id + 1] = p.pos.y;
+      }
+    }
+    if (foodStart < n) {
+      if (!(batch.bins?.length >= particles.length))
+        batch.bins = shared(Int32Array, Math.ceil(particles.length/2048)*2048);
+      batch.size = size;
+      batch.cols = cols;
+      batch.count = particles.length;
+      Atomics.store(batch.indexed,0,0);
+    }
     const job = { sight: true, xy, owners, eyes, results, width, height, cols, rows, size, radius, remaining };
     Atomics.store(remaining, 0, Number(bodyEnd > 0) + Number(foodStart < n));
     try {
       if (bodyEnd) workers[0].postMessage({ ...job, food: false, from: 0, to: bodyEnd, start: 0, end: n });
       if (foodStart < n) (workers[1] || workers[0]).postMessage({
-        ...job, food: true, from: foodStart, to: n, start: n, end: total,
+        ...job, food: true, indexed:batch.indexed, foodBins:batch.bins, from: foodStart, to: n, start: n, end: total,
       });
     } catch {
       pool.close();

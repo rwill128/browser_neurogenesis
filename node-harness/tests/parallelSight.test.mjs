@@ -256,3 +256,22 @@ test('the same observed tissue identity reaches a replay through the live and ba
     assert.equal(p,population[1].massPoints[0]);
   }
 });
+
+test('share food buckets before the eye results, including dead and aliased particles', t => {
+  const { jobs, population, particles, pool } = fixture(t);
+  particles.push({ pos:{ x:-1, y:48 }, life:1 }, { pos:{x:10,y:10}, life:0 });
+  const shared=pool.launch(population,particles,config);
+  assert.equal(shared.foodCells(24,10,particles.length),undefined);
+  const food=jobs.find(j=>j.food);
+  searchSight(food);
+  assert.equal(shared.foodCells(25,10,particles.length),undefined);
+  assert.equal(shared.foodCells(24,11,particles.length),undefined);
+  assert.equal(shared.foodCells(24,10,particles.length+1),undefined);
+  const bins=shared.foodCells(24,10,particles.length);
+  assert.deepEqual(Array.from(bins.slice(0,particles.length)),[44,19,-1]);
+  assert.equal(pool.stats.indexedFood,particles.length);
+  searchSight(jobs.find(j=>!j.food));
+  pool.collect();
+  const next=pool.launch(population,particles,config);
+  assert.equal(next.foodCells(24,10,particles.length),undefined);
+});

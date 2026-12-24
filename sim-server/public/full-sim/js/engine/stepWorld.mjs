@@ -726,6 +726,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   // the food range. Unlike cell poses, these need no other live reads.
   const xy = sight?.xy;
   let offset = xy ? sight.n * 2 : 0;
+  const bins = sight?.foodCells?.(gridCellSize, cols, particles.length);
   for (let i = 0; i < particles.length; i++) {
     const particle = particles[i];
     let x, y;
@@ -738,7 +739,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
       x = particle.pos.x;
       y = particle.pos.y;
     }
-    const index = Math.floor(x / gridCellSize) + Math.floor(y / gridCellSize) * cols;
+    const index = bins ? bins[i] : Math.floor(x / gridCellSize) + Math.floor(y / gridCellSize) * cols;
     if (index >= 0 && index < spatialGrid.length) {
       const bucket = spatialGrid[index];
       const slot = used[index]++;
@@ -1477,7 +1478,7 @@ export function stepWorld(state, dt, options = {}) {
     }
   }
   stepTiming.fluidMs += (now() - t0);
-  state.drift?.launch(state.particles, dt, runtimeConfig);
+  state.drift?.launch(state.particles, dt, runtimeConfig, sightInputs);
 
   const creatureCeiling = runtimeConfig.CREATURE_POPULATION_CEILING;
   const canCreaturesReproduceGlobally = allowReproduction && state.softBodyPopulation.length < creatureCeiling;
@@ -1722,7 +1723,8 @@ export function stepWorld(state, dt, options = {}) {
     const start = now();
     // All surviving bodies have now moved. Dispersed and direct offspring
     // enter the population below and take their first physical step next tick.
-    impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair, state.claspPass);
+    impacts.finish(population, runtimeConfig, state.fluidField?.reefs?.recordPair, state.claspPass,
+      prepared && impacts.refreshed ? samples.sweeps?.collect() : undefined);
     // All ordinary mouths have had their turn. Only the stock still in the
     // water can be trapped, using the actual endpoints after contact.
     if (filters) for (const body of population) filters.update(body);

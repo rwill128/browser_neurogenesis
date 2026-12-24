@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Worker collision detection and food searches
+
+[Checkpoint 496](docs/WORKER-COLLISIONS.md) reuses the worker mesh for swept cell and spring contacts and shares food indexing between sight and feeding. The 4× Archipelago viewer reached a median 102.32 ticks/s against 102.53 on 495. Pooled throughput fell from 95.09 to 81.67. Alternating the two builds every 40 ticks favored 496 in 49 of 60 matched blocks, with a median gain of 3.59%. Keep both measurements. Every replay produced the same final save. The remaining gap to 240 ticks/s is larger than the entire time spent preparing frames. Profile persistent particle storage and shared spatial buckets next.
+
 ## Persistent creature workers
 
 [Checkpoint 495](docs/WORKER-BODIES.md) assigns each eligible body to a stable worker for metabolism, muscle activation, propulsion and spring physics. On the 4× Archipelago replay with rendering enabled, the median was 97.7 ticks/s against 97.5 for 494. All 16 runs matched at tick 2,770. Large swings in elapsed time made the speed difference inconclusive. The 240 ticks/s target requires a 4.17 ms tick. Profile the coordinator's per-cell copying, validation, spatial searches and contact resolution next. Keep the late-worker, force-target and save/reload checks when moving more state.

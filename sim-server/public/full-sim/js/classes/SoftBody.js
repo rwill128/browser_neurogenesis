@@ -4241,7 +4241,7 @@ export class SoftBody {
             if (this.isUnstable) return;
         }
 
-        this._finalizeUpdateAndCheckStability(dt, scatter);
+        this._finalizeUpdateAndCheckStability(dt, scatter, cells?.checked === this);
         if (this.isUnstable) return;
 
         // A repair uses the same construction slot as normal growth. Blocked
@@ -5713,7 +5713,46 @@ export class SoftBody {
         }
     }
 
-    _finalizeUpdateAndCheckStability(dt, scatter) {
+    _checkMeshStability() {
+        const edgeClamp = this._applyEdgeLengthHardCap();
+        if (edgeClamp.clamped > 0) {
+            this.edgeLengthClampEvents += edgeClamp.clamped;
+            this.edgeLengthClampTotalCorrection += edgeClamp.totalCorrection;
+            this.edgeLengthClampMaxRatioBefore = Math.max(this.edgeLengthClampMaxRatioBefore, edgeClamp.maxRatioBefore || 0);
+        }
+
+        // Final Instability Checks: Springs and Span
+        const localMaxSpringStretchFactor = config.MAX_SPRING_STRETCH_FACTOR;
+        const localMaxSpanPerPointFactor = config.MAX_SPAN_PER_POINT_FACTOR;
+        const killOnSpringOverstretch = config.SPRING_OVERSTRETCH_KILL_ENABLED === true;
+
+        if (killOnSpringOverstretch) {
+            for (const spring of this.springs) {
+                // const currentLength = spring.p1.pos.sub(spring.p2.pos).mag();
+                this._tempVec1.copyFrom(spring.p1.pos).subInPlace(spring.p2.pos);
+                const currentLength = this._tempVec1.mag();
+                if (currentLength > spring.restLength * localMaxSpringStretchFactor) {
+                    this._markUnstable('physics_spring_overstretch');
+                    // console.warn(...)
+                    return false;
+                }
+            }
+        }
+
+        if (this.massPoints.length > 2) {
+            const bbox = this.getBoundingBox();
+            if (bbox.width > this.massPoints.length * localMaxSpanPerPointFactor ||
+                bbox.height > this.massPoints.length * localMaxSpanPerPointFactor) {
+                this._markUnstable('physics_span_exceeded');
+                // console.warn(...)
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    _finalizeUpdateAndCheckStability(dt, scatter, checkedMesh = false) {
         if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
         if (this.preyPredatedThisTick.size) this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
         if (this.isUnstable) return; 
@@ -6142,39 +6181,12 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= MOUTH_LINK_RULES)
             feedLinks(this, runtimeState.fluidField, config, dyeState, eaterDyeScale);
 
-        const edgeClamp = this._applyEdgeLengthHardCap();
-        if (edgeClamp.clamped > 0) {
-            this.edgeLengthClampEvents += edgeClamp.clamped;
-            this.edgeLengthClampTotalCorrection += edgeClamp.totalCorrection;
-            this.edgeLengthClampMaxRatioBefore = Math.max(this.edgeLengthClampMaxRatioBefore, edgeClamp.maxRatioBefore || 0);
-        }
-
-        // Final Instability Checks: Springs and Span
-        const localMaxSpringStretchFactor = config.MAX_SPRING_STRETCH_FACTOR;
-        const localMaxSpanPerPointFactor = config.MAX_SPAN_PER_POINT_FACTOR;
-        const killOnSpringOverstretch = config.SPRING_OVERSTRETCH_KILL_ENABLED === true;
-
-        if (killOnSpringOverstretch) {
-            for (const spring of this.springs) {
-                // const currentLength = spring.p1.pos.sub(spring.p2.pos).mag();
-                this._tempVec1.copyFrom(spring.p1.pos).subInPlace(spring.p2.pos);
-                const currentLength = this._tempVec1.mag();
-                if (currentLength > spring.restLength * localMaxSpringStretchFactor) {
-                    this._markUnstable('physics_spring_overstretch');
-                    // console.warn(...)
-                    return;
-                }
-            }
-        }
-
-        if (this.massPoints.length > 2) { 
-            const bbox = this.getBoundingBox();
-            if (bbox.width > this.massPoints.length * localMaxSpanPerPointFactor ||
-                bbox.height > this.massPoints.length * localMaxSpanPerPointFactor) {
-                this._markUnstable('physics_span_exceeded');
-                // console.warn(...)
-                return;
-            }
+        if (!checkedMesh) {
+            if (!this._checkMeshStability()) return;
+        } else if (config.EDGE_LENGTH_HARD_CAP_ENABLED !== false) {
+            // Preserve the last scratch vector left by the ordinary scan.
+            const last = this.springs[this.springs.length-1];
+            this._tempVec1.copyFrom(last.p1.pos).subInPlace(last.p2.pos);
         }
 
         this.ticksSinceBirth++;

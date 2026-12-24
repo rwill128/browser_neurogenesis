@@ -61,6 +61,7 @@ worker = replace(worker, 'await world.fluid.settled();', `
               births:world.births-bench.births, deaths:world.deaths-bench.deaths,
               physics:(world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0)-bench.physics,
               workers:1+world.state.drift.stats.workers, cells:world.state.drift.cells.stats,
+              sight:world.state.drift.sight?.stats, sharedPoses:world.state.drift.stats.sharedPoses,
               bytes:bytes.byteLength, speed, visible, tick:world.tick, scale:world.scale, seed:world.seed} });
             bench = undefined;
           }`);

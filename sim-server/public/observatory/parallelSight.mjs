@@ -141,6 +141,10 @@ export function sightPool(field, workers, pool, minimum = 512) {
     }
     launched = n - foodStart + bodyEnd;
     stats.batches++;
+    // Only this branch filled both the cell and food ranges. The spatial
+    // grid may read those inputs immediately, even while the workers are
+    // preparing the results. A later launch can reuse the buffer.
+    if (foodStart < n) return batch;
   }
 
   // Never block the body pass. A missed batch stays locked until all

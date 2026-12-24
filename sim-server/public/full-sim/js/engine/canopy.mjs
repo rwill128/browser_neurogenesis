@@ -110,7 +110,8 @@ export function createCanopy(width, height, limited = false, pool) {
     return factor === 1 ? incident : DIFFUSE_LIGHT + (incident - DIFFUSE_LIGHT) * factor;
   }
   const launch = pool && (() => solar.launch(count, stride, head, shapes, entries));
-  return { width, height, add, reset, transmission, solar, pool, launch };
+  return { width, height, add, reset, transmission, solar, pool, launch,
+    get collectors() { return count; } };
 }
 
 // Point identity is used only for excluding the receiver. Geometries and
@@ -125,7 +126,10 @@ export function prepareCanopy(fluid, config, sun, population = 0) {
   }
   let canopy = fluid.canopy;
   const limited = rules >= SOLAR_RULES;
-  const pool = limited && sun?.available(population) ? sun : undefined;
+  // A single body may have many leaves and illuminated strips. Use
+  // the previous tick's claims only to schedule work. Positions and payouts
+  // are always rebuilt for this tick, including on the serial path.
+  const pool = limited && sun?.available(population, canopy?.collectors) ? sun : undefined;
   if (!canopy || canopy.width !== width || canopy.height !== height || !!canopy.solar !== limited || canopy.pool !== pool)
     canopy = fluid.canopy = createCanopy(width, height, limited, pool);
   canopy.reset(config.solarCompetition);

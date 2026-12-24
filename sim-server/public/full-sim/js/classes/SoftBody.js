@@ -4551,9 +4551,14 @@ export class SoftBody {
         let poisonDamageThisFrame = 0; // Initialize here
         this.energyGainedFromPhotosynthesisThisTick = 0; // Reset for the current tick
 
-        const hasFluidField = fluidFieldRef !== null && typeof fluidFieldRef !== 'undefined';
-        const hasNutrientField = this.nutrientField !== null && typeof this.nutrientField !== 'undefined';
-        const hasLightField = this.lightField !== null && typeof this.lightField !== 'undefined';
+        const hasFluidField = fluidFieldRef != null;
+        const hasNutrientField = this.nutrientField != null;
+        const hasLightField = this.lightField != null;
+        const groundSamples = fluidFieldRef?.land && cells;
+        const rules = config.EVOLUTION_RULES;
+        const nutrientScale = config.globalNutrientMultiplier;
+        const nutrientFloor = config.MIN_NUTRIENT_VALUE;
+        const redPoison = config.RED_DYE_POISON_STRENGTH;
 
         const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
         let photosynthesisDyeScale;
@@ -4574,8 +4579,7 @@ export class SoftBody {
             spendLocal(this,s.p2,.5*dt*edgeProtection);
         }
 
-        let workBudget;
-        const splitActuationCost = (baseCost, evaluated, point) => {
+        const splitActuationCost = (baseCost, evaluated, point, workBudget) => {
             let upkeepCost = baseCost * upkeepFraction;
             let activationCost = evaluated ? (baseCost * activationMultiplier) : 0;
             if (local && point && (upkeepCost + activationCost) * dt > workBudget) {
@@ -4640,22 +4644,21 @@ export class SoftBody {
                 }
 
                 // --- Red Dye Poison Calculation (using mapIdx) ---
-                if (config.RED_DYE_POISON_STRENGTH > 0) {
+                if (redPoison > 0) {
                     const redDensity = (fluidFieldRef.densityR[mapIdx] || 0) / 255;
                     if (redDensity > 0.01) {
-                        poisonDamageThisFrame += redDensity * config.RED_DYE_POISON_STRENGTH * (point.radius / 5);
+                        poisonDamageThisFrame += redDensity * redPoison * (point.radius / 5);
                     }
                 }
                 // --- End of Red Dye Poison Calculation ---
 
                 if (hasNutrientField) {
-                    const baseNutrientValue = this.nutrientField[mapIdx] !== undefined ? this.nutrientField[mapIdx] : 1.0;
-                    const effectiveNutrientValue = baseNutrientValue * config.globalNutrientMultiplier;
-                    const n = Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientValue);
+                    const baseNutrientValue = this.nutrientField[mapIdx];
+                    const n = Math.max(nutrientFloor, (baseNutrientValue === undefined ? 1 : baseNutrientValue) * nutrientScale);
                     if (membrane) {
                         const depth = fluidFieldRef.depthField[mapIdx];
                         exposure += depth;
-                        costMultiplier = maintenancePrice(membrane, tuned, depth, n, config.EVOLUTION_RULES);
+                        costMultiplier = maintenancePrice(membrane, tuned, depth, n, rules);
                         if (quoteMaintenance)
                             costMultiplier = quoteMaintenance(this, point, depth, n, costMultiplier) ?? costMultiplier;
                     } else costMultiplier = 1.0 / n;
@@ -4663,8 +4666,11 @@ export class SoftBody {
             }
 
 
+            // Open water has no ground sample. A foot on land reuses the
+            // same opening contact for desiccation and its stroke.
+            const ground = groundSamples ? groundSamples.ground(i) : undefined;
             const baseRate = tissueBasalRate(exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point,
-                cells?.ground(i)), point, tissueRules);
+                ground), point, tissueRules);
             let baseNodeCostThisFrame;
             if (recycling) {
                 const before = point.reclaim ?? 0;
@@ -4700,7 +4706,7 @@ export class SoftBody {
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
             let pointCost = 0;
-            if (isSurfaceThorn(point, config.EVOLUTION_RULES)) {
+            if (isSurfaceThorn(point, rules)) {
                 pointCost = surfaceThornCost(baseNodeCostThisFrame, point.predatorRadiusGene / config.PREDATOR_RADIUS_GENE_MAX);
                 currentFrameEnergyCost += pointCost;
                 this.energyCostFromPredatorNodes += pointCost * dt;
@@ -4709,14 +4715,17 @@ export class SoftBody {
                 audit?.spend(this,point,'point',pointCost * dt);
             }
             const resistance = local ? .25 * chemicalUnits(this, point, chemistry) +
-                (point.dyeAffinity && config.EVOLUTION_RULES >= AFFINITY_RULES ? affinityUpkeep(point.dyeAffinity) : 0) : 0;
+                (point.dyeAffinity && rules >= AFFINITY_RULES ? affinityUpkeep(point.dyeAffinity) : 0) : 0;
             if (local) protection += resistance;
             const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
             // A fang may pay to retract even if the new command is zero.
             const command = point.currentExertionLevel;
-            workBudget = 0;
-            if (local && (command || (point.nodeType === NodeType.PREDATOR &&
-                (wasActuationEvaluated || (config.EVOLUTION_RULES >= JAW_RULES && !point.thorn))))) {
+            const fang = point.nodeType === NodeType.PREDATOR;
+            const spine = fang && rules >= WEAPON_RULES && isThorn(point);
+            const actuateFang = fang && !spine && rules >= FANG_CONTROL_RULES &&
+                (wasActuationEvaluated || rules >= JAW_RULES);
+            let workBudget = 0;
+            if (local && (fang ? actuateFang : command)) {
                 const latch = point.__actuationEvaluatedThisTick & GRIP_SWITCHED
                     ? config.GRABBING_NODE_ENERGY_COST * costMultiplier * activationMultiplier : 0;
                 workBudget = Math.max(0, availableLocal(this,point) -
@@ -4724,7 +4733,9 @@ export class SoftBody {
             }
             // An idle cell still pays for maintenance, but has no effort to scale.
             let exertionSq = 0;
-            if (command && point.nodeType !== NodeType.FOOT) {
+            // A feeding fang pays for its actual motion in articulate().
+            // Only older worlds charge it for a held command too.
+            if (command && point.nodeType !== NodeType.FOOT && !(fang && rules >= 61)) {
                 const capacityNow = point.nodeType === NodeType.SWIMMER || point.nodeType === NodeType.JET
                     ? motorCapacity(this, point) : this._getNodeSenescenceScale(point) * localPower(point);
                 const exertion = command * capacityNow;
@@ -4733,13 +4744,13 @@ export class SoftBody {
             // NodeType specific costs
             switch (point.nodeType) {
                 case NodeType.EMITTER: {
-                    const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
+                    const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += emitterCostThisFrame;
                     this.energyCostFromEmitterNodes += emitterCostThisFrame * dt;
                     break;
                 }
                 case NodeType.FOOT: {
-                    const cost = footStroke(point, fluidFieldRef, cells?.ground(i), motorCapacity(this, point),
+                    const cost = footStroke(point, fluidFieldRef, ground, motorCapacity(this, point),
                         dt, workBudget, costMultiplier);
                     if (cost) {
                         currentFrameEnergyCost += cost;
@@ -4749,13 +4760,13 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.SWIMMER: {
-                    const swimmerCostThisFrame = splitActuationCost(config.SWIMMER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
+                    const swimmerCostThisFrame = splitActuationCost(config.SWIMMER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += swimmerCostThisFrame;
                     this.energyCostFromSwimmerNodes += swimmerCostThisFrame * dt;
                     break;
                 }
                 case NodeType.JET: {
-                    const jetCostThisFrame = splitActuationCost(config.JET_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
+                    const jetCostThisFrame = splitActuationCost(config.JET_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += jetCostThisFrame;
                     this.energyCostFromJetNodes += jetCostThisFrame * dt;
                     break;
@@ -4778,14 +4789,14 @@ export class SoftBody {
                     audit?.upkeep(this, point, baseNodeCostThisFrame * dt, resistance * dt);
                     // A rigid spine pays its tissue rate and point premium,
                     // with no socket motor. R202 discounts the tissue rate above.
-                    if (config.EVOLUTION_RULES >= WEAPON_RULES && isThorn(point)) {
+                    if (spine) {
                         const cost = baseNodeCostThisFrame * .12 * point.predatorRadiusGene / config.PREDATOR_RADIUS_GENE_MAX;
                         currentFrameEnergyCost += cost;
                         this.energyCostFromPredatorNodes += cost * dt;
                         audit?.spend(this, point, 'point', cost * dt);
                         break;
                     }
-                    if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES && (wasActuationEvaluated || config.EVOLUTION_RULES >= JAW_RULES)) {
+                    if (actuateFang) {
                         const price = config.PREDATOR_NODE_ENERGY_COST * activationMultiplier * costMultiplier * dt;
                         const power = this._getNodeSenescenceScale(point) * tissueActivity(point);
                         const paid = config.EVOLUTION_RULES >= JAW_RULES
@@ -4808,8 +4819,8 @@ export class SoftBody {
                     this.energyCostFromPhotosyntheticNodes += photosyntheticCostThisFrame * dt;
 
                     if (hasLightField && hasFluidField && mapIdx !== -1) { // mapIdx would have been calculated if hasFluidField
-                        const baseLightValue = this.lightField[mapIdx] !== undefined ? this.lightField[mapIdx] : 0.0;
-                        const usable = harvestLight(config.EVOLUTION_RULES, fluidFieldRef.depthField?.[mapIdx], baseLightValue);
+                        const baseLightValue = this.lightField[mapIdx] ?? 0;
+                        const usable = harvestLight(rules, fluidFieldRef.depthField?.[mapIdx], baseLightValue);
                         const effectiveLightValue = incidentLight(fluidFieldRef, usable,
                             point.pos.x, point.pos.y, point) * config.globalLightMultiplier;
                         photosynthesisDyeScale ??= this._resolveDyeEffectScale(dyeState, {
@@ -4832,13 +4843,13 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.ATTRACTOR: {
-                    const attractorCostThisFrame = splitActuationCost(config.ATTRACTOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
+                    const attractorCostThisFrame = splitActuationCost(config.ATTRACTOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += attractorCostThisFrame;
                     this.energyCostFromAttractorNodes += attractorCostThisFrame * dt;
                     break;
                 }
                 case NodeType.REPULSOR: {
-                    const repulsorCostThisFrame = splitActuationCost(config.REPULSOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point);
+                    const repulsorCostThisFrame = splitActuationCost(config.REPULSOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += repulsorCostThisFrame;
                     this.energyCostFromRepulsorNodes += repulsorCostThisFrame * dt;
                     break;
@@ -4896,7 +4907,8 @@ export class SoftBody {
                  this.energyCostFromEyeNodes += eyeCostThisFrame * dt;
             }
             if (local) {
-                creditLocal(this,point,currentFrameEnergyGain-openingGain);
+                if (currentFrameEnergyGain > openingGain)
+                    creditLocal(this,point,currentFrameEnergyGain-openingGain);
                 spendLocal(this,point,(currentFrameEnergyCost-openingCost+resistance)*dt +
                     (poisonDamageThisFrame-openingPoison)*dt*60);
             }

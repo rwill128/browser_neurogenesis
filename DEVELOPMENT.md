@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Parallel movement and sunlight in the 189-organism replay
+
+[Checkpoint 493](docs/ARCHIPELAGO-PERFORMANCE.md) carries external forces into worker physics, solves bodies in the order the world needs them and schedules sunlight by the number of collectors. On the 4× Archipelago reconstruction, workers finished the spring solve for 80% of cell updates, up from 59%. The viewer advanced from 117 to 123 ticks/s. The simulation alone reached 152 ticks/s. The target remains 240. Keep timing the viewer and the solver separately.
+
 ## Keep private simulations from slowing down the live world
 
 [Checkpoint 492](docs/HEADLESS-CHROME.md) ties a private Chrome instance to the life of its simulation runner on macOS and Linux. After closing abandoned test browsers, the same visible Archipelago replay went from 67 to 101 ticks/s on this machine. Check for competing work before tuning the biology. The remaining cost includes the movement and metabolism of 2,618 cells in this 189-organism save.

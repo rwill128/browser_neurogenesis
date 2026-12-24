@@ -238,7 +238,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       if (heading === undefined) {
         heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
         if (g.motionGain) {
-          measureSelfMotion(body, velocity);
+          if (!cells?.translation?.(body.massPoints, velocity)) measureSelfMotion(body, velocity);
           // World units per tick. Fade smoothly through a standstill.
           const scale = g.motionGain / Math.sqrt(.05 ** 2 + velocity[0] ** 2 + velocity[1] ** 2);
           biasX = velocity[0] * scale;

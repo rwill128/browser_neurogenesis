@@ -94,6 +94,30 @@ test('unsupported worlds and failed submissions keep sunlight available without 
   assert.equal(prepareCanopy(f,settings,pool.sun,512).launch,undefined);
 });
 
+test('leaves and light-harvesting links can justify a worker even on a few bodies', () => {
+  const { sun } = drift({ postMessage:sampleSun }, 4), fluid = {};
+  const serial = createCanopy(settings.WORLD_WIDTH, settings.WORLD_HEIGHT, true);
+  const leaf = {}, strip = { p1:{ pos:{ x:15, y:11 }, radius:2 }, p2:{ pos:{ x:30, y:14 }, radius:2 },
+    restLength:18, girth:1, armor:.6, barb:.4, photo:.7 };
+  // A cold start has no estimate. Once shared, a canopy stays shared
+  // through small declines, then returns to serial when claims vanish.
+  for (const [n,active] of [[4,false],[3,true],[4,true],[1,true],[1,false]]) {
+    const canopy = prepareCanopy(fluid,settings,sun,1);
+    assert.equal(!!canopy.pool,active);
+    serial.reset();
+    for (const c of [canopy,serial]) {
+      c.add(leaf,20,12,3);
+      addStripLight(c, { springs:n>1 ? [strip] : [] });
+      for(let i=2;i<n;i++) c.add({},20+i,12,4);
+    }
+    canopy.launch?.();
+    assert.equal(canopy.solar.collect(leaf),serial.solar.collect(leaf));
+    assert.equal(canopy.solar.collect(strip),serial.solar.collect(strip));
+    assert.equal(canopy.transmission(20,12,leaf),serial.transmission(20,12,leaf));
+  }
+  assert.equal(sun.stats.batches,3);
+});
+
 test('the Tidelands energy ledger and checkpoint survive alternating completed and late solar batches', async t => {
   const serial = await createBasin({rules:187, seed:1321, habitat:'tidelands', scale:1, controller:'adaptive',gpu:false});
   t.after(()=>serial.dispose());

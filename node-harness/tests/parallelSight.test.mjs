@@ -5,6 +5,7 @@ import { SoftBody } from '../../sim-server/public/full-sim/js/classes/SoftBody.j
 import { EyeTargetType, NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { sightPosition } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { SIGHT_COUNT, searchSight } from '../../sim-server/public/full-sim/js/engine/sightBatch.mjs';
+import { stepWorld } from '../../sim-server/public/full-sim/js/engine/stepWorld.mjs';
 import { sightPool } from '../../sim-server/public/observatory/parallelSight.mjs';
 
 const settings = {
@@ -127,6 +128,47 @@ test('an incomplete job never blocks collection or supplies another tick', t => 
   assert.equal(pool.collect(), undefined);
   assert.equal(pool.stats.missed, 1);
   assert.equal(pool.stats.predicted, 2);
+});
+
+test('the contact grid shares only this tick’s food poses, including dead slots and aliased edge columns', t => {
+  const { jobs, population, particles, pool, grid, field, body } = fixture(t);
+  for (const b of population) b.__newbornStabilityApplied = true;
+  // Body points occupy xy first. The skipped dead particle must still
+  // advance the cursor, even when its neighbours share the same bucket.
+  particles.push({ ...food(101,100), life:0 }, food(99,103), food(-1,48));
+  let x=115, reads=0;
+  particles[0].pos = { get x() { reads++; return x; }, y:100 };
+  const stop = Error('grid built');
+  field.step = () => { throw stop; };
+  const state = { fluidField:field, softBodyPopulation:population, particles,
+    spatialGrid:grid, drift:{ sight:pool } };
+  function build() {
+    reads=0;
+    assert.throws(() => stepWorld(state, 1/60, {
+      config:settings, useContactBounds:true, allowReproduction:false, applyEmitters:false,
+      maintainParticleFloor:false, applySelectedPointPush:false,
+    }), err=>err===stop);
+    assert.equal(reads,1);
+    assert.equal(grid.flat().some(e=>e.particleRef===particles[1]),false);
+    assert.equal(grid[19][0].particleRef,particles[3]);
+    assert.equal(grid[19][0].x,-1);
+  }
+  build();
+  assert.equal(jobs.length,2);
+  assert.deepEqual(grid[44].slice(grid.pointCounts[44]).map(e=>e.x),[115,99]);
+  // No worker has finished. The missed launch must read the new pose.
+  x=126;
+  build();
+  assert.equal(jobs.length,2);
+  assert.equal(grid[45][0].x,126);
+  while (jobs.length) searchSight(jobs.pop());
+  // A tissue-only launch reuses xy without writing the food section.
+  body.massPoints[0].eyeTargetType = EyeTargetType.FOREIGN_BODY_POINT;
+  x=149;
+  build();
+  assert.equal(jobs.length,1);
+  assert.equal(grid[45].length,0);
+  assert.equal(grid[46][0].x,149);
 });
 
 test('Tidelands checkpoints match with alternating worker completion and fallback', async t => {

@@ -36,6 +36,26 @@ test('mouth tissue costs energy by resting length and displaces pigment on a sha
   close(stripAperture(s),0);
 });
 
+test('link maintenance follows growth, amber resistance and detachments on each turn',()=>{
+  const body=rod({mouth:.6}), edge=body.springs[0], dt=1/60;
+  const base=linkUpkeep(edge,dt);
+  let paid=0;
+  function check(cost) {
+    close(maintainLinks(body,null,config,dt).cost,cost);
+    paid+=cost;
+    for (const p of body.massPoints) close(p.localReserve,10-paid/2);
+  }
+  check(base);
+  body.chemistry={Amber:.8};
+  edge.restLength=15;
+  check(1.5*base + dt*(15/6)*.25*.8**2*.6);
+  edge.p2.detached=true;
+  check(0);
+  edge.p2.detached=false;
+  edge.detached=true;
+  check(0);
+});
+
 test('girth determines both physical clearance and tensile stiffness, flex yields under load',()=>{
   function measure(genes) {
     const s=rod(genes).springs[0];

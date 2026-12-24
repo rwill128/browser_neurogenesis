@@ -31,9 +31,10 @@ const parameters = [
 // starting and final common stock and joint work.
 // Point: radius, inverse mass, current/previous pose, degree, mass, movement,
 // type, drive magnitude, angle, capacity, effort, jet cutoff and exhaust x/y,
-// followed by the recoil actually applied to the body and foot power.
+// followed by the recoil actually applied to the body, foot power and
+// the net external force carried into this turn.
 // Each flexing hinge also gets a sign, effort and two pivot balances.
-const HEADER = 16, POINT = 20, EDGE = 10, BEND = 11, WAKE = 5;
+const HEADER = 16, POINT = 22, EDGE = 10, BEND = 11, WAKE = 5;
 const shared = n => new Float64Array(new SharedArrayBuffer(8 * n));
 const motor = p => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
 // The opening pass handles EARLY bodies. The second job consumes PENDING
@@ -138,6 +139,10 @@ export class MeshBatch {
       }
       if (clean && (p.pos.x !== d[j+2] || p.pos.y !== d[j+3] || p.prevPos.x !== d[j+4] ||
           p.prevPos.y !== d[j+5] || p.linkCount * 256 + p.rigidLinkCount !== d[j+6])) clean = false;
+      // Neighbor forces can survive the end of the previous turn. Even
+      // when the pose stayed resident, the worker needs the new load.
+      d[j+20] = p.force.x;
+      d[j+21] = p.force.y;
     }
     d[start+10] = +clean;
     d[start+2] = -1;
@@ -286,11 +291,14 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
     const p = points[i];
     if (p.pos.x !== v[k] || p.pos.y !== v[k+1] || p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] ||
         p.mass !== v[k+8] || p.movementType !== v[k+10] || p.radius !== d[j] || p.invMass !== d[j+1] ||
-        p.linkCount * 256 + p.rigidLinkCount !== d[j+6] || p.force.x !== 0 || p.force.y !== 0 ||
+        p.linkCount * 256 + p.rigidLinkCount !== d[j+6] || p.force.x !== d[j+20] || p.force.y !== d[j+21] ||
         p.planted !== undefined || (p.isGrabbing && p.isFixed) || p.detached || (p.nodeType ?? -1) !== d[j+9]) return false;
     if (p.nodeType === N.FOOT &&
         (p.footActuation.magnitude !== d[j+10] || p.footActuation.angle !== d[j+11])) return false;
-    if (foot(p) !== d[j+19] || (d[j+19] && motor(p))) return false;
+    // The worker uses one power value per point. Only a potential
+    // landing with a distinct grip supply needs a separate local solve.
+    if (fluid.land && (foot(p) !== d[j+19] ||
+        (d[j+19] && motor(p) && d[j+12] !== d[j+19]))) return false;
     if (hasMotor && motor(p)) {
       const jet = p.nodeType === N.JET;
       if (p.fouling > 0 || motorCapacity(body,p) !== d[j+12] ||
@@ -459,7 +467,9 @@ export function sampleMeshes(field, job, stride, bodyStride) {
       p.force.x+=v[k+13]; p.force.y+=v[k+14];
     }
   };
-  for (row=job.from; row<job.to; row+=bodyStride) {
+  // Publish the next body due to move first. The world consumes each
+  // range in descending order and never waits on a late prediction.
+  for (row=job.to-bodyStride; row>=job.from; row-=bodyStride) {
     const slot=row/bodyStride, start=offsets[slot];
     if (start < 0 || mesh.status[slot] !== (job.motion ? PENDING : EARLY)) continue;
     first=b[row];
@@ -479,7 +489,8 @@ export function sampleMeshes(field, job, stride, bodyStride) {
         p.pos.x=v[k]; p.pos.y=v[k+1];
         p.prevPos.x=v[k+6]; p.prevPos.y=v[k+7];
       }
-      p.force.x=p.force.y=0;
+      p.force.x=d[j+20];
+      p.force.y=d[j+21];
       p.isGrabbing = d[j+19] > 0;
       if (p.isGrabbing) p.localPower=d[j+19];
       if (p.nodeType === N.FOOT) {

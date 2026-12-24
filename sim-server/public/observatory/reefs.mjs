@@ -56,10 +56,13 @@ function makeIndex(width, height, periodic) {
   }
   function query(x0, y0, x1, y1, radius) {
     const margin = range + radius;
-    if (periodic) {
-      const n = binRuns(runs, Math.min(x0, x1) - margin, Math.min(y0, y1) - margin,
-        Math.max(x0, x1) + margin, Math.max(y0, y1) + margin, width, height, side);
-      const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+    const left = Math.min(x0,x1)-margin, right = Math.max(x0,x1)+margin;
+    const top = Math.min(y0,y1)-margin, bottom = Math.max(y0,y1)+margin;
+    // Only a sweep that reaches the seam needs split rows. Keep the
+    // nearest-image test even inside, since a rock can be mid-crossing.
+    const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+    if (periodic && (left < 0 || right >= width || top < 0 || bottom >= height)) {
+      const n = binRuns(runs, left, top, right, bottom, width, height, side);
       result.length = 0;
       for (let j = 0; j < n; j += 2)
         for (let i = runs[j]; i <= runs[j + 1]; i++) {
@@ -68,15 +71,13 @@ function makeIndex(width, height, periodic) {
         }
       return result;
     }
-    const l = col(Math.min(x0, x1) - margin),
-      h = col(Math.max(x0, x1) + margin);
-    const t = row(Math.min(y0, y1) - margin),
-      b = row(Math.max(y0, y1) + margin);
+    const l = col(left), h = col(right);
+    const t = row(top), b = row(bottom);
     result.length = 0;
     for (let j = t; j <= b; j++)
       for (let i = l; i <= h; i++) {
         const bucket = buckets[i + j * cols];
-        if (bucket) for (const r of bucket) result.push(r);
+        if (bucket) for (const r of bucket) result.push(periodic ? localRock(r,x,y,width,height) : r);
       }
     return result;
   }
@@ -330,10 +331,8 @@ function canFinishTurn(points, mask, firstRock, pending) {
 function resolveBody(body, mask, dt, rules) {
   const points = body.massPoints;
   let mass = 0, vx = 0, vy = 0;
-  for (const p of points) mass += p.mass;
   let support, previous, dxTotal = 0, dyTotal = 0, budget = 0;
   body.reefContacts = body.reefGrips = 0;
-  if (mass <= 0) return;
   for (const p of points) {
     const prior = p.reefContact;
     prepare(p);
@@ -352,9 +351,11 @@ function resolveBody(body, mask, dt, rules) {
           previous.clear();
         }
         for (const q of points) {
+          mass += q.mass;
           vx += q.mass * (q.pos.x - q.prevPos.x);
           vy += q.mass * (q.pos.y - q.prevPos.y);
         }
+        if (mass <= 0) return;
         vx /= mass * dt;
         vy /= mass * dt;
       } else if (support !== actual(r)) support = null;

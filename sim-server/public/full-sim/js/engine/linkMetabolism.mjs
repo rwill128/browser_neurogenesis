@@ -2,22 +2,23 @@ import { feedingActivity } from '../classes/dyeChemistry.mjs';
 import { incidentLight } from '../classes/organSenses.mjs';
 import { harvestLight } from './deepPassage.mjs';
 import { creditLocal, spendLocal } from './localEnergy.mjs';
-import { linkRadius, linkUpkeep } from './linkTissue.mjs';
+import { linkRadius, livingLinkUpkeep, mouthRate } from './linkTissue.mjs';
 
 // Costs and gains returned here are both in energy per step. As with
 // ordinary cells the caller settles creatureEnergy exactly once.
 export function maintainLinks(body, fluid, config, dt, dye, dyeScale, trial) {
   let cost = 0, gain = 0;
-  const sky = fluid?.canopy?.solar;
-  for (const edge of body.springs) {
-    const { p1, p2, girth, barb, photo } = edge;
-    if (girth === undefined || edge.detached || p1.detached || p2.detached) continue;
-    // Amber resistance is paid per length of active mouth tissue.
-    const upkeep = linkUpkeep(edge,dt,body.chemistry?.Amber);
+  const sky = body.lightField && fluid?.IX && fluid.canopy?.solar;
+  const rate = mouthRate(body.chemistry?.Amber ?? 0);
+  const edges = body.springs;
+  for (let i=0; i<edges.length; ++i) {
+    const edge = edges[i], { p1, p2 } = edge;
+    if (edge.girth === undefined || edge.detached || p1.detached || p2.detached) continue;
+    const upkeep = livingLinkUpkeep(edge,dt,rate);
     cost += upkeep;
     spendLocal(body,p1,.5*upkeep);
     spendLocal(body,p2,.5*upkeep);
-    if (barb > 0 && edge.venom > 0) {
+    if (edge.barb > 0 && edge.venom > 0) {
       const stock = (edge.venomStock ?? 0) * Math.max(0,1-.025*dt);
       const supply = .5 * (feedingActivity(p1)+feedingActivity(p2));
       const refill = Math.min(Math.max(0,edge.venom-stock), .25*dt*edge.venom*supply);
@@ -27,7 +28,7 @@ export function maintainLinks(body, fluid, config, dt, dye, dyeScale, trial) {
       edge.venomStock = Math.min(edge.venom,stock+(price>0 ? paid/price : 0));
       cost += paid;
     }
-    if (!(photo > 0 && sky && body.lightField && fluid.IX)) continue;
+    if (!(edge.photo > 0 && sky)) continue;
     // New links have no claim until the next canopy snapshot.
     const capture = sky.collect(edge);
     if (!(capture > 0)) continue;

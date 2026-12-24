@@ -125,6 +125,7 @@ async function finish(world, samples) {
   }
   const { tick, living, ecosystem, sinceLaunch } = await world.census();
   const n = samples.length;
+  const meanMs = samples.reduce((s, v) => s + v, 0) / n;
   samples.sort((a, b) => a - b);
   return {
     tick,
@@ -133,7 +134,8 @@ async function finish(world, samples) {
     sinceLaunch,
     bytes,
     sha256: hash.digest('hex'),
-    meanMs: samples.reduce((s, v) => s + v, 0) / n,
+    meanMs,
+    ticksPerSecond: 1000 / meanMs,
     medianMs: (samples[(n - 1) >> 1] + samples[n >> 1]) / 2,
     p95Ms: samples[Math.ceil(0.95 * n) - 1],
   };

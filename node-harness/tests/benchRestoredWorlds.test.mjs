@@ -65,6 +65,7 @@ test('paired restores swap order, omit warmup, keep odd ticks and hash the same 
   assert.deepEqual(r.baseline, r.candidate);
   assert.equal(r.baseline.tick, 108);
   assert.equal(r.baseline.meanMs, 6);
+  assert.equal(r.baseline.ticksPerSecond, 1000 / 6);
   assert.equal(r.baseline.medianMs, 6);
   assert.equal(r.baseline.p95Ms, 8);
   assert.ok(!('workers' in r) && !('drift' in r.baseline));

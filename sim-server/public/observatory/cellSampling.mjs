@@ -135,6 +135,21 @@ class CellSamples {
     frame.inverseInertia = b[k+9];
     frame.turn = b[k+10];
   }
+  // A held rhythm uses translation alone. The water pass already measured
+  // it with the same mass weighting. New cells and pins have different
+  // sensory semantics, and an intervening impulse can edit prevPos.
+  translation(points, out) {
+    if (!this.settings) return false;
+    const rows = this.values;
+    for (let i = 0, j = this.start; i < points.length; i++, j += WATER) {
+      const p = points[i];
+      if (p.ageTicks === 0 || p.isFixed || !(p.mass > 0) || p.mass !== rows[j+8] ||
+          p.prevPos.x !== rows[j+6] || p.prevPos.y !== rows[j+7]) return false;
+    }
+    out[0] = this.meta[this.offset+6];
+    out[1] = this.meta[this.offset+7];
+    return true;
+  }
   apply(i, p, fluid, x, y, index) {
     const j = this.start + i * WATER, v = this.values;
     p.prevPos.x = v[j+11];

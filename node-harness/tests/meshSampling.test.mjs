@@ -10,6 +10,7 @@ import { Spring } from '../../sim-server/public/full-sim/js/classes/Spring.js';
 import { FluidField } from '../../sim-server/public/full-sim/js/classes/FluidField.js';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { motorFlow } from '../../sim-server/public/full-sim/js/classes/motorFlow.mjs';
+import { measureSelfMotion } from '../../sim-server/public/full-sim/js/classes/selfMotion.mjs';
 import { cellPool, sampleCells } from '../../sim-server/public/observatory/cellSampling.mjs';
 
 const dt = 1/60;
@@ -91,6 +92,59 @@ test('a resident mesh retains its plan and pose, but resamples water and accepts
   compareTurn(env,[pair]);
   assert.equal(stats.meshReused,4);
   assert.equal(stats.meshResumed,2);
+});
+
+test('rhythms can read worker translation until an impulse, pin or new cell changes the sample', t => {
+  const env = setup(t), body = mesh(2), points = body.massPoints;
+  points[1].mass = 1.7;
+  const cells = env.predict([body]).at(0,points);
+  const velocity = [], reference = [];
+  measureSelfMotion(body,reference);
+  assert.ok(cells.translation(points,velocity));
+  assert.deepEqual(velocity,reference.slice(0,2));
+  points[1].ageTicks = 0;
+  assert.equal(cells.translation(points,velocity),false);
+  points[1].ageTicks = 1;
+  points[1].isGrabbing = true;
+  assert.ok(points[1].isFixed);
+  assert.equal(cells.translation(points,velocity),false);
+  points[1].isGrabbing = false;
+  points[1].prevPos.x += .001;
+  assert.equal(cells.translation(points,velocity),false);
+});
+
+test('carry changing external forces into resident meshes and reject loads added after dispatch', t => {
+  const env = setup(t), pair = [mesh(2),mesh(2)];
+  for (const sign of [1,-1,0]) {
+    for (const b of pair) {
+      b.massPoints[0].force.x = 30 * sign;
+      b.massPoints[1].force.y = -12 * sign;
+    }
+    compareTurn(env,[pair]);
+  }
+  assert.equal(env.pool.stats.meshResumed,2);
+  compareTurn(env,[pair],env.pool,b => { b.massPoints[2].force.y += 40; });
+  compareTurn(env,[pair]);
+});
+
+test('a swimming gripper can use worker physics in open water and retains the land guard', t => {
+  const env = setup(t), pair = [mesh(2),mesh(2)];
+  config.DYE_ECOLOGY_ENABLED = false;
+  for (const b of pair) {
+    b.numSwimmerNodes = 1;
+    b.motorImpulseMagnitudeCap = 2;
+    Object.assign(b.massPoints[0],{nodeType:N.SWIMMER,canBeGrabber:true,isGrabbing:true,
+      reefGripOnly:true,swimmerActuation:{magnitude:.6,angle:-.5},localPower:.7});
+  }
+  compareTurn(env,[pair]);
+  // Aging changes thrust, but the gripping pad still uses full local power.
+  for (const b of pair) b.massPoints[0].senescenceScale = .5;
+  compareTurn(env,[pair],env.pool,() => {});
+  env.field.land = null;
+  const open = cellPool(env.field,[env.worker],{stats:{workers:1}},1);
+  compareTurn(env,[pair],open);
+  compareTurn(env,[pair],open);
+  assert.equal(open.stats.meshResumed,1);
 });
 
 test('resident motors and muscle follow new commands, clear idle exhaust and reject a late turn', t => {

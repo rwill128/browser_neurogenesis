@@ -26,8 +26,12 @@ export function solarPool(workers, pool, minimum = 512) {
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   // A late worker may still be reading the shared shadow bins. Use a
   // separate serial canopy rather than clearing any of those bins.
-  function available(population) {
-    return population >= minimum && pool.stats.workers && !Atomics.load(remaining, 0);
+  let busyCanopy = false;
+  function available(population, collectors = 0) {
+    // Avoid repeatedly allocating two different sets of shadow bins
+    // as folding strips cross the dispatch threshold in both directions.
+    busyCanopy = collectors >= (busyCanopy ? minimum / 2 : minimum);
+    return (population >= minimum || busyCanopy) && pool.stats.workers && !Atomics.load(remaining, 0);
   }
 
   function reserve(width, height, sources) {

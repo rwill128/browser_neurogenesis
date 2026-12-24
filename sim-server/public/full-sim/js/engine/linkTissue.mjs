@@ -17,10 +17,17 @@ export function axialScale(edge) {
 // Only construction and venom refill are one-off purchases. Ongoing
 // maintenance is billed by resting length, even when an arm folds.
 export function linkUpkeep(edge, dt = 1, amber = 0) {
+  if (edge.girth === undefined || edge.detached || edge.p1.detached || edge.p2.detached) return 0;
+  return livingLinkUpkeep(edge,dt,mouthRate(amber));
+}
+
+// All active links share the body's current amber resistance. A growing
+// joint still pays for its actual rest length at the start of the step.
+export const mouthRate = amber => .08 + .25*amber**2;
+export function livingLinkUpkeep(edge, dt, rate) {
   const { girth, conductivity, armor, barb, photo, mouth = 0 } = edge;
-  if (girth === undefined || edge.detached || edge.p1.detached || edge.p2.detached) return 0;
   return dt * (edge.restLength / 6) * (.025*girth*girth + .045*conductivity**2 +
-    .05*armor + .06*barb + .08*photo + (.08 + .25*amber**2)*mouth);
+    .05*armor + .06*barb + .08*photo + rate*mouth);
 }
 
 // Treat the illuminated strip as a collector at the center of the

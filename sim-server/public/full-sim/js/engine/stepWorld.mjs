@@ -535,21 +535,21 @@ const gridScratch = new WeakMap();
 // Keep exact coordinates next to the grid references. A candidate search
 // can reject distant points without visiting each animal's mesh. The
 // references still supply live state such as energy and mortality.
-function includeContactPoint(bounds, k, entry, first = false) {
-  const point = entry.pointRef;
-  const x = entry.x = point.pos.x, y = entry.y = point.pos.y;
-  entry.radius = point.radius;
+function includeContactPoint(bounds, k, entry, x, y, radius, first = false) {
+  entry.x = x;
+  entry.y = y;
+  entry.radius = radius;
   if (first) {
     bounds[k] = bounds[k + 1] = x;
     bounds[k + 2] = bounds[k + 3] = y;
-    bounds[k + 4] = entry.radius;
+    bounds[k + 4] = radius;
     return;
   }
   if (x < bounds[k]) bounds[k] = x;
   if (x > bounds[k + 1]) bounds[k + 1] = x;
   if (y < bounds[k + 2]) bounds[k + 2] = y;
   if (y > bounds[k + 3]) bounds[k + 3] = y;
-  if (entry.radius > bounds[k + 4]) bounds[k + 4] = entry.radius;
+  if (radius > bounds[k + 4]) bounds[k + 4] = radius;
 }
 
 // A bucket retains its original members for an entire creature pass. After
@@ -562,11 +562,10 @@ function expandContactBounds(scratch, slot, body, meals) {
   const impacts = scratch.impacts;
   let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity, kept = 0;
   for (let i = starts[slot], end = starts[slot + 1]; i < end; i++) {
-    const entry = points[i];
+    const entry = points[i], p = entry.pointRef;
     // The index stays in the original bucket through this pass. A large
     // cell or a fast crossing can reach beyond the neighboring bucket.
     if (contactFactor || impacts) {
-      const p = entry.pointRef;
       // The true start and integrated endpoint are both available here.
       // Ordinary food has already resolved. Preserve the resulting contact
       // flag and add any seed intake before the next sensory observation.
@@ -594,7 +593,7 @@ function expandContactBounds(scratch, slot, body, meals) {
         }
       }
     }
-    if (bounds) includeContactPoint(bounds, cells[i], entry);
+    if (bounds) includeContactPoint(bounds, cells[i], entry, p.pos.x, p.pos.y, p.radius);
   }
   if (impacts && !body.isUnstable) {
     // Development appends cells after integration. A new cell has no incoming
@@ -614,7 +613,7 @@ function expandContactBounds(scratch, slot, body, meals) {
   contactGrid.contactExtent = extent;
 }
 
-function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null, indexReceiver = null, canopy = null) {
+function updateSpatialGrid(state, config, constants, beforeIntegration = false, trackContacts = false, centers = null, indexReceiver = null, canopy = null, sight = null) {
   const { spatialGrid, softBodyPopulation, particles } = state;
   const gridCellSize = constants.GRID_CELL_SIZE ?? config.GRID_CELL_SIZE;
   if (!spatialGrid) return;
@@ -666,23 +665,27 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     }
     if (body.isUnstable) continue;
     if (canopy && config.EVOLUTION_RULES >= LINK_RULES) addStripLight(canopy,body);
-    for (let i = 0; i < body.massPoints.length; i++) {
-      const point = body.massPoints[i];
-      const x = point.pos.x, y = point.pos.y;
+    const massPoints = body.massPoints;
+    for (let i = 0; i < massPoints.length; i++) {
+      const point = massPoints[i];
+      const x = point.pos.x, y = point.pos.y, radius = point.radius;
       // The canopy wraps its own projection. Feed the unwrapped pose
       // before any grid bounds check, in the same body and cell order.
       if (canopy && point.nodeType === NodeType.PHOTOSYNTHETIC && !point.detached)
-        canopy.add(point, x, y, point.radius);
-      if (periodic && (x < 0 || x >= width || y < 0 || y >= height))
+        canopy.add(point, x, y, radius);
+      let gx = x, gy = y;
+      if (periodic && (x < 0 || x >= width || y < 0 || y >= height)) {
         seamDepth = Math.max(seamDepth, -x, x - width, -y, y - height);
-      const gx = Math.floor((periodic ? wrap(x,width) : x) / gridCellSize);
-      const gy = Math.floor((periodic ? wrap(y,height) : y) / gridCellSize);
-      const index = gx + gy * cols;
+        gx = wrap(x, width);
+        gy = wrap(y, height);
+      }
+      const index = Math.floor(gx / gridCellSize) + Math.floor(gy / gridCellSize) * cols;
       if (index >= 0 && index < spatialGrid.length) {
         const bucket = spatialGrid[index];
         const slot = split[index]++;
         const entry = points[nPoints] ??= {
           type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0,
+          extension0: undefined, bend0: undefined,
         };
         entry.pointRef = point;
         entry.bodyRef = body;
@@ -694,16 +697,16 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
           entry.bend0 = point.fangBend ?? 0;
         }
         if (factor || impacts) {
-          maxRadius = Math.max(maxRadius, point.radius);
+          maxRadius = Math.max(maxRadius, radius);
           if (!bounds) {
-            entry.x = point.pos.x;
-            entry.y = point.pos.y;
+            entry.x = x;
+            entry.y = y;
           }
         }
         if (bounds) {
           const k = index * 5;
           scratch.cells[nPoints] = k;
-          includeContactPoint(bounds, k, entry, slot === 0);
+          includeContactPoint(bounds, k, entry, x, y, radius, slot === 0);
         }
         nPoints++;
         bucket[slot] = entry;
@@ -719,19 +722,31 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   used.set(split);
   // Food may be eaten but is stationary during the creature pass. The
   // eye search checks its own span for possible aliased edge columns.
-  for (const particle of particles) {
-    if (particle.life <= 0) continue;
-    const gx = Math.floor(particle.pos.x / gridCellSize);
-    const gy = Math.floor(particle.pos.y / gridCellSize);
-    const index = gx + gy * cols;
+  // Use the contiguous sight inputs only if this very launch filled
+  // the food range. Unlike cell poses, these need no other live reads.
+  const xy = sight?.xy;
+  let offset = xy ? sight.n * 2 : 0;
+  for (let i = 0; i < particles.length; i++) {
+    const particle = particles[i];
+    let x, y;
+    if (xy) {
+      // Sight marks dead food with NaN in x, which fails the index check.
+      x = xy[offset++];
+      y = xy[offset++];
+    } else {
+      if (particle.life <= 0) continue;
+      x = particle.pos.x;
+      y = particle.pos.y;
+    }
+    const index = Math.floor(x / gridCellSize) + Math.floor(y / gridCellSize) * cols;
     if (index >= 0 && index < spatialGrid.length) {
       const bucket = spatialGrid[index];
       const slot = used[index]++;
       const entry = food[nFood++] ??= { type: 'particle', particleRef: null, x: 0, y: 0 };
       entry.particleRef = particle;
       if (bounds) {
-        entry.x = particle.pos.x;
-        entry.y = particle.pos.y;
+        entry.x = x;
+        entry.y = y;
       }
       bucket[slot] = entry;
     }
@@ -1395,7 +1410,7 @@ export function stepWorld(state, dt, options = {}) {
   const sharedSight = runtimeConfig.EVOLUTION_RULES >= SHARED_SIGHT_RULES && runtimeConfig.SENSORY_CONTROL;
   cellPool?.launch(population, dt, runtimeConfig, !!(trackContacts && sharedSight && organismDraws));
   const sightPool = sharedSight && state.drift?.sight;
-  if (sightPool) sightPool.launch(population, state.particles, runtimeConfig, state.simulationStep);
+  const sightInputs = sightPool && sightPool.launch(population, state.particles, runtimeConfig, state.simulationStep);
   const shareCenters = trackContacts && state.spatialGrid && allowReproduction &&
     (options.useReproductionIndex ?? population.length >= 128) &&
     population.length < runtimeConfig.CREATURE_POPULATION_CEILING && dispersal?.hasReadySeed?.(dt);
@@ -1404,7 +1419,7 @@ export function stepWorld(state, dt, options = {}) {
   // Index receptive tissue while the same body is in the grid pass.
   const indexReceiver = allowReproduction && state.spatialGrid ? dispersal?.prepareReceivers?.() : null;
   const canopy = state.spatialGrid ? prepareCanopy(state.fluidField, runtimeConfig, state.drift?.sun, population.length) : null;
-  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex, indexReceiver, canopy);
+  const contacts = updateSpatialGrid(state, runtimeConfig, constants, true, trackContacts, reproductionIndex, indexReceiver, canopy, sightInputs);
   if (!state.spatialGrid) updateCanopy(state.fluidField, population, runtimeConfig);
   stepTiming.spatialGridMs += (now() - t0);
 

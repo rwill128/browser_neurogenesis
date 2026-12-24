@@ -23,14 +23,24 @@ for(const id of ids){
 }
 const host=await startChrome(settings,{
   async intervene(w,{ids,steps,special}){
+    const round=v=>Math.round(v*10);
     if(!w.framesReady){
       const {enableParallelFlow}=await import('./observatory/parallelFlow.mjs');
       const {enableParallelDrift}=await import('./observatory/parallelDrift.mjs');
+      const {projectFang}=await import('./full-sim/js/engine/fangPass.mjs');
+      const {tissueActivity}=await import('./full-sim/js/classes/dyeChemistry.mjs');
+      const {default:config}=await import('./full-sim/js/config.js');
       if(!await enableParallelFlow(w)||!await enableParallelDrift(w,2))throw Error('Workers unavailable');
+      // Geometry at the end of the tick, for inspecting the next pose.
+      // Actual strikes and withdrawals are counted by the event recorder.
+      w.tipFrames=b=>b.massPoints.flatMap((p,i)=>{
+        if(p.nodeType!==0||p.thorn||p.detached||!tissueActivity(p))return [];
+        const tip=projectFang(b,p,config);
+        return tip?[[i,round(tip.ux*tip.length),round(tip.uy*tip.length),round(tip.tip)]]:[];
+      });
       w.framesReady=true;
     }
     const ticks=new Set(special),frames=[],grips=[];
-    const round=v=>Math.round(v*10);
     for(let i=0;i<steps;i++){
       w.step();
       await w.fluid.settled();
@@ -47,6 +57,7 @@ const host=await startChrome(settings,{
         frames.push({id,t:w.tick,x,y,z:f.depthField[f.IX(Math.floor(x/f.scaleX),Math.floor(y/f.scaleY))],
           prey:b.energyGainedFromPredation,food:b.energyGainedFromEating,
           light:b.energyGainedFromPhotosynthesis,energy:b.creatureEnergy,
+          tips:w.tipFrames(b),
           cells:b.massPoints.map(p=>[round(p.pos.x-x),round(p.pos.y-y),round(p.radius),
             p.nodeType===0&&p.thorn?11:p.nodeType]),
           links:b.springs.map(s=>[b.massPoints.indexOf(s.p1),b.massPoints.indexOf(s.p2)])});

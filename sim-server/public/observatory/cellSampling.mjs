@@ -1,5 +1,6 @@
+import { lightFrame } from './bodyOwners.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
-import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, metabolicRates } from './meshSampling.mjs';
+import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, settleTurn, metabolicRates } from './meshSampling.mjs';
 import { BodyMotion, PARALLEL_WATER_RULES, publishContact, rigidShare, TOTALS,
   WaterContact, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
 
@@ -20,9 +21,10 @@ function terrain(field, v, j) {
   v[j+5] = groundAt(field, x, y);
 }
 
-function sampleWater(field, { values: v, meta: b, mesh, from, to, Vx, Vy, settings }) {
+function sampleWater(field, { values: v, meta: b, mesh, from, to, Vx, Vy, settings, order }) {
   const frame = new BodyMotion(), contact = new WaterContact();
-  for (let k = from; k < to; k += BODY) {
+  for (let row = from; row < to; row += BODY) {
+    const k = order ? order[row / BODY] * BODY : row;
     const first = b[k], end = b[k+BODY];
     if (mesh) restoreWater(mesh,k/BODY,v,first,end,WATER);
     frame.reset();
@@ -73,6 +75,8 @@ export function sampleCells(field, job) {
     if (current?.mesh?.generation !== job.generation || current.mesh.step !== job.step)
       throw Error('Out of order motion command');
     current.motion = true;
+    current.owners = job.owners;
+    if (current.owners) current.owners.data = current.mesh.data;
     sampleMeshes(field,current,WATER,BODY);
     Atomics.sub(current.remaining,0,1);
     return;
@@ -209,7 +213,27 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
   const batch = new CellSamples();
   const mesh = new MeshBatch();
   batch.owners = mesh.owners;
+  batch.settle = (slot,plan,field,dt,cells) => settleTurn(batch,slot,plan,field,dt,cells);
+  // A force field needs a living target. A successful birth
+  // edits shared maps, so first close every remaining bill against the
+  // opening field. Use a separate cursor to keep the attacker's samples.
+  const target = Object.create(batch);
+  batch.beforeContact = body => {
+    const plan = mesh.plans.get(body);
+    if (plan?.due && batch.prepared[plan.slot] === plan)
+      settleTurn(batch,plan.slot,plan,batch.fluid,batch.settings.dt,target.at(plan.slot,body.massPoints));
+  };
+  batch.beforeBirth = () => {
+    if (batch.flushed) return;
+    batch.flushed = true;
+    for (let i=batch.prepared.length-1; i>=0; --i) {
+      const plan = batch.prepared[i];
+      if (plan?.due)
+        settleTurn(batch,i,plan,batch.fluid,batch.settings.dt,target.at(i,plan.points));
+    }
+  };
   const jobs = [];
+  const lanes = new BodyLanes(workers.length);
   batch.prepareMotion = (population, field, dt, draws, tick) => {
     if (!batch.mesh || !mesh.pending) return;
     const prepared = batch.prepared ??= [];
@@ -217,14 +241,25 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     prepared.fill(null);
     // Send the first animals due to move, then overlap their integration
     // with preparing the other lane. No barrier on the world thread.
+    // A body without collectors can work even when the world has too
+    // few leaves for the solar job or the sky has not arrived yet.
+    const light = mesh.own && (lightFrame(field) ?? { count:0, lightField:field.lightField });
+    if (light && stats.ownerBills === undefined) Object.assign(stats, {
+      ownerBills:0, ownerPoints:0, ownerSolved:0, ownerSolvedPoints:0, ownerMotors:0,
+      ownerLate:0, ownerRejected:0, ownerSeeds:0, ownerCarried:0,
+    });
+    batch.fluid = light ? field : null;
+    batch.flushed = false;
     for (let i=jobs.length-1; i>=0; i--) {
       const job=jobs[i];
-      if (!stageMotion(job,BODY,batch,prepared,population,field,dt,draws,tick)) continue;
+      const owners=light ? { light } : undefined;
+      if (!stageMotion(job,BODY,batch,prepared,population,field,dt,draws,tick,owners)) continue;
       if (!pool.stats.workers) continue;
+      if (owners?.seeds) stats.ownerSeeds += owners.seeds.length;
       Atomics.add(remaining,0,1);
       try {
         const { generation, step } = job.mesh;
-        workers[i].postMessage({cells:true, motion:true, lane:i, generation, step});
+        workers[i].postMessage({cells:true, motion:true, lane:i, generation, step, owners});
       } catch {
         pool.close();
       }
@@ -270,7 +305,10 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
       stats.coupled ??= 0;
       const predict = config.PARALLEL_MESH !== false && config.IS_WORLD_WRAPPING &&
         !config.FORCE_ALL_SPRINGS_RIGID && !config.PHOTOSYNTH_FORCE_RIGID_CONNECTED_SPRINGS;
-      if (predict) mesh.begin(population, config, stage);
+      const own = stage && config.PARALLEL_OWNERS !== false && config.EVOLUTION_RULES === 204 &&
+        fields?.nutrientField && fields.depthField === field.depthField &&
+        field.lightField?.buffer instanceof SharedArrayBuffer;
+      if (predict) mesh.begin(population, config, stage, !!own);
       meta = packWater(batch, population, predict && mesh, fields?.depthField === field.depthField && fields);
       if (predict) batch.mesh = mesh.job(stats);
       batch.Vx = field.Vx;
@@ -283,12 +321,14 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     const rows = settings ? population.length : n;
     const unit = settings ? BODY : TERRAIN;
     const count = Math.min(workers.length, rows);
+    const order = batch.mesh && mesh.own ? lanes.partition(population,count) : null;
     jobs.length = count;
     Atomics.store(remaining, 0, count);
     try {
       for (let i = 0; i < count; i++) {
-        const from = Math.floor(rows * i / count) * unit, to = Math.floor(rows * (i + 1) / count) * unit;
-        const job = { cells: true, lane:i, values, from, to, remaining };
+        const from = (order ? lanes.start[i] : Math.floor(rows * i / count)) * unit;
+        const to = (order ? lanes.start[i+1] : Math.floor(rows * (i+1) / count)) * unit;
+        const job = { cells: true, lane:i, values, from, to, remaining, order };
         if (settings) Object.assign(job, { meta, settings, Vx: field.Vx, Vy: field.Vy });
         if (batch.mesh) job.mesh = batch.mesh;
         jobs[i] = job;
@@ -316,4 +356,49 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     return batch;
   }
   return { launch, collect, stats };
+}
+
+// Numeric slots compact whenever a body dies. Preserve the identity of
+// each surviving worker assignment. New bodies go to the lightest lane,
+// measured in points, with no change to world or interaction order.
+class BodyLanes {
+  home = new WeakMap();
+  constructor(count) {
+    this.load = new Uint32Array(count);
+    this.start = new Uint32Array(count+1);
+    this.cursor = new Uint32Array(count);
+  }
+  partition(population,count) {
+    const { home, load, start, cursor } = this;
+    if (!(this.order?.length >= population.length)) {
+      const n=population.length+256;
+      this.order = new Int32Array(new SharedArrayBuffer(4*n));
+      this.assigned = new Int32Array(n);
+    }
+    const {order, assigned}=this;
+    load.fill(0);
+    start.fill(0);
+    for (let i=0; i<population.length; i++) {
+      const lane = home.get(population[i]);
+      if (lane < count) {
+        assigned[i] = lane;
+        load[lane] += population[i].massPoints.length;
+        start[lane+1]++;
+      } else assigned[i] = -1;
+    }
+    for (let i=0; i<population.length; i++) if (assigned[i] < 0) {
+      let lane=0;
+      for (let k=1;k<count;k++) if (load[k] < load[lane]) lane=k;
+      home.set(population[i],lane);
+      assigned[i]=lane;
+      load[lane] += population[i].massPoints.length;
+      start[lane+1]++;
+    }
+    for (let k=0; k<count; k++) {
+      cursor[k]=start[k];
+      start[k+1]+=start[k];
+    }
+    for (let i=0; i<population.length; i++) order[cursor[assigned[i]]++]=i;
+    return order;
+  }
 }

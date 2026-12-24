@@ -3,7 +3,7 @@ import { pairedTrial } from './pairedTrial.mjs';
 import { createBasin, DT, maxBrowserScale } from './world.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
 import { inspectView, packLiveView } from './viewPacket.mjs';
-import { enableParallelDrift } from './parallelDrift.mjs';
+import { bodyWorkerCount, enableParallelDrift } from './parallelDrift.mjs';
 import { enableParallelFlow } from './parallelFlow.mjs';
 
 // All mutations, including brushes, checkpoints and single steps, are
@@ -121,8 +121,7 @@ export function installSimulationWorker(port, recoveryOptions) {
         // or save. Reattach only after the complete incoming state is bound.
         if (parallel && world.fluid.solver && globalThis.crossOriginIsolated) {
           const flow = await enableParallelFlow(world);
-          const count = Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 4) - 2));
-          await enableParallelDrift(world, count);
+          await enableParallelDrift(world, bodyWorkerCount(world));
           world.fluid.waterWorker = flow;
         }
         playing = false;

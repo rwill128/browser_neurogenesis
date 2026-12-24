@@ -97,6 +97,12 @@ export function solarPool(workers, pool, minimum = 512, climate) {
       const i = locate(source);
       if (i !== undefined && input[3*i] === x && input[3*i+1] === y) return output[3*i+1];
     }
+    // An owner may use these read-only rows only after all collectors
+    // have made their claims and the local climate has been sampled.
+    function snapshot(clock) {
+      if (clock && clock === climate && tick === clock.tick && published())
+        return { input, output, count, tick };
+    }
     // The same pose determines canopy shading and the regional delay.
     // Reproduction can spend light before a leaf's turn, so multiply
     // these factors by the live resource value only at harvest.
@@ -129,7 +135,7 @@ export function solarPool(workers, pool, minimum = 512, climate) {
       }
       return local.collect(i);
     }
-    return { reset, add, launch, factor, collect, incident:climate && incident };
+    return { reset, add, launch, factor, collect, incident:climate && incident, snapshot, locate };
   }
   return { available, reserve, stats };
 }

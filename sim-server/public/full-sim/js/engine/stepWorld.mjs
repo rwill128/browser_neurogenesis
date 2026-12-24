@@ -1570,6 +1570,8 @@ export function stepWorld(state, dt, options = {}) {
   const prepared = reverse && samples?.prepareMotion?.(
     population, state.fluidField, dt, organismDraws, state.simulationStep);
   stepTiming.creatureUpdateMs += now() - creatureLoopStart;
+  const billing = prepared && samples.fluid && state.spatialGrid;
+  if (billing) billing.pendingBodies = samples;
   const originalSlots = contacts && !reverse ? new Map() : null;
   if (originalSlots) {
     for (let i = 0; i < population.length; i++) originalSlots.set(population[i], i);
@@ -1611,6 +1613,7 @@ export function stepWorld(state, dt, options = {}) {
         }
       }
       const cells = samples?.at(originalSlots ? originalSlots.get(body) : slot, body.massPoints);
+      if (start?.due) samples.settle(slot,start,state.fluidField,dt,cells);
       if (start) body._finishMotion(dt, state.fluidField, scatter, cells, start.dye, !!start.flexors);
       else body.updateSelf(dt, state.fluidField, scatter, cells, sharedSight);
     });
@@ -1714,6 +1717,7 @@ export function stepWorld(state, dt, options = {}) {
       reproductionTelemetry.suppressedByPlacementOrOther += 1;
     }
   }
+  if (billing) billing.pendingBodies = undefined;
   if (impacts) {
     const start = now();
     // All surviving bodies have now moved. Dispersed and direct offspring

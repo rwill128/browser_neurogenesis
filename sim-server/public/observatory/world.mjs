@@ -387,15 +387,18 @@ export async function createBasin({
     for (const name of ['lightField', 'nutrientField', 'viscosityField'])
       state[name] = new Float32Array(fieldSize ** 2);
   } else initializeEnvironmentMaps(state, { config, rng });
-  // Install the two shared planes before terrain, organisms or the loader
+  // Install shared planes before terrain, organisms or the loader
   // take references. Only the world writes them. Metabolic readers check
   // the sampled values again when a cell actually pays for the work.
   if (fluid.solver && rules >= AFFINITY_RULES && globalThis.crossOriginIsolated &&
       typeof SharedArrayBuffer !== 'undefined') {
-    const field = new Float32Array(new SharedArrayBuffer(state.nutrientField.byteLength));
-    if (!resume) field.set(state.nutrientField);
-    state.nutrientField = field;
-    state.depthField = new Float32Array(new SharedArrayBuffer(field.byteLength));
+    for (const name of ['nutrientField', 'lightField']) {
+      const field = new Float32Array(new SharedArrayBuffer(state[name].byteLength));
+      if (!resume) field.set(state[name]);
+      state[name] = field;
+    }
+    fluid.lightField = state.lightField;
+    state.depthField = new Float32Array(new SharedArrayBuffer(state.nutrientField.byteLength));
   }
   const regions = createRegions({ state, config, rng, archipelago, snapshot: resume?.regions });
   // The terrain updates this plane in place, including after a restore.

@@ -20,6 +20,25 @@ function transmit(dx, dy, invRadius2) {
   return DIFFUSE + (1 - DIFFUSE) * t * t * (3 - 2 * t);
 }
 
+export function reefTransmission({ width, height, periodic, side, stride, head, next, offsets, projected }, x, y) {
+  if (periodic) {
+    x = wrap(x, width);
+    y = wrap(y, height);
+  } else if (x < 0 || y < 0 || x >= width || y >= height) return 1;
+  const tile = Math.floor(y / side) * stride + Math.floor(x / side);
+  let result = 1;
+  for (let j = head[tile]; j; j = next[j]) {
+    const i = offsets[j];
+    const dx = x - projected[i], dy = y - projected[i + 1];
+    const factor = transmit(periodic ? wrapDelta(dx, width) : dx, periodic ? wrapDelta(dy, height) : dy, projected[i + 2]);
+    if (factor === DIFFUSE) return DIFFUSE;
+    // All rocks intercept the same direct source. Overlap cannot dim
+    // diffuse light again. The strongest blocker defines the soft edge.
+    if (factor < result) result = factor;
+  }
+  return result;
+}
+
 // Derived only from rock geometry. Nothing here belongs in a checkpoint.
 // The permanent resource plane continues to receive all edits and debits.
 // Each projected footprint is shorter than two bin widths on each axis.
@@ -33,11 +52,12 @@ export function createReefLight(rocks, width, height, periodic = false) {
   }
   const stride = Math.ceil(width / side),
     rows = Math.ceil(height / side);
-  const head = new Int32Array(stride * rows);
-  const next = new Int32Array(1 + rocks.length * (periodic ? 16 : 9));
+  let head = new Int32Array(stride * rows);
+  let next = new Int32Array(1 + rocks.length * (periodic ? 16 : 9));
   const runs = [];
-  const offsets = new Int32Array(next.length);
-  const projected = new Float64Array(4 * rocks.length);
+  let offsets = new Int32Array(next.length);
+  let projected = new Float64Array(4 * rocks.length);
+  const index = { width, height, periodic, side, stride, head, next, offsets, projected };
   function rebuild() {
     head.fill(0);
     let link = 0,
@@ -76,22 +96,25 @@ export function createReefLight(rocks, width, height, periodic = false) {
     }
   }
   function transmission(x, y) {
-    if (periodic) {
-      x = wrap(x, width);
-      y = wrap(y, height);
-    } else if (x < 0 || y < 0 || x >= width || y >= height) return 1;
-    const tile = Math.floor(y / side) * stride + Math.floor(x / side);
-    let result = 1;
-    for (let j = head[tile]; j; j = next[j]) {
-      const i = offsets[j];
-      const dx = x - projected[i], dy = y - projected[i + 1];
-      const factor = transmit(periodic ? wrapDelta(dx, width) : dx, periodic ? wrapDelta(dy, height) : dy, projected[i + 2]);
-      if (factor === DIFFUSE) return DIFFUSE;
-      // All rocks intercept the same direct source. Overlap cannot dim
-      // diffuse light again. The strongest blocker defines the soft edge.
-      if (factor < result) result = factor;
+    return reefTransmission(index, x, y);
+  }
+
+  // Promote the host's existing bins once, on first use by a body
+  // worker. A reef update rebuilds these same arrays after the bodies
+  // finish. No rock objects or duplicate shadow maps travel each tick.
+  function sharedIndex() {
+    if (!(head.buffer instanceof SharedArrayBuffer)) {
+      const share = a => {
+        const b = new a.constructor(new SharedArrayBuffer(a.byteLength));
+        b.set(a);
+        return b;
+      };
+      head = index.head = share(head);
+      next = index.next = share(next);
+      offsets = index.offsets = share(offsets);
+      projected = index.projected = share(projected);
     }
-    return result;
+    return index;
   }
 
   // The viewer samples the continuous field at cell centres. Touch only
@@ -124,5 +147,5 @@ export function createReefLight(rocks, width, height, periodic = false) {
     }
   }
   rebuild();
-  return { rebuild, transmission, shadeTexture };
+  return { rebuild, transmission, shadeTexture, sharedIndex };
 }

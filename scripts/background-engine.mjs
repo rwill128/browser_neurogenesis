@@ -32,10 +32,9 @@ async function backendOf(path) {
 async function advance(world, { gpu, initialize, count }) {
   if (initialize && gpu) {
     const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
-    const { enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
+    const { bodyWorkerCount, enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
     world.fluid.waterWorker = await enableParallelFlow(world);
-    const workers = Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 4) - 2));
-    await enableParallelDrift(world, workers);
+    await enableParallelDrift(world, bodyWorkerCount(world));
   }
   const viable = () => world.population.length > 0 || world.dispersal.motes.some(m => m.kind === 'seed');
   const deadline = performance.now() + 125;

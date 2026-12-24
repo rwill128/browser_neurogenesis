@@ -39,10 +39,18 @@ worker = replace(worker, 'const { packet, transfer } = await packLiveView(world,
     const before = bench && performance.now();
     const { packet, transfer } = await packLiveView(world, selected, spare);
     if (bench) { bench.packets++; bench.packMs += performance.now()-before; }`);
+worker = replace(worker, 'world.step();', `
+          const startedStep = performance.now();
+          world.step();
+          const startedWait = performance.now();`);
 worker = replace(worker, 'await world.fluid.settled();', `
           await world.fluid.settled();
+          if (bench) {
+            bench.stepMs += startedWait-startedStep;
+            bench.settleMs += performance.now()-startedWait;
+          }
           if (world.tick === ${first})
-            bench = { opening:world.population.length, packets:0, packMs:0, start:performance.now(),
+            bench = { opening:world.population.length, packets:0, packMs:0, stepMs:0, settleMs:0, start:performance.now(),
               births:world.births, deaths:world.deaths, physics:world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0 };
           if (world.tick === ${end}) {
             const ms = performance.now()-bench.start;
@@ -52,6 +60,7 @@ worker = replace(worker, 'await world.fluid.settled();', `
             port.postMessage({ result:{...bench, ms, hash, final:world.population.length,
               births:world.births-bench.births, deaths:world.deaths-bench.deaths,
               physics:(world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0)-bench.physics,
+              workers:1+world.state.drift.stats.workers, cells:world.state.drift.cells.stats,
               bytes:bytes.byteLength, speed, visible, tick:world.tick, scale:world.scale, seed:world.seed} });
             bench = undefined;
           }`);
@@ -128,7 +137,7 @@ try {
     await metrics.send('DOM.setFileInputFiles', { nodeId, files:[resolve(file)] });
     await paused(start);
     const engine=await page.locator('#engine').textContent();
-    assert.match(engine,/WebGPU.*\+3 workers/);
+    assert.match(engine,/WebGPU.*\+[235] workers/);
     await page.locator('#speed').getByRole('button',{name:speed+'×',exact:true}).click();
     const hidden=mode==='hidden';
     if(hidden) await blank.bringToFront();
@@ -155,6 +164,7 @@ try {
     assert.deepEqual(errors,[]);
     assert.equal(r.visible,!hidden && mode!=='off');
     assert.equal(r.packets===0,hidden || mode==='off');
+    assert.ok(engine.includes(`+${r.workers} workers`));
     assert.equal(r.speed,speed);
     assert.equal(r.tick,end);
     reference ??= r.hash;

@@ -4193,6 +4193,13 @@ export class SoftBody {
 
     _prepareMotion(dt, fluidFieldRef, cells, eyesReady = false) {
         if (this.isUnstable) return;
+        this._prepareCommands(dt, fluidFieldRef, cells, eyesReady);
+        return this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField, cells);
+    }
+
+    // Controllers and their random draws run once, even if an owner is
+    // late and we have to pay for the resulting commands on this thread.
+    _prepareCommands(dt, fluidFieldRef, cells, eyesReady) {
 
         this._enforcePhotosyntheticPhenotypeConstraints();
         const plan = eyesReady && this.motionGene
@@ -4223,10 +4230,6 @@ export class SoftBody {
         } else {
             this._applyFallbackBehaviors(dt, fluidFieldRef);
         }
-
-        // Energy changes do not move the mesh or emit fluid. Both phases
-        // therefore see the same sample until physical integration begins.
-        return this._updateEnergyBudget(dt, fluidFieldRef, this.nutrientField, this.lightField, cells);
     }
 
     _finishMotion(dt, fluidFieldRef, scatter, cells, dyeState, shellPaid = false) {
@@ -5791,6 +5794,9 @@ export class SoftBody {
                             const dx = count ? wrapDelta(x - pos.x,width) : x - pos.x;
                             const dy = count ? wrapDelta(y - pos.y,height) : y - pos.y;
                             const distSq = dx * dx + dy * dy;
+                            // An opening charge may have killed this neighbor.
+                            // Resolve it before choosing the nearest living target.
+                            if (distSq < min_dist_sq) grid.pendingBodies?.beforeContact(item.bodyRef);
                             if (distSq < min_dist_sq && !item.bodyRef.isUnstable && !candidate.detached) {
                                 min_dist_sq = distSq;
                                 nearestForeignPoint = candidate;
@@ -6319,6 +6325,7 @@ export class SoftBody {
         const sample = this._sampleReproductionResourcesAt(worldX, worldY);
         if (!sample) return;
 
+        this.spatialGrid?.pendingBodies?.beforeBirth();
         applyReproductionResourceDebit({
             nutrientField: this.nutrientField,
             lightField: this.lightField,

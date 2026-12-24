@@ -20,7 +20,7 @@ const WORK_RATE = 0.0007; // energy per unit of positive mechanical work
 // Between activation and the final mesh position a shell may also draw on
 // either attachment. Reserve enough for shortening to zero, then return
 // unused stock to those same cells. The hold is never part of a save.
-const reservedWork = Symbol();
+export const reservedWork = Symbol();
 let claim = new Float64Array(32);
 let endpoints = new Uint32Array(64);
 

@@ -1,6 +1,7 @@
-// The worker owns a persistent mechanical body for each plan. The world
-// settles energy, interactions and growth. Shared coordinates are also the
-// recovery image when a plan changes lanes or misses a deadline.
+// Each stable body has a resident mesh. In a supported world the same
+// worker also pays for the body's tissues and actuators before integrating.
+// Shared coordinates are the recovery image if a plan changes or runs late.
+import { createOwner, prepareOwner, installOwners, fundOwner, settleOwner, budgetKeys } from './bodyOwners.mjs';
 import config from '../full-sim/js/config.js';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { MassPoint } from '../full-sim/js/classes/MassPoint.js';
@@ -42,7 +43,7 @@ const motor = p => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
 // The opening pass handles EARLY bodies. The second job consumes PENDING
 // commands. Only the worker publishes READY, after the last write. LOCAL
 // leaves a wounded or otherwise ineligible body to the world in turn.
-const EARLY = 0, PENDING = 1, READY = 2, LOCAL = 3;
+const EARLY = 0, PENDING = 1, READY = 2, LOCAL = 3, FUNDING = 4, FUNDED = 5;
 let generation = 0;
 
 // A closed grip can reach land during a later mechanical substep.
@@ -94,12 +95,15 @@ export class MeshBatch {
   next = 0;
   used = 0;
 
-  begin(population, settings, stage = false) {
-    if (this.next > Math.max(16384, this.used * 1.5)) {
+  begin(population, settings, stage = false, own = false) {
+    // A plan built while staging was off has no space for a budget.
+    // Reset on re-entry so surviving animals can acquire an owner.
+    if ((own && this.own === false) || this.next > Math.max(16384, this.used * 1.5)) {
       this.plans = new WeakMap();
       this.generation = ++generation;
       this.next = 0;
     }
+    this.own = own;
     this.step++;
     this.stage = stage;
     this.owners.length = population.length;
@@ -131,6 +135,8 @@ export class MeshBatch {
     }
     if (plan.flexors && !(this.stage && body.motionGene)) return;
     const d = this.data, start = plan.start;
+    plan.slot = slot;
+    plan.proposed = plan.accepted = plan.due = false;
     let clean = d[start+11] === this.step - 1;
     const pricing = openRates(d, plan, body, field, this.settings);
     let r = plan.rates + RATE_HEADER;
@@ -157,7 +163,7 @@ export class MeshBatch {
     d[start+2] = -1;
     this.offsets[slot] = start;
     this.owners[slot] = plan;
-    if (plan.active) {
+    if (plan.active || (this.own && plan.owner)) {
       if (this.stage) {
         this.status[slot] = PENDING;
         this.pending++;
@@ -173,7 +179,9 @@ export class MeshBatch {
         (body.numJetNodes || body.numSwimmerNodes) && this.settings.DYE_ECOLOGY_ENABLED) return;
     let flexors, feet = false;
     const start = this.next, rates = start + HEADER + POINT * n + (EDGE + WAKE) * m + BEND * l;
-    const end = rates + RATE_HEADER + RATE_STRIDE * n;
+    const tail = rates + RATE_HEADER + RATE_STRIDE * n;
+    const owner = this.own && body.motionGene ? createOwner(body,tail) : undefined;
+    const end = owner?.end ?? tail;
     if (!this.data || end > this.data.length) {
       const bigger = shared(Math.max(16384, 2 * end));
       if (this.data) bigger.set(this.data);
@@ -233,7 +241,7 @@ export class MeshBatch {
       j += BEND;
     }
     const active = !!(feet || flexors || body.numSwimmerNodes || body.numJetNodes || body.muscles?.length);
-    const plan = { body, points, edges, joints, n, m, l, start, rates, refreshRates:true, size:end-start, active, flexors, feet };
+    const plan = { body, points, edges, joints, n, m, l, start, rates, owner, refreshRates:true, size:end-start, active, flexors, feet };
     this.plans.set(body, plan);
     this.next = end;
     return plan;
@@ -251,6 +259,7 @@ export class MeshBatch {
     if (!this.count) return;
     const parametersForStep = {};
     for (const key of parameters) parametersForStep[key] = this.settings[key];
+    if (this.own) for (const key of budgetKeys) parametersForStep[key] = this.settings[key];
     return { offsets:this.offsets, data:this.data, parametersForStep,
       generation:this.generation, step:this.step, status:this.status };
   }
@@ -300,7 +309,7 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
   const mesh = batch.mesh, slot = batch.slot, start = mesh.offsets[slot], d = mesh.data;
   if (start < 0) return false;
   const plan = batch.owners[slot];
-  if (!matchesPlan(body,plan)) return false;
+  if (!matchesPlan(body,plan) || (plan.proposed && !plan.accepted)) return false;
   if (Atomics.load(mesh.status,slot) === PENDING) {
     batch.stats.meshLate++;
     return false;
@@ -319,6 +328,7 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
         p.mass !== v[k+8] || p.movementType !== v[k+10] || p.radius !== d[j] || p.invMass !== d[j+1] ||
         p.linkCount * 256 + p.rigidLinkCount !== d[j+6] || p.force.x !== d[j+20] || p.force.y !== d[j+21] ||
         p.planted !== undefined || (p.isGrabbing && p.isFixed) || p.detached || (p.nodeType ?? -1) !== d[j+9]) return false;
+    if (!Number.isFinite(d[j+2] + d[j+3] + d[j+4] + d[j+5])) return false;
     if (p.nodeType === N.FOOT &&
         (p.footActuation.magnitude !== d[j+10] || p.footActuation.angle !== d[j+11])) return false;
     // The worker uses one power value per point. Only a potential
@@ -340,9 +350,10 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
     j += EDGE;
   }
   if (plan.flexors) {
-    if (body.creatureEnergy !== d[start+12] || (body.energyCostFromMuscleWork ?? 0) !== d[start+13]) return false;
+    if (!Number.isFinite(d[start+14] + d[start+15]) ||
+        body.creatureEnergy !== d[start+12] || (body.energyCostFromMuscleWork ?? 0) !== d[start+13]) return false;
     for (const {bend,at} of plan.flexors)
-      if (bend.flexor.effort !== d[at+8] || bend.c.localReserve !== d[at+9]) return false;
+      if (!Number.isFinite(d[at+10]) || bend.flexor.effort !== d[at+8] || bend.c.localReserve !== d[at+9]) return false;
     body.creatureEnergy = d[start+14];
     if (d[start+15] !== d[start+13]) body.energyCostFromMuscleWork = d[start+15];
     for (const {bend,at} of plan.flexors) bend.c.localReserve = d[at+10];
@@ -397,6 +408,11 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
     body._tempVec1.y = d[start+6];
   }
   const stats = batch.stats;
+  if (plan.accepted) {
+    stats.ownerSolved++;
+    stats.ownerSolvedPoints += n;
+    if (hasMotor) stats.ownerMotors++;
+  }
   stats.meshBodies++;
   stats.meshPoints += n;
   if (d[start+9]) stats.meshReused++;
@@ -467,6 +483,7 @@ export function sampleMeshes(field, job, stride, bodyStride) {
     caches.set(field,cache);
   }
   const water = Object.create(field);
+  if (job.owners) installOwners(cache.plans, job.owners, water, decode);
   water.Vx = job.Vx;
   water.Vy = job.Vy;
   let cursor, first, row, dragging;
@@ -480,6 +497,12 @@ export function sampleMeshes(field, job, stride, bodyStride) {
   // motor flow and recoil. Only link wakes need variable-length storage.
   const samples = {
     settings, matches() { return this; }, publish() {},
+    stats:{},
+    maintenance(body) {
+      if (!validRates(d,this.rates,body,config)) return;
+      this.rateStart=this.rates+RATE_HEADER;
+      return d;
+    },
     gridX:i=>v[first+stride*i+2], gridY:i=>v[first+stride*i+3],
     index:i=>v[first+stride*i+4], ground:i=>v[first+stride*i+5],
     motion(frame) {
@@ -495,9 +518,11 @@ export function sampleMeshes(field, job, stride, bodyStride) {
   };
   // Publish the next body due to move first. The world consumes each
   // range in descending order and never waits on a late prediction.
-  for (row=job.to-bodyStride; row>=job.from; row-=bodyStride) {
-    const slot=row/bodyStride, start=offsets[slot];
-    if (start < 0 || (job.motion && mesh.status[slot] !== PENDING)) continue;
+  for (let ordinal=job.to/bodyStride-1; ordinal>=job.from/bodyStride; ordinal--) {
+    const slot=job.order ? job.order[ordinal] : ordinal, start=offsets[slot];
+    row = slot * bodyStride;
+    const owned = job.motion && mesh.status[slot] === FUNDING;
+    if (start < 0 || (job.motion && !owned && mesh.status[slot] !== PENDING)) continue;
     first=b[row];
     let state=cache.plans.get(start);
     const resident = !!state;
@@ -505,6 +530,7 @@ export function sampleMeshes(field, job, stride, bodyStride) {
       state = decode(d,start,(b[row+bodyStride]-first)/stride);
       cache.plans.set(start,state);
     }
+    if (owned) state = state.owner;
     const {body}=state;
     const points=body.massPoints;
     if (!job.motion) {
@@ -523,6 +549,7 @@ export function sampleMeshes(field, job, stride, bodyStride) {
       }
       p.force.x=d[j+20];
       p.force.y=d[j+21];
+      if (owned) continue;
       p.isGrabbing = d[j+19] > 0;
       if (p.isGrabbing) p.localPower=d[j+19];
       if (p.nodeType === N.FOOT) {
@@ -542,11 +569,11 @@ export function sampleMeshes(field, job, stride, bodyStride) {
         }
       }
     }
-    for (const s of body.springs) {
+    if (!owned) for (const s of body.springs) {
       s.muscleTension=d[j+8];
       j+=EDGE;
     }
-    if (state.flexors) {
+    if (!owned && state.flexors) {
       body.creatureEnergy = d[start+12];
       body.energyCostFromMuscleWork = d[start+13];
       for (const {bend,at} of state.flexors) {
@@ -563,7 +590,20 @@ export function sampleMeshes(field, job, stride, bodyStride) {
     body._tempVec1.x=NaN;
     cursor=state.cursor;
     dragging=true;
-    body._performPhysicalUpdates(settings.dt,water,{},samples);
+    if (owned) {
+      samples.rates=state.cursor + WAKE * body.springs.length;
+      if (!fundOwner(state,d,water,samples,settings.dt)) {
+        state.step = -1;
+        Atomics.store(mesh.status,slot,LOCAL);
+        continue;
+      }
+      // The paid stroke, potentially curtailed by low local reserves,
+      // now drives this same worker's actual motion and spring solve.
+      state.start = start;
+      state.feet = true;
+      commands(body,d,state);
+    }
+    body._performPhysicalUpdates(settings.dt,water,{},samples,true);
     if (!body.isUnstable && !body.motionGuardAccelerationClampEvents && !body.motionGuardVelocityClampEvents &&
         !body.motionGuardPositionResets && !body.motionGuardNonFiniteForceResets) {
       state.step=d[start+11]=mesh.step;
@@ -596,17 +636,21 @@ export function sampleMeshes(field, job, stride, bodyStride) {
         j+=EDGE;
       }
     } else state.step=-1;
-    if (job.motion) Atomics.store(mesh.status,slot,READY);
+    if (job.motion) {
+      const complete = owned ? (state.step === mesh.step ? FUNDED : LOCAL) : READY;
+      Atomics.store(mesh.status,slot,complete);
+    }
   }
 }
 
 // Decide and pay once against the shared sensory snapshot. A wound that
 // might tear or repair must first resolve at the ordinary turn. Keep food,
 // growth, reproduction and the actual deposition of every wake in that turn.
-export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,tick) {
+export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,tick,owners) {
   const { status, data } = job.mesh;
   let queued=0;
-  for (let i=job.to/stride-1; i>=job.from/stride; --i) {
+  for (let ordinal=job.to/stride-1; ordinal>=job.from/stride; --ordinal) {
+    const i = job.order ? job.order[ordinal] : ordinal;
     if (status[i] !== PENDING) continue;
     const b=population[i], plan=batch.owners[i];
     if (!matchesPlan(b,plan) || b.isUnstable || b[TRIAL] || b.updateSelf!==SoftBody.prototype.updateSelf ||
@@ -625,8 +669,19 @@ export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,
     const cells=batch.at(i,b.massPoints);
     if (!cells) { status[i] = LOCAL; continue; }
     const rng=draws.update(b.id,tick);
-    plan.dye=withRandomSource(rng,()=>b._prepareMotion(dt,field,cells,true));
     prepared[i]=plan;
+    if (owners && plan.owner && b._prepareMotion === SoftBody.prototype._prepareMotion) {
+      withRandomSource(rng,()=>b._prepareCommands(dt,field,cells,true));
+      if (!b.isUnstable && prepareOwner(plan,field,data,owners,job.lane,tick)) {
+        data[plan.start+7] = b.motorImpulseMagnitudeCap ?? 1;
+        status[i] = FUNDING;
+        plan.proposed = plan.due = true;
+        plan.opening = b.creatureEnergy;
+        queued++;
+        continue;
+      }
+      plan.dye=b._updateEnergyBudget(dt,field,b.nutrientField,b.lightField,cells);
+    } else plan.dye=withRandomSource(rng,()=>b._prepareMotion(dt,field,cells,true));
     if (b.isUnstable) { status[i] = LOCAL; continue; }
     // A flexor spends its pivot's reserve at every substep. Settle shell
     // maintenance first, exactly as in the serial path, even on fallback.
@@ -635,4 +690,31 @@ export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,
     queued++;
   }
   return queued;
+}
+
+// Settle just before the body's turn, while the other workers continue
+// integrating their own animals. Never use a stale balance or pay twice.
+export function settleTurn(batch,i,plan,field,dt,cells) {
+  const { data, status } = batch.mesh, stats = batch.stats;
+  const body=plan.body;
+  plan.due = false;
+  const result=Atomics.load(status,i);
+  if (result === FUNDED && cells && body.creatureEnergy === plan.opening && matchesPlan(body,plan)) {
+    settleOwner(plan,data,dt);
+    plan.accepted=true;
+    stats.ownerBills++;
+    if (plan.owner.carried) stats.ownerCarried++;
+    stats.ownerPoints += plan.n;
+  } else {
+    if (result === FUNDING) {
+      // Skip a queued job if this body has already reached its turn.
+      // An in-progress solve can finish privately. accepted stays false.
+      Atomics.compareExchange(status,i,FUNDING,LOCAL);
+      stats.ownerLate++;
+    }
+    else stats.ownerRejected++;
+    plan.dye=body._updateEnergyBudget(dt,field,body.nutrientField,body.lightField,cells);
+  }
+  if (plan.flexors && !plan.accepted && !body.isUnstable)
+    depositShell(body,dt,body.spatialGrid?.surfaceTick,true,config.EVOLUTION_RULES);
 }

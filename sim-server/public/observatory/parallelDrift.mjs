@@ -108,6 +108,20 @@ export function driftPool(field, workers, minimum) {
   return { launch, collect, stats, close };
 }
 
+// Set the pool size once, on opening a world. On machines with room
+// for the water solver, coordinator and viewer, give large active meshes
+// enough CPU time to finish before the host reaches their turns.
+export function bodyWorkerCount(world, cores = globalThis.navigator?.hardwareConcurrency || 4) {
+  if (cores >= 10 && world.rules === 204 && (world.controller === 'adaptive' || world.controller === 'genetic')) {
+    let cells = 0;
+    for (const b of world.population) {
+      cells += b.massPoints.length;
+      if (cells >= 2048) return 4;
+    }
+  }
+  return Math.max(1, Math.min(2, cores - 2));
+}
+
 export async function enableParallelDrift(world, count, minimum = 1) {
   const { fluid, state } = world;
   if (!Number.isInteger(count) || count < 1 || count > 16 || !globalThis.crossOriginIsolated ||

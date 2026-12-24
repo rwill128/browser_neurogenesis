@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Do predators colonize other islands?
+
+[Checkpoint 484](docs/ISLAND-HUNTS.md) followed 10,167 animals across three 4× Tidelands worlds for 36,000 ticks each under rules 199. Two animals took live prey before leaving a major feeding ground and reached another through deep water. Only #2675 fed on live prey at the destination and subsequently reproduced. Its victim there was its own grandchild. Sunlight supplied about 96% of its measured intake.
+
+Five descendants still lived on the destination bank at the end. Check how often immigrants encounter resident prey, whether grips help them stay in contact, and how much of the crossing comes from drift. A successful crossing alone says little about navigation. This checkpoint changes observation tools only.
+
 ## What kills mouth-feeders offshore?
 
 [Checkpoint 483](docs/SHELF-EXITS.md) starts new worlds on rules 199. Poor nutrient supply and a pressure mismatch used to compound the cost of running every cell on the slope. The cost now eases earlier, and drifting plankton spoils more slowly in deep water. [Compare eight departures from matched saves](docs/shelf-exits.svg). In a separate fresh run, #4 ate enough to return to shallow water. Most of its plankton intake came from grains that would have expired.

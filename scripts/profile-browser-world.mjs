@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 import { measureRestored } from './bench-restored-worlds.mjs';
+import { supervisedChrome } from './supervise-chrome.mjs';
 
 const help = `Usage: node scripts/profile-browser-world.mjs WORLD.ngz --out DIR
          [--warmup 100] [--ticks 450] [--interval-us 750] [--no-profile] [--parallel]
@@ -147,7 +148,7 @@ try {
   await once(server, 'listening');
   origin = 'http://127.0.0.1:' + server.address().port;
   browser = await chromium.launch({
-    channel: 'chrome', headless: true,
+    channel: 'chrome', headless: true, ...supervisedChrome(),
     args: ['--enable-gpu', '--enable-precise-memory-info', '--js-flags=--max-old-space-size=8192'],
   });
   const page = await browser.newPage();

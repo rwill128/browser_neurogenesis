@@ -8,6 +8,7 @@
  * At 60 fps choose one tick per frame. One tick at 30 fps is half speed.
  */
 import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
+import { supervisedChrome } from './supervise-chrome.mjs';
 import { TOUCH_RULES } from '../sim-server/public/full-sim/js/classes/touchResponse.mjs';
 import { createHash } from 'node:crypto';
 import { browserScales, DEFAULT_HABITAT, defaultHabitatForRules } from '../sim-server/public/observatory/world.mjs';
@@ -257,7 +258,7 @@ const bundled = new URL('../artifacts/python/imageio_ffmpeg/binaries/', import.m
 const binary = (await readdir(bundled).catch(() => [])).find(name => name.startsWith('ffmpeg-'));
 const ffmpeg = values.ffmpeg || process.env.FFMPEG_PATH || (binary ? fileURLToPath(new URL(binary, bundled)) : 'ffmpeg');
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-gpu'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, ...supervisedChrome(), args: ['--enable-gpu'] });
 let encoder;
 try {
   const page = await browser.newPage();

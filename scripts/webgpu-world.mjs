@@ -2,6 +2,7 @@
 // carries only small commands, counters and census results, never a save.
 import { randomUUID } from 'node:crypto';
 import { chromeInspectors } from './inspection-groups.mjs';
+import { supervisedChrome } from './supervise-chrome.mjs';
 import { once } from 'node:events';
 import { createReadStream } from 'node:fs';
 import { access } from 'node:fs/promises';
@@ -169,7 +170,9 @@ export async function startChrome({ resume, seed, habitat, scale, controller, ru
   };
   try {
     browser = await chromium.launch({
-      channel: 'chrome', headless: true, handleSIGINT: false, handleSIGTERM: false,
+      channel: 'chrome', headless: true, ...supervisedChrome(),
+      // The runner owns these signals so it can finish its last save.
+      handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
       args: ['--enable-gpu', '--enable-precise-memory-info', '--js-flags=--max-old-space-size=8192'],
     });
     const page = await browser.newPage();

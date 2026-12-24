@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Keep private simulations from slowing down the live world
+
+[Checkpoint 492](docs/HEADLESS-CHROME.md) ties a private Chrome instance to the life of its simulation runner on macOS and Linux. After closing abandoned test browsers, the same visible Archipelago replay went from 67 to 101 ticks/s on this machine. Check for competing work before tuning the biology. The remaining cost includes the movement and metabolism of 2,618 cells in this 189-organism save.
+
 ## Does a sighting help an animal catch prey?
 
 [Checkpoint 491](docs/PREY-PURSUIT.md) gives each eye an independent inherited push along and across its sight line in fresh Adaptive and Genetic rhythm worlds. See **Organism → Eye responses**. The three generations in checkpoint 490 fed on extended relatives. Every identifiable direct victim shared ancestor #55, and their original paths are unknown.

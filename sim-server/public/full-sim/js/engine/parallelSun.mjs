@@ -1,10 +1,11 @@
-import { shadowFactor } from './canopy.mjs';
+import { applyShadow, shadowFactor } from './canopy.mjs';
 import { createSolarBudget } from './solarBudget.mjs';
 
 // Each submission owns a whole canopy. All four claims from every leaf
 // and strip must reach the same load array before any payout is computed.
 let previous;
-export function sampleSun({ width, height, stride, head, shapes, entries, input, output, count, competition, remaining }) {
+export function sampleSun({ width, height, stride, head, shapes, entries, input, output, count, competition, remaining, tick }, climate) {
+  if (climate) climate.advance(tick);
   if (!previous || previous.width !== width || previous.height !== height)
     previous = { width, height, budget:createSolarBudget(width, height), count:0 };
   const { budget } = previous;
@@ -13,15 +14,16 @@ export function sampleSun({ width, height, stride, head, shapes, entries, input,
     budget.add(null, i, input[k], input[k+1], input[k+2]);
   previous.count = count;
   for (let i = 0, k = 0; i < count; ++i, k += 3) {
-    output[2*i] = budget.collect(i);
-    output[2*i+1] = shadowFactor(width, height, stride, head, shapes, entries, null, input[k], input[k+1], i);
+    output[k] = budget.collect(i);
+    output[k+1] = shadowFactor(width, height, stride, head, shapes, entries, null, input[k], input[k+1], i);
+    output[k+2] = climate ? climate.lightAt(input[k],input[k+1]) : NaN;
   }
   Atomics.store(remaining, 0, 0);
 }
 
 const shared = n => new Float64Array(new SharedArrayBuffer(n * 8));
 
-export function solarPool(workers, pool, minimum = 512) {
+export function solarPool(workers, pool, minimum = 512, climate) {
   const stats = { batches: 0, missed: 0, predicted: 0, used: 0 };
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   // A late worker may still be reading the shared shadow bins. Use a
@@ -36,8 +38,8 @@ export function solarPool(workers, pool, minimum = 512) {
 
   function reserve(width, height, sources) {
     const index = new WeakMap();
-    let input = shared(3 * 2048), output = shared(2 * 2048);
-    let count = 0, competition, pending, ready, local, serial, last, slot;
+    let input = shared(3 * 2048), output = shared(3 * 2048);
+    let count = 0, competition, pending, ready, local, serial, last, slot, tick;
     function reset(n, limit) {
       count = 0;
       competition = limit;
@@ -59,10 +61,11 @@ export function solarPool(workers, pool, minimum = 512) {
     }
     function launch(n, stride, head, shapes, entries) {
       if (!count || !pool.stats.workers) return;
-      if (output.length < count * 2) output = shared(input.length / 3 * 2);
+      if (output.length < input.length) output = shared(input.length);
+      tick = climate?.tick;
       Atomics.store(remaining, 0, 1);
       try {
-        workers[0].postMessage({ sun:true, width, height, count, competition, stride,
+        workers[0].postMessage({ sun:true, width, height, count, competition, stride, tick,
           head, entries, shapes, input, output, remaining });
         pending = true;
         stats.batches++;
@@ -92,14 +95,25 @@ export function solarPool(workers, pool, minimum = 512) {
     function factor(source, x, y) {
       if (!published()) return;
       const i = locate(source);
-      if (i !== undefined && input[3*i] === x && input[3*i+1] === y) return output[2*i+1];
+      if (i !== undefined && input[3*i] === x && input[3*i+1] === y) return output[3*i+1];
+    }
+    // The same pose determines canopy shading and the regional delay.
+    // Reproduction can spend light before a leaf's turn, so multiply
+    // these factors by the live resource value only at harvest.
+    function incident(source, x, y, base, sky, clock) {
+      if (clock !== climate || clock.tick !== tick || !published()) return;
+      const i = locate(source);
+      if (i === undefined) return;
+      const k = i * 3;
+      if (input[k] !== x || input[k+1] !== y || !(output[k+2] >= 0)) return;
+      return base * output[k+2] * applyShadow(sky, output[k+1]);
     }
     function collect(source) {
       const i = locate(source);
       if (i === undefined) return 0;
       if (published()) {
         stats.used++;
-        return output[2*i];
+        return output[3*i];
       }
       // An early arbitrary light query only needs the live shadow index.
       // Reconstruct all claims only if harvesting beats the worker.
@@ -115,7 +129,7 @@ export function solarPool(workers, pool, minimum = 512) {
       }
       return local.collect(i);
     }
-    return { reset, add, launch, factor, collect };
+    return { reset, add, launch, factor, collect, incident:climate && incident };
   }
   return { available, reserve, stats };
 }

@@ -529,3 +529,137 @@ test('resident feet respond to each paid stroke, idle, lose ground and reject st
   compareTurn(env,[pair],env.pool,b=>b.massPoints[0].footActuation.magnitude=.75);
   compareTurn(env,[pair],env.pool,b=>b.massPoints[0].footActuation.angle=1);
 });
+
+// Keep independent decoder caches per lane. The serial twin always reads
+// the live maps and tissue directly, including edits made after dispatch.
+function metabolism(t, land = true) {
+  const {field} = setup(t);
+  Object.assign(config, { EVOLUTION_RULES:204, DYE_ECOLOGY_ENABLED:false, RED_DYE_POISON_STRENGTH:0,
+    BASE_NODE_EXISTENCE_COST:1.2, globalNutrientMultiplier:1.1, PHOTOSYNTHETIC_NODE_ENERGY_COST:.13 });
+  field.depthField = new Float32Array(new SharedArrayBuffer(256)).fill(.4);
+  field.nutrientField = new Float32Array(new SharedArrayBuffer(256)).fill(.75);
+  if (land) field.land.fill(.6);
+  else delete field.land;
+  const workers = [0,1].map(() => {
+    const lane = Object.create(field);
+    return { postMessage(job) { sampleCells(lane,structuredClone(job)); } };
+  });
+  const pool = cellPool(field, workers, {stats:{workers:2}}, 1, field);
+  function pair(x) {
+    return [mesh(x),mesh(x)].map(body => {
+      Object.assign(body, {
+        creatureEnergy:50, currentMaxEnergy:100, nutrientField:field.nutrientField, tunedDepth:.3,
+        chemistry:{Amber:.3, Cyan:.6, Red:.4, Violet:.1},
+        surfaceGenes:{optimum:.3, breadth:.5, plasticity:.4, affinity:.2, recycling:.5},
+        energyCostFromBaseNodes:0, energyCostFromPhotosyntheticNodes:0, energyCostFromPredatorNodes:0,
+        energyCostFromActuationEvents:0, energyGainedFromPhotosynthesis:0,
+      });
+      for (const edge of body.springs) Object.assign(edge, {conductivity:.2, armor:0, photo:0, barb:0});
+      body.massPoints.forEach((p,i) => Object.assign(p, {
+        nodeType:[N.PHOTOSYNTHETIC,N.EATER,N.PREDATOR][i], shell:.1*i, reclaim:.04+i*.08,
+        fangExtension:.8, currentExertionLevel:0, dyeAffinity:i*15,
+      }));
+      return body;
+    });
+  }
+  function turn(pairs, edit) {
+    pool.launch(pairs.map(([live]) => live),dt,config,true);
+    const batch = pool.collect();
+    for (const [slot,[live,ref]] of pairs.entries()) {
+      const cells = batch.at(slot, live.massPoints);
+      if (edit) edit([live,ref],cells);
+      ref._updateEnergyBudget(dt,field,ref.nutrientField);
+      live._updateEnergyBudget(dt,field,live.nutrientField,null,cells);
+      assert.ok(live.creatureEnergy > 0 && live.creatureEnergy < 50);
+      assert.ok(live.massPoints.every(p => p.localReserve > 0 && p.reclaim > 0));
+      assert.deepEqual(live,ref);
+    }
+  }
+  return {field,pair,turn,stats:pool.stats};
+}
+
+test('worker metabolism follows the same tissue through map changes, altered resistance and lane migration', t => {
+  const {field,pair,turn,stats} = metabolism(t,false);
+  const a = pair(2), b = pair(14);
+  // A swimmer needs its prices while the motion command is still pending.
+  for (const body of b) {
+    body.chemistry.Red = .8;
+    body.numSwimmerNodes = 1;
+    body.energyCostFromSwimmerNodes = body.energyCostFromActuationUpkeep = 0;
+    body.massPoints[1].nodeType = N.SWIMMER;
+  }
+  turn([a,b]);
+  assert.equal(stats.priced,6);
+  assert.equal(stats.carriedStock,0);
+  field.depthField.fill(.75);
+  field.nutrientField.fill(.12);
+  turn([a,b]);
+  assert.equal(stats.cachedResistance,6);
+  assert.equal(stats.carriedStock,6);
+  for (const body of a) body.chemistry.Cyan = .9;
+  for (const body of b) {
+    body.massPoints[0].dyeAffinity = 2 ** 40 * 90;
+    Object.assign(body.surfaceGenes, {chemoreception:.4, recycling:.62, plasticity:.75});
+  }
+  turn([a,b]);
+  // Both recipes changed, so both bodies must pay from their live
+  // state for this turn before workers can reuse the new genes.
+  assert.equal(stats.priced,12);
+  turn([b,a]);
+  assert.equal(stats.priced,17);
+  assert.equal(stats.repriced,1);
+  for (const body of a) body.massPoints[0].dyeAffinity = 88;
+  turn([b,a]);
+  turn([a,b]);
+  // Two individual band edits cost one local price each. Neither
+  // invalidates the other cells in its body or survives the next turn.
+  assert.equal(stats.priced,28);
+  // The revised collection rate changed the forecast for all three
+  // cells on b. The chemistry change on a left its stock intact.
+  assert.equal(stats.carriedStock,21);
+  assert.equal(stats.repriced,2);
+});
+
+test('worker metabolism reprices only the cells affected by a late debit, depth shift or tissue edit', t => {
+  const {field,pair,turn,stats} = metabolism(t);
+  const a = pair(2);
+  turn([a], (_,cells) => { field.nutrientField[cells.index(1)] = .15; });
+  turn([a], (_,cells) => { field.depthField[cells.index(2)] = .05; });
+  turn([a], bodies => { for (const b of bodies) b.massPoints[1].reclaim = .6; });
+  turn([a], bodies => { for (const b of bodies) b.massPoints[0].shell = .9; });
+  turn([a], bodies => { for (const b of bodies) b.massPoints[2].fangExtension = .05; });
+  turn([a], bodies => { for (const b of bodies) b.massPoints[1].dyeAffinity = 90; });
+  turn([a], bodies => { for (const b of bodies) b.massPoints[2].detached = true; });
+  for (const b of a) b.massPoints[2].detached = false;
+  turn([a], bodies => { for (const b of bodies) b.massPoints[0].nodeType = N.EATER; });
+  assert.equal(stats.priced,16);
+  assert.equal(stats.repriced,8);
+});
+
+test('worker metabolism leaves altered genes, replay overrides and older rules to the serial bill', t => {
+  const {pair,turn,stats} = metabolism(t);
+  const a = pair(2);
+  turn([a]);
+  turn([a], bodies => { for (const b of bodies) b.surfaceGenes.affinity = .9; });
+  turn([a], bodies => { for (const b of bodies) b.chemistry.Amber = .95; });
+  turn([a], () => { config.globalNutrientMultiplier = .8; });
+  const quoteMaintenance = () => 3;
+  for (const b of a) b.spatialGrid = {quoteMaintenance};
+  turn([a]);
+  for (const b of a) b.spatialGrid = null;
+  config.EVOLUTION_RULES = 183;
+  turn([a]);
+  assert.equal(stats.priced,3);
+});
+
+test('a changed reserve corrects only that cell and the next opening reads the new balance', t => {
+  const {pair,turn,stats} = metabolism(t);
+  const a = pair(2);
+  turn([a]);
+  for (const b of a) b.massPoints[0].reclaim = .02;
+  turn([a]);
+  assert.equal(stats.carriedStock,2);
+  turn([a]);
+  assert.equal(stats.carriedStock,5);
+  assert.equal(stats.priced,9);
+});

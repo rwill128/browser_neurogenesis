@@ -5,6 +5,8 @@ import { once } from 'node:events';
 import { createCanopy, prepareCanopy } from '../../sim-server/public/full-sim/js/engine/canopy.mjs';
 import { solarPool, sampleSun } from '../../sim-server/public/full-sim/js/engine/parallelSun.mjs';
 import { addStripLight } from '../../sim-server/public/full-sim/js/engine/linkTissue.mjs';
+import { climateFor } from '../../sim-server/public/observatory/regionalClimate.mjs';
+import { incidentLight } from '../../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { checkpointFrames, loadFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { digest } from '../../scripts/replay-world.mjs';
@@ -141,4 +143,47 @@ test('the Tidelands energy ledger and checkpoint survive alternating completed a
   assert.equal(pool.sun.stats.missed,6);
   assert.ok(pool.sun.stats.used > 0);
   assert.equal(await digest(serial),await digest(parallel));
+});
+
+test('the solar worker keeps the regional clock but uses live light and verifies the harvest pose', () => {
+  const source = { rules:187, width:603, height:441, fieldSize:97, seed:1321, tick:2123,
+    epochOrigin:642, regionalStart:4000 };
+  const clock = climateFor(source), workerClock = climateFor({ ...source });
+  const jobs = [];
+  const sun = solarPool([{ postMessage(job) { jobs.push(structuredClone(job)); } }],
+    { stats:{workers:1} }, 1, clock);
+  const fluid = { climate:clock, reefs:{ light:{ transmission:() => .74 } } };
+  const serial = { ...fluid, canopy:createCanopy(603,441,true) };
+  const leaf = {}, other = {};
+  const strip = { p1:{pos:{x:-12,y:441},radius:2}, p2:{pos:{x:12,y:441},radius:2},
+    restLength:24, girth:.6, armor:.2, barb:.1, photo:.8 };
+  let dim = false;
+  for (const tick of [2124,4193,30918,30919,22061]) {
+    clock.advance(tick);
+    const canopy = prepareCanopy(fluid,settings,sun,2);
+    serial.canopy.reset();
+    for (const c of [canopy,serial.canopy]) {
+      c.add(leaf,10,12,4);
+      c.add(other,5,7,4);
+      addStripLight(c,{springs:[strip]});
+    }
+    canopy.launch();
+    assert.equal(incidentLight(fluid,.9,10,12,leaf),incidentLight(serial,.9,10,12,leaf));
+    sampleSun(jobs.shift(),workerClock);
+    assert.equal(workerClock.tick,tick);
+    for (const [receiver,x,y] of [[leaf,10,12],[strip,0,441]]) {
+      dim ||= clock.lightAt(x,y) < 1;
+      for (const base of [.9,.16,0]) {
+        const expected = incidentLight(serial,base,x,y,receiver);
+        assert.equal(canopy.solar.incident(receiver,x,y,base,.74,clock),expected);
+        assert.equal(incidentLight(fluid,base,x,y,receiver),expected);
+      }
+      assert.equal(canopy.solar.incident(receiver,x+.2,y,.9,.74,clock),undefined);
+      assert.equal(incidentLight(fluid,.9,x+.2,y,receiver),incidentLight(serial,.9,x+.2,y,receiver));
+    }
+    clock.advance(tick+1);
+    assert.equal(canopy.solar.incident(leaf,10,12,.9,.74,clock),undefined);
+    assert.equal(incidentLight(fluid,.9,10,12,leaf),incidentLight(serial,.9,10,12,leaf));
+  }
+  assert.ok(dim);
 });

@@ -923,7 +923,12 @@ export async function packLiveView(world, selectedId, reusableBuffers) {
     return pending;
   }
   const result = buildView(world, selectedId, reusableBuffers, {}, launch);
-  if (pending && !await pending) writeFields(world, planes(result.transfer, result.packet.counts.cells));
+  if (pending) {
+    const maps = await pending;
+    if (!maps) writeFields(world, planes(result.transfer, result.packet.counts.cells));
+    const sites = maps ? maps.nutrientSites : packNutrientSites(world);
+    if (sites) result.packet.nutrientSites = sites;
+  }
   return result;
 }
 
@@ -989,8 +994,11 @@ function buildView(world, selectedId = null, reusableBuffers, {
   const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
   const arrays = geometry(buffers, counts);
   if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
-  else if (!omitWater && !launchMaps?.(buffers)) writeFields(world, planes(buffers, counts.cells));
-  const sites = !depthOnly && !omitWater && packNutrientSites(world);
+  let sites;
+  if (!depthOnly && !omitWater && !launchMaps?.(buffers)) {
+    writeFields(world, planes(buffers, counts.cells));
+    sites = packNutrientSites(world);
+  }
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);

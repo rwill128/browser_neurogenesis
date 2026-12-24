@@ -3,6 +3,7 @@
 // encoder remains the reference for files, older worlds and fallback.
 import { climateFor, REGIONAL_RULES, LIGHT_RING_SIZE } from './regionalClimate.mjs';
 import { lightByte, lightPercent } from './mapLight.mjs';
+import { prepareSites, writeSites, encodeSites } from './nutrientSites.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 
 // Layout in words: the two RGBA maps, exception count, exception indices.
@@ -76,8 +77,10 @@ export function startMaps(world, buffers) {
     // label space temporarily holds the rounding corrections. Only the
     // separate geometry buffer is filled on this thread in the meantime.
     const output = new Uint32Array(buffers[0], 0, length(n));
+    const sites = prepareSites(world, frame.readings);
+    frame.readings = sites?.bytes;
     frame.busy = true;
-    return solver.mapFields({ inputs, output, terrain }).then(result => {
+    return solver.mapFields({ inputs, output, terrain, sites }).then(result => {
       if (!result) {
         frames.set(solver, false);
         if (!buffers[0].byteLength) buffers[0] = new ArrayBuffer(10*n);
@@ -96,7 +99,7 @@ export function startMaps(world, buffers) {
       }
       new Uint16Array(result.buffer, 8*n, n).set(world.regions.labels);
       world.reefs?.light?.shadeTexture(field, lightField, light, fluid, climate);
-      return true;
+      return { nutrientSites: sites && encodeSites(sites.bytes) };
     }).finally(() => { frame.busy = false; });
   } catch {
     frames.set(solver, false);
@@ -182,7 +185,7 @@ export async function createMapPass(solver) {
       layout:pipeline.getBindGroupLayout(0),
       entries:[state, input, relief, maps, fixes].map((buffer,binding)=>({binding,resource:{buffer}})),
     });
-    async function run({ inputs, output, terrain }) {
+    async function run({ inputs, output, terrain, sites }) {
       if (terrain) device.queue.writeBuffer(relief,0,terrain);
       device.queue.writeBuffer(input,0,inputs);
       const encoder = device.createCommandEncoder();
@@ -195,7 +198,11 @@ export async function createMapPass(solver) {
       encoder.copyBufferToBuffer(maps,0,readback,0,8*n);
       encoder.copyBufferToBuffer(fixes,0,readback,8*n,fixes.size);
       device.queue.submit([encoder.finish()]);
-      await readback.mapAsync(GPUMapMode.READ);
+      // Calculate the current arrows while the GPU renders the maps.
+      // The second input plane is the published nutrient stock.
+      const mapped = readback.mapAsync(GPUMapMode.READ);
+      if (sites) writeSites(sites, solver.field, inputs.subarray(n, 2*n));
+      await mapped;
       try { output.set(new Uint32Array(readback.getMappedRange())); }
       finally { readback.unmap(); }
     }

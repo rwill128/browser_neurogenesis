@@ -1,5 +1,5 @@
 import { groundAt } from '../full-sim/js/engine/land.mjs';
-import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion } from './meshSampling.mjs';
+import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, metabolicRates } from './meshSampling.mjs';
 import { BodyMotion, PARALLEL_WATER_RULES, publishContact, rigidShare, TOTALS,
   WaterContact, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
 
@@ -161,6 +161,9 @@ class CellSamples {
   integrate(body, fluid, dt, dyeState) {
     return this.mesh && commitMesh(this, body, fluid, WATER, dt, dyeState);
   }
+  maintenance(body, dt) {
+    return this.mesh && metabolicRates(this, body, dt);
+  }
   publish(body) {
     this.stats.coupled += body.massPoints.length;
     publishContact(body, this.meta, this.offset + 11);
@@ -171,7 +174,7 @@ class CellSamples {
   ground(i) { return this.values[this.start + this.stride * i + 5]; }
 }
 
-function packWater(batch, population, mesh) {
+function packWater(batch, population, mesh, fields) {
   if (!batch.meta || batch.meta.length < BODY * (population.length + 1))
     batch.meta = new Float64Array(new SharedArrayBuffer(8 * BODY * (population.length + 256)));
   const v = batch.values, b = batch.meta;
@@ -181,7 +184,7 @@ function packWater(batch, population, mesh) {
     b[k+1] = body.fluidEntrainment;
     b[k+2] = body.fluidCurrentStrength;
     b[k+3] = body.waterCoupling ?? 1;
-    if (mesh && mesh.pack(body, k / BODY)) j += body.massPoints.length * WATER;
+    if (mesh && mesh.pack(body, k / BODY, fields)) j += body.massPoints.length * WATER;
     else for (const p of body.massPoints) {
       v[j] = p.pos.x;
       v[j+1] = p.pos.y;
@@ -200,7 +203,7 @@ function packWater(batch, population, mesh) {
 
 // While the world builds its spatial index, the drift workers can read the
 // published water bank. Only the world thread ever writes the next bank.
-export function cellPool(field, workers, pool, minimum = 512) {
+export function cellPool(field, workers, pool, minimum = 512, fields) {
   const { land, size, scaleX, scaleY, IX } = field;
   const remaining = new Int32Array(new SharedArrayBuffer(4));
   const batch = new CellSamples();
@@ -268,7 +271,7 @@ export function cellPool(field, workers, pool, minimum = 512) {
       const predict = config.PARALLEL_MESH !== false && config.IS_WORLD_WRAPPING &&
         !config.FORCE_ALL_SPRINGS_RIGID && !config.PHOTOSYNTH_FORCE_RIGID_CONNECTED_SPRINGS;
       if (predict) mesh.begin(population, config, stage);
-      meta = packWater(batch, population, predict && mesh);
+      meta = packWater(batch, population, predict && mesh, fields?.depthField === field.depthField && fields);
       if (predict) batch.mesh = mesh.job(stats);
       batch.Vx = field.Vx;
       batch.Vy = field.Vy;

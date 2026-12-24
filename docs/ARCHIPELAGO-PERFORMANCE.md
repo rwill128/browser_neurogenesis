@@ -1,5 +1,7 @@
 # How close is 4× Archipelago to 240 ticks/s?
 
+The [checkpoint 494 comparison](WORKER-METABOLISM.md) covers the next experiment with persistent worker metabolism and repeats the rendered benchmark against 493.
+
 Checkpoint 493 reached **123 ticks/s with the viewer open** and **152 ticks/s in the standalone simulation benchmark**. At 60 ticks per simulated second the visible run advanced about two simulated seconds per real second. The 4× speed control requests 240 ticks/s, which leaves 4.17 ms for a full tick. We still need to save 3.97 ms with the viewer open.
 
 ## Matched runs

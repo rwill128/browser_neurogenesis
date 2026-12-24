@@ -1,3 +1,4 @@
+import { climateFor } from './regionalClimate.mjs';
 import { sampleSun } from '../full-sim/js/engine/parallelSun.mjs';
 // The drift worker has a private config and one reusable particle. Its only
 // inputs are the last complete current and the packed state for this tick.
@@ -8,6 +9,7 @@ import { Particle } from '../full-sim/js/classes/Particle.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { sampleCells } from './cellSampling.mjs';
 
+let climate;
 const field = Object.create(FluidField.prototype);
 const p = Particle.forRestore();
 p.fluidField = field;
@@ -20,9 +22,10 @@ p.radius = 0;
 self.onmessage = ({data}) => {
   if (data.startup) {
     Object.assign(field, data.startup);
+    if (data.sky) climate = climateFor(data.sky);
     return self.postMessage('ready');
   }
-  if (data.sun) return sampleSun(data);
+  if (data.sun) return sampleSun(data, climate);
   if (data.sight) return searchSight(data);
   if (data.cells) return sampleCells(field, data);
   const { settings, Vx, Vy, from, to, values, remaining, dt } = data;

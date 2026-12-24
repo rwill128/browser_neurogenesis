@@ -7,25 +7,53 @@ import { wrap } from '../full-sim/js/engine/topology.mjs';
 // and three of speed (doubling from 1/8 world unit/s, top band 8+).
 const stride = n => Math.max(4, Math.ceil(n / 96));
 const turn = Math.PI / 16;
-export function packNutrientSites(world) {
+function siteBytes(size) {
+  const side = size / stride(size);
+  return 3 * side * side;
+}
+
+// The water helper already has this frame's stock and velocity. Only
+// the sparse recovery readings are private to the world. Reuse a single
+// strip of shared bytes for as long as the map pass owns the buffer.
+export function prepareSites(world, reuse) {
   if (!(world.rules >= SOLUTE_RULES && world.targetNutrients)) return;
-  const { size, Vx, Vy, scaleX, scaleY, referenceSize } = world.fluid;
-  const step = stride(size), side = size / step;
-  const bytes = new Uint8Array(3 * side * side);
+  const { size, Vx, Vy } = world.fluid;
+  const bytes = reuse ?? new Uint8Array(new SharedArrayBuffer(siteBytes(size)));
+  const step = stride(size);
+  let at = 1;
+  for (let y = 0; y < size; y += step)
+    for (let x = 0; x < size; x += step, at += 3)
+      bytes[at] = Math.round(world.targetNutrients[y * size + x] * 100);
+  return { bytes, Vx, Vy };
+}
+
+export function writeSites({ bytes, Vx, Vy }, { size, scaleX, scaleY, referenceSize }, nutrients, target) {
+  const step = stride(size);
   let at = 0;
   for (let y = 0; y < size; y += step) {
     for (let x = 0; x < size; x += step) {
       const i = y * size + x;
       const dx = Vx[i] * scaleX, dy = Vy[i] * scaleY;
       const speed = Math.sqrt(dx * dx + dy * dy) * referenceSize;
-      bytes[at++] = Math.round(world.state.nutrientField[i] * 100);
-      bytes[at++] = Math.round(world.targetNutrients[i] * 100);
-      bytes[at++] = speed >= .125 ? (Math.min(7, 4 + Math.floor(Math.log2(speed))) << 5) |
+      bytes[at] = Math.round(nutrients[i] * 100);
+      if (target) bytes[at+1] = Math.round(target[i] * 100);
+      bytes[at+2] = speed >= .125 ? (Math.min(7, 4 + Math.floor(Math.log2(speed))) << 5) |
         (Math.round(Math.atan2(dy, dx) / turn) & 31) : 0;
+      at += 3;
     }
   }
-  // The same optional string travels by structured clone and recording JSON.
+}
+
+export function encodeSites(bytes) {
   return bytes.toBase64?.() ?? btoa(String.fromCharCode(...bytes));
+}
+
+export function packNutrientSites(world) {
+  if (!(world.rules >= SOLUTE_RULES && world.targetNutrients)) return;
+  const { size, Vx, Vy } = world.fluid;
+  const bytes = new Uint8Array(siteBytes(size));
+  writeSites({ bytes, Vx, Vy }, world.fluid, world.state.nutrientField, world.targetNutrients);
+  return encodeSites(bytes);
 }
 
 // Decode only when the map is open. Missing or malformed optional readings

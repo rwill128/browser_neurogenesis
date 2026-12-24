@@ -10,6 +10,7 @@ import { LATE_POLICY_RULES, retainLatePolicy } from './policySnapshot.mjs';
 import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, expressedRenewal, renewCell } from './renewal.mjs';
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
+import { RATE_STRIDE, PRICE, REUSED, UPKEEP, RESISTANCE, NEXT_STOCK, matchesRate } from '../engine/metabolicRates.mjs';
 import { PROVISION_RULES, SITE_PAYMENT_RULES, FOOD_YIELD, emptyProvisions, packMeal, needed, sitePayment, spendProvisions } from './provisions.mjs';
 import { harvestLight, inDeepWater } from '../engine/deepPassage.mjs';
 import { MEMBRANE_RULES, acclimate, basalRate, maintenancePrice, membraneUpkeep, transport } from './membrane.mjs';
@@ -4615,6 +4616,9 @@ export class SoftBody {
         const observeRecycling = recycling && this.spatialGrid?.observeRecycling;
         const trait = recycling ? this.spatialGrid?.expressRecycling?.(this, membrane.recycling) ?? membrane.recycling : 0;
         const collection = collectionRate(trait), overhead = machineryCost(trait);
+        const rates = recycling && !quoteMaintenance && !observeRecycling && tissueRules === rules &&
+            !this.spatialGrid?.expressRecycling && cells?.maintenance?.(this, dt);
+        let row = rates ? cells.rateStart : 0, usedRates = 0;
         const capacity = reclaimCapacity(trait);
         const renewal = recycling && config.EVOLUTION_RULES >= RENEWAL_RULES
             ? this.spatialGrid?.expressRenewal?.(this, membrane.renewal) ?? membrane.renewal : 0;
@@ -4634,6 +4638,7 @@ export class SoftBody {
             const openingPoison = poisonDamageThisFrame;
             let costMultiplier = 1.0;
             let mapIdx = -1;
+            let quoted = false;
 
             if (hasFluidField) {
                 if (cells) mapIdx = cells.index(i);
@@ -4654,14 +4659,22 @@ export class SoftBody {
 
                 if (hasNutrientField) {
                     const baseNutrientValue = this.nutrientField[mapIdx];
-                    const n = Math.max(nutrientFloor, (baseNutrientValue === undefined ? 1 : baseNutrientValue) * nutrientScale);
-                    if (membrane) {
-                        const depth = fluidFieldRef.depthField[mapIdx];
-                        exposure += depth;
-                        costMultiplier = maintenancePrice(membrane, tuned, depth, n, rules);
-                        if (quoteMaintenance)
-                            costMultiplier = quoteMaintenance(this, point, depth, n, costMultiplier) ?? costMultiplier;
-                    } else costMultiplier = 1.0 / n;
+                    if (rates && matchesRate(rates, row, point, rules, fluidFieldRef.depthField[mapIdx],
+                            baseNutrientValue, fluidFieldRef.land)) {
+                        exposure += rates[row];
+                        costMultiplier = rates[row+PRICE];
+                        quoted = true;
+                        usedRates++;
+                    } else {
+                        const n = Math.max(nutrientFloor, (baseNutrientValue === undefined ? 1 : baseNutrientValue) * nutrientScale);
+                        if (membrane) {
+                            const depth = fluidFieldRef.depthField[mapIdx];
+                            exposure += depth;
+                            costMultiplier = maintenancePrice(membrane, tuned, depth, n, rules);
+                            if (quoteMaintenance)
+                                costMultiplier = quoteMaintenance(this, point, depth, n, costMultiplier) ?? costMultiplier;
+                        } else costMultiplier = 1.0 / n;
+                    }
                 }
             }
 
@@ -4669,13 +4682,13 @@ export class SoftBody {
             // Open water has no ground sample. A foot on land reuses the
             // same opening contact for desiccation and its stroke.
             const ground = groundSamples ? groundSamples.ground(i) : undefined;
-            const baseRate = tissueBasalRate(exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point,
+            const baseRate = quoted ? 0 : tissueBasalRate(exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point,
                 ground), point, tissueRules);
             let baseNodeCostThisFrame;
             if (recycling) {
                 const before = point.reclaim ?? 0;
-                const reused = reuseFraction(before, costMultiplier, dt);
-                baseNodeCostThisFrame = basalRate(baseRate,
+                const reused = quoted ? rates[row+REUSED] : reuseFraction(before, costMultiplier, dt);
+                baseNodeCostThisFrame = quoted ? rates[row+UPKEEP] : basalRate(baseRate,
                     materialPrice(costMultiplier, reused, overhead), poreCost);
                 const raw = observeRecycling && basalRate(baseRate, costMultiplier, poreCost);
                 let work = 0;
@@ -4695,10 +4708,12 @@ export class SoftBody {
                 if (bill) {
                     // Collection waits for every neighbor drawing from this
                     // tile. The cost of the attempt is already committed.
-                    pool.request(this, bill, point, mapIdx, dt, reused, trait, costMultiplier, baseNodeCostThisFrame, raw, before, work);
+                    pool.request(this, bill, point, mapIdx, dt, reused, trait, costMultiplier, baseNodeCostThisFrame,
+                        raw, before, work, quoted ? rates[row+NEXT_STOCK] : undefined);
                 } else {
                     const available = point.reclaim ?? 0;
-                    point.reclaim = retained(available, reused, dt, collection, capacity);
+                    point.reclaim = quoted && available === before ? rates[row+NEXT_STOCK] :
+                        retained(available, reused, dt, collection, capacity);
                     if (observeRecycling) observeRecycling(this, point, trait, before, point.reclaim, dt,
                         reused, costMultiplier, baseNodeCostThisFrame, raw, 1, mapIdx, before - available, work);
                 }
@@ -4714,8 +4729,11 @@ export class SoftBody {
                 audit?.upkeep(this,point,0,0);
                 audit?.spend(this,point,'point',pointCost * dt);
             }
-            const resistance = local ? .25 * chemicalUnits(this, point, chemistry) +
-                (point.dyeAffinity && rules >= AFFINITY_RULES ? affinityUpkeep(point.dyeAffinity) : 0) : 0;
+            // Eye receptor expression can depend on the current organ layout.
+            const resistance = quoted && point.nodeType !== NodeType.EYE ? rates[row+RESISTANCE] :
+                local ? .25 * chemicalUnits(this, point, chemistry) +
+                    (point.dyeAffinity && rules >= AFFINITY_RULES ? affinityUpkeep(point.dyeAffinity) : 0) : 0;
+            row += RATE_STRIDE;
             if (local) protection += resistance;
             const wasActuationEvaluated = (point.__actuationEvaluatedThisTick & NODE_EVALUATED) !== 0;
             // A fang may pay to retract even if the new command is zero.
@@ -4914,6 +4932,10 @@ export class SoftBody {
             }
         }
 
+        if (rates) {
+            cells.stats.priced = (cells.stats.priced ?? 0) + usedRates;
+            cells.stats.repriced = (cells.stats.repriced ?? 0) + this.massPoints.length - usedRates;
+        }
         if (config.EVOLUTION_RULES >= LINK_RULES && this.springs.length && dt > 0) {
             const { gain, cost } = maintainLinks(this,fluidFieldRef,config,dt,dyeState,photosynthesisDyeScale,trial);
             currentFrameEnergyCost += cost/dt;

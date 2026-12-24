@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Persistent worker metabolism
+
+[Checkpoint 494](docs/WORKER-METABOLISM.md) keeps membrane and recycling parameters, predicted recycled stock and tissue resistance on workers. Workers supplied 92% of cell upkeep calculations in the 4× Archipelago replay. Rendering on, 494 averaged 127.0 ticks/s and 493 averaged 127.7 in the same session. The simulation alone reached 160.3 ticks/s. All sixteen rendered trials ended with matching saves. The next experiment should assign local reserves, motor costs and spring integration to one worker per body and measure the cost of reconciling shared interactions.
+
 ## Parallel movement and sunlight in the 189-organism replay
 
 [Checkpoint 493](docs/ARCHIPELAGO-PERFORMANCE.md) carries external forces into worker physics, solves bodies in the order the world needs them and schedules sunlight by the number of collectors. On the 4× Archipelago reconstruction, workers finished the spring solve for 80% of cell updates, up from 59%. The viewer advanced from 117 to 123 ticks/s. The simulation alone reached 152 ticks/s. The target remains 240. Keep timing the viewer and the solver separately.

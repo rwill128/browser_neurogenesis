@@ -127,7 +127,13 @@ export function rayTransmittance(fluid, from, to, rocks = fluid?.reefs?.rocks) {
 export function incidentLight(fluid, base, x, y, receiver) {
   const shade = fluid?.reefs?.light;
   const sky = shade ? shade.transmission(x, y) : 1;
-  if (fluid?.climate) base *= fluid.climate.lightAt(x, y);
+  if (fluid?.climate) {
+    if (receiver && fluid.canopy?.solar?.incident) {
+      const predicted = fluid.canopy.solar.incident(receiver, x, y, base, sky, fluid.climate);
+      if (predicted !== undefined) return predicted;
+    }
+    base *= fluid.climate.lightAt(x, y);
+  }
   return base * (fluid?.canopy ? fluid.canopy.transmission(x, y, receiver, sky) : sky);
 }
 

@@ -219,7 +219,7 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
   )
     throw new RangeError('Region snapshot does not match this ocean');
   const labels = new Uint16Array(n * n);
-  const depth = (state.depthField = new Float32Array(n * n));
+  const depth = (state.depthField ??= new Float32Array(n * n));
   const transmission = archipelago && config.EVOLUTION_RULES >= FOOD_LIGHT_RULES
     ? transmissionField(seed, state.fluidField) : null;
   const { lightField, nutrientField, viscosityField } = state;

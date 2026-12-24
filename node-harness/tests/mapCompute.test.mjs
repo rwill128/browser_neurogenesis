@@ -43,6 +43,8 @@ async function compare(w) {
     const a = packView(w);
     const b = await packLiveView(w, null, spare);
     equal(new Uint8Array(a.transfer[0]),new Uint8Array(b.transfer[0]),'Map');
+    if (!a.packet.nutrientSites || a.packet.nutrientSites !== b.packet.nutrientSites)
+      throw Error('Nutrient or current readings differ at tick ' + w.tick);
     spare = b.transfer;
     new Uint8Array(spare[0]).fill(123);
   }

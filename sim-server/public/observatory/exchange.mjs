@@ -31,7 +31,7 @@ export class NutrientExchange {
     return r;
   }
 
-  request(body, receipt, point, index, dt, reused, trait, price, charged, raw, opening, renewalWork) {
+  request(body, receipt, point, index, dt, reused, trait, price, charged, raw, opening, renewalWork, nextStock) {
     const { slots, patches, claims } = this;
     let slot = slots[index];
     if (!slot) {
@@ -50,12 +50,13 @@ export class NutrientExchange {
     c.receipt = receipt;
     c.reused = reused;
     c.trait = trait;
+    c.nextStock = nextStock;
+    c.opening = opening ?? point.reclaim ?? 0;
     if (this.observer) {
       c.body = body;
       c.price = price;
       c.charged = charged;
       c.raw = raw;
-      c.opening = opening ?? point.reclaim ?? 0;
       c.renewalWork = renewalWork ?? 0;
     }
   }
@@ -76,7 +77,10 @@ export class NutrientExchange {
       const c = claims[j], { patch, point, receipt, reused, trait } = c;
       const before = point.reclaim ?? 0, delivered = (1 - reused) * patch.share;
       const turnover = reused + delivered;
-      point.reclaim = retained(before, reused, dt, collectionRate(trait) * turnover, reclaimCapacity(trait));
+      // Workers quote full supply. A birth or neighbor can still drain
+      // this tile, and renewal can spend stock after the opening sample.
+      point.reclaim = patch.share === 1 && c.nextStock !== undefined && before === c.opening ?
+        c.nextStock : retained(before, reused, dt, collectionRate(trait) * turnover, reclaimCapacity(trait));
       receipt.cells++;
       if (patch.owner === -1) receipt.shared++;
       receipt.reused += dt * reused;

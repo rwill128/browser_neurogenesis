@@ -66,6 +66,7 @@ function createClock(seed, width, height, n, origin, start) {
 
   return {
     seed, width, height, n, origin, start, advance, delayAt,
+    get tick() { return now; },
     delayAtIndex: i => field[i],
     copyLightRing(target) {
       if (synchronized) target.fill(synchronized.light);

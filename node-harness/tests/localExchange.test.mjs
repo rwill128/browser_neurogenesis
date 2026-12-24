@@ -134,3 +134,25 @@ test('exchange survives both save formats and rejects invalid receipts and negat
   old.population[0].lastExchange = r;
   await assert.rejects(() => loadFrames(checkpointFrames(old), undefined, {gpu:false}));
 });
+
+test('a worker stock forecast is conditional on full delivery and unchanged local reserves', () => {
+  const pool = new NutrientExchange(4, footprint);
+  const field = new Float32Array(16).fill(.5);
+  const body = {id:7};
+  const cells = [{reclaim:.1}, {reclaim:.1}, {reclaim:.1}];
+  pool.begin({});
+  const receipt = pool.startBody(body);
+  for (const [i,p] of cells.entries()) {
+    const forecast = .1 + DT * .9;
+    pool.request(body,receipt,p,i,DT,0,1,1,0,0,.1,0,forecast);
+  }
+  // A birth consumed the first tile. The second cell renewed tissue.
+  field[0] = 0;
+  cells[1].reclaim = .04;
+  pool.finish(field,DT);
+  close(cells[0].reclaim,.1);
+  close(cells[1].reclaim,.04 + DT*.9);
+  close(cells[2].reclaim,.1 + DT*.9);
+  close(receipt.unmet,DT);
+  close(receipt.delivered,2*DT);
+});

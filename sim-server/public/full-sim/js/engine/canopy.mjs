@@ -13,6 +13,11 @@ export const DIFFUSE_LIGHT = .2;
 const SIDE = 8;
 const INNER = .65 ** 2, OUTER = 1.35 ** 2, REACH = 1.35 * Math.sqrt(1.5);
 const UNIT = 65536;
+
+export function applyShadow(incident, factor) {
+  return factor === 1 || incident <= DIFFUSE_LIGHT ? incident : DIFFUSE_LIGHT + (incident - DIFFUSE_LIGHT) * factor;
+}
+
 // Furthest edge of a footprint on either world axis, in source radii.
 export const CANOPY_EXTENT = Math.SQRT2 + REACH;
 
@@ -107,7 +112,7 @@ export function createCanopy(width, height, limited = false, pool) {
     if (!count || incident <= DIFFUSE_LIGHT) return incident;
     const factor = (pool && receiver ? solar.factor(receiver,x,y) : undefined) ??
       shadowFactor(width, height, stride, head, shapes, entries, sources, x, y, receiver);
-    return factor === 1 ? incident : DIFFUSE_LIGHT + (incident - DIFFUSE_LIGHT) * factor;
+    return applyShadow(incident, factor);
   }
   const launch = pool && (() => solar.launch(count, stride, head, shapes, entries));
   return { width, height, add, reset, transmission, solar, pool, launch,

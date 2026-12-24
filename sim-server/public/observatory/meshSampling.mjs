@@ -13,6 +13,8 @@ import { WAKE as DISCHARGE, noteFeeding } from '../full-sim/js/classes/firstMeal
 import { TRIAL } from '../full-sim/js/classes/trialControl.mjs';
 import { depositShell } from '../full-sim/js/classes/livingSurface.mjs';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
+import { RATE_HEADER, RATE_STRIDE, CACHED_RESISTANCE, initializeRate,
+  openRates, packRate, sampleRates, validRates } from '../full-sim/js/engine/metabolicRates.mjs';
 
 const parameters = [
   'EVOLUTION_RULES', 'IS_WORLD_WRAPPING', 'FORCE_ALL_SPRINGS_RIGID',
@@ -110,7 +112,7 @@ export class MeshBatch {
     }
   }
 
-  pack(body, slot) {
+  pack(body, slot, field) {
     this.status[slot] = EARLY;
     this.offsets[slot] = -1;
     this.owners[slot] = null;
@@ -130,6 +132,9 @@ export class MeshBatch {
     if (plan.flexors && !(this.stage && body.motionGene)) return;
     const d = this.data, start = plan.start;
     let clean = d[start+11] === this.step - 1;
+    const pricing = openRates(d, plan, body, field, this.settings);
+    let r = plan.rates + RATE_HEADER;
+    plan.carried = 0;
     for (let i=0,j=start+HEADER; i<n; i++,j+=POINT) {
       const p = points[i];
       if (p.isFixed || p.detached || p.radius !== d[j] || p.invMass !== d[j+1] ||
@@ -143,6 +148,10 @@ export class MeshBatch {
       // when the pose stayed resident, the worker needs the new load.
       d[j+20] = p.force.x;
       d[j+21] = p.force.y;
+      if (pricing) {
+        if (packRate(d, r, p, field.land, this.settings.EVOLUTION_RULES)) plan.carried++;
+        r += RATE_STRIDE;
+      }
     }
     d[start+10] = +clean;
     d[start+2] = -1;
@@ -163,7 +172,8 @@ export class MeshBatch {
     if (body._integrateSprings !== SoftBody.prototype._integrateSprings ||
         (body.numJetNodes || body.numSwimmerNodes) && this.settings.DYE_ECOLOGY_ENABLED) return;
     let flexors, feet = false;
-    const start = this.next, end = start + HEADER + POINT * n + (EDGE + WAKE) * m + BEND * l;
+    const start = this.next, rates = start + HEADER + POINT * n + (EDGE + WAKE) * m + BEND * l;
+    const end = rates + RATE_HEADER + RATE_STRIDE * n;
     if (!this.data || end > this.data.length) {
       const bigger = shared(Math.max(16384, 2 * end));
       if (this.data) bigger.set(this.data);
@@ -174,7 +184,7 @@ export class MeshBatch {
     d[start+1] = l;
     d[start+7] = 1;
     d[start+11] = -1;
-    let j = start + HEADER;
+    let j = start + HEADER, r = rates + RATE_HEADER;
     for (const p of points) {
       if (p.isFixed || p.detached || !(p.invMass > 0)) return;
       feet ||= !!p.canBeGrabber || p.nodeType === N.FOOT;
@@ -185,6 +195,8 @@ export class MeshBatch {
       d[j+7] = p.mass;
       d[j+8] = p.movementType;
       d[j+9] = p.nodeType ?? -1;
+      initializeRate(d, r, p);
+      r += RATE_STRIDE;
       j += POINT;
     }
     for (const s of edges) {
@@ -221,7 +233,7 @@ export class MeshBatch {
       j += BEND;
     }
     const active = !!(feet || flexors || body.numSwimmerNodes || body.numJetNodes || body.muscles?.length);
-    const plan = { body, points, edges, joints, n, m, l, start, size:end-start, active, flexors, feet };
+    const plan = { body, points, edges, joints, n, m, l, start, rates, refreshRates:true, size:end-start, active, flexors, feet };
     this.plans.set(body, plan);
     this.next = end;
     return plan;
@@ -265,6 +277,20 @@ function matchesPlan(body,plan) {
   return body === plan.body && body.massPoints === plan.points && body.springs === plan.edges &&
     body.bends === plan.joints && body.massPoints.length === plan.n && body.springs.length === plan.m &&
     (body.bends?.length ?? 0) === plan.l && !body.maturation?.active;
+}
+
+export function metabolicRates(batch, body, dt) {
+  const plan = batch.owners[batch.slot];
+  if (!plan || !matchesPlan(body,plan) || batch.settings.dt !== dt) return;
+  if (!validRates(batch.mesh.data, plan.rates, body, config)) {
+    plan.refreshRates = true;
+    return;
+  }
+  const stats = batch.stats;
+  stats.carriedStock = (stats.carriedStock ?? 0) + plan.carried;
+  stats.cachedResistance = (stats.cachedResistance ?? 0) + batch.mesh.data[plan.rates+CACHED_RESISTANCE];
+  batch.rateStart = plan.rates + RATE_HEADER;
+  return batch.mesh.data;
 }
 
 // Never commit half a prediction. Validate all inputs before settling
@@ -471,17 +497,23 @@ export function sampleMeshes(field, job, stride, bodyStride) {
   // range in descending order and never waits on a late prediction.
   for (row=job.to-bodyStride; row>=job.from; row-=bodyStride) {
     const slot=row/bodyStride, start=offsets[slot];
-    if (start < 0 || mesh.status[slot] !== (job.motion ? PENDING : EARLY)) continue;
+    if (start < 0 || (job.motion && mesh.status[slot] !== PENDING)) continue;
     first=b[row];
     let state=cache.plans.get(start);
-    const same = d[start+10] && state?.step === mesh.step-1;
-    d[start+9] = same ? 2 : state ? 1 : 0;
+    const resident = !!state;
     if (!state) {
       state = decode(d,start,(b[row+bodyStride]-first)/stride);
       cache.plans.set(start,state);
     }
     const {body}=state;
     const points=body.massPoints;
+    if (!job.motion) {
+      sampleRates(state,d,state.cursor + WAKE * body.springs.length,points.length,field,v,first,stride,settings.dt);
+      if (mesh.status[slot] !== EARLY) continue;
+    }
+    const same = d[start+10] && state.step === mesh.step-1;
+    d[start+9] = same ? 2 : resident && state.used ? 1 : 0;
+    state.used = true;
     let j=start+HEADER;
     for (let i=0,k=first; i<points.length; i++,j+=POINT,k+=stride) {
       const p=points[i];

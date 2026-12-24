@@ -122,6 +122,16 @@ export async function enableParallelDrift(world, count, minimum = 1) {
     // this plane per tick or transfer the world's live copy.
     const land = fluid.land && new Float32Array(new SharedArrayBuffer(fluid.land.byteLength));
     if (land) land.set(fluid.land);
+    const fields = fluid.depthField?.buffer instanceof SharedArrayBuffer &&
+      state.nutrientField?.buffer instanceof SharedArrayBuffer
+      ? { depthField:fluid.depthField, nutrientField:state.nutrientField, land } : undefined;
+    // Only lane zero handles solar claims. Reconstruct its clock once,
+    // including the delayed start of a world upgraded from older rules.
+    const sky = fluid.climate && {
+      rules:world.rules, seed:world.seed, width:world.width, height:world.height,
+      fieldSize:size, epochOrigin:world.epochOrigin, regionalStart:world.regionalStart,
+      tick:fluid.climate.tick,
+    };
     const ready = [];
     for (let i = 0; i < count; i++) {
       const worker = new Worker(new URL('./particleWorker.mjs', import.meta.url),
@@ -131,7 +141,8 @@ export async function enableParallelDrift(world, count, minimum = 1) {
         worker.onmessage = event => event.data === 'ready' ? resolve() : reject();
         worker.onmessageerror = () => { pool.close(); reject(); };
         worker.onerror = e => { e.preventDefault(); pool.close(); reject(); };
-        worker.postMessage({ startup: { size, scaleX, scaleY, referenceSize, periodic, useWrapping, land } });
+        worker.postMessage({ startup: { size, scaleX, scaleY, referenceSize, periodic, useWrapping, land, ...fields },
+          sky:i === 0 ? sky : undefined });
       }));
     }
     await Promise.race([Promise.all(ready), new Promise((_, reject) => { timer = setTimeout(reject, 10000); })]);
@@ -140,9 +151,9 @@ export async function enableParallelDrift(world, count, minimum = 1) {
     // A terrain-only job is useful only when a land plane exists.
     const water = world.rules >= PARALLEL_WATER_RULES && fluid.solver.worker;
     if ((land || water) && fluid.IX === FluidField.prototype.IX && scaleX >= 1e-6 && scaleY >= 1e-6)
-      pool.cells = cellPool(fluid, workers, pool);
+      pool.cells = cellPool(fluid, workers, pool, 512, fields);
     if (world.rules >= SHARED_SIGHT_RULES) pool.sight = sightPool(fluid, workers, pool);
-    pool.sun = solarPool(workers, pool);
+    pool.sun = solarPool(workers, pool, 512, fluid.climate);
     state.drift = pool;
     return true;
   } catch {

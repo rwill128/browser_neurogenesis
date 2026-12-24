@@ -1,5 +1,6 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
+import { FANG_REACH_RULES, toothReach } from '../full-sim/js/classes/livingSurface.mjs';
+import { validBend } from '../full-sim/js/classes/jawGenes.mjs';
 import { fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { pointColor, tissueName } from './tissues.mjs';
@@ -7,7 +8,7 @@ import { pointColor, tissueName } from './tissues.mjs';
 // The selected detail supplies the unobstructed projection in this pose.
 // Rotate the joined cells into the fang's frame. World positions on the
 // same soft body already share one continuous image, even at a seam.
-export function socketPose(body,t,links) {
+export function socketPose(body,t,links,rules) {
   if(!Number.isSafeInteger(t?.cell)||!(t.tip>0)||!links?.length||links.length>256)return;
   const p=body.massPoints[t.cell-1];
   if(!p||p.nodeType!==NodeType.PREDATOR||p.detached||isThorn(p)||
@@ -15,8 +16,13 @@ export function socketPose(body,t,links) {
   const {dx,dy,tip}=t, r=p.radius,extension=fangProjection(p);
   if(![p.pos?.x,p.pos?.y,dx,dy,tip,r,extension].every(Number.isFinite)||
     !(r>0&&extension>0&&extension<=1&&tip>=r*.199999&&tip<=r*.780001))return;
-  const length=Math.hypot(dx,dy),beyond=length+tip-r,limit=(TOOTH_REACH-1)*r;
+  const length=Math.hypot(dx,dy),beyond=length+tip-r,limit=(toothReach(p,rules)-1)*r;
   if(!(length>0&&beyond>=-1e-6*r&&beyond<=limit*extension+1e-6*r))return;
+  // Measure gaps along the live stroke. Draw in the resting frame so
+  // the tooth swings while the socket and its supports stay in place.
+  const bend=rules>=FANG_REACH_RULES ? p.fangBend ?? 0 : 0;
+  if(!validBend(bend))return;
+  const cos=Math.cos(bend),sin=Math.sin(bend);
   const ux=dx/length,uy=dy/length;
   const cells=[];
   let nearest;
@@ -27,7 +33,7 @@ export function socketPose(body,t,links) {
     const a=q.pos.x-p.pos.x,b=q.pos.y-p.pos.y;
     const x=a*ux+b*uy,y=b*ux-a*uy;
     if(!Number.isFinite(x+y+q.radius))return;
-    const site={x,y,r:q.radius,cell,role:tissueName(q),color:pointColor(q)};
+    const site={x:x*cos-y*sin,y:x*sin+y*cos,r:q.radius,cell,role:tissueName(q),color:pointColor(q)};
     cells.push(site);
     if(x<=0)continue;
     // A rounded tip can reach a cell along the side of the projection,
@@ -39,19 +45,24 @@ export function socketPose(body,t,links) {
   // Avoid claiming a sign for near-tangent Float32 packet coordinates.
   const epsilon=Math.max(.005,Math.hypot(p.pos.x,p.pos.y)*2**-22);
   const status=!nearest?'away':Math.abs(nearest.gap)<=epsilon?'near':nearest.gap<0?'overlap':'gap';
-  return {cell:t.cell,r,cells,length,tip,beyond:Math.max(0,beyond),nearest,status,
+  return {cell:t.cell,r,cells,length,tip,beyond:Math.max(0,beyond),nearest,status,cos,sin,
+    reach:rules>=FANG_REACH_RULES ? r+limit : 0,
     shortened:extension>=.01&&beyond/extension<limit-.01};
 }
 
 const fixed=n=>n.toFixed(2);
 function diagram(s) {
-  const {cell,r,cells,length,tip,nearest}=s;
+  const {cell,r,cells,length,tip,nearest,reach,cos,sin}=s;
   const all=[...cells,{x:0,y:0,r,cell,role:'Fang',color:'#ff917a'}];
-  const x0=Math.min(...all.map(c=>c.x-c.r)),x1=Math.max(length+tip,...all.map(c=>c.x+c.r));
-  const y0=Math.min(...all.map(c=>c.y-c.r)),y1=Math.max(...all.map(c=>c.y+c.r));
+  // Keep the whole swing in frame without zooming on every stroke.
+  const x0=Math.min(...all.map(c=>c.x-c.r)),x1=Math.max(reach||length+tip,...all.map(c=>c.x+c.r));
+  const y0=Math.min(-reach,...all.map(c=>c.y-c.r)),y1=Math.max(reach,...all.map(c=>c.y+c.r));
   const scale=Math.min(12,228/(x1-x0),124/(y1-y0));
   const x=n=>fixed(124+(n-(x0+x1)/2)*scale),y=n=>fixed(72+(n-(y0+y1)/2)*scale);
   const home=x(0)+' '+y(0);
+  const end=x(length*cos)+' '+y(length*sin);
+  const guide=reach ? `<path d="M${x(r)} ${y(0)}H${x(reach)}"
+    stroke="#a4d8ff" stroke-width="1.5" stroke-dasharray="3 3"/>` : '';
   const rods=cells.map(c=>{
     const d=Math.hypot(c.x,c.y);
     if(d<=r+c.r)return '';
@@ -73,10 +84,11 @@ function diagram(s) {
   }).join('');
   return `<svg viewBox="0 0 248 144" aria-hidden="true">
     <path d="${rods}" stroke="#627892" stroke-width="3"/>
-    <path d="M${home}H${x(length)}" stroke="#ffcf7a" stroke-width="${fixed(tip*2*scale)}" stroke-opacity=".32" stroke-linecap="round"/>
+    <path d="M${home}L${end}" stroke="#ffcf7a" stroke-width="${fixed(tip*2*scale)}" stroke-opacity=".32" stroke-linecap="round"/>
     ${disks}
-    <path d="M${x(r)} ${y(0)}H${x(length)}" stroke="#ffcf7a" stroke-width="1.5"/>
-    <g transform="translate(${x(length)} ${y(0)})" fill="#ffcf7a">${disk(tip,1.7,.4,'#ffda94')}</g>
+    <path d="M${x(r*cos)} ${y(r*sin)}L${end}" stroke="#ffcf7a" stroke-width="1.5"/>
+    ${guide}
+    <g transform="translate(${end})" fill="#ffcf7a">${disk(tip,1.7,.4,'#ffda94')}</g>
   </svg>`;
 }
 
@@ -90,11 +102,13 @@ export function fangInset(s) {
   const joints=s.cells.length+' joint'+(s.cells.length>1?'s':'');
   const title='Fang '+s.cell+(q?' · '+q.role+' '+q.cell:'');
   const names=s.cells.map(c=>c.role+' '+c.cell).join(', ');
-  const orientation='This view is rotated so the fang points right.';
+  const orientation=s.reach?'The resting direction points right.':'This view is rotated so the fang points right.';
+  const caption=s.reach?'Gold shows the tip now. The dashed line marks its resting angle.':
+    'Gold shows how far the fang reaches.'+(s.shortened?'':' Overlap can occur without injury.');
   return `<figure class="fang-inset ${status}" title="${orientation}" aria-label="${title}. ${result}. Joined to ${names}. ${orientation}">
     <figcaption><b>${title}</b><strong>${result}</strong></figcaption>
     ${diagram(s)}
     <div><span>${joints}</span><span>${reach} units beyond rim</span></div>
-    <small>Gold shows how far the fang reaches. ${s.shortened?'Opposing joints shorten its reach.':'Overlap can occur without injury.'}</small>
+    <small>${caption}${s.shortened?' Opposing joints shorten its reach.':''}</small>
   </figure>`;
 }

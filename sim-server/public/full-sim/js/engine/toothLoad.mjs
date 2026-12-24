@@ -111,7 +111,12 @@ export function toothLoad(tooth, body, fang, apply = true, omitFriction = false,
     const cap = drive.energy * BITE_EFFICIENCY * kn / (1 + FRICTION * Math.abs(cross / kn));
     const disc = Math.sqrt(closing*closing + 4*cap);
     const funded = closing > 0 ? 2*cap/(disc+closing) : .5*(disc-closing);
-    speed = Math.min(drive.speed * normal, funded);
+    // A moving socket can close on an oblique surface or turn away from
+    // it. Project the axial and tangential travel on the contact normal.
+    // The actuator's speed limit and local work budget cover their sum.
+    const request = drive.limit === undefined ? drive.speed * normal :
+      Math.max(0, Math.min(drive.limit, (drive.speed + drive.travel) * normal - drive.sweep * side));
+    speed = Math.min(request, funded);
     closing += speed;
   }
   if (!(closing > 1e-10)) return null;

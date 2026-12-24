@@ -8,6 +8,23 @@ import { GRIP_FLOOR, openingWashes, sampleBalance } from './gripBalance.mjs';
 
 export const RECIPROCAL_CLEANING_RULES = 158;
 
+// At most one animal bond can occupy either endpoint. Index the actual
+// saved row by cell identity, so growth can change a slot without moving
+// its sensation. Motors run before the next clasp pass updates tension.
+const attachments = new WeakMap();
+function indexGrip(p, q, row) {
+  attachments.set(p, row);
+  attachments.set(q, row);
+}
+
+// A slack attachment is perceptible even when it exerts no impulse.
+// Both ends sense it, including the one that didn't initiate the bond.
+export function gripSignal(p) {
+  const row = attachments.get(p), rock = p.reefContact;
+  if (!row && !rock?.gripped) return 0;
+  return .5 + .5 * Math.max(row?.tension ?? 0, rock?.gripped ? rock.pressure ?? 0 : 0);
+}
+
 // A contact receptor reads a circular surface marker. Chromatic dye can
 // mask a true signal or impersonate another. It has no owner or kin tag.
 export function recognition(p, q, water) {
@@ -177,10 +194,14 @@ export class ClaspPass {
         wrapDelta(q.pos.y-p.pos.y,height),p.radius+q.radius) : -1;
       if (tension<0) {
         busy.delete(p); busy.delete(q);
-        if (row.age) grid.observeUnclasp?.(row,a,p,b,q);
+        if (row.age) {
+          attachments.delete(p); attachments.delete(q);
+          grid.observeUnclasp?.(row,a,p,b,q);
+        }
         continue;
       }
       row.i=i; row.j=j;
+      if (!row.age) indexGrip(p,q,row);
       row.age++;
       row.tension=tension;
       row.match=recognition(p,q,water);
@@ -239,6 +260,7 @@ export class ClaspPass {
       const d=Math.hypot(wrapDelta(q.pos.x-p.pos.x,width),wrapDelta(q.pos.y-p.pos.y,height));
       check(d>0 && d<=(1.52+1e-10)*(p.radius+q.radius));
       this.busy.add(p);this.busy.add(q);
+      indexGrip(p,q,row);
       this.links.push({a,p,b,q,row});
       this.rows.push(row);
     }

@@ -1,3 +1,4 @@
+import { JAW_FIELDS } from '../full-sim/js/classes/jawGenes.mjs';
 import { MOTOR_GAIN_FIELDS, reconcileTract } from '../full-sim/js/engine/organPattern.mjs';
 import { RESPONSE_FIELDS } from '../full-sim/js/classes/membraneResponse.mjs';
 import { MovementType, NodeType } from '../full-sim/js/classes/constants.js';
@@ -52,7 +53,7 @@ function copyOrgan(base, source) {
   const point = { ...base, nodeType: source.nodeType };
   if (point.nodeType === NodeType.SWIMMER) point.movementType = MovementType.NEUTRAL;
   for (const key of ['canBeGrabber', 'eyeTargetType', 'activationIntervalGene', 'predatorRadiusGene',
-    'fangAngle', 'thorn', 'venom', 'fangBias', ...MOTOR_GAIN_FIELDS, 'spareKin', ...CLASP_FIELDS, ...RESPONSE_FIELDS,
+    'fangAngle', 'thorn', 'venom', 'fangBias', ...MOTOR_GAIN_FIELDS, 'spareKin', ...JAW_FIELDS, ...CLASP_FIELDS, ...RESPONSE_FIELDS,
     'renewalBias', 'touchBias', 'coatTarget', 'dyeAffinity']) {
     if (Object.hasOwn(source, key)) point[key] = source[key];
     else delete point[key];

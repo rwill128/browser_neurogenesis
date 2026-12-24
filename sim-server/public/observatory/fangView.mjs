@@ -2,7 +2,7 @@ import config from '../full-sim/js/config.js';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { DYE_CHEMISTRY_RULES, dyeActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
-import { TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
+import { toothReach } from '../full-sim/js/classes/livingSurface.mjs';
 import { projectFang } from '../full-sim/js/engine/fangPass.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
@@ -60,7 +60,7 @@ function valid(fangs, body, rules) {
     } else {
       const reach = (Math.hypot(t.dx,t.dy) + t.tip) / p.radius;
       const thorn = rules >= WEAPON_RULES && isThorn(p);
-      if (!(reach >= 1-1e-6 && reach <= TOOTH_REACH+1e-6 &&
+      if (!(reach >= 1-1e-6 && reach <= toothReach(p,rules)+1e-6 &&
           t.tip >= (thorn ? .089999 : .199999)*p.radius && t.tip <= (thorn ? .210001 : .780001)*p.radius))
         return false;
     }
@@ -107,7 +107,7 @@ export function drawFangs(ctx, world, v, id) {
     const endX = x+v.z*dx, endY = y+v.z*dy;
     const label = p.radius*v.z >= (cell < 10 ? 11 : 14);
     if (!tip && !label) continue;
-    const span = TOOTH_REACH*p.radius*v.z;
+    const span = toothReach(p,world.rules)*p.radius*v.z;
     if (x+span < 0 || y+span < 0 || x-span > v.w || y-span > v.h) continue;
     ctx.save();
     if (tip) {

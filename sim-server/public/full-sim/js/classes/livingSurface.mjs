@@ -1,4 +1,4 @@
-import { FANG_MECHANICS_RULES, mendFang } from '../engine/fangMechanics.mjs';
+import { FANG_MECHANICS_RULES, FANG_REACH_RULES, mendFang } from '../engine/fangMechanics.mjs';
 import { VENOM_RULES, maintainVenom } from './thornVenom.mjs';
 import { maintainDefense } from './fangDefense.mjs';
 import { localPower } from './tissuePower.mjs';
@@ -13,7 +13,17 @@ import { CLASP_RULES, surfaceOpenness } from './claspGenes.mjs';
 // R104. All distances are in world units. The capsule follows the current
 // mesh, so a bent or missing support changes the next contact immediately.
 export const TOOTH_REACH = 2.2;
+export { FANG_REACH_RULES };
+export const MAX_TOOTH_REACH = 2 * TOOTH_REACH;
 export const REPAIR_DELAY = 24;
+
+// Fully supported outer radius in cell radii, including the rounded tip.
+// Width is independent. Only the distance from the socket to the tip
+// changes, so a longer tooth loads the same support at a longer lever arm.
+export function toothReach(fang, rules) {
+  if (!(rules >= FANG_REACH_RULES) || fang.thorn || !Number.isFinite(fang.fangReach)) return TOOTH_REACH;
+  return TOOTH_REACH * Math.max(.7, Math.min(2, fang.fangReach));
+}
 
 export const shellUnitCost = (hardness, radius) => (5 + 4 * hardness) / 4 * radius * radius;
 
@@ -80,7 +90,7 @@ export function depositShell(body, dt, tick, local = false, rules = 0) {
 // Intact meshes are unwrapped across seams. Average unit vectors so long
 // joints don't overwhelm short ones. With no resultant, only the actual
 // core is available, with no arbitrary preferred world direction.
-export function toothAxis(body, fang, strength, supported = false) {
+export function toothAxis(body, fang, strength, supported = false, rules = 0) {
   let x = 0, y = 0;
   for (const s of body.springs) {
     const q = s.p1 === fang ? s.p2 : s.p2 === fang ? s.p1 : null;
@@ -94,7 +104,7 @@ export function toothAxis(body, fang, strength, supported = false) {
   // A single aligned spring provides full reach. Opposing supports pull
   // the projection back in. Once the rounded end fits inside the cell,
   // use the core, avoiding a singular axis as the directions cancel.
-  const length = (TOOTH_REACH * fang.radius - tip) * (supported ? Math.min(1, n) : 1);
+  const length = (toothReach(fang, rules) * fang.radius - tip) * (supported ? Math.min(1, n) : 1);
   if (supported && length + tip <= fang.radius) tip = 0;
   return { ux: tip ? x / n : 0, uy: tip ? y / n : 0, tip, strength,
     length: tip ? length : fang.radius, first: Infinity, item: null };

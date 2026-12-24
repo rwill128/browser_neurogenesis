@@ -1,3 +1,5 @@
+import { tactileExcitation } from './jawDrive.mjs';
+import { JAW_RULES } from './jawGenes.mjs';
 import { localPower } from './tissuePower.mjs';
 import config from '../config.js';
 import { tissueActivity } from './dyeChemistry.mjs';
@@ -115,7 +117,8 @@ export function activateMuscles(body, dt) {
   let hasTension = false;
   for (const s of body.muscles) {
     const { p1, p2 } = s;
-    const target = driven ? s.excitation : 0;
+    const command = driven ? s.excitation : 0;
+    const target = config.EVOLUTION_RULES >= JAW_RULES ? tactileExcitation(s, command) : command;
     s.activation += (target - s.activation) * (target > s.activation ? rise : release);
     const stroke = Math.min(
       s.restLength * s.contractility,

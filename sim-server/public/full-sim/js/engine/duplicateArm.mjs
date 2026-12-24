@@ -47,7 +47,9 @@ function copyPath(body, config, hub, axis, path, copies) {
           return false;
       }
       const cell = newOrganLocus(structuredClone(p));
-      if (mirrored && cell.fangAngle) cell.fangAngle = -cell.fangAngle;
+      if (mirrored) {
+        for (const key of ['fangAngle', 'fangSwing', 'touchTurn']) if (cell[key]) cell[key] *= -1;
+      }
       cell.relX = relX;
       cell.relY = relY;
       cell.frameSite = (mirrored ? -1 : 1) * (16 * (arm + 1) + next.length - start + 1);

@@ -1,5 +1,5 @@
 import { NodeType } from '../classes/constants.js';
-import { TOOTH_REACH } from '../classes/livingSurface.mjs';
+import { toothReach } from '../classes/livingSurface.mjs';
 import { addPressure } from '../classes/pressureBearing.mjs';
 import { stick } from './clasps.mjs';
 import { rootSupport } from './fangMechanics.mjs';
@@ -57,7 +57,7 @@ export function validEmbedding(hold, fang, target, rules) {
   const { span, angle, depth, reach, grip } = hold;
   return Number.isFinite(span) && span > 0 && Number.isFinite(angle) && Math.abs(angle) <= Math.PI/2 &&
     Number.isFinite(depth) && depth > 0 && depth <= MAX_DEPTH*fang.radius &&
-    Number.isFinite(reach) && reach > 0 && reach <= TOOTH_REACH*fang.radius + 1e-9 &&
+    Number.isFinite(reach) && reach > 0 && reach <= toothReach(fang,rules)*fang.radius + 1e-9 &&
     Number.isFinite(grip) && grip >= 0 && grip <= 1 &&
     (!target || (target !== fang && !target.detached && depth <= MAX_DEPTH*target.radius &&
       span+depth <= reach+target.radius+1e-9));

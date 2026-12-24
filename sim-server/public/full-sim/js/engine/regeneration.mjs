@@ -1,3 +1,4 @@
+import { JAW_RULES, JAW_FIELDS, validJawGenes } from '../classes/jawGenes.mjs';
 // Only a real fracture supplies a repair site. Neither an unexpressed gene
 // nor an organ lost to age gets a free route back into the living mesh.
 import { MassPoint, assignOrigin } from '../classes/MassPoint.js';
@@ -37,7 +38,9 @@ const affinityTraits = [...coatTraits, 'dyeAffinity'];
 const fangBiasTraits = [...affinityTraits, 'fangBias'];
 const motorTraits = [...fangBiasTraits, ...MOTOR_GAIN_FIELDS];
 const kinTraits = [...motorTraits, 'spareKin'];
+const jawTraits = [...kinTraits, ...JAW_FIELDS];
 function traitsFor(rules, point) {
+  if (rules === undefined ? point?.fangReach !== undefined : rules >= JAW_RULES) return jawTraits;
   if (rules === undefined ? point?.spareKin !== undefined : rules >= KIN_RULES) return kinTraits;
   if (rules === undefined ? point?.foodGain !== undefined : rules >= MOTOR_GAIN_RULES) return motorTraits;
   if (rules === undefined ? point?.fangBias !== undefined : rules >= FANG_BIAS_RULES) return fangBiasTraits;
@@ -248,7 +251,8 @@ function validRecipe(body,job,postnatalOrigin,traits,rules) {
     (traits.length < affinityTraits.length || validAffinity(genes.dyeAffinity)) &&
     (traits.length < fangBiasTraits.length || validFangBias(genes.fangBias)) &&
     (traits.length < motorTraits.length || validMotorGains(genes)) &&
-    (traits !== kinTraits || typeof genes.spareKin === 'boolean') &&
+    (traits.length < kinTraits.length || typeof genes.spareKin === 'boolean') &&
+    (traits !== jawTraits || validJawGenes(genes)) &&
     positive(plan.radius) && plan.radius <= 12 && positive(plan.mass) && plan.mass <= 2.5 &&
     Number.isInteger(plan.nodeType) && plan.nodeType >= 0 &&
     plan.nodeType <= (rules < FOOT_RULES ? NodeType.REPULSOR : NodeType.FOOT) &&

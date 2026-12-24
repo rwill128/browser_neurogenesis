@@ -1,3 +1,4 @@
+import { JAW_RULES, JAW_FIELDS, sameJawGenes } from '../full-sim/js/classes/jawGenes.mjs';
 import { hasShelves } from './dimensions.mjs';
 import { EPOCH_RULES, REGIONAL_RULES, epochAt, noteEpoch, validEpochData } from './epochs.mjs';
 import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
@@ -809,6 +810,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
             (h.rules < AFFINITY_RULES || p.dyeAffinity === live.blueprintPoints[i].dyeAffinity) &&
             (h.rules < FANG_BIAS_RULES || p.fangBias === live.blueprintPoints[i].fangBias) &&
             (h.rules < MOTOR_GAIN_RULES || sameMotorGains(p, live.blueprintPoints[i])) &&
+            (h.rules < JAW_RULES || sameJawGenes(p, live.blueprintPoints[i])) &&
             (h.rules < KIN_RULES || p.spareKin === live.blueprintPoints[i].spareKin) &&
             (h.rules < LOCAL_RENEWAL_RULES || (p.policyLocus === live.blueprintPoints[i].policyLocus &&
               p.renewalBias === live.blueprintPoints[i].renewalBias))));
@@ -891,6 +893,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           !Object.hasOwn(m,'coatTarget') && !Object.hasOwn(m,'dyeAffinity') && !Object.hasOwn(m,'fangBias') &&
           !MOTOR_GAIN_FIELDS.some(key => Object.hasOwn(m,key)) &&
           m.footActuation === undefined && m.numFootNodes === undefined && m.energyCostFromFootNodes === undefined &&
+          !JAW_FIELDS.some(key => Object.hasOwn(m,key)) && !Object.hasOwn(m,'fangBend') &&
           !Object.hasOwn(m,'spareKin') &&
           m.renewal === undefined && m.energyCostFromRenewal === undefined &&
           m.renewedTicks === undefined && m.renewalStep === undefined &&

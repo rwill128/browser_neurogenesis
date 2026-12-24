@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Can an animal pull another into a bite?
+
+[Checkpoint 486](docs/JAW-GRIPS.md) added inherited reach, reversible socket rotation and a signed local touch response on contractile links. These are the default in new rules 200 worlds. Preserve existing saves under their own rules. The field guide and Fang mechanics diagram show the linkage. No cell recognizes a jaw or chooses a victim for these movements.
+
+In six 4× Tidelands worlds, 60 of 1,184 grips by a fang bearer coincided with later feeding on the same animal. Only five involved a switchable gripper. A physical test pulled food into reach. In seed 17, #220's adhesive foot held a swimmer that another cell bit. Disabling the foot's muscle response delayed feeding by 100 ticks, releasing the bond by only six. The strongest two-fang case was a ninth-generation animal feeding on its parent. Restoring the ancestral turn setting changed intake very little.
+
+Next compare repeated attempts on unrelated moving prey with sibling or parent contacts. Measure the direction and magnitude of the actual grip impulse relative to each fang and losses through leaky grips. Separate capture, retention and feeding. A mutation that benefits one encounter must also help the animal leave descendants before calling it an evolved hunting advantage.
+
 ## What happens when a traveler meets prey?
 
 [Checkpoint 485](docs/ARRIVAL-CONTACTS.md) replayed all 84 deep crossings from the island survey. Of 39 visits with a feeding fang after arrival, 23 involved a collision or grip while armed. In 20 of those visits the animal had just one fang and no foreign cell ever came within its maximum reach. All 20 were in seed 1322. [Compare a meal, a blocked strike and a miss](docs/arrival-contacts.svg).

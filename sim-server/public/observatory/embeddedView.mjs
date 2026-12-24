@@ -3,7 +3,7 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 import { BARB_RULES, EMBEDDING_RULES } from '../full-sim/js/engine/embedding.mjs';
 import { caughtRadius } from '../full-sim/js/engine/barb.mjs';
 import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
-import { applyExtension } from '../full-sim/js/engine/fangMechanics.mjs';
+import { applyExtension, socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { POINT, pointRole } from './displayGeometry.mjs';
 import { recordedThorn } from './weaponState.mjs';
@@ -85,9 +85,9 @@ export function readEmbeddings(rows, view, count) {
   return caught;
 }
 
-export function caughtTooth(shape, p, hold) {
-  const tooth = toothAxis(shape, p, hold.strength, true);
-  return tooth.tip ? applyExtension(tooth, p) : undefined;
+export function caughtTooth(shape, p, hold, rules) {
+  const tooth = toothAxis(shape, p, hold.strength, true, rules);
+  return tooth.tip ? applyExtension(tooth, p, socketAngle(p,rules)) : undefined;
 }
 
 // Put the split rim where the rounded tip entered the victim's surface,

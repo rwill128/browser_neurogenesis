@@ -286,7 +286,7 @@ export function attachFeeding(rows, buffer, packet) {
       throw new Error('Invalid feeding record.');
     let x = 0, y = 0, eaters = 0, predators = 0, thorns = 0;
     if (weaponRows?.[index]?.[0] === j) {
-      const row = readWeaponRow(weaponRows[index++],count,k=>points[offset+k*POINT+3] >> 2);
+      const row = readWeaponRow(weaponRows[index++],count,k=>points[offset+k*POINT+3] >> 2,packet.meta.rules);
       for (let k=1; k<row.length; k+=6) if (row[k+2]) thorns++;
     }
     for (let k = 0; k < count; k++, offset += POINT) {
@@ -642,7 +642,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       const p = nodes[i],
         type = p.nodeType;
       if (clasps && p.reactionArmor > 0) (armorRow ??= [slot]).push(i,p.reactionArmor);
-      if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p);
+      if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p,world.rules);
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
       if (type===NodeType.PREDATOR && world.rules>=KIN_RULES && p.spareKin && !p.thorn && !p.detached) {
         activities[kinFang + (slot >>> 3)] |= 1 << (slot & 7);
@@ -1410,7 +1410,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       b.fangState = readFangRow(fangRows[fangIndex++],cellCount,n => points[k+n*POINT+3] >> 2);
     else if (b.fangState) b.fangState = undefined;
     if (weaponRows?.[weaponIndex]?.[0] === i)
-      b.weaponState = readWeaponRow(weaponRows[weaponIndex++],cellCount,n => points[k+n*POINT+3] >> 2);
+      b.weaponState = readWeaponRow(weaponRows[weaponIndex++],cellCount,n => points[k+n*POINT+3] >> 2,view.rules);
     else if (b.weaponState) b.weaponState = undefined;
     if (armorRows?.[armorIndex]?.[0] === i)
       b.armorState = readArmorRow(armorRows[armorIndex++],cellCount);

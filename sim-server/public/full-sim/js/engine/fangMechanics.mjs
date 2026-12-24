@@ -6,8 +6,15 @@ import { availableLocal, spendLocal } from './localEnergy.mjs';
 import { axialScale } from './linkTissue.mjs';
 
 export const FANG_MECHANICS_RULES = 153;
+export const FANG_REACH_RULES = 200;
 export const fangEfficiency = p =>
   (1 - (p.edgeWear ?? 0)) * (1 - (p.rootStrain ?? 0)) * (1 - (p.toxinLoad ?? 0));
+
+// The actuator turns the socket relative to the inherited insertion angle.
+export function socketAngle(fang, rules) {
+  const angle = fang.fangAngle ?? 0;
+  return rules >= FANG_REACH_RULES && !fang.thorn ? angle + (fang.fangBend ?? 0) : angle;
+}
 
 // Slide a fixed-radius tip in its socket. A fully withdrawn tooth and a
 // tooth without a resolvable support axis only have passive body collision.

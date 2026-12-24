@@ -16,6 +16,7 @@ import { LOCAL_ENERGY_RULES, openLocal } from './localEnergy.mjs';
 import { circulate } from './circulation.mjs';
 import { DYE_CHEMISTRY_RULES, sampleChemistry } from '../classes/dyeChemistry.mjs';
 import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
+import { FANG_REACH_RULES } from './fangMechanics.mjs';
 import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { FilterPass, reindexFilter } from './filterPass.mjs';
 import { CollisionPass } from './collisions.mjs';
@@ -646,6 +647,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   // With live bounds, expandContactBounds refreshes every indexed
   // coordinate and radius. They hold until impact resolution begins.
   if (impacts) impacts.begin(softBodyPopulation, scratch, !!bounds);
+  const trackSockets = impacts && config.EVOLUTION_RULES >= FANG_REACH_RULES;
   const refresh = bounds || impacts || (beforeIntegration && factor);
   let maxRadius = 0;
   split.fill(0);
@@ -685,6 +687,12 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         entry.pointRef = point;
         entry.bodyRef = body;
         entry.originalIndex = i;
+        // Record only this tick's starting actuator pose. Both the staged
+        // and ordinary energy updates move the socket after grid indexing.
+        if (trackSockets && point.nodeType === NodeType.PREDATOR && !point.thorn) {
+          entry.extension0 = point.fangExtension ?? 1;
+          entry.bend0 = point.fangBend ?? 0;
+        }
         if (factor || impacts) {
           maxRadius = Math.max(maxRadius, point.radius);
           if (!bounds) {

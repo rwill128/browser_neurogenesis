@@ -87,6 +87,14 @@ const draws =
     return a.shift();
   };
 
+test('a reflected arm reverses the socket linkage without reversing the muscle response', () => {
+  const b = mirror();
+  Object.assign(b.blueprintPoints[3], {fangAngle:.2, fangSwing:-.8, touchTurn:.6, touchGain:.3, fangReach:1.4});
+  assert.equal(duplicateArm(b, {...settings,EVOLUTION_RULES:200}, draws(0,0,0)), true);
+  const {fangAngle,fangSwing,touchTurn,touchGain,fangReach}=b.blueprintPoints[5];
+  assert.deepEqual([fangAngle,fangSwing,touchTurn,touchGain,fangReach],[-.2,.8,-.6,.3,1.4]);
+});
+
 test('a boundary triangle mirrors a chain around two fixed supports and preserves its mechanical genes', () => {
   const b = mirror(),
     before = structuredClone(b);

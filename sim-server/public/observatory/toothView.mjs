@@ -1,6 +1,7 @@
 import { displayedPower } from './powerView.mjs';
 import { fangPose } from './fangGeometry.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
+import { FANG_REACH_RULES, MAX_TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { BARB_RULES } from '../full-sim/js/engine/embedding.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -13,7 +14,10 @@ export const thornCharge = p => p.venomStock>0 ? .4+.6*p.venomStock/p.venom : 0;
 // the neighboring animal. The inspector still measures the full envelope.
 export function showTeeth(world, view, frame, read, focus, lights, paint, caught) {
   if (view.z < .84 || !(world.rules >= LOAD_RULES)) return;
-  const hw = view.w / (2*view.z) + 20, hh = view.h / (2*view.z) + 20;
+  // A cell can be just off screen while its extended tip is visible.
+  // Body bounds include the cell's radius (at most 12 in a body plan).
+  const pad = world.rules >= FANG_REACH_RULES ? 12 * (MAX_TOOTH_REACH - 1) : 20;
+  const hw = view.w / (2*view.z) + pad, hh = view.h / (2*view.z) + pad;
   const opacity = Math.min(1, (view.z - .84) * 2);
   let unsupported;
   for (const b of world.population) {
@@ -31,7 +35,7 @@ export function showTeeth(world, view, frame, read, focus, lights, paint, caught
       const p = shape.massPoints[i];
       if (p.nodeType !== 0) continue;
       const hold = p.embedded ? liveEmbedding(world, b, p) : held?.[i];
-      const tooth = hold ? caughtTooth(shape, p, hold) : fangPose(shape, p, world.rules, power?.[i] ?? 1);
+      const tooth = hold ? caughtTooth(shape, p, hold, world.rules) : fangPose(shape, p, world.rules, power?.[i] ?? 1);
       if (!tooth) continue;
       if (!tooth.tip) {
         unsupported ??= new Map();

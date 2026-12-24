@@ -5,7 +5,7 @@ import { DYE_CHEMISTRY_RULES, dyeActivity } from '../full-sim/js/classes/dyeChem
 import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
-import { applyExtension, fangEfficiency, FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
+import { applyExtension, fangEfficiency, FANG_MECHANICS_RULES, socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
 
 // Rules 61–152 had no fang exertion command. The first scalar
@@ -47,9 +47,10 @@ export function fangPose(shape, p, rules, power) {
       shape.isUnstable || p.detached || !(p.radius > 0)) return;
   const strength = shape._sanitizePredatorRadiusGene ? liveStrength(shape, p, rules, power) : p.fangStrength;
   if (!(strength > 0 && strength <= 1)) return;
-  const tooth = toothAxis(shape, p, strength, true);
+  const tooth = toothAxis(shape, p, strength, true, rules);
   if (!tooth.tip && rules >= FANG_MECHANICS_RULES) return tooth;
-  if (tooth.tip > 0) return rules >= FANG_MECHANICS_RULES ? applyExtension(tooth,p) ?? undefined : tooth;
+  if (tooth.tip > 0) return rules >= FANG_MECHANICS_RULES
+    ? applyExtension(tooth,p,socketAngle(p,rules)) ?? undefined : tooth;
 }
 
 export function visibleFang(shape,p,rules,power) {

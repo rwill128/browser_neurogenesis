@@ -1,3 +1,4 @@
+import { JAW_RULES, seedJaws } from '../full-sim/js/classes/jawGenes.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { LINK_RULES, seedLinks } from '../full-sim/js/engine/linkGenes.mjs';
@@ -234,6 +235,7 @@ export class Founder extends SoftBody {
     }
     if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) seedMotorGains(this, config.EXPLORATION_SEED);
     if (config.EVOLUTION_RULES >= KIN_RULES) seedKin(this, config.EXPLORATION_SEED);
+    if (config.EVOLUTION_RULES >= JAW_RULES) seedJaws(this, config.EXPLORATION_SEED);
     // Give the founding pool variation in the same contractility that
     // descendants can gain or lose. The draw knows neither birthplace
     // nor grip placement. Repeated arms share their link material.

@@ -1,9 +1,10 @@
 // R105. Resolve feeding at one shared pose after mechanical contacts.
 // Old worlds keep their per-body scan. No observer or camera owns this pass.
 import { NodeType } from '../classes/constants.js';
-import { TOOTH_REACH, toothAxis, considerSurface, exposed, strike, reactArmor, drawThroughFang } from '../classes/livingSurface.mjs';
+import { toothReach, toothAxis, considerSurface, exposed, strike, reactArmor, drawThroughFang } from '../classes/livingSurface.mjs';
 import { CLASP_RULES } from '../classes/claspGenes.mjs';
 import { visitSweeps } from './bodyPairs.mjs';
+import { slot } from './sweepOrigins.mjs';
 import { strutShields } from './fangShield.mjs';
 import { LINK_RULES } from './linkTissue.mjs';
 import { considerLinks, strikeLink } from './linkCuts.mjs';
@@ -19,7 +20,7 @@ import { tissueActivity } from '../classes/dyeChemistry.mjs';
 import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
-import { FANG_MECHANICS_RULES, applyExtension, rootSupport, stressFang } from './fangMechanics.mjs';
+import { FANG_MECHANICS_RULES, FANG_REACH_RULES, applyExtension, socketAngle, rootSupport, stressFang } from './fangMechanics.mjs';
 import { injectVenom } from '../classes/thornVenom.mjs';
 import { EMBEDDING_RULES, embedTooth, pullEmbedded } from './embedding.mjs';
 import { NECTAR_RULES, gumTip } from './nectar.mjs';
@@ -36,19 +37,32 @@ export const FANG_PASS_RULES = 105;
 // the portion obstructed by the first surface can do work. The same
 // force against a folded limb can injure its owner. A rigid thorn and
 // a resting cell rim have no stroke. Flexible stalks give under load.
-export function socketDrive(body, fang, tooth, budget) {
+export function socketDrive(body, fang, tooth, budget, origin) {
   if (tooth.thorn || !tooth.tip) return;
   const depth = tooth.length - Math.max(tooth.first, fang.radius-tooth.tip);
   const energy = Math.min(budget.stock, fang.localReserve ?? budget.share);
   if (!(depth > 0 && energy > 0)) return;
   const support = rootSupport(body,fang,tooth.ux,tooth.uy);
-  const speed = Math.min(depth, .52 / Math.sqrt(support.axial)) * tissueActivity(fang);
-  if (speed > 0) return { speed, energy };
+  const limit = .52 / Math.sqrt(support.axial), power = tissueActivity(fang);
+  const speed = Math.min(depth, limit) * power;
+  if (!(speed > 0)) return;
+  if (origin?.extension0 !== undefined) {
+    // Measure motor travel in the current support frame. toothLoad already
+    // accounts for all translation and rotation of the supporting tissue.
+    const extension = fang.fangExtension ?? 1;
+    const delta = extension - origin.extension0;
+    const turn = tooth.straight ? 0 : (fang.fangBend ?? 0) - (origin.bend0 ?? 0);
+    if (delta || turn) {
+      const travel = (tooth.length + tooth.tip - fang.radius) * delta / extension;
+      return { speed, energy, travel, sweep:tooth.first * turn, limit:limit * power };
+    }
+  }
+  return { speed, energy };
 }
 
 // Use the final shape, including remodeled limbs. The disk boxes bound the
 // entire physical width of each link. Expand only disks capable of biting.
-function envelope(body, boxes, index, circulation, origins, localIncome) {
+function envelope(body, boxes, index, circulation, origins, localIncome, rules) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = false;
   let split = false;
   if (!body.isUnstable) for (const p of body.massPoints) {
@@ -59,7 +73,7 @@ function envelope(body, boxes, index, circulation, origins, localIncome) {
     // An inactive tooth still participates in the body collision solver.
     // Its projection cannot hit, abrade a shell or draw a feeding receipt.
     const fang = p.nodeType === NodeType.PREDATOR && (p.embedded || tissueActivity(p) > 0);
-    const r = p.radius * (fang ? TOOTH_REACH : 1);
+    const r = p.radius * (fang ? toothReach(p, rules) : 1);
     if (fang) armed = true;
     left = Math.min(left, x - r);
     top = Math.min(top, y - r);
@@ -78,15 +92,17 @@ function envelope(body, boxes, index, circulation, origins, localIncome) {
 // Use the same geometry when inspecting a living animal between strikes.
 export function projectFang(body, fang, config) {
   const tooth = toothAxis(body, fang, body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) /
-    config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES);
+    config.PREDATOR_RADIUS_GENE_MAX, config.EVOLUTION_RULES >= LOAD_RULES, config.EVOLUTION_RULES);
   if (!(config.EVOLUTION_RULES >= FANG_MECHANICS_RULES)) return tooth;
   // Paired research worlds can straighten a locus without erasing it
   // from the heritable plan or changing a single developmental draw.
-  return applyExtension(tooth,fang,body.spatialGrid?.straightWeapon?.(body,fang) ? 0 : fang.fangAngle);
+  const straight = body.spatialGrid?.straightWeapon?.(body,fang);
+  if (straight && !fang.thorn && config.EVOLUTION_RULES >= FANG_REACH_RULES) tooth.straight = true;
+  return applyExtension(tooth,fang,straight ? 0 : socketAngle(fang,config.EVOLUTION_RULES));
 }
 
 function contact(population, body, fang, neighbors, config, reefs, filters, ownIndex) {
-  const { x, y } = fang.pos, reach = fang.radius * TOOTH_REACH;
+  const { x, y } = fang.pos, reach = fang.radius * toothReach(fang, config.EVOLUTION_RULES);
   let tooth;
   // A folded limb or a filter competes for first contact even in a
   // solitary animal. There is still only one impulse per tooth.
@@ -173,7 +189,7 @@ export class FangPass {
     const strands = config.EVOLUTION_RULES >= FILTER_RULES;
     let any = false, filters;
     for (let i = 0; i < population.length; i++) {
-      armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins, localIncome);
+      armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins, localIncome, config.EVOLUTION_RULES);
       if (strands && population[i].filterWeb) {
         const span = filterSpan(population[i]);
         if (span) {
@@ -237,7 +253,7 @@ export class FangPass {
           continue;
         }
         if (tooth.item.web || tooth.item.link || tooth.thorn) {
-          hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length });
+          hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length, bodySlot:i });
           continue;
         }
         // Use the body's own dye sample from this turn. Do not re-sample
@@ -247,7 +263,7 @@ export class FangPass {
         });
         const sap = (config.ENERGY_SAPPED_PER_PREDATION_BASE +
           config.ENERGY_SAPPED_PER_PREDATION_MAX_BONUS * tooth.strength) * dye;
-        hits.push({ tooth, body, fang, sap, index, depth: hold ? -1 : tooth.first / tooth.length, hold });
+        hits.push({ tooth, body, fang, sap, index, depth: hold ? -1 : tooth.first / tooth.length, hold, bodySlot:i });
       }
     }
     if (!hits.length) return;
@@ -297,8 +313,13 @@ export class FangPass {
       // so two touching arms cannot spend the same kinetic energy twice.
       // A replay can isolate one contact after all earlier reactions, before
       // this impulse changes either velocity, the coating or the payment.
-      const drive = config.EVOLUTION_RULES >= BITE_PRESSURE_RULES && !grid.omitBitePressure?.(body,prey,fang,target ?? link)
-        ? socketDrive(body,fang,tooth,receiver) : undefined;
+      let drive;
+      if (config.EVOLUTION_RULES >= BITE_PRESSURE_RULES && !grid.omitBitePressure?.(body,prey,fang,target ?? link)) {
+        const i = hit.bodySlot;
+        const before = config.EVOLUTION_RULES >= FANG_REACH_RULES && origins?.starts && !tooth.thorn
+          ? slot({grid:origins.points,start:origins.starts[i],end:origins.starts[i+1]},fang,hit.index) : null;
+        drive = socketDrive(body,fang,tooth,receiver,before);
+      }
       const load = config.EVOLUTION_RULES >= LOAD_RULES
         ? toothLoad(tooth, body, fang, true, grid.omitFangFriction?.(body, prey, fang, target ?? link) === true, drive)
         : undefined;

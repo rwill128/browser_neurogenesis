@@ -1,3 +1,4 @@
+import { JAW_RULES, JAW_FIELDS, validJawGenes, validBend, sameJawGenes } from '../full-sim/js/classes/jawGenes.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { bodyCellLimit } from './dimensions.mjs';
 import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
@@ -577,6 +578,7 @@ function decode(bytes, state, kind, rules) {
   let hasAffinity = rules === undefined ? undefined : rules >= AFFINITY_RULES;
   let hasFangBias = rules === undefined ? undefined : rules >= FANG_BIAS_RULES;
   let hasMotorGains = rules === undefined ? undefined : rules >= MOTOR_GAIN_RULES;
+  let hasJaws = rules === undefined ? undefined : rules >= JAW_RULES;
   let hasKin = rules === undefined ? undefined : rules >= KIN_RULES;
   let hasCoatTarget = rules === undefined ? undefined : rules >= LOCAL_COAT_RULES;
   let hasRenewalBias = rules === undefined ? undefined : rules >= LOCAL_RENEWAL_RULES;
@@ -783,6 +785,9 @@ function decode(bytes, state, kind, rules) {
       if (motorGains) check(fangBias && MOTOR_GAIN_FIELDS.every(k => fields.includes(k)));
       const kin = fields.includes('spareKin');
       if (kin) check(motorGains);
+      const jaws = JAW_FIELDS.some(k => fields.includes(k));
+      if (jaws) check(kin && JAW_FIELDS.every(k => fields.includes(k)));
+      if (fields.includes('fangBend')) check(jaws && kind === BODY && proto === MassPoint.prototype);
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
@@ -800,6 +805,8 @@ function decode(bytes, state, kind, rules) {
         check(hasFangBias === fangBias);
         hasMotorGains ??= motorGains;
         check(hasMotorGains === motorGains);
+        hasJaws ??= jaws;
+        check(hasJaws === jaws);
         hasKin ??= kin;
         check(hasKin === kin);
       }
@@ -917,6 +924,10 @@ function decode(bytes, state, kind, rules) {
       if (hasAffinity) check(validAffinity(v.dyeAffinity));
       if (hasFangBias) check(validFangBias(v.fangBias));
       if (hasMotorGains) check(validMotorGains(v));
+      if (hasJaws) {
+        check(validJawGenes(v));
+        if (fields.includes('fangBend')) check(v.nodeType === NodeType.PREDATOR && !v.thorn && validBend(v.fangBend));
+      }
       if (hasKin) check(typeof v.spareKin === 'boolean');
       if (hasRenewalBias) check(Number.isFinite(v.renewalBias) && Math.abs(v.renewalBias) <= 1);
       if (schema.reacted) check(Number.isFinite(v.reactionArmor) && v.reactionArmor >= 0 && v.reactionArmor <= v.hardening);
@@ -980,6 +991,7 @@ function decode(bytes, state, kind, rules) {
         (!hasAffinity || root.massPoints[i].dyeAffinity === p.dyeAffinity) &&
         (!hasFangBias || root.massPoints[i].fangBias === p.fangBias) &&
         (!hasMotorGains || sameMotorGains(root.massPoints[i],p)) &&
+        (!hasJaws || sameJawGenes(root.massPoints[i],p)) &&
         (!hasKin || root.massPoints[i].spareKin === p.spareKin)));
       else if (hasTouchBias) {
         let grown = 0;
@@ -999,6 +1011,7 @@ function decode(bytes, state, kind, rules) {
         (!hasAffinity || p.dyeAffinity === site.dyeAffinity) &&
         (!hasFangBias || p.fangBias === site.fangBias) &&
         (!hasMotorGains || sameMotorGains(p,site)) &&
+        (!hasJaws || sameJawGenes(p,site)) &&
         (!hasKin || p.spareKin === site.spareKin));
       else if (hasRenewalBias && typeof p.policyOrigin === 'string') check(!p.policyOrigin.startsWith('locus/'));
     }

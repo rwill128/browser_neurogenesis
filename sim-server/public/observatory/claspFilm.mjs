@@ -407,10 +407,16 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
         ctx.fillStyle=color;ctx.fill();
       }
     }
+    // In a bite recording, identify the two actual tissues that made
+    // the attachment. Its direction is independent of who just fed.
+    const grip=teeth && row.links.length===1 && row.links[0];
+    const heading=grip ? tissueName(world.living.get(grip.a).massPoints[grip.i])+' '+(grip.i+1)+
+      ' grips '+tissueName(world.living.get(grip.b).massPoints[grip.j]).toLowerCase()+' '+(grip.j+1) :
+      'Fangs and grips';
     if(control || row.mouth || teeth){
       rect(-w/(2*scale)+12,top-16,256,32);
       text(control==='apart'?'Control · No grip':control==='unclean'?'Pair · Cleaning disabled':
-        control==='closed'?'Control · Closed pores':control?'Control · Grip only':'Pair · Cleaning enabled',
+        control==='closed'?'Control · Closed pores':control?'Control · Grip only':teeth?heading:'Pair · Cleaning enabled',
         -w/(2*scale)+140,top,'#ffcd7e',15);
     }
     if(row.brood){
@@ -446,7 +452,7 @@ export function gripFilm(source,world,a,b,control,partnerMouth,teeth=false,first
         text(arrow+' '+Math.round(distance)+' u',left+198,line,'#bdcde2',13);
       }
     }
-    if(row.idle && !row.mouth && !wash?.series){
+    if(row.idle && !teeth && !row.mouth && !wash?.series){
       const right=w/(2*scale)-146;
       const {source,activity,reason,label}=row.idle;
       rect(right-132,top-16,264,78);

@@ -1,3 +1,4 @@
+import { copyJawGenes } from './jawGenes.mjs';
 import { reflected, rowOf } from '../engine/organPattern.mjs';
 import { mulberry32 } from '../engine/random.mjs';
 import { NodeType } from './constants.js';
@@ -19,6 +20,7 @@ export function setWeaponGenes(target, source, mirror = false) {
   target.venom = Number.isFinite(source?.venom) ? Math.max(0, Math.min(1, source.venom)) : 0;
   // Extension has no handedness. Older shapes have no slot at all.
   if (source?.fangBias !== undefined) target.fangBias = source.fangBias;
+  if (source?.fangReach !== undefined) copyJawGenes(target, source, mirror);
   return target;
 }
 

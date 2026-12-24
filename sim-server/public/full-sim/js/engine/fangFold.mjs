@@ -1,6 +1,6 @@
 import { NodeType } from '../classes/constants.js';
 import { toothAxis, considerSurface } from '../classes/livingSurface.mjs';
-import { applyExtension } from './fangMechanics.mjs';
+import { FANG_REACH_RULES, applyExtension, socketAngle } from './fangMechanics.mjs';
 import { considerLinks } from './linkCuts.mjs';
 import { filterSpan, considerFilter } from './filterCuts.mjs';
 
@@ -10,7 +10,10 @@ import { filterSpan, considerFilter } from './filterCuts.mjs';
 export function foldSignal(body, fang, config) {
   if (fang.nodeType !== NodeType.PREDATOR || fang.thorn || fang.detached || !body.springs?.length) return 0;
   const strength = body._sanitizePredatorRadiusGene(fang.predatorRadiusGene) / config.PREDATOR_RADIUS_GENE_MAX;
-  const tooth = applyExtension(toothAxis(body, fang, strength, true), fang, fang.fangAngle, 1);
+  const rules = config.EVOLUTION_RULES;
+  const straight = rules >= FANG_REACH_RULES && body.spatialGrid?.straightWeapon?.(body,fang);
+  const angle = straight ? 0 : socketAngle(fang, rules);
+  const tooth = applyExtension(toothAxis(body, fang, strength, true, rules), fang, angle, 1);
   if (!tooth) return 0;
   // As in the contact solver an intact mesh is already in one continuous
   // image, including when an arm lies across the periodic world seam.

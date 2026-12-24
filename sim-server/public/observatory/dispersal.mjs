@@ -1,3 +1,4 @@
+import { JAW_RULES, mutateJaws } from '../full-sim/js/classes/jawGenes.mjs';
 import { RESPONSE_RULES, mutateResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from '../full-sim/js/classes/policySnapshot.mjs';
 import { OPENING_RULES, canOpen, openingQuote, gatherOpeningLight } from './seedOpening.mjs';
@@ -282,6 +283,10 @@ export function createDispersal({
     if (config.EVOLUTION_RULES >= KIN_RULES) {
       const kin = draw.spareKin ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x4b494e31);
       mutateKin(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, kin);
+    }
+    if (config.EVOLUTION_RULES >= JAW_RULES) {
+      const jaws = draw.jaws ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x4a415731);
+      mutateJaws(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, jaws);
     }
     if (config.EVOLUTION_RULES >= CLASP_RULES) {
       const clasp = draw.clasp ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x434d5554);

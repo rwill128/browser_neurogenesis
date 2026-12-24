@@ -1,5 +1,6 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { displayedPower } from './powerView.mjs';
 import { visibleFang } from './fangGeometry.mjs';
@@ -26,7 +27,7 @@ export function facingTips(world,body,angleOnly=false) {
   for (let i=0; i<shape.massPoints.length; i++) {
     const p = shape.massPoints[i];
     if (p.nodeType!==NodeType.PREDATOR || isThorn(p)) continue;
-    if (angleOnly && !(Math.abs(p.fangAngle) >= Math.PI/6)) continue;
+    if (angleOnly && !(Math.abs(socketAngle(p,world.rules)) >= Math.PI/6)) continue;
     const t = visibleFang(shape,p,world.rules,power?.[i] ?? 1);
     if (!t) continue;
     if (angleOnly) return true;

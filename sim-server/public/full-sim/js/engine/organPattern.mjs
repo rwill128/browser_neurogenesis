@@ -15,21 +15,23 @@ const fields = ['nodeType', 'eyeTargetType', 'canBeGrabber', 'activationInterval
 export const MOTOR_GAIN_FIELDS = Object.freeze(['foodGain', 'bodyGain', 'foldGain']);
 // Response strengths and switches stay the same on the opposite side. Old
 // plans lack these fields, so do not add undefined entries to their saves.
-const responses = ['fangBias', ...MOTOR_GAIN_FIELDS, 'spareKin'];
+const responses = ['fangBias', ...MOTOR_GAIN_FIELDS, 'spareKin', 'fangReach', 'touchGain'];
+const turns = ['fangSwing', 'touchTurn'];
 
-function angleAt(from, to) {
-  return from.fangAngle && reflected(from) !== reflected(to) ? -from.fangAngle : from.fangAngle;
+function angleAt(from, to, key = 'fangAngle') {
+  return from[key] && reflected(from) !== reflected(to) ? -from[key] : from[key];
 }
 
 export function sameOrgan(a, b) {
   return fields.every(k => a[k] === b[k]) && angleAt(a, b) === b.fangAngle && responses.every(k => a[k] === b[k]) &&
-    a.neuronDataBlueprint?.hiddenLayerSize === b.neuronDataBlueprint?.hiddenLayerSize;
+    turns.every(k => angleAt(a,b,k) === b[k]) && a.neuronDataBlueprint?.hiddenLayerSize === b.neuronDataBlueprint?.hiddenLayerSize;
 }
 
 export function expressOrgan(to, from) {
   for (const key of fields) to[key] = from[key];
   if (to.nodeType === NodeType.SWIMMER || to.nodeType === NodeType.FOOT) to.movementType = MovementType.NEUTRAL;
   to.fangAngle = angleAt(from, to);
+  for (const k of turns) if (from[k] !== undefined) to[k] = angleAt(from,to,k);
   for (const k of responses) if (from[k] !== undefined) to[k] = from[k];
   to.neuronDataBlueprint = from.neuronDataBlueprint ? { ...from.neuronDataBlueprint } : null;
 }

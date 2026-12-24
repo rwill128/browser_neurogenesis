@@ -1,3 +1,5 @@
+import { articulate } from './jawDrive.mjs';
+import { JAW_RULES, copyJawGenes } from './jawGenes.mjs';
 import { WaterContact, waterSettings, publishContact, clipWake, rigidShare } from './waterContact.mjs';
 import { FOOT_RULES } from '../engine/land.mjs';
 import { exposedRate, footing, footStroke, submerged } from '../engine/footing.mjs';
@@ -4058,6 +4060,9 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= KIN_RULES) {
             for (const site of this.blueprintPoints) site.spareKin ??= false;
         }
+        if (config.EVOLUTION_RULES >= JAW_RULES) {
+            for (const site of this.blueprintPoints) if (site.fangReach === undefined) copyJawGenes(site);
+        }
         if (config.EVOLUTION_RULES >= CLASP_RULES) seedClaspGenes(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= RESPONSE_RULES) seedResponse(this, config.EXPLORATION_SEED);
         if (config.EVOLUTION_RULES >= LOCAL_RENEWAL_RULES) {
@@ -4687,7 +4692,8 @@ export class SoftBody {
             // A fang may pay to retract even if the new command is zero.
             const command = point.currentExertionLevel;
             workBudget = 0;
-            if (local && (command || (point.nodeType === NodeType.PREDATOR && wasActuationEvaluated))) {
+            if (local && (command || (point.nodeType === NodeType.PREDATOR &&
+                (wasActuationEvaluated || (config.EVOLUTION_RULES >= JAW_RULES && !point.thorn))))) {
                 const latch = point.__actuationEvaluatedThisTick & GRIP_SWITCHED
                     ? config.GRABBING_NODE_ENERGY_COST * costMultiplier * activationMultiplier : 0;
                 workBudget = Math.max(0, availableLocal(this,point) -
@@ -4753,9 +4759,12 @@ export class SoftBody {
                         this.energyCostFromPredatorNodes += cost * dt;
                         break;
                     }
-                    if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES && wasActuationEvaluated) {
+                    if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES && (wasActuationEvaluated || config.EVOLUTION_RULES >= JAW_RULES)) {
                         const price = config.PREDATOR_NODE_ENERGY_COST * activationMultiplier * costMultiplier * dt;
-                        const paid = moveFang(point, this._getNodeSenescenceScale(point) * tissueActivity(point), price, workBudget);
+                        const power = this._getNodeSenescenceScale(point) * tissueActivity(point);
+                        const paid = config.EVOLUTION_RULES >= JAW_RULES
+                            ? articulate(this, point, wasActuationEvaluated, power, dt, price, workBudget)
+                            : moveFang(point, power, price, workBudget);
                         currentFrameEnergyCost += paid / dt;
                         this.energyCostFromPredatorNodes += paid;
                         this.energyCostFromActuationEvents += paid;

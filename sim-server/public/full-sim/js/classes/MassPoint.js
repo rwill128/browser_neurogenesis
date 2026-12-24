@@ -1,3 +1,4 @@
+import { JAW_RULES, copyJawGenes } from './jawGenes.mjs';
 import { RESERVOIR_RULES } from '../engine/reservoir.mjs';
 import { TOUCH_RULES } from './touchResponse.mjs';
 import { FANG_BIAS_RULES } from './fangControl.mjs';
@@ -37,7 +38,7 @@ const optional = new Set([
     ...reserved,
     'shell', 'shellHit', 'ring', 'localReserve', 'pigmentReady', 'eyeIrradiance', 'eyeScanX', 'eyeScanY', 'eyeAxisX', 'eyeAxisY',
     'reclaim', 'pressureX', 'pressureY', 'traceBaseline', 'fedLastTick', 'intakeLastTick', 'feedingContact', 'eyeSeedCoat',
-    'renewedTicks', 'renewalStep', 'dyeLoad', 'dyeSignal', 'dyeX', 'dyeY', 'fouling', ...FANG_POINT_FIELDS,
+    'renewedTicks', 'renewalStep', 'dyeLoad', 'dyeSignal', 'dyeX', 'dyeY', 'fouling', 'fangBend', ...FANG_POINT_FIELDS,
     // Early R154 archives placed these genes in the tail. Preserve that
     // order on import as well as the fixed prefix used by new points.
     ...WEAPON_FIELDS, ...VENOM_FIELDS, 'reactionArmor',
@@ -96,6 +97,7 @@ function reserveSurface(point, rules = config.EVOLUTION_RULES) {
         }
         if (rules >= FILTER_RULES) point.fouling = undefined;
         if (rules >= DEFENSE_RULES) {
+            if (rules >= JAW_RULES) point.fangBend = undefined;
             point.fangExtension = undefined;
             point.edgeWear = undefined;
             point.rootStrain = undefined;
@@ -166,7 +168,7 @@ export function readPointFields(point, fields, read, rules) {
         // A headerless embryo can wake while a different basin is bound.
         // Reserve the whole optional tail in that case. Unused slots are
         // absent on the wire, including when the embryo predates pigment.
-        reserveSurface(point, rules ?? (point.adhesion === undefined ? VENOM_RULES : RESERVOIR_RULES));
+        reserveSurface(point, rules ?? (point.fangReach !== undefined ? JAW_RULES : point.adhesion === undefined ? VENOM_RULES : RESERVOIR_RULES));
     }
     for (let i = 0; i < tail.length; i++) {
         const key = fields[start + i];
@@ -241,6 +243,7 @@ export class MassPoint {
         if (config.EVOLUTION_RULES >= FANG_BIAS_RULES) this.fangBias = 0;
         if (config.EVOLUTION_RULES >= MOTOR_GAIN_RULES) copyMotorGains(this);
         if (config.EVOLUTION_RULES >= KIN_RULES) this.spareKin = false;
+        if (config.EVOLUTION_RULES >= JAW_RULES) copyJawGenes(this);
         this.reefGripOnly = Boolean(config.SENSORY_CONTROL);
         this.reefContact = null;
         this.isGrabbing = false; // New: For NN-controlled grabbing state

@@ -1,7 +1,7 @@
 import { measureDrains } from './drainView.mjs';
 // An optional live observation, independent of the exchange log and saves.
 // Each of the 60 tick buckets contains only numbers.
-import { TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs';
+import { FANG_REACH_RULES, MAX_TOOTH_REACH, TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
@@ -306,7 +306,7 @@ export function validSide(row,since,rules) {
 }
 // A diagram may use the recorded dimensions only if they describe a
 // possible contact. Legacy films still have useful scalar readings.
-function validPose(c) {
+function validPose(c, rules) {
   const p = c.pose;
   if (p === undefined) return true;
   if (!p || ![p.fang, p.target, p.x, p.y, p.first, p.signed].every(Number.isFinite) ||
@@ -318,7 +318,7 @@ function validPose(c) {
   if (!tip) return !p.y && c.normal === 1 && (p.x > 0 || !p.signed) &&
     p.first <= p.fang && Math.abs(p.first - (p.x - p.target)) <= eps;
   return p.x > 0 && c.tipRatio >= .2 - 1e-12 && c.tipRatio <= .78 + 1e-12 &&
-    p.first <= TOOTH_REACH * p.fang - tip + eps &&
+    p.first <= (rules >= FANG_REACH_RULES ? MAX_TOOTH_REACH : TOOTH_REACH) * p.fang - tip + eps &&
     Math.abs(p.first - (p.x - r * c.normal)) <= eps &&
     Math.abs((p.y / r) ** 2 + c.normal ** 2 - 1) < 1e-8;
 }
@@ -355,7 +355,7 @@ export function validShellContact(row, since, rules, tick) {
     fraction(c.hardness) && fraction(c.tipRatio) && fraction(c.normal) &&
     Number.isFinite(c.lateral) && c.lateral >= 0 && fraction(c.slide) &&
     Number.isFinite(c.paid) && c.paid >= 0 && c.paid <= row.gain &&
-    (c.paid === 0 ? row.blocked > 0 : c.after === 0) && validPose(c) && validLoad(c, rules) &&
+    (c.paid === 0 ? row.blocked > 0 : c.after === 0) && validPose(c, rules) && validLoad(c, rules) &&
     validBiteInputs(c, rules, tick);
 }
 

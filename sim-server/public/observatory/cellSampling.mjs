@@ -1,6 +1,7 @@
 import { CellDispatch, readOpening, readLight } from './cellDispatch.mjs';
 import { SweepSamples, searchSweeps } from './sweepSampling.mjs';
 import { lightFrame } from './bodyOwners.mjs';
+import { supportsOwnerRules } from './ownerBudget.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
 import { readsGeometryOnly } from './geometryObservers.mjs';
 import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, settleTurn, metabolicRates } from './meshSampling.mjs';
@@ -128,7 +129,7 @@ const movement = p => p.isFixed ? 0 : p.movementType;
 class CellSamples {
   starts = [];
   values = null;
-  // In the synchronous rules-204 turn, the command phase has already
+  // In the synchronous owner turn, the command phase has already
   // checked this exact pose. Foreign fields still invalidate the proof.
   // Plain at() remains a complete check for all other callers.
   turn(slot, points, plan) {
@@ -392,7 +393,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
       stats.coupled ??= 0;
       const predict = config.PARALLEL_MESH !== false && config.IS_WORLD_WRAPPING &&
         !config.FORCE_ALL_SPRINGS_RIGID && !config.PHOTOSYNTH_FORCE_RIGID_CONNECTED_SPRINGS;
-      const own = stage && config.PARALLEL_OWNERS !== false && config.EVOLUTION_RULES === 204 &&
+      const own = stage && config.PARALLEL_OWNERS !== false && supportsOwnerRules(config.EVOLUTION_RULES) &&
         fields?.nutrientField && fields.depthField === field.depthField &&
         field.lightField?.buffer instanceof SharedArrayBuffer;
       if (predict) mesh.begin(population, config, stage, !!own);

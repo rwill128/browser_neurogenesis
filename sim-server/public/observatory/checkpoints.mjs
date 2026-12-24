@@ -27,7 +27,7 @@ import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { POLARITY_RULES, TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { SOLUTE_LIMIT, SOLUTE_RULES } from './solute.mjs';
 import { PROVISION_RULES, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
-import { PLANKTON_RULES } from '../full-sim/js/classes/plankton.mjs';
+import { PLANKTON_RULES, grainMass } from '../full-sim/js/classes/plankton.mjs';
 import { UPTAKE_RULES, feeder } from '../full-sim/js/classes/uptake.mjs';
 import { RECEPTOR_RULES, DIRECTIONAL_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { EXCHANGE_RULES, RECYCLING_RULES } from '../full-sim/js/classes/recycling.mjs';
@@ -552,8 +552,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           // A scrap records remaining energy. A grain keeps its original
           // load, independent of the water at the save location.
           if (Object.hasOwn(p, 'planktonEnergy')) {
+            const unit = grainMass(h.rules, h.habitat === 'tidelands') * FOOD_YIELD;
             check(!Object.hasOwn(p, 'detritusEnergy') && Number.isFinite(p.planktonEnergy) &&
-              p.planktonEnergy >= .1 * FOOD_YIELD && p.planktonEnergy <= 2 * FOOD_YIELD);
+              p.planktonEnergy >= .1 * unit && p.planktonEnergy <= 2 * unit);
           } else {
             check(Number.isFinite(p.detritusEnergy) && p.detritusEnergy > 0 &&
               Number.isFinite(p.detritusEnergy / (p.foodFraction ?? 1)));

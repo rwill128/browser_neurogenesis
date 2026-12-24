@@ -8,6 +8,7 @@ import { RETINAL_RULES } from '../sim-server/public/full-sim/js/classes/retinalM
 import config from '../sim-server/public/full-sim/js/config.js';
 import { currentAt } from '../sim-server/public/full-sim/js/engine/currentAt.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { loadFrames } from '../sim-server/public/observatory/checkpoints.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { checkFilters, eligible } from './audit-acquisition.mjs';
@@ -39,7 +40,7 @@ export function pose(w, b, eye, p) {
     const m = b.massPoints[i];
     if (m.detached || m.nodeType !== N.EATER) continue;
     const x = wrapDelta(p.pos.x - m.pos.x, w.width), y = wrapDelta(p.pos.y - m.pos.y, w.height);
-    const d = Math.hypot(x,y) - m.radius - p.radius;
+    const d = Math.hypot(x,y) - mouthRadius(w,b,m) - p.radius;
     if (d < gap) { gap = d; dx = x; dy = y; cell = i+1; }
   }
   assert.ok(Number.isFinite(gap) && Number.isSafeInteger(p.walkKey));

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { NodeType, RLRewardStrategy } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { EXPECTATION_RULES } from '../sim-server/public/full-sim/js/classes/expectation.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { blankTarget } from './replay-foraging.mjs';
@@ -75,7 +76,7 @@ export async function followMeal(w, { id, ticks, target, mode }) {
   const r = { samples: 0, sightTicks: 0, firstSight: null, lastSight: null, blanked: 0, settlements: 0,
     firstPayment: null, bites: 0, amount: 0, loose: 0, closest: null, lostAt: null, death: null };
   const gap = (m, radius) => Math.hypot(wrapDelta(m.pos.x - p.pos.x, w.width),
-    wrapDelta(m.pos.y - p.pos.y, w.height)) - m.radius - radius;
+    wrapDelta(m.pos.y - p.pos.y, w.height)) - mouthRadius(w, b, m) - radius;
   function measure() {
     if (!w.living.has(id)) r.death ??= w.tick;
     if (p.isEaten || !(p.life > 0)) r.lostAt ??= w.tick;

@@ -3,6 +3,7 @@
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { looseStock } from '../full-sim/js/classes/plankton.mjs';
+import { mouthRadius } from './encounters.mjs';
 
 export const PURSUIT_TICKS = 60;
 
@@ -12,7 +13,7 @@ function nearest(w, body, p, radius = p.radius) {
     const m = body.massPoints[i];
     if (m.nodeType !== N.EATER || m.detached) continue;
     const d = Math.hypot(wrapDelta(m.pos.x - p.pos.x, w.width),
-      wrapDelta(m.pos.y - p.pos.y, w.height)) - m.radius - radius;
+      wrapDelta(m.pos.y - p.pos.y, w.height)) - mouthRadius(w,body,m) - radius;
     if (d < gap) { cell = i + 1; gap = d; }
   }
   return cell ? { cell, gap } : null;
@@ -31,13 +32,13 @@ function opening(w, b, eye, p, near) {
     decay:p.lifeDecay, fraction:p.foodFraction ?? 1, detritus:p.detritusEnergy !== undefined,
     stock:p.detritusEnergy ?? p.planktonEnergy,
     ...(eye && {eyeX:eye.pos.x,eyeY:eye.pos.y,signal:eye.eyeTransmission}),
-    mouthX:m.pos.x, mouthY:m.pos.y, mouthRadius:m.radius,
+    mouthX:m.pos.x, mouthY:m.pos.y, mouthRadius:mouthRadius(w,b,m),
   });
 }
 
 // At the split, before either continuation can affect which disk is
 // selected. The first slot breaks exact ties. This measures opportunity,
-// regardless of eye direction, fringe reach, later movement or outcome.
+// regardless of eye direction, later movement or outcome.
 export const OPENING_GAP=12;
 export function openingFood(w,b,maxGap=OPENING_GAP) {
   if (!b.massPoints.some(p=>p.nodeType===N.EATER && !p.detached)) return null;

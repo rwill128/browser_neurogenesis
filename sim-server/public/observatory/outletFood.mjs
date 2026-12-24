@@ -1,6 +1,7 @@
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { openingFood } from './bearingPursuit.mjs';
+import { mouthRadius } from './encounters.mjs';
 
 // Compare the same opportunity at the split, before the first impulse.
 // Within a world follow the two objects, never their mutable array slots.
@@ -35,7 +36,7 @@ export function outletFood(w, b, expected) {
     if (body !== b || done) return;
     if (!present()) { done = true; return; }
     const { x, y } = mouth.pos, { x:fx, y:fy } = grain.pos;
-    const radius = mouth.radius, foodRadius = grain.radius;
+    const radius = mouthRadius(w,b,mouth), foodRadius = grain.radius;
     const gap = Math.hypot(wrapDelta(x - fx, w.width), wrapDelta(y - fy, w.height)) - radius - foodRadius;
     row = { x, y, radius, fx, fy, foodRadius, cell:b.massPoints.indexOf(mouth) + 1, gap, paid:0 };
   }

@@ -29,7 +29,7 @@ export function spoilageScale(p, rules) {
 }
 
 // Wash a grain onto the waterline without carrying it inland. Debris and
-// hand-placed food on a dry island keep their stock and normal decay, but
+// food on a dry island keep their stock and normal decay, but
 // lose the random walk as well as the current. Sample long displacements
 // in the unwrapped chart so a fast jet cannot skip a whole strip of land.
 function shoreStep(field, pos, vel, step) {

@@ -1,14 +1,24 @@
 import { FOOD_YIELD } from './provisions.mjs';
 
 export const PLANKTON_RULES = 117;
+export const TIDAL_FOOD_RULES = 205;
+
+// In Tidelands a fresh dot is a clump of several grains at the same
+// nutrient concentration. The setting belongs to the source habitat,
+// never the consumer's current position or its energy deficit.
+export const grainMass = (rules, tidal) => rules >= TIDAL_FOOD_RULES && tidal ? 4 : 1;
+
+export function freshStock(rules, tidal, nutrients) {
+  return grainMass(rules, tidal) * FOOD_YIELD * Math.max(.1, Math.min(2, nutrients));
+}
 
 // The existing inflow is an external source. Only material accepted at
-// this location enters the water. Sample the live (possibly depleted)
+// this location enters the world. Sample the live (possibly depleted)
 // field once. Keep whole-grain supply separate from the shrinking share.
-export function loadPlankton(p, state) {
+export function loadPlankton(p, state, rules) {
   const f = state.fluidField;
   const i = f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY));
-  p.planktonEnergy = FOOD_YIELD * Math.max(.1, Math.min(2, state.nutrientField[i]));
+  p.planktonEnergy = freshStock(rules, f.land, state.nutrientField[i]);
   return p;
 }
 

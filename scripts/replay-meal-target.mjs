@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { CHANGE_RULES } from '../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { currentPulse } from './current-pulse.mjs';
 import { mealMotorKeys } from './meal-motor-keys.mjs';
@@ -28,8 +29,8 @@ that meal in that animal. Optional changes to draws and water start
 after selection and apply to both branches. --through sets the absolute
 ordinary verification tick. Omit --expect to repeat the control locally.`;
 
-function distance(w,m,q) {
-  return Math.hypot(wrapDelta(m.pos.x-q.pos.x,w.width),wrapDelta(m.pos.y-q.pos.y,w.height))-m.radius-q.radius;
+function distance(w,b,m,q) {
+  return Math.hypot(wrapDelta(m.pos.x-q.pos.x,w.width),wrapDelta(m.pos.y-q.pos.y,w.height))-mouthRadius(w,b,m)-q.radius;
 }
 
 export function chooseMealTarget(w,b,contacts) {
@@ -40,7 +41,7 @@ export function chooseMealTarget(w,b,contacts) {
     // Reject an overlap with ANY mouth, even if another has positive gap.
     let gap=Infinity, mouth;
     for (const m of mouths) {
-      const d=distance(w,m,q);
+      const d=distance(w,b,m,q);
       if (d<gap) { gap=d; mouth=m; }
     }
     if (mouth && gap>0 && (!best || gap<best.gap)) best={q,mouth,gap,number:i+1};
@@ -49,7 +50,7 @@ export function chooseMealTarget(w,b,contacts) {
   const {q,mouth,gap,number}=best;
   return {q,target:{tick:w.tick,number,walkKey:q.walkKey,age:q.walkAge,x:q.pos.x,y:q.pos.y,
     radius:q.radius,detritus:q.detritusEnergy!==undefined,gap,cell:b.massPoints.indexOf(mouth)+1,
-    mouth:[mouth.pos.x,mouth.pos.y,mouth.radius],reserve:b.creatureEnergy,capacity:b.currentMaxEnergy}};
+    mouth:[mouth.pos.x,mouth.pos.y,mouthRadius(w,b,mouth)],reserve:b.creatureEnergy,capacity:b.currentMaxEnergy}};
 }
 
 // Hold only fresh propulsion pairs, tagged by the actual tissue port.
@@ -123,7 +124,7 @@ async function watch(w,study,opening,withhold) {
       if (!r) return;
       if (!r.track) r.contacts.add(q);
       else if (r.q===q) r.contact??={tick:w.tick,cell:b.massPoints.indexOf(m)+1,
-        gap:distance(w,m,q),room:b.currentMaxEnergy-b.creatureEnergy};
+        gap:distance(w,b,m,q),room:b.currentMaxEnergy-b.creatureEnergy};
     },
     decision(brain) {
       const r=active.get(brain.softBody);

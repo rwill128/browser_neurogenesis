@@ -8,6 +8,7 @@ import { Vec2 } from '../full-sim/js/utils.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { PARALLEL_WATER_RULES } from '../full-sim/js/classes/waterContact.mjs';
 import { cellPool } from './cellSampling.mjs';
+import { supportsOwnerRules } from './ownerBudget.mjs';
 
 const STRIDE = 8;
 
@@ -282,7 +283,7 @@ export function driftPool(field, workers, minimum = 1, retainBuffers = false) {
 // for the water solver, coordinator and viewer, give large active meshes
 // enough CPU time to finish before the host reaches their turns.
 export function bodyWorkerCount(world, cores = globalThis.navigator?.hardwareConcurrency || 4) {
-  if (cores >= 10 && world.rules === 204 && (world.controller === 'adaptive' || world.controller === 'genetic')) {
+  if (cores >= 10 && supportsOwnerRules(world.rules) && (world.controller === 'adaptive' || world.controller === 'genetic')) {
     let cells = 0;
     for (const b of world.population) {
       cells += b.massPoints.length;

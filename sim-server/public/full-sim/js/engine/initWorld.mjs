@@ -76,7 +76,7 @@ export function spawnParticle(state, config, ParticleClass, rng) {
   const y = rng() * config.WORLD_HEIGHT;
   if (state.ambientFood && !state.ambientFood(x, y, rng)) return;
   const particle = withRandomSource(rng, () => new ParticleClass(x, y, state.fluidField));
-  if (config.EVOLUTION_RULES >= PLANKTON_RULES) loadPlankton(particle, state);
+  if (config.EVOLUTION_RULES >= PLANKTON_RULES) loadPlankton(particle, state, config.EVOLUTION_RULES);
   state.particles.push(particle);
 }
 

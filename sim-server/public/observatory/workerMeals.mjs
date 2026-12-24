@@ -1,3 +1,5 @@
+import { feedingRadius } from '../full-sim/js/classes/mouthFringe.mjs';
+import config from '../full-sim/js/config.js';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
 import { binRuns, wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -14,7 +16,7 @@ function findNodeMeals(body, food, visit) {
   for (let i=0; i<body.massPoints.length; ++i) {
     const p = body.massPoints[i];
     if (p.nodeType !== NodeType.EATER) continue;
-    const {x,y} = p.pos, r = p.radius + MAX_PARTICLE_RADIUS;
+    const {x,y} = p.pos, r = feedingRadius(p.radius,body.surfaceGenes?.fringe,config.EVOLUTION_RULES) + MAX_PARTICLE_RADIUS;
     const seam = x<r || x+r>=width || y<r || y+r>=height;
     const count = binRuns(runs,x-r,y-r,x+r,y+r,width,height,size);
     for (let a=0; a<count; a+=2) for (let bin=runs[a]; bin<=runs[a+1]; ++bin) {

@@ -5,7 +5,7 @@ import { geometryReader } from './geometryObservers.mjs';
 import { pressurePose } from './sensoryPose.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { noteMeal, settleMeal, compareMeal } from './mealLesson.mjs';
-import { encounterWatch, recentEncounter } from './encounters.mjs';
+import { encounterWatch, mouthRadius, recentEncounter } from './encounters.mjs';
 import { watchMembranes, forgetMembranes } from './membraneHistory.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { NODE_EVALUATED } from '../full-sim/js/classes/gripLatch.mjs';
@@ -169,7 +169,7 @@ function observer(session) {
       let clearance = Infinity;
       for (const p of b.massPoints) if (p.nodeType === NodeType.EATER && !p.detached) {
         mouths.set(p, { x:p.pos.x, y:p.pos.y });
-        clearance = Math.min(clearance,gap(p.pos,particle.pos,session)-p.radius-particle.radius);
+        clearance = Math.min(clearance,gap(p.pos,particle.pos,session)-mouthRadius(session,b,p)-particle.radius);
       }
       r.seen++;
       Object.assign(first,{ tick, mouths, x:particle.pos.x, y:particle.pos.y,
@@ -329,7 +329,7 @@ export function startFoodHistory(world, { onMeal, onPressure, onLesson } = {}) {
   if ('observeFood' in grid) return false;
   // A linked frame can be a temporary shallow copy. The physical step counter
   // belongs to the shared state and advances before sight and feeding.
-  const session = { state: new WeakRef(world.state), width:world.width, height:world.height,
+  const session = { state: new WeakRef(world.state), width:world.width, height:world.height, rules:world.rules,
     start:world.tick, onMeal, onPressure, animals:new WeakMap(), uptake:world.rules >= UPTAKE_RULES,
     onLesson, lessons:world.rules >= CHANGE_RULES,
     directional:world.rules >= BEARING_RULES, membranes:watchMembranes(world) };

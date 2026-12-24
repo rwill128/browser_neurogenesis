@@ -17,6 +17,23 @@ function fixture() {
   return { w, body, m, other, food };
 }
 
+test('R205 offline frames and receipts measure the fringe edge before a partial payment', () => {
+  const { w, body, m, food } = fixture();
+  w.rules = 205;
+  body.surfaceGenes = { fringe: .5 };
+  const track = createSightTrack(w, body, food, { film: true });
+  m.pos = { x: 2, y: -.25 };
+  food.radius = 1;
+  track.bite(w, body, m, food, 4);
+  track.step(w);
+  const r = track.summary();
+  assert.equal(r.opening.gap, 1.5);
+  assert.equal(r.frames[0].cells[2][3], 1.5);
+  assert.equal(r.firstPayment.gap, -.25);
+  assert.equal(r.firstPayment.mouth[2], 1.5);
+  assert.equal(r.frames[1].gap, .75);
+});
+
 test('the opening pose, end samples and actual partial receipts are distinct across both seams', () => {
   const { w, body, m, other, food } = fixture();
   const track = createSightTrack(w, body, food, { film: true });

@@ -11,6 +11,7 @@ import { motorFlow } from '../sim-server/public/full-sim/js/classes/motorFlow.mj
 import { looseStock } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
 import { incidentLight } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { binRuns, wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { approach } from '../sim-server/public/observatory/foodHistory.mjs';
 import { effectiveLight } from '../sim-server/public/observatory/epochs.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
@@ -28,10 +29,10 @@ const isMotor = (p) => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
 // The same split grid as the feeding pass. Recently shed scrap does not
 // become accessible until the solver indexes it. Count each disk once
 // per mouth, including across a shortened last bin at a periodic seam.
-export function nearMouth(w, m, visit, runs = [], size = config.GRID_CELL_SIZE) {
+export function nearMouth(w, m, visit, runs = [], size = config.GRID_CELL_SIZE, radius = m.radius) {
   const grid = w.state.spatialGrid,
     { x, y } = m.pos,
-    R = 7 * m.radius + MAX_PARTICLE_RADIUS;
+    R = 7 * radius + MAX_PARTICLE_RADIUS;
   const n = binRuns(runs, x - R, y - R, x + R, y + R, w.width, w.height, size);
   for (let i = 0; i < n; i += 2)
     for (let k = runs[i]; k <= runs[i + 1]; k++) {
@@ -45,7 +46,7 @@ export function nearMouth(w, m, visit, runs = [], size = config.GRID_CELL_SIZE) 
         // An edge gap of three diameters is a center distance of seven
         // mouth radii plus the current, possibly reduced, grain radius.
         const d2 = dx * dx + dy * dy;
-        if (d2 <= (7 * m.radius + q.radius) ** 2) visit(q, (Math.sqrt(d2) - m.radius - q.radius) / (2 * m.radius));
+        if (d2 <= (7 * radius + q.radius) ** 2) visit(q, (Math.sqrt(d2) - radius - q.radius) / (2 * radius));
       }
     }
 }
@@ -135,6 +136,8 @@ function expose(w, b, o, runs) {
           if (sights.has(q)) e.sight = sights.get(q);
         },
         runs,
+        config.GRID_CELL_SIZE,
+        mouthRadius(w, b, m),
       );
       if (in3) {
         any3 = true;

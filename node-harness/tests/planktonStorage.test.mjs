@@ -3,6 +3,7 @@ import test from 'node:test';
 import { digest } from '../../scripts/replay-world.mjs';
 import { NodeType } from '../../sim-server/public/full-sim/js/classes/constants.js';
 import { takeFood } from '../../sim-server/public/full-sim/js/classes/Particle.js';
+import { groundAt } from '../../sim-server/public/full-sim/js/engine/land.mjs';
 import { PLANKTON_RULES, looseStock } from '../../sim-server/public/full-sim/js/classes/plankton.mjs';
 import { checkpointFrames, loadFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
@@ -121,3 +122,39 @@ test('restore and review reject missing, dual, out-of-range and wrong-version st
   old.state.particles[0].planktonEnergy = 62;
   await reject(old);
 });
+
+for (const [habitat, rules, mass] of [['tidelands',204,1], ['tidelands',205,4], ['archipelago',205,1]]) {
+  test(`fresh food stock follows its source in ${habitat} under rules ${rules}`, async t => {
+    const w = await basin(t, habitat, rules);
+    const { particles, nutrientField } = w.state, f = w.fluid;
+    assert.ok(particles.length);
+    for (const p of particles) {
+      const i = f.IX(Math.floor(p.pos.x / f.scaleX), Math.floor(p.pos.y / f.scaleY));
+      assert.equal(p.planktonEnergy, mass * 62 * Math.max(.1, Math.min(2, nutrientField[i])));
+    }
+    if (f.land) {
+      const inland = particles.find(p => groundAt(f, p.pos.x, p.pos.y) >= .5);
+      assert.equal(!!inland, rules >= 205);
+      if (inland) {
+        const { x, y } = inland.pos;
+        inland.update(f.dt);
+        assert.deepEqual([inland.pos.x, inland.pos.y], [x, y]);
+      }
+    }
+    for (const n of [0,1,2]) {
+      nutrientField.fill(n);
+      const start = particles.length;
+      w.brush('feed', 1, 1);
+      assert.equal(particles.length, start + 15);
+      for (const p of particles.slice(start)) assert.equal(p.planktonEnergy, mass * 62 * Math.max(.1,n));
+    }
+    const p = particles.at(-1);
+    assert.equal(takeFood(p, p.planktonEnergy, 20, 27), 7);
+    nutrientField.fill(.5);
+    await roundTrip(t, w);
+    for (const bad of [mass * 62 * .1 - .01, mass * 124 + .01]) {
+      p.planktonEnergy = bad;
+      await assert.rejects(loadFrames(checkpointFrames(w), undefined, {gpu:false}), /Invalid/);
+    }
+  });
+}

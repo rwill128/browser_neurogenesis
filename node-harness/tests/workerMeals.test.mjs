@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../../js/config.js';
 import { NodeType as N } from '../../js/classes/constants.js';
+import { Particle, takeFood } from '../../sim-server/public/full-sim/js/classes/Particle.js';
+import { looseStock } from '../../sim-server/public/full-sim/js/classes/plankton.mjs';
 import { createBasin, DT } from '../../sim-server/public/observatory/world.mjs';
 import { FIRST, LINK_END, MEAL_WORDS, NODE_END, searchMeals } from '../../sim-server/public/observatory/workerMeals.mjs';
 import { indexBins, reserveBins } from '../../sim-server/public/full-sim/js/engine/residentBins.mjs';
@@ -102,4 +104,97 @@ test('live stock, prior bites and partial uptake give the same ordered result fo
   const parallel=consume(world.population[1],true);
   assert.deepEqual(serial.seen,[[0,1],[0,0],[0,3],[1,0]]);
   assert.deepEqual(parallel,serial);
+});
+
+// A radius-two mouth at x=1 faces one grain across the periodic seam.
+// Keep the support and its spring passive. Match pressure exactly and
+// switch off packing so gross intake, local credit and lost stock agree.
+async function fringeFixture(t,rules,habitat,capacity=200) {
+  const world=await createBasin({seed:7319,rules,gpu:false,habitat});
+  t.after(()=>world.dispose());
+  const {GRID_CELL_SIZE:size,GRID_COLS:cols,GRID_ROWS:rows,WORLD_WIDTH:w,WORLD_HEIGHT:h}=config;
+  const body=world.population[0], [mouth,base]=body.massPoints, edge=body.springs[0];
+  Object.assign(mouth,{nodeType:N.EATER,radius:2,shell:0});
+  Object.assign(mouth.pos,{x:1,y:12});
+  Object.assign(base,{nodeType:N.EYE});
+  Object.assign(base.pos,{x:6,y:12});
+  Object.assign(edge,{p1:mouth,p2:base,restLength:5,mouth:0});
+  Object.assign(body,{massPoints:[mouth,base],springs:[edge],numEaterNodes:1,
+    currentMaxEnergy:capacity,tunedDepth:.25});
+  Object.assign(body.surfaceGenes,{affinity:0,packing:0});
+  world.fluid.depthField.fill(.25);
+  function run(worker,{distance=5,fringe=1,energy=40,dye=0,earlier=0,empty=false,affinity=0,stockIn=16,scrap=false}) {
+    const grid=Array.from({length:cols*rows},()=>[]);
+    grid.pointCounts=new Uint32Array(grid.length);
+    body.setSpatialGrid(grid);
+    body.creatureEnergy=energy;
+    body.energyGainedFromEating=0;
+    body.surfaceGenes.fringe=fringe;
+    body.surfaceGenes.affinity=affinity;
+    const reserve=Math.max(20,energy-100);
+    Object.assign(mouth,{dyeLoad:dye,localPower:1,localReserve:reserve});
+    base.localReserve=energy-reserve;
+    const grain=new Particle(w+1-distance,12,world.fluid);
+    Object.assign(grain,{size:1,radius:1,[scrap ? "detritusEnergy":"planktonEnergy"]:stockIn});
+    const particles=empty ? [] : [grain];
+    if (!empty) grid[Math.floor(grain.pos.x/size)+cols*Math.floor(12/size)].push({particleRef:grain});
+    const meals=worker && propose(body,particles,w,h,size);
+    // Another creature can take a bite after the worker submits its candidates.
+    if (earlier) assert.equal(takeFood(grain,stockIn,0,earlier),earlier);
+    const before=empty ? 0 : looseStock(grain);
+    body._finalizeUpdateAndCheckStability(DT,undefined,worker,worker && {
+      meals,feeders:[mouth],center:body.getAveragePosition(),hasField:false,
+    });
+    assert.equal(body.isUnstable,false);
+    const gain=body.creatureEnergy-energy;
+    assert.ok(Math.abs(body.energyGainedFromEating-gain)<1e-10);
+    assert.ok(Math.abs(mouth.intakeLastTick-gain)<1e-10);
+    assert.ok(Math.abs(mouth.localReserve-reserve-gain)<1e-10);
+    const stock=empty ? 0 : looseStock(grain);
+    // Digestion at high affinity can saturate, wasting some material.
+    if (affinity) assert.ok(before-stock+1e-10>=gain);
+    else assert.ok(Math.abs(before-stock-gain)<1e-10);
+    return {gain,stock,contact:mouth.feedingContact};
+  }
+  return options=>{
+    const serial=run(false,options);
+    assert.deepEqual(run(true,options),serial);
+    return serial;
+  };
+}
+
+test('only rules 205 catch a real grain with the outer fringe across a seam',async t=>{
+  const old=await fringeFixture(t,204);
+  assert.equal(old({distance:3}).gain,16);
+  assert.equal(old({distance:5}).gain,0);
+  const bite=await fringeFixture(t,205);
+  assert.equal(bite({distance:3.125,fringe:0}).gain,0);
+  assert.equal(bite({distance:4,fringe:.5}).gain,16);
+  assert.equal(bite({distance:4.125,fringe:.5}).gain,0);
+  assert.deepEqual(bite({distance:5}),{gain:16,stock:0,contact:true});
+  assert.deepEqual(bite({distance:5.125}),{gain:0,stock:16,contact:false});
+  assert.equal(bite({empty:true}).gain,0);
+});
+
+test('a fringe can only take live stock within its reach, activity and available room',async t=>{
+  const bite=await fringeFixture(t,205);
+  assert.deepEqual(bite({earlier:12}),{gain:0,stock:4,contact:false});
+  assert.deepEqual(bite({earlier:16}),{gain:0,stock:0,contact:false});
+  assert.deepEqual(bite({dye:.8}),{gain:0,stock:16,contact:false});
+  assert.deepEqual(bite({dye:.4}),{gain:8,stock:8,contact:true});
+  assert.deepEqual(bite({energy:196}),{gain:4,stock:12,contact:true});
+  assert.deepEqual(bite({energy:200}),{gain:0,stock:16,contact:true});
+});
+
+test('a mouth digests fresh Tidelands grains separately, with no multiplier on dead tissue',async t=>{
+  const old=await fringeFixture(t,204,'tidelands');
+  const options={distance:3,stockIn:62,affinity:1};
+  const single=old(options).gain;
+  assert.ok(single>0 && single<62);
+  const bite=await fringeFixture(t,205,'tidelands',320);
+  const clump=bite({...options,stockIn:4*62});
+  assert.ok(Math.abs(clump.gain-4*single)<1e-10);
+  assert.equal(clump.stock,0);
+  assert.equal(bite({...options,scrap:true}).gain,single);
+  assert.deepEqual(bite({distance:3,stockIn:4*62,energy:310}),{gain:10,stock:238,contact:true});
 });

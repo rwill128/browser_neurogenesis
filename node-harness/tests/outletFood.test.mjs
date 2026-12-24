@@ -17,6 +17,22 @@ function scene() {
   return { w,b,mouth,other,grain };
 }
 
+test('a grain touching only the fringe ceases to be a pursuit opportunity in R205', () => {
+  const { w,b,grain } = scene();
+  b.surfaceGenes = { fringe:.5 };
+  w.rules = 205;
+  const a = outletFood(w,b);
+  assert.equal(a.target.mouthRadius,1.5);
+  assert.equal(a.sample().gap,2.5);
+  w.tick++;
+  grain.pos = { x:.25, y:98 };
+  a.feeding(b);
+  assert.equal(a.sample().gap,-.25);
+  assert.equal(openingFood(w,b),null);
+  w.rules = 204;
+  assert.equal(openingFood(w,b).gap,.25);
+});
+
 test('the opening uses a 48-unit edge gap, intact stock and exact cross-world matching', () => {
   const { w,b,grain } = scene();
   grain.pos = {x:48,y:98};

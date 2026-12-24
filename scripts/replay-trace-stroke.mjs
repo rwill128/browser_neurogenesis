@@ -14,6 +14,7 @@ import { thrustEffort } from '../sim-server/public/full-sim/js/classes/commandFe
 import { looseStock } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
 import { motorKeys, motorNoise } from '../sim-server/public/full-sim/js/engine/motorNoise.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { coreMean, projectedMean } from '../sim-server/public/observatory/responses.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
@@ -47,7 +48,7 @@ even if it never pays. The optional signed RMS pulse in world units/s changes
 only the water after the first tick, preserving the sampled decision.
 This retrospective comparison tests one decision, not a navigation strategy.`;
 
-const disk = p => [p.pos.x, p.pos.y, p.radius];
+const disk = (p, r = p.radius) => [p.pos.x, p.pos.y, r];
 
 // Capture contact before takeFood can shrink the grain. A partial meal may
 // have other payees, even before the focal animal's first bite.
@@ -59,9 +60,10 @@ function followFood(w, b, result, discover) {
   const food = { loose: 0, first: null, payments: [] };
   function contact(who, m, p) {
     if (p !== target && who !== b && !(discover && !food.first)) return;
+    const radius = mouthRadius(w, who, m);
     const gap = Math.hypot(wrapDelta(m.pos.x - p.pos.x, w.width), wrapDelta(m.pos.y - p.pos.y, w.height))
-      - m.radius - p.radius;
-    last = { who, m, p, tick: w.tick, gap, mouth: disk(m), grain: disk(p), stock: looseStock(p) };
+      - radius - p.radius;
+    last = { who, m, p, tick: w.tick, gap, mouth: disk(m, radius), grain: disk(p), stock: looseStock(p) };
   }
   function bite(who, m, p, amount) {
     if (p !== target && who !== b && !(discover && !food.first)) return;
@@ -184,7 +186,7 @@ function swimmer(w, { id, cell }) {
 function track(w,b,particle,arm) {
   let sample;
   arm.frames=[];
-  const points = () => b.massPoints.map(p => [...disk(p),p.nodeType]);
+  const points = () => b.massPoints.map(p => [...disk(p,p.nodeType===N.EATER ? mouthRadius(w,b,p) : p.radius),p.nodeType]);
   const pose = () => {
     const index = new Map(b.massPoints.map((p,i)=>[p,i]));
     const links = b.springs.filter(s=>!s.detached && index.has(s.p1) && index.has(s.p2))
@@ -207,7 +209,7 @@ function track(w,b,particle,arm) {
       let gap=null;
       if (live && grain) for (const p of b.massPoints) if (p.nodeType===N.EATER && !p.detached) {
         const d=Math.hypot(wrapDelta(p.pos.x-grain[0],w.width),wrapDelta(p.pos.y-grain[1],w.height))
-          - p.radius-grain[2];
+          - mouthRadius(w,b,p)-grain[2];
         if (gap===null || d<gap) gap=d;
       }
       arm.frames.push({tick:w.tick,...(live?pose():{points:[],links:[]}),grain,gap,

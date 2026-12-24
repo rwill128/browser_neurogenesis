@@ -1,10 +1,15 @@
 // A mouth samples loose particles at its current pose before the motor
-// draw. The feeding pass later uses the bare radius, after integration.
+// draw. After integration, the same filaments can catch loose grains.
+// A particle still has to intersect this particular mouth's fringe.
 import { NodeType } from './constants.js';
 import { binRuns, wrapDelta } from '../engine/topology.mjs';
 import { MAX_PARTICLE_RADIUS } from './Particle.js';
 
 export const FRINGE_RULES = 135;
+export const CILIA_RULES = 205;
+export function feedingRadius(radius, gene, rules) {
+  return rules >= CILIA_RULES && gene > 0 ? radius + fringeReach(radius, gene) : radius;
+}
 export const FRINGE_SLOT = 13;
 export const FRINGE_LABEL = 'Mouth fringe';
 

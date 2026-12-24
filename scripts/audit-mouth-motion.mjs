@@ -10,6 +10,7 @@ import { FRINGE_RULES, FRINGE_SLOT, fringeReach } from '../sim-server/public/ful
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { MAX_PARTICLE_RADIUS } from '../sim-server/public/full-sim/js/classes/Particle.js';
 import { binRuns, wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { advance, digest } from './replay-world.mjs';
@@ -148,7 +149,7 @@ export async function auditMouthMotion(w,{ticks=1800,horizon=12,expect,details=f
           candidates:s.count,whole:q?(q.foodFraction??1)===1:null,key:q?.walkKey,
           previous:last===undefined?null:last?.signal??0,
           trend:direction,same,shrank:same&&q.radius<last.radius,
-          gap:q?s.distance-m.radius-q.radius:null,
+          gap:q?s.distance-mouthRadius(w,b,m)-q.radius:null,
           closing:same?last.distance-s.distance:null,firstPair:false,
           touch:null,paid:null,amount:0,otherMouth:null,otherBody:null,complete:tick+horizon<=end};
         history.record={signal,q,radius:q?.radius,distance:s.distance,row,m};

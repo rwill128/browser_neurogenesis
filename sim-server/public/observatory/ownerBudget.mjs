@@ -15,11 +15,14 @@ export const budgetKeys = [
   'JET_NODE_ENERGY_COST', 'ATTRACTOR_NODE_ENERGY_COST', 'REPULSOR_NODE_ENERGY_COST',
 ];
 
-// R204 uses local chemical loads. Older worlds sample poison and the old
-// body-center dye response. Private experimental interventions also stay local.
+// Only enable the resident metabolic draft for rules tested against the
+// serial turn. New rules may require additional inputs or settlement.
+export const supportsOwnerRules = rules => rules === 204 || rules === 205;
+
+// Legacy poison, body-center dye responses and private experiments stay local.
 export function eligibleBudget(body) {
   const grid = body.spatialGrid;
-  return config.EVOLUTION_RULES === 204 && !config.DYE_ECOLOGY_ENABLED &&
+  return supportsOwnerRules(config.EVOLUTION_RULES) && !config.DYE_ECOLOGY_ENABLED &&
     config.RED_DYE_POISON_STRENGTH === 0 && !!body.surfaceGenes &&
     body._updateEnergyBudget === SoftBody.prototype._updateEnergyBudget &&
     !grid?.quoteMaintenance && !grid?.expressRecycling && !grid?.observeRecycling &&

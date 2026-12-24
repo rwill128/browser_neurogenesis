@@ -7,7 +7,7 @@ import { TOUCH_RULES } from './touchResponse.mjs';
 import { localPower, setLocalPower } from './tissuePower.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal, spendLocal, availableLocal, openLocal } from '../engine/localEnergy.mjs';
 import { LATE_POLICY_RULES, retainLatePolicy } from './policySnapshot.mjs';
-import { FRINGE_RULES, fringeUpkeep } from './mouthFringe.mjs';
+import { FRINGE_RULES, fringeUpkeep, feedingRadius } from './mouthFringe.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, expressedRenewal, renewCell } from './renewal.mjs';
 import { RECYCLING_RULES, collectionRate, machineryCost, materialPrice, reclaimCapacity, retained, reuseFraction } from './recycling.mjs';
 import { RATE_STRIDE, PRICE, REUSED, UPKEEP, RESISTANCE, NEXT_STOCK, matchesRate } from '../engine/metabolicRates.mjs';
@@ -76,7 +76,7 @@ import {convexHull, Vec2} from '../utils.js';
 import { NodeType, RLRewardStrategy, RLAlgorithmType, EyeTargetType, MovementType } from './constants.js';
 import {MassPoint} from "./MassPoint.js";
 import { MAX_PARTICLE_RADIUS, takeFood } from './Particle.js';
-import { PLANKTON_RULES, foodConcentration } from './plankton.mjs';
+import { PLANKTON_RULES, foodConcentration, grainMass } from './plankton.mjs';
 import {Spring, assignBudMuscle} from "./Spring.js";
 import {Brain} from "./Brain.js";
 import { applyGeneticMotion, scheduleMotor } from './geneticMotion.mjs';
@@ -5796,7 +5796,10 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= PLANKTON_RULES) {
             const field = runtimeState.fluidField;
             const i = field.IX(Math.floor(point.pos.x / field.scaleX), Math.floor(point.pos.y / field.scaleY));
-            energyGain *= transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], foodConcentration(particle));
+            // A dedicated mouth separates a clump before digestion. Link
+            // pores process it intact. Scraps carry their original value.
+            const mass = particle.planktonEnergy !== undefined ? grainMass(config.EVOLUTION_RULES, field.land) : 1;
+            energyGain *= mass * transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], foodConcentration(particle) / mass);
         } else if (this.nutrientField && runtimeState.fluidField) {
             const particleGx = Math.floor(particle.pos.x / runtimeState.fluidField.scaleX);
             const particleGy = Math.floor(particle.pos.y / runtimeState.fluidField.scaleY);
@@ -6173,7 +6176,7 @@ export class SoftBody {
                 if (!activity) continue;
                 const particle = particles[data[j+1]];
                 if (!(particle.life>0) || particle.isEaten) continue;
-                const reach = point.radius + (particle.radius ?? 0);
+                const reach = feedingRadius(point.radius, this.surfaceGenes?.fringe, config.EVOLUTION_RULES) + (particle.radius ?? 0);
                 if (data[j+3] <= reach*reach)
                     eaterDyeScale = this._eatParticle(point,particle,activity,dyeState,eaterDyeScale,limited,passive,grid);
             }
@@ -6186,7 +6189,8 @@ export class SoftBody {
                 const effectiveEatingRadiusMultiplier = config.EATING_RADIUS_MULTIPLIER_BASE + (config.EATING_RADIUS_MULTIPLIER_MAX_BONUS * pointExertion);
                 // Search with the largest possible food disk, then test the
                 // actual particle radius. Include particles across bucket edges.
-                const eatingRadius = passive ? point.radius + MAX_PARTICLE_RADIUS
+                const radius = feedingRadius(point.radius, this.surfaceGenes?.fringe, config.EVOLUTION_RULES);
+                const eatingRadius = passive ? radius + MAX_PARTICLE_RADIUS
                     : point.radius * effectiveEatingRadiusMultiplier;
                 const eatingRadiusSq = eatingRadius * eatingRadius;
 
@@ -6219,7 +6223,7 @@ export class SoftBody {
                                             this._tempVec1.y = wrapDelta(this._tempVec1.y, height);
                                         }
                                         const distSq = this._tempVec1.magSq();
-                                        const reach = passive ? point.radius + (particle.radius ?? 0) : eatingRadius;
+                                        const reach = passive ? radius + (particle.radius ?? 0) : eatingRadius;
                                         if (passive ? distSq <= reach * reach : distSq < eatingRadiusSq) {
                                             eaterDyeScale = this._eatParticle(point,particle,activity,
                                                 dyeState,eaterDyeScale,limited,passive,grid);

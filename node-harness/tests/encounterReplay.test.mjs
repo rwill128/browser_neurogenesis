@@ -8,11 +8,11 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const point=(nodeType,x,radius=2)=>({nodeType,radius,pos:{x,y:8}});
 const grain=(x=6)=>({radius:1,life:1,pos:{x,y:8}});
-function scene() {
+function scene(rules=134) {
   const eye=Object.assign(point(N.EYE,97),{eyeIrradiance:1,eyeTransmission:.8});
   const first=point(N.EATER,99), other=point(N.EATER,93), q=grain();
   const b={id:0,massPoints:[first,eye,other],springs:[{p1:first,p2:eye},{p1:eye,p2:other}]};
-  const w={width:100,height:70,tick:20,rules:134,living:new Map([[0,b]]),
+  const w={width:100,height:70,tick:20,rules,living:new Map([[0,b]]),
     state:{spatialGrid:[],get simulationStep(){return w.tick}}};
   assert.ok(startFoodHistory(w));
   const o=w.state.spatialGrid.observeFood;
@@ -24,6 +24,26 @@ function scene() {
   };
   return {eye,first,other,q,b,w,o,get,see,take};
 }
+
+test('a fringe-only meal across a seam uses the feeding surface in history and replay from R205',()=>{
+  for (const rules of [204,205]) {
+    const {first,q,b,w,o,get,see,take}=scene(rules);
+    b.surfaceGenes={fringe:.5};
+    w.tick++;see();o.feeding(b);o.finishEncounters(w);
+    w.tick++;
+    first.pos.x=rules===205 ? 102.5 : 103.5;
+    o.feeding(b);take(first,q,5);o.finishEncounters(w);
+    const e=get(), radius=rules===205 ? 3 : 2;
+    assert.equal(e.frames[0].gap,6-radius);
+    assert.equal(foodDetail(w,b).window.last.gap,6-radius);
+    assert.equal(e.frames.at(-1).gap,-.5);
+    assert.equal(e.frames[0].cells[2],radius*1000);
+    assert.equal(e.frames[0].cells[5],2000);
+    assert.equal(first.radius,2);
+    assert.ok(validEncounter(e,b.id,w.tick));
+    stopFoodHistory(w);
+  }
+});
 
 test('same physical particle across a seam, changing mesh and a different paying mouth',()=>{
   const {eye,first,other,q,b,w,o,get,see,take}=scene();

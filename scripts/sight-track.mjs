@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import { NodeType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 
 const live = p => p.life > 0 && !p.isEaten;
 const mouth = m => m.nodeType === NodeType.EATER && !m.detached;
-const point = p => [p.pos.x, p.pos.y, p.radius];
 
 // Sum short, seam-corrected steps so the net vector retains whole turns
 // around the world. Both projections use the ORIGINAL mouth → food axis.
@@ -29,8 +29,9 @@ function displacement(p, axis, width, height) {
 export function createSightTrack(w, body, particle, { film = false } = {}) {
   const { width, height, tick: start } = w, { id } = body;
   assert.ok(width > 0 && height > 0 && w.living.get(id) === body && live(particle), 'Expected a live encounter');
+  const point = p => [p.pos.x, p.pos.y, mouth(p) ? mouthRadius(w, body, p) : p.radius];
   const gap = (m, radius) => Math.hypot(wrapDelta(m.pos.x - particle.pos.x, width),
-    wrapDelta(m.pos.y - particle.pos.y, height)) - m.radius - radius;
+    wrapDelta(m.pos.y - particle.pos.y, height)) - mouthRadius(w, body, m) - radius;
   function nearest(tick) {
     let result = null;
     for (let i = 0; i < body.massPoints.length; i++) {

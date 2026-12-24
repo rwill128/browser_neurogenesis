@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { createBasin, CURRENT_RULES } from '../../sim-server/public/observatory/world.mjs';
+import { checkpointFrames, loadFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
+import { digest } from '../../scripts/replay-world.mjs';
 import { cellPool, sampleCells } from '../../sim-server/public/observatory/cellSampling.mjs';
 import { packView } from '../../sim-server/public/observatory/viewPacket.mjs';
 import { sightPool } from '../../sim-server/public/observatory/parallelSight.mjs';
@@ -109,9 +111,10 @@ function balances(body) {
   };
 }
 
+for (const rules of [204, 205])
 for (const [habitat, lanes] of [['archipelago', 2], ['tidelands', 4]])
-test(`resident motion and metabolism pay once across late jobs and reordered ${habitat} bodies`, async t => {
-  const options = { seed:1467904446, scale:4, habitat, controller:'adaptive', rules:204, gpu:false };
+test(`resident motion and metabolism pay once across late jobs and reordered ${habitat} bodies under rules ${rules}`, async t => {
+  const options = { seed:1467904446, scale:4, habitat, controller:'adaptive', rules, gpu:false };
   const serial = await createBasin(options);
   t.after(() => serial.dispose());
   const world = await createBasin(options);
@@ -174,6 +177,26 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   assert.deepEqual(world.population.map(balances), serial.population.map(balances));
 });
 
+test('fresh worlds use at least rules 205 and loading either feeding model preserves its next step', async t => {
+  const options = { seed:1321, habitat:'tidelands', controller:'adaptive', gpu:false };
+  const legacy = await createBasin({ ...options, rules:204 });
+  t.after(() => legacy.dispose());
+  legacy.step();
+  const fresh = await createBasin(options);
+  t.after(() => fresh.dispose());
+  assert.equal(fresh.rules, CURRENT_RULES);
+  assert.ok(fresh.rules >= 205);
+  fresh.step();
+  for (const world of [legacy, fresh]) {
+    const copy = await loadFrames(checkpointFrames(world), undefined, { gpu:false });
+    t.after(() => copy.dispose());
+    assert.equal(copy.rules, world.rules);
+    world.step();
+    copy.step();
+    assert.equal(await digest(copy), await digest(world));
+  }
+});
+
 test('turning body ownership back on reallocates plans built without a budget', () => {
   const plans = new MeshBatch();
   plans.begin([], {}, true, false);
@@ -187,7 +210,8 @@ test('turning body ownership back on reallocates plans built without a budget', 
 
 test('reserve four body workers for large rhythm worlds with spare cores', () => {
   const world = { controller:'adaptive', rules:204, population:[{massPoints:{length:2618}}] };
-  assert.equal(bodyWorkerCount(world, 18), 4);
+  for (const rules of [204,205]) for (const controller of ['adaptive','genetic'])
+    assert.equal(bodyWorkerCount({...world, rules, controller}, 18), 4);
   assert.equal(bodyWorkerCount(world, 6), 2);
   assert.equal(bodyWorkerCount(world, 2), 1);
   assert.equal(bodyWorkerCount({...world, controller:undefined}, 18), 2);

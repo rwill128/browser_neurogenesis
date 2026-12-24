@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Mouths and chloroplasts in Tidelands
+
+[Checkpoint 500](docs/MOUTH-RETURNS.md) lets the inherited fringe catch loose food. New Tidelands worlds support food on land and carry four grains per fresh particle. On three matched 4× seeds the ratio of mouth to chloroplast income per living cell rose from 0.23 to 0.98 in ticks 12,000–18,000. Across six seeds it was 0.88. Population also rose, light still led among parents getting most of their income from one source, and later crowding warrants further testing.
+
 ## Keeping shared state on creature workers
 
 [Checkpoint 499](docs/WORKER-SYNCHRONIZATION.md) retains mesh, water and lighting buffers, carries energy counters across consecutive accepted turns and reuses pose checks until another organism can affect the body. Late budgets fell from 4.56% to 3.84%. The 4× Archipelago replay with rendering on reached a median of 108.14 ticks/s against 109.53 for 498 in the same session. Total throughput rose 2.11% and 499 won 43 of 60 matched intervals. That leaves about 5.08 ms to remove from a typical tick to reach 240 ticks/s. Preparing movement commands still takes about a tenth of the coordinator's active CPU samples. Test moving inherited rhythms to the worker that pays for and integrates the body, including a late-turn control for memory, muscle phase and random draws.

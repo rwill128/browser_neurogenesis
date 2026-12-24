@@ -9,6 +9,7 @@ import { TRACE_RULES, TRACE_SLOT, traceAt } from '../sim-server/public/full-sim/
 import { looseStock } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
 import { currentAt } from '../sim-server/public/full-sim/js/engine/currentAt.mjs';
 import { binRuns, wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { EYE_REACH } from '../sim-server/public/observatory/dimensions.mjs';
 import { advance, digest } from './replay-world.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
@@ -128,7 +129,7 @@ export function traceFieldObserver(w, ticks) {
     if (!distance) { counts.coincident++; return; }
     const touching = points.some(p => !p.detached && p.nodeType === N.EATER &&
       Math.hypot(wrapDelta(p.pos.x-grain.pos.x,width),wrapDelta(p.pos.y-grain.pos.y,height))
-        <= p.radius + grain.radius);
+        <= mouthRadius(w, b, p) + grain.radius);
     const water = {};
     currentAt(fluid, pos, 0, water);
     const speed = norm(water)*100;

@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { PLANKTON_RULES } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
-import { FOOD_YIELD } from '../sim-server/public/full-sim/js/classes/provisions.mjs';
+import { PLANKTON_RULES, freshStock } from '../sim-server/public/full-sim/js/classes/plankton.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { readWorld } from './run-world.mjs';
 import { advance, digest } from './replay-world.mjs';
@@ -73,7 +72,7 @@ async function follow(w, { id, key, at, until, cell, gpu }, ordinary) {
           assert.equal(row.before, ordinary.before, 'Divergence before contact');
           // A terrain refresh can occur within this tick. Use the ordinary
           // bite's measured value and verify it again at the matched bite.
-          grain.planktonEnergy = FOOD_YIELD * Math.max(.1, Math.min(2, ordinary.contact.nutrient));
+          grain.planktonEnergy = freshStock(w.rules, f.land, ordinary.contact.nutrient);
         }
         row.stock = grain.planktonEnergy;
       }

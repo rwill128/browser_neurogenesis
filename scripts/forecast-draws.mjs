@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { blendForecast } from '../sim-server/public/full-sim/js/classes/expectation.mjs';
 import { CHANGE_RULES } from '../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { loadFrames } from '../sim-server/public/observatory/checkpoints.mjs';
 import { mealMotorKeys } from './meal-motor-keys.mjs';
@@ -92,7 +93,7 @@ function watchGrain(w,b,{key,age,cell},out) {
   const matches=w.state.particles.filter(q=>q.walkKey===key && q.walkAge===age);
   assert.equal(matches.length,1,'Cannot identify the paid grain uniquely before movement');
   const q=matches[0], m=b.massPoints[cell-1];
-  const gap=()=>Math.hypot(wrapDelta(q.pos.x-m.pos.x,w.width),wrapDelta(q.pos.y-m.pos.y,w.height))-q.radius-m.radius;
+  const gap=()=>Math.hypot(wrapDelta(q.pos.x-m.pos.x,w.width),wrapDelta(q.pos.y-m.pos.y,w.height))-q.radius-mouthRadius(w,b,m);
   const f=out.follow={choiceGap:gap(),feedingGap:null,bites:[]};
   const hook='_finalizeUpdateAndCheckStability', finish=b[hook];
   assert.ok(!Object.hasOwn(b,hook));

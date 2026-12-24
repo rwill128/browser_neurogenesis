@@ -10,6 +10,7 @@ import { NodeType as N } from '../sim-server/public/full-sim/js/classes/constant
 import { ORGAN_INPUTS } from '../sim-server/public/full-sim/js/classes/organSenses.mjs';
 import { CHANGE_RULES } from '../sim-server/public/full-sim/js/classes/traceAdaptation.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { nativeFlowProvider } from './native-flow.mjs';
 import { issued } from './replay-bearing.mjs';
@@ -116,7 +117,7 @@ async function observe(w, study, shared, mode, prefix = 0) {
       if (w.living.get(b.id)!==b) arm.death ??= w.tick;
       if (arm.death || arm.caught || grain.life<=0 || grain.isEaten) continue;
       for (const m of b.massPoints) if (!m.detached && m.nodeType===N.EATER) {
-        const gap = Math.hypot(wrapDelta(m.pos.x-grain.pos.x,w.width),wrapDelta(m.pos.y-grain.pos.y,w.height))-m.radius-grain.radius;
+        const gap = Math.hypot(wrapDelta(m.pos.x-grain.pos.x,w.width),wrapDelta(m.pos.y-grain.pos.y,w.height))-mouthRadius(w,b,m)-grain.radius;
         if (!arm.closest || gap<arm.closest.gap) arm.closest={tick:w.tick,cell:b.massPoints.indexOf(m)+1,gap};
       }
     }

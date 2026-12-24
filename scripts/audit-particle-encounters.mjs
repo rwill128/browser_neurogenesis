@@ -18,6 +18,7 @@ import config from '../sim-server/public/full-sim/js/config.js';
 import { NodeType as N, EyeTargetType } from '../sim-server/public/full-sim/js/classes/constants.js';
 import { MAX_PARTICLE_RADIUS } from '../sim-server/public/full-sim/js/classes/Particle.js';
 import { binRuns, nearestImage, wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
+import { mouthRadius } from '../sim-server/public/observatory/encounters.mjs';
 import { MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { seedState } from '../sim-server/public/observatory/seed-state.mjs';
 import { touchSeed } from '../sim-server/public/observatory/seedFeeding.mjs';
@@ -103,7 +104,8 @@ export function observer(w, body, tag) {
     for (const m of body.massPoints) {
       if (m.nodeType !== N.EATER && !(t.kind === 'seed' && m.nodeType === N.PREDATOR)) continue;
       a.mouths.set(m, { x: m.pos.x, y: m.pos.y });
-      minGap = Math.min(minGap, gap(m.pos, p, w) - m.radius - (t.kind === 'seed' ? SEED_RADIUS : s.radius));
+      const radius = t.kind === 'seed' ? m.radius : mouthRadius(w, body, m);
+      minGap = Math.min(minGap, gap(m.pos, p, w) - radius - (t.kind === 'seed' ? SEED_RADIUS : s.radius));
     }
     t.gapAtFirstSight = Number.isFinite(minGap) ? minGap : null;
   }
@@ -225,9 +227,10 @@ function attach(w, tracked) {
       _finalizeUpdateAndCheckStability: { configurable: true, value(...args) {
         if (!this.isUnstable) for (const m of this.massPoints) {
           if (m.nodeType !== N.EATER) continue;
-          for (const s of nearby(w, m.pos, m.radius + MAX_PARTICLE_RADIUS, runs, particles)) {
+          const radius = mouthRadius(w, this, m);
+          for (const s of nearby(w, m.pos, radius + MAX_PARTICLE_RADIUS, runs, particles)) {
             const dx = wrapDelta(m.pos.x - s.pos.x, w.width), dy = wrapDelta(m.pos.y - s.pos.y, w.height);
-            const reach = m.radius + s.radius;
+            const reach = radius + s.radius;
             if (dx * dx + dy * dy <= reach * reach) o.contact(s);
           }
         }

@@ -2,10 +2,17 @@
 // or cells. Watch the same object after it leaves sight, and stop at payment,
 // exhaustion, expiry or a fixed number of feeding passes, whichever comes first.
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
+import { feedingRadius } from '../full-sim/js/classes/mouthFringe.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 export const WATCH_TICKS = 120;
 export const KEEP_TICKS = 360;
+
+// Loose food only. Keep measurements and recorded contact disks consistent
+// with the feeding pass, including saved worlds with sensory-only fringes.
+export function mouthRadius(w,body,mouth) {
+  return feedingRadius(mouth.radius,body.surfaceGenes?.fringe,w.rules);
+}
 
 export function recentEncounter(row,tick) {
   const e=row?.encounter;
@@ -18,7 +25,7 @@ function nearest(s,body,grain) {
     const p=body.massPoints[i];
     if (p.nodeType!==N.EATER || p.detached) continue;
     const dx=wrapDelta(p.pos.x-grain.pos.x,s.width), dy=wrapDelta(p.pos.y-grain.pos.y,s.height);
-    const d=Math.hypot(dx,dy)-p.radius-grain.radius;
+    const d=Math.hypot(dx,dy)-mouthRadius(s,body,p)-grain.radius;
     if (d<gap) { near=i; gap=d; }
   }
   if (near>=0) return {near,gap};
@@ -48,10 +55,10 @@ function pose(s,t,at,nearest) {
     t.broken=body.springs.map(j=>!!j.detached);
     clip.shapes.push(shapeOf(body));
   }
-  const disk=(a,p)=>a.push(Math.round(wrapDelta(p.pos.x-x,s.width)*1000),
-    Math.round(wrapDelta(p.pos.y-y,s.height)*1000),Math.round(p.radius*1000));
+  const disk=(a,p,r=p.radius)=>a.push(Math.round(wrapDelta(p.pos.x-x,s.width)*1000),
+    Math.round(wrapDelta(p.pos.y-y,s.height)*1000),Math.round(r*1000));
   const cells=[], food=[];
-  for (const p of points) disk(cells,p);
+  for (const p of points) disk(cells,p,p.nodeType===N.EATER ? mouthRadius(s,body,p) : p.radius);
   disk(food,grain);
   return {at,mesh:clip.shapes.length-1,mouth:points.indexOf(t.mouth),eye:points.indexOf(t.eye),
     near:nearest.near,gap:nearest.gap,food,cells};

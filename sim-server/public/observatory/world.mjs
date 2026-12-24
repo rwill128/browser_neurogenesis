@@ -57,7 +57,7 @@ import { beginBirthTurns, admitGripBirth } from './birthTurns.mjs';
 import { stepWorld } from '../full-sim/js/engine/stepWorld.mjs';
 import { recycle } from './recycling.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
-import { PLANKTON_RULES, loadPlankton } from '../full-sim/js/classes/plankton.mjs';
+import { PLANKTON_RULES, TIDAL_FOOD_RULES, loadPlankton } from '../full-sim/js/classes/plankton.mjs';
 import { createFlow } from './flow.mjs';
 import { CLASP_RULES } from '../full-sim/js/classes/claspGenes.mjs';
 import { ClaspPass } from '../full-sim/js/engine/clasps.mjs';
@@ -432,7 +432,9 @@ export async function createBasin({
     const flux = planktonFlux(seed, fluid, state.depthField, targetNutrients);
     state.ambientFood = (x, y, draw) =>
       draw() < flux(x, y) * (fluid.climate ? fluid.climate.foodAt(x, y) : supply) *
-        (fluid.land ? Math.max(0, 1 - 2*groundAt(fluid, x, y)) : 1);
+        // Fertile soil can support stationary food under the same local
+        // supply and climate limits. Dry grains still decay in place.
+        (fluid.land && rules < TIDAL_FOOD_RULES ? Math.max(0, 1 - 2*groundAt(fluid, x, y)) : 1);
     state.ambientDraw = ambient.next;
   } else if (archipelago) state.ambientFood = planktonSource(fluid, targetLight, targetNutrients);
   fluid.setViscosityField(state.viscosityField);
@@ -745,7 +747,7 @@ export async function createBasin({
       const px = periodic ? wrap(x + r * Math.cos(a), width) : Math.max(2, Math.min(width - 2, x + r * Math.cos(a)));
       const py = periodic ? wrap(y + r * Math.sin(a), height) : Math.max(2, Math.min(height - 2, y + r * Math.sin(a)));
       const p = withRandomSource(source, () => new Particle(px, py, fluid));
-      if (rules >= PLANKTON_RULES) loadPlankton(p, state);
+      if (rules >= PLANKTON_RULES) loadPlankton(p, state, rules);
       state.particles.push(p);
     }
   }

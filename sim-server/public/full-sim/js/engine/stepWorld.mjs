@@ -555,9 +555,10 @@ function includeContactPoint(bounds, k, entry, x, y, radius, first = false) {
 // A bucket retains its original members for an entire creature pass. After
 // each body integrates, expand the old buckets to include its new positions.
 // Reading the indexed references also covers cells pruned during this update.
-function expandContactBounds(scratch, slot, body, meals) {
+function expandContactBounds(scratch, slot, body, meals, sweeps) {
   const { points, starts, cells, contactGrid, contactFactor } = scratch;
   const bounds = contactGrid.contactBounds;
+  const solved = sweeps && sweeps.bounds(slot, body, scratch);
   let extent = contactGrid.contactExtent;
   const impacts = scratch.impacts;
   let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity, kept = 0;
@@ -572,8 +573,10 @@ function expandContactBounds(scratch, slot, body, meals) {
       if (meals && (p.nodeType === NodeType.EATER || (meals.jaws && p.nodeType === NodeType.PREDATOR)) &&
           !p.detached && !body.isUnstable)
         meals.touch(body, p, entry.x, entry.y);
-      const drift = Math.max(Math.abs(p.pos.x - entry.x), Math.abs(p.pos.y - entry.y));
-      extent = Math.max(extent, drift + p.radius * contactFactor);
+      if (!solved) {
+        const drift = Math.max(Math.abs(p.pos.x - entry.x), Math.abs(p.pos.y - entry.y));
+        extent = Math.max(extent, drift + p.radius * contactFactor);
+      }
       if (impacts) {
         // This body has read the previous impact. Only new contacts may
         // supply a reading on the next tick, even if this cell is at rest.
@@ -584,7 +587,7 @@ function expandContactBounds(scratch, slot, body, meals) {
         // prevPos may have been edited by drag, a local impulse or a
         // rigid projection. The original bucket still has the true start.
         const x = entry.x0 = entry.x, y = entry.y0 = entry.y;
-        if (!p.detached) {
+        if (!solved && !p.detached) {
           xMin = Math.min(xMin, Math.min(x, p.pos.x) - p.radius);
           xMax = Math.max(xMax, Math.max(x, p.pos.x) + p.radius);
           yMin = Math.min(yMin, Math.min(y, p.pos.y) - p.radius);
@@ -595,7 +598,7 @@ function expandContactBounds(scratch, slot, body, meals) {
     }
     if (bounds) includeContactPoint(bounds, cells[i], entry, p.pos.x, p.pos.y, p.radius);
   }
-  if (impacts && !body.isUnstable) {
+  if (!solved && impacts && !body.isUnstable) {
     // Development appends cells after integration. A new cell has no incoming
     // path but still occupies space at its first completed pose.
     if (kept !== body.massPoints.length) for (const p of body.massPoints) {
@@ -1600,7 +1603,7 @@ export function stepWorld(state, dt, options = {}) {
     ? new FilterPass(state,runtimeConfig,dt,scatter) : null;
   const { order, reverse } = creatureExecutionPlan;
   const prepared = reverse && samples?.prepareMotion?.(
-    population, state.fluidField, dt, organismDraws, state.simulationStep);
+    population, state.fluidField, dt, organismDraws, state.simulationStep, sightInputs);
   stepTiming.creatureUpdateMs += now() - creatureLoopStart;
   const billing = prepared && samples.fluid && state.spatialGrid;
   if (billing) billing.pendingBodies = samples;
@@ -1650,7 +1653,8 @@ export function stepWorld(state, dt, options = {}) {
       else body.updateSelf(dt, state.fluidField, scatter, cells, sharedSight);
     });
     if (oldCells) reindexFilter(body,oldCells,filters);
-    if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals);
+    if (contacts) expandContactBounds(contacts, originalSlots ? originalSlots.get(body) : slot, body, meals,
+      prepared && samples.sweeps);
     stepTiming.creatureUpdateMs += (now() - tUpdate);
     // Only this body has integrated. Other bodies may receive forces or
     // energy during contact, but their positions change on their own turn.

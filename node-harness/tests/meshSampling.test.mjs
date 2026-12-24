@@ -31,8 +31,8 @@ function setup(t) {
   });
   const worker = { postMessage(job) { jobs.push(structuredClone(job)); } };
   const pool = cellPool(field, [worker,worker], { stats:{workers:2} }, 1);
-  function predict(bodies, target = pool) {
-    target.launch(bodies, dt, config);
+  function predict(bodies, target = pool, step = dt) {
+    target.launch(bodies, step, config);
     for (const job of jobs.splice(0).reverse()) sampleCells(field, job);
     return target.collect();
   }
@@ -92,6 +92,45 @@ test('a resident mesh retains its plan and pose, but resamples water and accepts
   compareTurn(env,[pair]);
   assert.equal(stats.meshReused,4);
   assert.equal(stats.meshResumed,2);
+});
+
+test('resident links preserve rigid projection and adapt their substeps to dt and topology changes', t => {
+  const { field, pool, predict, wakes } = setup(t);
+  const live = mesh(2), ref = mesh(2);
+  for (const b of [live, ref]) b.springs[1].stiffness = 3200;
+  const advance = SoftBody.prototype._advanceMesh, subdivisions = [];
+  t.mock.method(SoftBody.prototype, '_advanceMesh', function(h, steps, first, terrain, cells) {
+    if (first) subdivisions.push(steps);
+    return advance.call(this, h, steps, first, terrain, cells);
+  });
+  function turn(step, expected) {
+    const before = pool.stats.meshBodies ?? 0;
+    const batch = predict([live], pool, step);
+    ref._performPhysicalUpdates(step, field, {}, null);
+    const reference = wakes.splice(0).map(([x,y,u,v]) => [x,y,u,v]);
+    live._performPhysicalUpdates(step, field, {}, batch.at(0,live.massPoints));
+    assert.equal(pool.stats.meshBodies, before+1);
+    assert.deepEqual(subdivisions.splice(0), [expected, expected]);
+    assert.deepEqual(wakes.splice(0).map(([x,y,u,v]) => [x,y,u,v]), reference);
+    assert.deepEqual(live, ref);
+  }
+  turn(dt, 1);
+  turn(2*dt, 2);
+  turn(2*dt, 2);
+  turn(dt, 1);
+  assert.equal(pool.stats.meshReused, 3);
+  // A replacement with the same counts moves the rigid support to the
+  // other end of the chain and changes the stiffness limit.
+  for (const b of [live, ref]) {
+    b.springs = b.springs.slice();
+    b.springs[0].isRigid = false;
+    b.springs[1].isRigid = true;
+    b.springs[1].stiffness = 160;
+    b.massPoints[0].rigidLinkCount = 0;
+    b.massPoints[2].rigidLinkCount = 1;
+  }
+  turn(2*dt, 1);
+  assert.equal(pool.stats.meshReused, 3);
 });
 
 test('rhythms can read worker translation until an impulse, pin or new cell changes the sample', t => {

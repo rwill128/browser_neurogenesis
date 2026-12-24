@@ -1,6 +1,8 @@
 // One motion lane searches the published meshes while the coordinator
 // finishes feeding and growth. Never read a draft that is still in flight.
+import { readsGeometryOnly } from './geometryObservers.mjs';
 import { CollisionPass } from '../full-sim/js/engine/collisions.mjs';
+import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { visitSweeps } from '../full-sim/js/engine/bodyPairs.mjs';
 import { HEADER, POINT, EDGE, solvedMesh } from './meshSampling.mjs';
 
@@ -19,6 +21,12 @@ export class SweepSamples {
       this.source = new Int32Array(size);
     }
     this.batch = batch;
+    this.n = n;
+    // Observation hooks may move cells during feeding or development.
+    // Such instruments always get bounds rebuilt from the live mesh.
+    const grid = population[0]?.spatialGrid;
+    this.ordinary = readsGeometryOnly(grid);
+    batch.stats.sweepBounds ??= 0;
     this.last = -1;
     for (let i=0; i<n; ++i) this.ids[i] = population[i].id;
     this.valid.fill(0,0,n);
@@ -37,12 +45,48 @@ export class SweepSamples {
     stats.sweepReady++;
     return this;
   }
+  // Motion publishes each mesh independently. Its swept bounds are
+  // usable even if the separate worker search is still in flight.
+  bounds(i,body,scratch) {
+    const batch = this.batch, plan = batch.committedGeometry;
+    if (!this.ordinary || batch.checked !== body || !plan?.geometryAccepted ||
+        plan !== batch.owners[i] || !plan.integrated || plan.body !== body || body.id !== this.ids[i] ||
+        body.isUnstable || !scratch.impacts?.refreshed || body.spatialGrid !== scratch.contactGrid ||
+        body.onParticleBite || body.regeneration || body.maturation) return false;
+    // Only the original, synchronous turn can use this just-committed
+    // geometry. Accepted owners have no clamp. Ordinary feeding changes
+    // energy and forces, while shedding replaces the point array and
+    // growth changes topology. An edited turn takes the live path.
+    const proto = SoftBody.prototype;
+    if (body._finishMotion !== proto._finishMotion ||
+        body._finalizeUpdateAndCheckStability !== proto._finalizeUpdateAndCheckStability ||
+        body._eatParticle !== proto._eatParticle ||
+        body._applyNodeAgingAndSenescence !== proto._applyNodeAgingAndSenescence ||
+        body._attemptGrowthStep !== proto._attemptGrowthStep ||
+        plan.points !== body.massPoints || plan.n !== body.massPoints.length ||
+        plan.edges !== body.springs || plan.m !== body.springs.length ||
+        scratch.starts[i+1]-scratch.starts[i] !== plan.n) return false;
+    const { mesh } = batch, d = mesh.data, h = plan.start;
+    if (mesh.parametersForStep?.BODY_REPULSION_RADIUS_FACTOR !== scratch.contactFactor ||
+        h !== mesh.offsets[i] || !solvedMesh(mesh,i) ||
+        !Number.isFinite(d[h+16]+d[h+17]+d[h+18]+d[h+19]+d[h+21])) return false;
+    const box = scratch.impacts.boxes, at = 4*i;
+    box[at] = d[h+16]; box[at+1] = d[h+17];
+    box[at+2] = d[h+18]; box[at+3] = d[h+19];
+    scratch.contactGrid.contactExtent = Math.max(scratch.contactGrid.contactExtent,d[h+21]);
+    batch.stats.sweepBounds++;
+    return true;
+  }
   matches(i,item) {
     const plan = this.batch.owners[i], body = item.body;
-    if (!plan?.integrated || plan.body !== body || plan.n !== body.massPoints.length ||
+    if (!plan?.integrated || plan.body !== body || body.id !== this.ids[i] ||
+        plan.n !== body.massPoints.length ||
         plan.m !== body.springs.length || item.end-item.start !== plan.n) return false;
     const d = this.batch.mesh.data;
     const { values, starts, stride } = this.batch;
+    const h = plan.start;
+    if (item.left !== d[h+16] || item.right !== d[h+17] ||
+        item.top !== d[h+18] || item.bottom !== d[h+19]) return false;
     let j=plan.start+HEADER, u=starts[i];
     // A wrap, pin, shed limb or new bud can change even an accepted pose.
     // Only validate bodies that actually have an overlapping candidate.
@@ -65,17 +109,22 @@ export class SweepSamples {
     stats.sweepPairs++;
     // Index each sparse row once. A crowded group can have many pairs
     // in one row, and a missing or extra pair can change visit order.
+    if (i >= this.n || j >= this.n) return -1;
     const start=heads[i], end=heads[i+1];
     if (start === end) return -1;
-    if (this.last !== i) {
-      for (let h=start; h<end; h=rows[h+1]) {
-        this.lookup[rows[h]]=h;
-        this.source[rows[h]]=i;
+    let k=start;
+    if (rows[k] !== j) {
+      if (rows[k+1] === end) return -1;
+      if (this.last !== i) {
+        for (let h=start; h<end; h=rows[h+1]) {
+          this.lookup[rows[h]]=h;
+          this.source[rows[h]]=i;
+        }
+        this.last=i;
       }
-      this.last=i;
+      if (this.source[j] !== i) return -1;
+      k=this.lookup[j];
     }
-    if (this.source[j] !== i) return -1;
-    const k=this.lookup[j];
     if (!valid[i]) valid[i] = this.matches(i,a) ? 1 : -1;
     if (!valid[j]) valid[j] = this.matches(j,b) ? 1 : -1;
     if (valid[i]<0 || valid[j]<0) return -1;

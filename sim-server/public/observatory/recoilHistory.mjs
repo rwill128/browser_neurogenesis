@@ -1,3 +1,4 @@
+import { geometryReader } from './geometryObservers.mjs';
 import { BODY_MAP_RULES } from '../full-sim/js/classes/bodyMap.mjs';
 
 // These impulses have already cleared the water and fixed-cell checks.
@@ -44,7 +45,7 @@ export function startRecoilHistory(world) {
   if ('observeRecoil' in grid) return false;
   const session = { state:new WeakRef(world.state), start:world.tick, animals:new WeakMap() };
   session.observer = observe(session);
-  Object.defineProperty(grid,'observeRecoil',{value:session.observer, configurable:true});
+  Object.defineProperty(grid,'observeRecoil',{value:geometryReader(session.observer), configurable:true});
   sessions.set(grid,session);
   return true;
 }

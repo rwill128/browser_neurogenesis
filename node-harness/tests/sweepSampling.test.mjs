@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CollisionPass } from '../../sim-server/public/full-sim/js/engine/collisions.mjs';
 import { SweepSamples, searchSweeps } from '../../sim-server/public/observatory/sweepSampling.mjs';
 import { HEADER, POINT, EDGE } from '../../sim-server/public/observatory/meshSampling.mjs';
+import { SoftBody } from '../../sim-server/public/full-sim/js/classes/SoftBody.js';
 
 const config = { EVOLUTION_RULES:204, WORLD_WIDTH:256, WORLD_HEIGHT:256, GRID_CELL_SIZE:24 };
 const stride = 17, bodyStride = 4;
@@ -62,7 +63,7 @@ function fixture(population) {
       {consider(a,p,b,q){clasps.push([a.id,a.massPoints.indexOf(p),b.id,b.massPoints.indexOf(q)]);}},packet);
     return {hits:pass.hits,pairs,clasps,population};
   }
-  return {pass,samples,stats,batch,job,search,finish};
+  return {pass,samples,stats,batch,job,search,finish,scratch};
 }
 
 for(const reverse of [false,true]) test('swept cell and link contacts match across a seam, reversed='+reverse,()=>{
@@ -96,4 +97,56 @@ test('local collision recovery for '+reason,()=>{
   assert.equal(f.stats.sweepUsed,0);
   if(reason==='late') f.search();
   if(reason==='overflow') assert.equal(f.stats.sweepOverflow,1);
+});
+
+function committed(observe = false) {
+  const grid = { contactExtent:1 };
+  if (observe) grid.observeFood = { feeding() {} };
+  const b = Object.assign(SoftBody.forRestore(), body(31,[[50,52,53,52],[60,54,61,54]],true),
+    { spatialGrid:grid });
+  const f = fixture([b]), { batch, scratch, pass } = f;
+  const plan = batch.owners[0];
+  Object.assign(plan,{ geometryAccepted:true,points:b.massPoints,edges:b.springs });
+  batch.checked = b;
+  batch.committedGeometry = plan;
+  batch.mesh.parametersForStep = { BODY_REPULSION_RADIUS_FACTOR:1.25 };
+  batch.mesh.data[plan.start+21] = 4.25;
+  scratch.impacts = pass;
+  scratch.contactGrid = grid;
+  scratch.contactFactor = 1.25;
+  pass.boxes.fill(0);
+  return { ...f, b, grid, reuse:() => f.samples.bounds(0,b,scratch) };
+}
+
+test('a committed mesh publishes its bounds without waiting for pair detection', () => {
+  const f = committed();
+  assert.equal(f.samples.collect(), undefined);
+  assert.equal(f.reuse(), true);
+  assert.deepEqual(Array.from(f.pass.boxes.subarray(0,4)), [49,62,51,55]);
+  assert.equal(f.grid.contactExtent, 4.25);
+  assert.equal(f.stats.sweepBounds, 1);
+});
+
+test('growth, replacement, changed settings, late physics and edited turns keep live bounds', () => {
+  for (const edit of [
+    ({ b }) => b.massPoints.push(b.massPoints[0]),
+    ({ b }) => { b.massPoints = b.massPoints.slice().reverse(); },
+    ({ b }) => { b.maturation = { active:{} }; },
+    ({ b }) => { b.isUnstable = true; },
+    ({ b }) => {
+      b._attemptGrowthStep = function() { this.massPoints[0].pos.x -= 20; };
+      b._attemptGrowthStep();
+    },
+    ({ scratch }) => { scratch.contactFactor = 1.7; },
+    ({ batch }) => { batch.mesh.status[0] = 1; },
+    ({ batch }) => { batch.committedGeometry = null; },
+    ({ batch }) => { batch.mesh.data[21] = NaN; },
+  ]) {
+    const f = committed();
+    edit(f);
+    assert.equal(f.reuse(), false);
+    assert.ok(f.pass.boxes.every(value => !value));
+    assert.equal(f.grid.contactExtent, 1);
+  }
+  assert.equal(committed(true).reuse(), false);
 });

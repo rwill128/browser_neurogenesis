@@ -1,3 +1,4 @@
+import { geometryReader } from './geometryObservers.mjs';
 // Optional observation between complete display frames. The keys are actual
 // animals, particles and mouth cells. No spatial re-query, IDs in neural
 // channels, object references on the solver's cells or save-file dependency.
@@ -333,6 +334,7 @@ export function startFoodHistory(world, { onMeal, onPressure, onLesson } = {}) {
     onLesson, lessons:world.rules >= CHANGE_RULES,
     directional:world.rules >= BEARING_RULES, membranes:watchMembranes(world) };
   session.observer = observer(session);
+  if (!onMeal && !onPressure && !onLesson) geometryReader(session.observer);
   Object.defineProperty(grid,'observeFood',{ value:session.observer, configurable:true });
   sessions.set(grid,session);
   return true;

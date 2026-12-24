@@ -1,3 +1,4 @@
+import { geometryReader } from './geometryObservers.mjs';
 import { measureDrains } from './drainView.mjs';
 // An optional live observation, independent of the exchange log and saves.
 // Each of the 60 tick buckets contains only numbers.
@@ -123,7 +124,7 @@ export function startBiteFlow(world) {
     session.observe.inputs = session.senses.inputs;
     session.observe.recoil = session.senses.recoil;
   }
-  Object.defineProperty(grid, 'observeBiteFlow', { value: session.observe, configurable: true });
+  Object.defineProperty(grid, 'observeBiteFlow', { value: geometryReader(session.observe), configurable: true });
   sessions.set(grid, session);
   return true;
 }

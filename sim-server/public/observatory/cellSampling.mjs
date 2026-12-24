@@ -1,6 +1,7 @@
 import { SweepSamples, searchSweeps } from './sweepSampling.mjs';
 import { lightFrame } from './bodyOwners.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
+import { readsGeometryOnly } from './geometryObservers.mjs';
 import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, settleTurn, metabolicRates } from './meshSampling.mjs';
 import { BodyMotion, PARALLEL_WATER_RULES, publishContact, rigidShare, TOTALS,
   WaterContact, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
@@ -70,6 +71,23 @@ function sampleWater(field, { values: v, meta: b, mesh, from, to, Vx, Vy, settin
 // views of shared memory for the command pass. It needs only a signal,
 // even if the intervening messages were particle, eye or light jobs.
 const lanes = new WeakMap();
+const mealViews = new WeakMap();
+
+// The motion command binds the opening food grid once per worker, including
+// after a resize. In subsequent ticks only the changing particle offset n
+// travels over the channel. The sight pool owns the read lease.
+function mealView(field, job) {
+  if (job.food) {
+    let views = mealViews.get(field);
+    if (!views) mealViews.set(field, views=[]);
+    views[job.lane] = job.food;
+  }
+  if (job.foodOffset === undefined) return;
+  const view = mealViews.get(field)[job.lane];
+  view.n = job.foodOffset;
+  return view;
+}
+
 export function sampleCells(field, job) {
   if (job.motion) {
     const current = lanes.get(field)?.[job.lane];
@@ -78,7 +96,12 @@ export function sampleCells(field, job) {
     current.motion = true;
     current.owners = job.owners;
     if (current.owners) current.owners.data = current.mesh.data;
-    sampleMeshes(field,current,WATER,BODY);
+    current.food = mealView(field,job);
+    try {
+      sampleMeshes(field,current,WATER,BODY);
+    } finally {
+      if (current.food) Atomics.sub(current.food.remaining,0,1);
+    }
     if (job.sweep) searchSweeps(field,current,job.sweep,WATER,BODY);
     Atomics.sub(current.remaining,0,1);
     return;
@@ -103,7 +126,7 @@ class CellSamples {
   starts = [];
   values = null;
   at(slot, points) {
-    this.checked = null;
+    this.checked = this.committedGeometry = null;
     const start = this.starts[slot];
     if (this.starts[slot + 1] !== start + this.stride * points.length) return;
     // Surgery and earlier contacts can change the mesh before its turn.
@@ -238,7 +261,8 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
   };
   const jobs = [];
   const lanes = new BodyLanes(workers.length);
-  batch.prepareMotion = (population, field, dt, draws, tick) => {
+  const mealBindings = [];
+  batch.prepareMotion = (population, field, dt, draws, tick, sight) => {
     if (!batch.mesh || !mesh.pending) return;
     const prepared = batch.prepared ??= [];
     prepared.length = population.length;
@@ -252,6 +276,12 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
       ownerBills:0, ownerPoints:0, ownerSolved:0, ownerSolvedPoints:0, ownerMotors:0,
       ownerLate:0, ownerRejected:0, ownerSeeds:0, ownerCarried:0,
     });
+    const cfg = mesh.settings;
+    const canSearch = light && sight?.foodGrid?.stride && !sight.oversize &&
+      readsGeometryOnly(population[0]?.spatialGrid) &&
+      sight.size===cfg.GRID_CELL_SIZE && sight.cols===cfg.GRID_COLS &&
+      sight.cols===Math.ceil(cfg.WORLD_WIDTH/sight.size) && Atomics.load(sight.indexed,0);
+    batch.foodParticles = canSearch ? sight.particles : null;
     batch.fluid = light ? field : null;
     batch.flushed = false;
     batch.sweeps = null;
@@ -274,7 +304,21 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
           sweep = sweeps.begin(mesh.settings,population,batch);
           batch.sweeps = sweeps;
         }
-        workers[i].postMessage({cells:true, motion:true, lane:i, generation, step, owners, sweep});
+        const command = {cells:true, motion:true, lane:i, generation, step, owners, sweep};
+        if (canSearch) {
+          const {xy, n, remaining, size, foodGrid:{heads,next,ranks}}=sight;
+          const prev=mealBindings[i];
+          const width=cfg.WORLD_WIDTH, height=cfg.WORLD_HEIGHT;
+          if (!pool.retainBuffers || prev?.heads!==heads || prev.xy!==xy ||
+              prev.width!==width || prev.height!==height || prev.size!==size || prev.remaining!==remaining) {
+            command.food=mealBindings[i]={xy,heads,next,ranks,width,height,size,remaining};
+          }
+          command.foodOffset=n;
+          // The next sight pass cannot recycle this grid or opening xy
+          // until every dispatched motion lane has finished its searches.
+          Atomics.add(remaining,0,1);
+        }
+        workers[i].postMessage(command);
       } catch {
         pool.close();
       }

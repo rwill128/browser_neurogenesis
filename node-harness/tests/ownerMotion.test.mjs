@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { cellPool, sampleCells } from '../../sim-server/public/observatory/cellSampling.mjs';
-import { bodyWorkerCount } from '../../sim-server/public/observatory/parallelDrift.mjs';
+import { packView } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { sightPool } from '../../sim-server/public/observatory/parallelSight.mjs';
+import { searchSight } from '../../sim-server/public/full-sim/js/engine/sightBatch.mjs';
+import { bodyWorkerCount, driftPool } from '../../sim-server/public/observatory/parallelDrift.mjs';
 import { MeshBatch } from '../../sim-server/public/observatory/meshSampling.mjs';
 import { sampleSun, solarPool } from '../../sim-server/public/full-sim/js/engine/parallelSun.mjs';
 import { climateFor } from '../../sim-server/public/observatory/regionalClimate.mjs';
@@ -38,7 +41,7 @@ function installWorkers(world, count) {
     solver: { worker:true }, nutrientField:state.nutrientField,
   });
   const clock = climateFor(world), pending = [];
-  let installations = 0;
+  let installations = 0, lease, bindings = 0, reused = 0;
   // Each worker has its own mesh cache. Clone every message so only
   // explicitly shared buffers can publish a result to the coordinator.
   const workers = Array.from({length:count}, () => {
@@ -47,6 +50,13 @@ function installWorkers(world, count) {
     return { postMessage(message) {
       const job = structuredClone(message);
       if (job.sun) return sampleSun(job, clock);
+      if (job.sight) return searchSight(job);
+      if (job.foodOffset !== undefined) {
+        if (job.food) {
+          lease = job.food.remaining;
+          bindings++;
+        } else reused++;
+      }
       installations += job.owners?.seeds?.length ?? 0;
       if (job.mesh) opening = job;
       if (job.motion && world.tick === 3) {
@@ -61,11 +71,30 @@ function installWorkers(world, count) {
   const drift = state.drift = {
     stats:{workers:workers.length}, launch() {}, collect() {}, close() { this.stats.workers = 0; },
   };
+  // Exercise the live viewer's read-only hooks and real resident food
+  // index. Only stage the opening snapshot here. Water and particle drift
+  // remain synchronous as in the reference world.
+  packView(world);
+  const opening = driftPool(fluid, workers);
+  drift.sight = sightPool(field, workers, {
+    stats:drift.stats,
+    stageSight(...args) {
+      const solver=fluid.solver;
+      fluid.solver=field.solver;
+      try { return opening.stageSight(...args); }
+      finally { fluid.solver=solver; }
+    },
+  }, 1);
+  drift.retainBuffers = true;
   drift.sun = solarPool(workers, drift, 1, fluid.climate);
   drift.cells = cellPool(field, workers, drift, 1, field);
   return {
-    flush() { for (const finish of pending.splice(0)) finish(); },
-    stats() { return { ...drift.cells.stats, installations }; },
+    flush() {
+      if (lease && pending.length) assert.equal(Atomics.load(lease,0), pending.length);
+      for (const finish of pending.splice(0)) finish();
+      if (lease) assert.equal(Atomics.load(lease,0), 0);
+    },
+    stats() { return { ...drift.cells.stats, installations, bindings, reused }; },
   };
 }
 
@@ -107,7 +136,10 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   }
   const [, normal, late, recovered, end] = history;
   assert.ok(normal.ownerBills > 0 && normal.ownerSolved > 0 && normal.ownerMotors > 0);
+  assert.ok(normal.sweepBounds > 0 && normal.sweepBounds <= normal.checkedMeshes);
   assert.ok(late.ownerLate > normal.ownerLate);
+  assert.equal(late.sweepBounds, normal.sweepBounds);
+  assert.ok(recovered.sweepBounds > late.sweepBounds);
   assert.equal(late.ownerBills, normal.ownerBills);
   assert.equal(late.ownerSolved, normal.ownerSolved);
   assert.ok(recovered.ownerSolved > late.ownerSolved);
@@ -115,6 +147,10 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   assert.ok(end.meshResumed > recovered.meshResumed);
   assert.equal(recovered.ownerCarried, late.ownerCarried);
   assert.ok(end.ownerCarried > recovered.ownerCarried);
+  assert.ok(end.mealSearches > 0 && end.mealMeshes <= end.checkedMeshes);
+  assert.ok(end.bindings >= lanes && end.reused > 0);
+  assert.equal(late.mealSearches, normal.mealSearches);
+  assert.ok(recovered.mealSearches > late.mealSearches);
   assert.equal(end.installations, recovered.installations);
   assert.equal(end.installations, end.ownerSeeds);
 });

@@ -2,11 +2,12 @@
 // worker also pays for the body's tissues and actuators before integrating.
 // Shared coordinates are the recovery image if a plan changes or runs late.
 import { createOwner, prepareOwner, installOwners, fundOwner, settleOwner, budgetKeys } from './bodyOwners.mjs';
+import { FIRST, NODE_END, LINK_END, MEAL_WORDS, searchMeals } from './workerMeals.mjs';
 import config from '../full-sim/js/config.js';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { MassPoint } from '../full-sim/js/classes/MassPoint.js';
 import { Spring } from '../full-sim/js/classes/Spring.js';
-import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
+import { SoftBody, residentTopology } from '../full-sim/js/classes/SoftBody.js';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { motorCapacity } from '../full-sim/js/classes/propulsion.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
@@ -26,6 +27,7 @@ const parameters = [
   'RIGID_CONSTRAINT_PROJECTION_ENABLED', 'RIGID_CONSTRAINT_PROJECTION_ITERATIONS',
   'RIGID_CONSTRAINT_MAX_RELATIVE_ERROR', 'MAX_PIXELS_PER_FRAME_DISPLACEMENT',
   'EDGE_LENGTH_HARD_CAP_ENABLED', 'EDGE_LENGTH_HARD_CAP_FACTOR',
+  'BODY_REPULSION_RADIUS_FACTOR', 'MAX_SPRING_STRETCH_FACTOR',
   'MAX_SPAN_PER_POINT_FACTOR', 'SPRING_OVERSTRETCH_KILL_ENABLED',
   'CONTRACTILE_SPRINGS', 'DYE_ECOLOGY_ENABLED', 'MAX_SWIMMER_OUTPUT_MAGNITUDE',
   'MAX_JET_OUTPUT_MAGNITUDE', 'JET_NODE_ENERGY_COST', 'SWIMMER_NODE_ENERGY_COST',
@@ -34,13 +36,13 @@ const parameters = [
 // Header: edges, bends, link wake count, two projection totals, scratch x/y,
 // motor impulse cap, swimmer exhaust, cache hit, clean input, last solve,
 // starting and final common stock and joint work, swept bounds and
-// a flag for meshes proven inside both the length and span limits.
+// stability, contact extent, center x/y and three meal offsets.
 // Point: radius, inverse mass, current/previous pose, degree, mass, movement,
 // type, drive magnitude, angle, capacity, effort, jet cutoff and exhaust x/y,
 // followed by the recoil actually applied to the body, foot power and
 // the net external force carried into this turn.
 // Each flexing hinge also gets a sign, effort and two pivot balances.
-export const HEADER = 21, POINT = 22, EDGE = 10, BEND = 11, WAKE = 5;
+export const HEADER = 27, POINT = 22, EDGE = 10, BEND = 11, WAKE = 5;
 const shared = n => new Float64Array(new SharedArrayBuffer(8 * n));
 const motor = p => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
 // The opening pass handles EARLY bodies. The second job consumes PENDING
@@ -153,7 +155,7 @@ export class MeshBatch {
     if (plan.flexors && !(this.stage && body.motionGene)) return;
     const d = this.data, start = plan.start;
     plan.slot = slot;
-    plan.integrated = plan.proposed = plan.accepted = plan.due = false;
+    plan.geometryAccepted = plan.integrated = plan.proposed = plan.accepted = plan.due = false;
     let clean = d[start+11] === this.step - 1;
     const pricing = openRates(d, plan, body, field, this.settings);
     let r = plan.rates + RATE_HEADER;
@@ -198,13 +200,18 @@ export class MeshBatch {
     const start = this.next, rates = start + HEADER + POINT * n + (EDGE + WAKE) * m + BEND * l;
     const tail = rates + RATE_HEADER + RATE_STRIDE * n;
     const owner = this.own && body.motionGene ? createOwner(body,tail) : undefined;
-    const end = owner?.end ?? tail;
+    const feeders = points.filter(p=>p.nodeType===N.EATER || p.nodeType===N.PREDATOR);
+    const hasField = points.some(p=>p.nodeType===N.ATTRACTOR || p.nodeType===N.REPULSOR);
+    const mouths = owner && (feeders.some(p=>p.nodeType===N.EATER) || edges.some(s=>s.mouth>0));
+    const first = owner?.end ?? tail;
+    const end = first + (mouths ? MEAL_WORDS : 0);
     if (!this.data || end > this.data.length) {
       const bigger = shared(Math.max(16384, 2 * end));
       if (this.data) bigger.set(this.data);
       this.data = bigger;
     }
     const d = this.data;
+    d[start+FIRST] = mouths ? first : 0;
     d[start] = m;
     d[start+1] = l;
     d[start+7] = 1;
@@ -258,7 +265,8 @@ export class MeshBatch {
       j += BEND;
     }
     const active = !!(feet || flexors || body.numSwimmerNodes || body.numJetNodes || body.muscles?.length);
-    const plan = { body, points, edges, joints, n, m, l, start, rates, owner, refreshRates:true, size:end-start, active, flexors, feet };
+    const plan = { feeders, hasField, center:{x:0,y:0}, contacts:{}, meals:null,
+      body, points, edges, joints, n, m, l, start, rates, owner, refreshRates:true, size:end-start, active, flexors, feet };
     this.plans.set(body, plan);
     this.next = end;
     return plan;
@@ -452,6 +460,23 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
   // checks from the same solve. Dynamic edits stay on the live path.
   if (plan.accepted && d[start+20]) {
     batch.checked = body;
+    plan.geometryAccepted = true;
+    plan.center.x = d[start+22];
+    plan.center.y = d[start+23];
+    plan.meals = null;
+    if (d[start+NODE_END]>=0 && !body.onParticleBite) {
+      const meals = plan.meals = plan.contacts;
+      meals.data = d;
+      meals.particles = batch.foodParticles;
+      meals.first = d[start+FIRST];
+      meals.start = d[start+NODE_END];
+      meals.end = d[start+LINK_END];
+      stats.mealMeshes = (stats.mealMeshes ?? 0)+1;
+      stats.mealSearches = (stats.mealSearches ?? 0) + Number(meals.first>0);
+      stats.nodeCandidates = (stats.nodeCandidates ?? 0) + (meals.start-meals.first)/4;
+      stats.linkCandidates = (stats.linkCandidates ?? 0) + (meals.end-meals.start)/4;
+    }
+    batch.committedGeometry = plan;
     stats.checkedMeshes = (stats.checkedMeshes ?? 0)+1;
   }
   stats.meshBodies++;
@@ -482,25 +507,36 @@ function decode(d,start,n) {
   body.spatialGrid = recoilRecorder;
   body._markUnstable = () => { body.isUnstable = true; };
   const points = body.massPoints = [], edges = body.springs = [], bends = body.bends = [];
+  // Both the passive and funded copies belong to a single mesh plan.
+  // Topology replacement decodes new copies, including on lane migration.
+  const topology = body[residentTopology] = {
+    rigid: [], maxWeight: 0, maxDegreePerMass: 0, dt: NaN, steps: 0,
+  };
   body.numSwimmerNodes = body.numJetNodes = body.numEmitterNodes = 0;
   let j = start + HEADER;
   for (let i = 0; i < n; i++, j += POINT) {
     const p = Object.assign(MassPoint.forRestore(), {
       pos:new Vec2(), prevPos:new Vec2(), force:new Vec2(), isGrabbing:false, reefGripOnly:true, canBeGrabber:true,
       radius:d[j], invMass:d[j+1], mass:d[j+7], movementType:d[j+8],
+      linkCount:d[j+6] >> 8, rigidLinkCount:d[j+6] & 255,
       // Emission stays with the host's paid reservoir.
       nodeType:d[j+9] === N.EMITTER ? -1 : d[j+9],
     });
+    topology.maxDegreePerMass = Math.max(topology.maxDegreePerMass, p.linkCount * p.invMass);
     if (p.nodeType === N.FOOT) p.footActuation = {};
     if (p.nodeType === N.JET) { p.jetData = {}; body.numJetNodes++; }
     if (p.nodeType === N.SWIMMER) { p.swimmerActuation = {}; body.numSwimmerNodes++; }
     points.push(p);
   }
-  for (let i=0; i<d[start]; i++,j+=EDGE)
-    edges.push(Object.assign(Spring.forRestore(), {
+  for (let i=0; i<d[start]; i++,j+=EDGE) {
+    const edge = Object.assign(Spring.forRestore(), {
       p1:points[d[j]], p2:points[d[j+1]], isRigid:!!d[j+2], stiffness:d[j+3],
       dampingFactor:d[j+4], restLength:d[j+5], girth:d[j+6], flex:d[j+7],
-    }));
+    });
+    edges.push(edge);
+    if (edge.isRigid) topology.rigid.push(edge);
+    topology.maxWeight = Math.max(topology.maxWeight, edge.stiffness + 2 * edge.dampingFactor);
+  }
   let flexors;
   for (let i=0; i<d[start+1]; i++,j+=BEND) {
     const bend = {a:points[d[j]],b:points[d[j+1]],c:points[d[j+2]],
@@ -662,6 +698,7 @@ export function sampleMeshes(field, job, stride, bodyStride) {
       }
       j=start+HEADER;
       let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity, k=first;
+      let sumX=0, sumY=0, extent=0;
       for (const p of points) {
         if (!Number.isFinite(p.pos.x+p.pos.y+p.prevPos.x+p.prevPos.y)) {
           // Reject before publishing even if the integrator didn't flag
@@ -671,6 +708,10 @@ export function sampleMeshes(field, job, stride, bodyStride) {
           break;
         }
         const r=p.radius;
+        sumX+=p.pos.x;
+        sumY+=p.pos.y;
+        extent=Math.max(extent,Math.max(Math.abs(p.pos.x-v[k]),Math.abs(p.pos.y-v[k+1])) +
+          r*config.BODY_REPULSION_RADIUS_FACTOR);
         left=Math.min(left,Math.min(v[k],p.pos.x)-r);
         right=Math.max(right,Math.max(v[k],p.pos.x)+r);
         top=Math.min(top,Math.min(v[k+1],p.pos.y)-r);
@@ -692,18 +733,27 @@ export function sampleMeshes(field, job, stride, bodyStride) {
         // The swept span bounds the final span. A possible clamp still
         // runs in turn, after feeding and before growth, with live cells.
         const span=points.length*config.MAX_SPAN_PER_POINT_FACTOR;
-        let stable=owned && !config.SPRING_OVERSTRETCH_KILL_ENABLED &&
-          right-left<=span && bottom-top<=span;
+        const kill=config.SPRING_OVERSTRETCH_KILL_ENABLED===true;
+        const clamp=config.EDGE_LENGTH_HARD_CAP_ENABLED!==false;
+        let stable=owned && (points.length<=2 || (right-left<=span && bottom-top<=span));
         const cap=Math.max(1.01,Number(config.EDGE_LENGTH_HARD_CAP_FACTOR)||1.01);
         for (const s of body.springs) {
-          if (stable && config.EDGE_LENGTH_HARD_CAP_ENABLED !== false) {
+          if (stable && (kill || clamp)) {
             const x=s.p1.pos.x-s.p2.pos.x, y=s.p1.pos.y-s.p2.pos.y;
-            if (!(Math.sqrt(x*x+y*y) <= Math.max(1e-9,s.restLength)*cap)) stable=false;
+            const length=Math.sqrt(x*x+y*y);
+            if ((clamp && !(length<=Math.max(1e-9,s.restLength)*cap)) ||
+                (kill && !(length<=s.restLength*config.MAX_SPRING_STRETCH_FACTOR))) stable=false;
           }
           if (s.muscleTension>0) d[j+9]=s.lengthAtActivation;
           j+=EDGE;
         }
         d[start+20]=+stable;
+        if (stable) {
+          d[start+21]=extent;
+          d[start+22]=sumX/points.length;
+          d[start+23]=sumY/points.length;
+          searchMeals(body,job.food,d,start);
+        }
       }
     } else state.step=-1;
     if (job.motion) {

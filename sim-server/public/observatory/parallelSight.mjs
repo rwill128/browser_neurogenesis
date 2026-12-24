@@ -84,6 +84,7 @@ class SightBatch {
 export function sightPool(field, workers, pool, minimum = 512) {
   const remaining = shared(Int32Array, 1);
   const batch = new SightBatch();
+  batch.remaining = remaining;
   batch.indexed = shared(Int32Array, 1);
   const stats = batch.stats = {
     indexedFood: 0, linked: 0, relinked: 0, residentFood: 0, boundJobs: 0,

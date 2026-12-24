@@ -1,3 +1,4 @@
+import { geometryReader } from './geometryObservers.mjs';
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { pointRole } from './displayGeometry.mjs';
 
@@ -24,7 +25,7 @@ export function startFieldForces(world){
     r.fixed=(p.isFixed?1:0)|(q.isFixed?2:0);
     r.command=p.currentExertionLevel;
   }
-  Object.defineProperty(grid,'observeFieldForce',{value:observe,configurable:true});
+  Object.defineProperty(grid,'observeFieldForce',{value:geometryReader(observe),configurable:true});
   sessions.set(world,state);
 }
 

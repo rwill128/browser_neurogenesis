@@ -3,7 +3,7 @@ import { sightPool } from './parallelSight.mjs';
 import { SHARED_SIGHT_RULES } from '../full-sim/js/engine/visionTick.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { OFFSHORE_RULES } from '../full-sim/js/engine/deepPassage.mjs';
-import { Particle, spoilageScale } from '../full-sim/js/classes/Particle.js';
+import { MAX_PARTICLE_RADIUS, Particle, spoilageScale } from '../full-sim/js/classes/Particle.js';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { PARALLEL_WATER_RULES } from '../full-sim/js/classes/waterContact.mjs';
@@ -131,6 +131,7 @@ export function driftPool(field, workers, minimum = 1, retainBuffers = false) {
     }
     if (!rows || rows.length < n) grow(n);
     const xy = sight?.xy;
+    if (xy) sight.oversize = false;
     let pos = xy ? sight.n * 2 : 0;
     for (let i = first; i < n; i++) {
       const p = items[i];
@@ -146,6 +147,7 @@ export function driftPool(field, workers, minimum = 1, retainBuffers = false) {
       const j = entry.at;
       const x = p.pos.x, y = p.pos.y, life = p.life;
       if (xy) {
+        if (p.radius > MAX_PARTICLE_RADIUS) sight.oversize = true;
         entry.x = x;
         entry.y = y;
         xy[pos++] = life <= 0 ? NaN : x;

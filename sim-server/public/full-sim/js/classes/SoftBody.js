@@ -90,6 +90,10 @@ import { aimEyes } from './eyeAperture.mjs';
 import { receiveMeal, UPTAKE_RULES } from './uptake.mjs';
 import { MIN_RESPONSE, receptorGain } from './photoreceptor.mjs';
 
+// Only immutable, decoded worker meshes hold this cache. The live animal
+// can grow, lose a limb or be pinned and always uses its current topology.
+export const residentTopology = Symbol();
+
 // Shared only during synchronous local interactions. No object references.
 const contactRuns = [];
 import { shedDisconnected } from './connectivity.mjs';
@@ -1032,8 +1036,8 @@ export class SoftBody {
         return out;
     }
 
-    _getDyeEcologyStateAtBodyCenter(reuse = false) {
-        const c = this.getAveragePosition();
+    _getDyeEcologyStateAtBodyCenter(reuse = false, center) {
+        const c = center ?? this.getAveragePosition();
         const prior = reuse ? dyeSamples.get(this) : null;
         const state = this._computeDyeEcologyStateAt(c.x, c.y, prior);
         if (reuse && state !== prior) dyeSamples.set(this, state);
@@ -4241,7 +4245,8 @@ export class SoftBody {
             if (this.isUnstable) return;
         }
 
-        this._finalizeUpdateAndCheckStability(dt, scatter, cells?.checked === this);
+        const checked = cells?.checked === this;
+        this._finalizeUpdateAndCheckStability(dt, scatter, checked, checked && cells.committedGeometry);
         if (this.isUnstable) return;
 
         // A repair uses the same construction slot as normal growth. Blocked
@@ -5030,20 +5035,27 @@ export class SoftBody {
             const settings = cells?.settings ?? waterSettings(config, fluidFieldRef, dt);
             const { sx: safeScaleX, sy: safeScaleY, cap: baseImpulseCap, epsilon: minImpulseEpsilon, swimmerFeedback } = settings;
             const hasIX = typeof fluidFieldRef.IX === 'function';
-            // Scratch counts live on the points. Rebuild after every topology
-            // change without allocating two Maps per body per simulation step.
-            for (const point of this.massPoints) {
-                point.linkCount = 0;
-                point.rigidLinkCount = 0;
-            }
-            for (const spring of this.springs) {
-                if (!spring?.p1 || !spring.p2) continue;
-                if (adaptive) maxWeight = Math.max(maxWeight, spring.stiffness + 2 * spring.dampingFactor);
-                spring.p1.linkCount++;
-                spring.p2.linkCount++;
-                if (spring.isRigid) {
-                    spring.p1.rigidLinkCount++;
-                    spring.p2.rigidLinkCount++;
+            const topology = this[residentTopology];
+            const measureDegree = adaptive && !topology;
+            if (topology) {
+                maxWeight = topology.maxWeight;
+                maxDegreePerMass = topology.maxDegreePerMass;
+            } else {
+                // Scratch counts live on the points. Rebuild after every topology
+                // change without allocating two Maps per body per simulation step.
+                for (const point of this.massPoints) {
+                    point.linkCount = 0;
+                    point.rigidLinkCount = 0;
+                }
+                for (const spring of this.springs) {
+                    if (!spring?.p1 || !spring.p2) continue;
+                    if (adaptive) maxWeight = Math.max(maxWeight, spring.stiffness + 2 * spring.dampingFactor);
+                    spring.p1.linkCount++;
+                    spring.p2.linkCount++;
+                    if (spring.isRigid) {
+                        spring.p1.rigidLinkCount++;
+                        spring.p2.rigidLinkCount++;
+                    }
                 }
             }
 
@@ -5060,7 +5072,7 @@ export class SoftBody {
             if (passive && !this.numJetNodes && !this.numSwimmerNodes && !this.numEmitterNodes) {
                 for (let i = 0; i < this.massPoints.length; i++) {
                     const point = this.massPoints[i];
-                    if (adaptive) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
+                    if (measureDegree) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
                     if (point.isFixed) continue;
                     const gx = cells.gridX(i), gy = cells.gridY(i), idx = cells.index(i);
                     if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
@@ -5103,7 +5115,7 @@ export class SoftBody {
             let swimToFluidImpulseAccum = 0;
             for (let i = 0; i < this.massPoints.length; i++) {
                 const point = this.massPoints[i];
-                if (adaptive) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
+                if (measureDegree) maxDegreePerMass = Math.max(maxDegreePerMass, point.linkCount * point.invMass);
                 // Clear the previous observation even when this motor is idle,
                 // fixed, or unable to discharge into a fast current.
                 const outflow = point.nodeType === NodeType.JET || point.nodeType === NodeType.SWIMMER
@@ -5240,7 +5252,18 @@ export class SoftBody {
             }
         }
         if (adaptive) {
-            const steps = elasticSteps(this, dt, maxWeight, maxDegreePerMass);
+            // The stability bound depends on mass, degree, stiffness,
+            // damping and dt. Forces and pose still change every substep.
+            const topology = this[residentTopology];
+            let steps;
+            if (topology && topology.dt === dt) steps = topology.steps;
+            else {
+                steps = elasticSteps(this, dt, maxWeight, maxDegreePerMass);
+                if (topology) {
+                    topology.dt = dt;
+                    topology.steps = steps;
+                }
+            }
             if (steps > 1) return advanceElastic(this, dt, steps, terrain);
         }
         this._advanceMesh(dt, 1, true, terrain, cells);
@@ -5524,11 +5547,12 @@ export class SoftBody {
         let maxRelativeErrorBefore = 0;
         let iterationsUsed = 0;
 
+        const springs = this[residentTopology]?.rigid ?? this.springs;
         for (let iter = 0; iter < iterations; iter++) {
             let correctionsThisIter = 0;
             iterationsUsed = iter + 1;
 
-            for (const spring of this.springs) {
+            for (const spring of springs) {
                 if (!spring || spring.isRigid !== true || !spring.p1 || !spring.p2) continue;
 
                 const p1 = spring.p1;
@@ -5752,12 +5776,79 @@ export class SoftBody {
         return true;
     }
 
-    _finalizeUpdateAndCheckStability(dt, scatter, checkedMesh = false) {
+    _eatParticle(point, particle, activity, dyeState, eaterDyeScale, limited, passive, grid) {
+        if (limited) {
+            point.feedingContact = true;
+            // A full animal still touches the disk. Observe it before
+            // rejecting the transfer or shrinking the remaining food.
+            noteFeeding(this, TOUCH);
+            grid.observeFood?.contact?.(this, point, particle);
+            // A replay can isolate one mouth's contribution. Contact
+            // still occurred. Leave the unconsumed particle intact.
+            if (grid.blockLooseUptake?.(this, point, particle)) return eaterDyeScale;
+            if (this.creatureEnergy >= this.currentMaxEnergy) return eaterDyeScale;
+        } else {
+            particle.isEaten = true;
+            particle.life = 0;
+        }
+
+        let energyGain = config.ENERGY_PER_PARTICLE;
+        if (config.EVOLUTION_RULES >= PLANKTON_RULES) {
+            const field = runtimeState.fluidField;
+            const i = field.IX(Math.floor(point.pos.x / field.scaleX), Math.floor(point.pos.y / field.scaleY));
+            energyGain *= transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], foodConcentration(particle));
+        } else if (this.nutrientField && runtimeState.fluidField) {
+            const particleGx = Math.floor(particle.pos.x / runtimeState.fluidField.scaleX);
+            const particleGy = Math.floor(particle.pos.y / runtimeState.fluidField.scaleY);
+            const nutrientIdxAtParticle = runtimeState.fluidField.IX(particleGx, particleGy);
+            const baseNutrientValueAtParticle = this.nutrientField[nutrientIdxAtParticle] !== undefined ? this.nutrientField[nutrientIdxAtParticle] : 1.0;
+            const effectiveNutrientAtParticle = baseNutrientValueAtParticle * config.globalNutrientMultiplier;
+            const n = Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientAtParticle);
+            const field = runtimeState.fluidField;
+            if (config.EVOLUTION_RULES >= MEMBRANE_RULES && field.depthField && this.surfaceGenes) {
+                // The particle supplies material. The mouth's own location sets pressure.
+                const i = field.IX(Math.floor(point.pos.x / field.scaleX), Math.floor(point.pos.y / field.scaleY));
+                energyGain *= transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], n);
+            } else energyGain *= n;
+        }
+        eaterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
+            affinityKey: 'EATER',
+            weight: Math.max(0, Number(config.DYE_EATER_EFFECT_WEIGHT) || 0.65)
+        });
+        energyGain *= eaterDyeScale;
+        if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGain *= 1 - .3 * point.shell;
+        if (limited) {
+            energyGain = takeFood(particle, energyGain, this.creatureEnergy, this.currentMaxEnergy, activity);
+            if (!(energyGain > 0)) return eaterDyeScale;
+        } else if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
+            energyGain = Math.min(energyGain, Math.max(0, particle.detritusEnergy));
+        }
+        const beforeMeal = this.creatureEnergy;
+        this.creatureEnergy = Math.min(this.currentMaxEnergy, beforeMeal + energyGain);
+        this.energyGainedFromEating += energyGain;
+        if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(this, 'particles', energyGain);
+        // Packed material counts as food acquired, but cannot power the mouth.
+        if (config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES)
+            creditLocal(this, point, this.creatureEnergy - beforeMeal);
+        // A particle can pay out in small bites over many ticks.
+        // Offline observers need the exact object before removal.
+        if (energyGain > 0) {
+            noteFeeding(this, ATE);
+            this.onParticleBite?.(point, particle, energyGain);
+            if (config.EVOLUTION_RULES >= RECEPTOR_RULES)
+                this.spatialGrid.observeFood?.bite(this, point, particle, energyGain);
+            if (passive) receiveMeal(point, energyGain, grid.surfaceTick,
+                particle.detritusEnergy !== undefined ? 'remains' : 'plankton');
+        }
+        return eaterDyeScale;
+    }
+
+    _finalizeUpdateAndCheckStability(dt, scatter, checkedMesh = false, geometry) {
         if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
         if (this.preyPredatedThisTick.size) this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
         if (this.isUnstable) return; 
 
-        const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
+        const dyeState = this._getDyeEcologyStateAtBodyCenter(true, geometry?.center);
         let predatorDyeScale;
         let eaterDyeScale;
 
@@ -5779,7 +5870,15 @@ export class SoftBody {
         const candidates = coupled ? null : contactCandidates(this, grid, bounds, split, size, cols, rows);
         // Inspect the actual post-integration pose before a meal can shrink a particle.
         if (this.numEaterNodes) grid?.observeFood?.feeding?.(this);
-        for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
+        // In an unchanged rules-204 mesh only field organs exert a force
+        // here. Fang strikes occur in the later, coupled impact pass.
+        if (geometry && !geometry.hasField) {
+            for (const p of geometry.feeders) {
+                p.fedLastTick = false;
+                p.intakeLastTick = 0;
+                p.feedingContact = false;
+            }
+        } else for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
             // Coupled contact is resolved for the entire mesh later. Only
             // field organs and feeders have work here in those worlds.
@@ -6059,8 +6158,26 @@ export class SoftBody {
             }
         }
 
-        // Eating Logic
-        for (let point of this.massPoints) {
+        // Activity is sampled once per mouth, before its first candidate.
+        // A preceding node or creature can still shrink or consume a grain.
+        const meals = geometry?.meals;
+        if (meals) {
+            const { data, particles, first, start } = meals;
+            let point, activity;
+            for (let j=first; j<start; j+=4) {
+                const mouth = this.massPoints[data[j]];
+                if (point !== mouth) {
+                    point = mouth;
+                    activity = feedingActivity(point);
+                }
+                if (!activity) continue;
+                const particle = particles[data[j+1]];
+                if (!(particle.life>0) || particle.isEaten) continue;
+                const reach = point.radius + (particle.radius ?? 0);
+                if (data[j+3] <= reach*reach)
+                    eaterDyeScale = this._eatParticle(point,particle,activity,dyeState,eaterDyeScale,limited,passive,grid);
+            }
+        } else for (let point of this.massPoints) {
             if (!passive && point.isFixed) continue;
             if (point.nodeType === NodeType.EATER) {
                 const activity = feedingActivity(point);
@@ -6104,69 +6221,8 @@ export class SoftBody {
                                         const distSq = this._tempVec1.magSq();
                                         const reach = passive ? point.radius + (particle.radius ?? 0) : eatingRadius;
                                         if (passive ? distSq <= reach * reach : distSq < eatingRadiusSq) {
-                                            if (limited) {
-                                                point.feedingContact = true;
-                                                // A full animal still touches the disk. Observe it before
-                                                // rejecting the transfer or shrinking the remaining food.
-                                                noteFeeding(this, TOUCH);
-                                                grid.observeFood?.contact?.(this, point, particle);
-                                                // A replay can isolate one mouth's contribution. Contact
-                                                // still occurred. Leave the unconsumed particle intact.
-                                                if (grid.blockLooseUptake?.(this, point, particle)) continue;
-                                                if (this.creatureEnergy >= this.currentMaxEnergy) continue;
-                                            } else {
-                                                particle.isEaten = true;
-                                                particle.life = 0;
-                                            }
-
-                                            let energyGain = config.ENERGY_PER_PARTICLE;
-                                            if (config.EVOLUTION_RULES >= PLANKTON_RULES) {
-                                                const field = runtimeState.fluidField;
-                                                const i = field.IX(Math.floor(point.pos.x / field.scaleX), Math.floor(point.pos.y / field.scaleY));
-                                                energyGain *= transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], foodConcentration(particle));
-                                            } else if (this.nutrientField && runtimeState.fluidField) {
-                                                const particleGx = Math.floor(particle.pos.x / runtimeState.fluidField.scaleX);
-                                                const particleGy = Math.floor(particle.pos.y / runtimeState.fluidField.scaleY);
-                                                const nutrientIdxAtParticle = runtimeState.fluidField.IX(particleGx, particleGy);
-                                                const baseNutrientValueAtParticle = this.nutrientField[nutrientIdxAtParticle] !== undefined ? this.nutrientField[nutrientIdxAtParticle] : 1.0;
-                                                const effectiveNutrientAtParticle = baseNutrientValueAtParticle * config.globalNutrientMultiplier;
-                                                const n = Math.max(config.MIN_NUTRIENT_VALUE, effectiveNutrientAtParticle);
-                                                const field = runtimeState.fluidField;
-                                                if (config.EVOLUTION_RULES >= MEMBRANE_RULES && field.depthField && this.surfaceGenes) {
-                                                    // The particle supplies material. The mouth's own location sets pressure.
-                                                    const i = field.IX(Math.floor(point.pos.x / field.scaleX), Math.floor(point.pos.y / field.scaleY));
-                                                    energyGain *= transport(this.surfaceGenes, this.tunedDepth, field.depthField[i], n);
-                                                } else energyGain *= n;
-                                            }
-                                            eaterDyeScale ??= this._resolveDyeEffectScale(dyeState, {
-                                                affinityKey: 'EATER',
-                                                weight: Math.max(0, Number(config.DYE_EATER_EFFECT_WEIGHT) || 0.65)
-                                            });
-                                            energyGain *= eaterDyeScale;
-                                            if (config.EVOLUTION_RULES >= SURFACE_RULES && point.shell) energyGain *= 1 - .3 * point.shell;
-                                            if (limited) {
-                                                energyGain = takeFood(particle, energyGain, this.creatureEnergy, this.currentMaxEnergy, activity);
-                                                if (!(energyGain > 0)) continue;
-                                            } else if (config.EVOLUTION_RULES >= 9 && particle.detritusEnergy !== undefined) {
-                                                energyGain = Math.min(energyGain, Math.max(0, particle.detritusEnergy));
-                                            }
-                                            const beforeMeal = this.creatureEnergy;
-                                            this.creatureEnergy = Math.min(this.currentMaxEnergy, beforeMeal + energyGain);
-                                            this.energyGainedFromEating += energyGain;
-                                            if (config.EVOLUTION_RULES >= PROVISION_RULES) packMeal(this, 'particles', energyGain);
-                                            // Packed material counts as food acquired, but cannot power the mouth.
-                                            if (config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES)
-                                                creditLocal(this, point, this.creatureEnergy - beforeMeal);
-                                            // A particle can pay out in small bites over many ticks.
-                                            // Offline observers need the exact object before removal.
-                                            if (energyGain > 0) {
-                                                noteFeeding(this, ATE);
-                                                this.onParticleBite?.(point, particle, energyGain);
-                                                if (config.EVOLUTION_RULES >= RECEPTOR_RULES)
-                                                    this.spatialGrid.observeFood?.bite(this, point, particle, energyGain);
-                                                if (passive) receiveMeal(point, energyGain, grid.surfaceTick,
-                                                    particle.detritusEnergy !== undefined ? 'remains' : 'plankton');
-                                            }
+                                            eaterDyeScale = this._eatParticle(point,particle,activity,
+                                                dyeState,eaterDyeScale,limited,passive,grid);
                                         }
                                     }
                                 }
@@ -6179,11 +6235,11 @@ export class SoftBody {
         if (this.isUnstable) return; 
 
         if (config.EVOLUTION_RULES >= MOUTH_LINK_RULES)
-            feedLinks(this, runtimeState.fluidField, config, dyeState, eaterDyeScale);
+            feedLinks(this, runtimeState.fluidField, config, dyeState, eaterDyeScale, meals);
 
         if (!checkedMesh) {
             if (!this._checkMeshStability()) return;
-        } else if (config.EDGE_LENGTH_HARD_CAP_ENABLED !== false) {
+        } else if (config.EDGE_LENGTH_HARD_CAP_ENABLED !== false || config.SPRING_OVERSTRETCH_KILL_ENABLED === true) {
             // Preserve the last scratch vector left by the ordinary scan.
             const last = this.springs[this.springs.length-1];
             this._tempVec1.copyFrom(last.p1.pos).subInPlace(last.p2.pos);

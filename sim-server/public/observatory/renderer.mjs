@@ -760,8 +760,8 @@ export function makeRenderer(canvas, fallbackSurface) {
             }
             if (p.venomLoad > 0)
               emit(25,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,p.venomLoad);
-            if (p.nodeType !== 0) continue;
             if (amount > 0) emit(23,p.pos.x+dx,p.pos.y+dy,r,r,white,background ? .47 : 1,0,p.radius,amount);
+            if (p.nodeType !== 0) continue;
             if (world.rules >= FANG_CONTROL_RULES &&
                 (folded?.[j] || p.fangExtension === 0 || p.edgeWear || p.rootStrain || p.toxinLoad))
               emit(24,p.pos.x+dx,p.pos.y+dy,r,r,[p.edgeWear ?? 0,p.rootStrain ?? 0,p.toxinLoad ?? 0],

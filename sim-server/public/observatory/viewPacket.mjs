@@ -25,6 +25,7 @@ import { RESPONSE_RULES, RESPONSE_FIELDS, validResponse } from '../full-sim/js/c
 import { validParentSurfaces } from './surfaceTrace.mjs';
 import { readClasps, readArmorRow, readArmorPoint, packClasp, inspectBalances, readBalances } from './claspState.mjs';
 import { startSelfHits, snapshotSelfHits, readSelfHits } from './selfHits.mjs';
+import { startInterceptions, snapshotInterceptions, readInterceptions } from './interceptionMarks.mjs';
 import { startThornHits, snapshotThornHits, readThornHits } from './thornHits.mjs';
 import { startSurfacePulses, snapshotPulses, readPulses } from './surfacePulses.mjs';
 import { startSharedSeeds, snapshotSharedSeeds, validSharedSeeds } from './sharedSeeds.mjs';
@@ -33,8 +34,8 @@ import { startBirthTurns } from './birthTurns.mjs';
 import { startBranchLosses, snapshotBranchLosses, readBranchLosses } from './branchLoss.mjs';
 import { PARENT_GRIP_RULES, writeParentGrip, readParentGrip } from './parentGrip.mjs';
 import { GRIP_HISTORY_RULES, pairWounded, writeGripHistory, readGripHistory } from './gripHistory.mjs';
-import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
-import { recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
+import { WEAPON_RULES, SURFACE_THORN_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { recognizesKin, recordWeapon, readWeaponRow, readWeaponPoint } from './weaponState.mjs';
 import { KIN_RULES } from '../full-sim/js/classes/kinGene.mjs';
 import { recentRelative } from '../full-sim/js/engine/kinRecognition.mjs';
 import { FANG_CONTROL_RULES } from '../full-sim/js/classes/fangControl.mjs';
@@ -289,7 +290,7 @@ export function attachFeeding(rows, buffer, packet) {
     let x = 0, y = 0, eaters = 0, predators = 0, thorns = 0;
     if (weaponRows?.[index]?.[0] === j) {
       const row = readWeaponRow(weaponRows[index++],count,k=>points[offset+k*POINT+3] >> 2,packet.meta.rules);
-      for (let k=1; k<row.length; k+=6) if (row[k+2]) thorns++;
+      for (let k=1; k<row.length; k+=6) if (row[k+2] && (points[offset+row[k]*POINT+3] >> 2)===NodeType.PREDATOR) thorns++;
     }
     for (let k = 0; k < count; k++, offset += POINT) {
       x += points[offset];
@@ -645,10 +646,10 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       const p = nodes[i],
         type = p.nodeType;
       if (clasps && p.reactionArmor > 0) (armorRow ??= [slot]).push(i,p.reactionArmor);
-      if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p,world.rules);
+      if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p,world.rules,b,power?.[i] ?? 1);
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
-      if (type===NodeType.PREDATOR && world.rules>=KIN_RULES && p.spareKin && !p.thorn && !p.detached) {
-        activities[kinFang + (slot >>> 3)] |= 1 << (slot & 7);
+      if (world.rules>=KIN_RULES && p.spareKin && recognizesKin(p,world.rules)) {
+        if (!p.thorn) activities[kinFang + (slot >>> 3)] |= 1 << (slot & 7);
         if (recentRelative(p,tick)) activities[sparedRelative + (slot >>> 3)] |= 1 << (slot & 7);
       }
       if (type === NodeType.PREDATOR && p.embedded)
@@ -935,7 +936,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
 } = {}, launchMaps) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
-  let biteFlow, selfHits, thornHits, surfacePulses, sharedSeeds, fieldForces, branchLosses, foodHistory = false;
+  let biteFlow, selfHits, thornHits, interceptions, surfacePulses, sharedSeeds, fieldForces, branchLosses, foodHistory = false;
   if (typeof world.step === 'function') {
     startBirthTurns(world);
     startBranchLosses(world);
@@ -944,6 +945,8 @@ function buildView(world, selectedId = null, reusableBuffers, {
     fieldForces=snapshotForces(world);
     startSelfHits(world);
     selfHits=snapshotSelfHits(world);
+    startInterceptions(world);
+    interceptions=snapshotInterceptions(world);
     startThornHits(world);
     thornHits=snapshotThornHits(world);
     startSurfacePulses(world);
@@ -1053,6 +1056,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     bites: snapshotBites(world),
     ...(biteFlow ? { biteFlow } : {}),
     ...(selfHits && { selfHits }),
+    ...(interceptions && { interceptions }),
     ...(thornHits && { thornHits }),
     ...(surfacePulses && { surfacePulses }),
     ...(sharedSeeds && { sharedSeeds }),
@@ -1353,7 +1357,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       (activities[dyeSignal + (i >>> 3)] & bit ? 2 : 0)) : 0;
     b.mixedEyes = view.hasMixedEyes && !!(activities[mixedEyes + (i >>> 3)] & bit);
     b.kinFang = view.hasKin && !!(activities[kinFang + (i >>> 3)] & bit);
-    b.sparedRelative = b.kinFang && !!(activities[sparedRelative + (i >>> 3)] & bit);
+    b.sparedRelative = (b.kinFang || (view.hasKin && view.rules>=SURFACE_THORN_RULES)) && !!(activities[sparedRelative + (i >>> 3)] & bit);
     b.activeSpine = view.hasFlexion && !!(activities[activeSpine + (i >>> 3)] & bit);
     b.splitSight = view.hasSplitSight && !!(activities[splitSight + (i >>> 3)] & bit);
     b.seenMeal = view.hasSeenMeal && !!(activities[seenMeal + (i >>> 3)] & bit);
@@ -1904,6 +1908,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   view.hasBirthTurns = packet.birthTurns === true;
   view.clasps = readClasps(packet.clasps, view, packet.counts.points);
   view.selfHits=readSelfHits(packet.selfHits,view,packet.counts.points);
+  view.interceptions=readInterceptions(packet.interceptions,view,packet.counts.points);
   view.thornHits=readThornHits(packet.thornHits,view,packet.counts.points);
   view.surfacePulses=readPulses(packet.surfacePulses,view,packet.counts.points);
   if (packet.sharedSeeds !== undefined && !validSharedSeeds(packet.sharedSeeds, view.tick, view.rules))

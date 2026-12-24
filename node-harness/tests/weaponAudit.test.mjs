@@ -28,7 +28,7 @@ function fixture() {
     pass.finish(w.population,rules,grid);
     audit.census();
   }
-  return {w,a,b,base,p,q,grid,audit,step};
+  return {w,a,b,base,p,q,grid,audit,step,rules};
 }
 
 test('a resting point, a moving puncture and a second encounter keep distinct denominators',()=>{
@@ -77,9 +77,95 @@ test('trace the actual wounded particle to its eater and exclude other sources a
   assert.equal(weaponReturns([world],true).cells.cells,1);
 });
 
+test('nearby targets can fail separately on power, support, aim and extension, including across a seam',()=>{
+  const {w,a,b,p,base,q,grid,audit,rules}=fixture();
+  Object.assign(p,{thorn:false,fangExtension:0,fangReach:1,fangBend:0});
+  grid.weaponAudit.upkeep(a,p,.5,0);
+  p.pos.x=599;
+  base.pos.x=594;
+  q.pos.x=3;
+  // Two nearby targets in one tick are still one opportunity.
+  b.massPoints.push({...q,pos:{x:3,y:40.3}});
+  const pose=()=>grid.weaponAudit.pose(w.population,rules);
+  pose();
+  const r=audit.rows.at(-1);
+  assert.equal(r.aimed,1);
+  assert.equal(r.projected,0);
+  p.fangExtension=1;
+  pose();
+  grid.observeSpared(a,b,p,{item:{pointRef:q}},'child');
+  p.fangAngle=Math.PI;
+  pose();
+  p.fouling=1;
+  pose();
+  p.fouling=0;
+  a.springs=[];
+  pose();
+  assert.deepEqual([r.poses,r.near,r.poweredNear,r.supportNear,r.aimed,r.projected],[5,5,4,3,2,1]);
+  assert.deepEqual([r.armed,r.withdrawn,r.disabled,r.noAxis,r.withheld,r.encounters],[2,1,1,1,1,0]);
+  const world={...audit,tick:w.tick,owners:[...audit.owners.values()]};
+  const report=weaponReturns([world],false,false);
+  assert.equal(report.opportunity.owners.projected,1);
+  assert.equal(report.cells.projectedWithoutContact,1);
+  assert.equal(report.cells.withheldWithoutContact,1);
+});
+
+test('fang break-even counts held prey only once, then self wounds, kin transfers and seeds separately',()=>{
+  const {w,a,b,p,base,q,grid,audit}=fixture();
+  p.thorn=false;
+  b.parentBodyId=a.id;
+  grid.weaponAudit.upkeep(a,p,4,1);
+  grid.weaponAudit.spend(a,p,'motor',1);
+  grid.weaponAudit.spend(a,p,'repair',1);
+  const tooth={item:{bodyRef:b,pointRef:q}}, load={driveCost:1,cutWork:1};
+  grid.weaponAudit.contact(a,p,tooth,load);
+  grid.observeLoad(a,b,p,q,tooth,load,0,0,6);
+  grid.observeExchange(a,b,6,p,q);
+  grid.observeEmbeddedMeal(a,b,p,q,2);
+  grid.observeExchange(a,b,2,p,q);
+  grid.observeSeedBite(a,p,null,null,w.tick,2);
+  grid.observeSelfStrike(a,p,base,null,null,0,0,2);
+  const world={...audit,tick:w.tick,owners:[...audit.owners.values()]};
+  const {cells,energy}=weaponReturns([world],false,false);
+  assert.deepEqual([energy.prey,energy.embedded,energy.preyKin,energy.seed,energy.upkeep,energy.self],[8,2,8,2,8,2]);
+  assert.equal(energy.foodLessCostsAndSelf,0);
+  assert.equal(cells.coveredFromPrey,1);
+  assert.equal(cells.coveredFromPreyWithSelf,0);
+  assert.equal(cells.coveredWithSelf,1);
+  assert.equal(cells.coveredOutsideFamily,0);
+  const totals={population:[],state:{globalEnergyGains:{predation:8},globalEnergyCosts:{predatorNodes:2}},
+    dispersal:{stats:{fangSeedIntake:2}}};
+  assert.deepEqual(reconcileWeapons(totals,audit),{prey:8,costs:2,seed:2});
+  audit.rows.at(-1).embedded+=2;
+  assert.throws(()=>reconcileWeapons(totals,audit),/Unmatched weapon energy/);
+});
+
+test('a guarding surface bills its point and cleaning alone and intercepts before cell contact',()=>{
+  const {w,a,b,base,q,grid,audit}=fixture();
+  w.rules=202;
+  base.fangBias=.9;
+  q.nodeType=N.PREDATOR;
+  q.thorn=false;
+  grid.weaponAudit.upkeep(a,base,0,0);
+  grid.weaponAudit.spend(a,base,'point',.04);
+  grid.weaponAudit.spend(a,base,'clean',.3);
+  grid.observeSeedBite(a,base,null,null,w.tick,5);
+  grid.weaponAudit.upkeep(b,q,1,0);
+  grid.weaponAudit.contact(b,q,{item:{bodyRef:a,pointRef:base,guard:{}}},{driveCost:.2});
+  grid.observeInterception(b,q,a,base);
+  const world={...audit,tick:w.tick,owners:[...audit.owners.values()]};
+  const host=weaponReturns([world],true,false,true), fang=weaponReturns([world],false,false);
+  assert.equal(host.energy.upkeep,.04+.3);
+  assert.equal(host.energy.received,0);
+  assert.equal(host.contact.guards,1);
+  assert.equal(fang.contact.intercepted,1);
+  assert.equal(fang.energy.drive,.2);
+  assert.equal(fang.contact.episodes,0);
+});
+
 test('private accounting leaves the real world unchanged and reconciles against its energy totals',async()=>{
-  async function run(observe) {
-    const w=await createBasin({rules:201,scale:1,seed:17,habitat:'tidelands',controller:'adaptive',gpu:false});
+  async function run(observe,rules) {
+    const w=await createBasin({rules,scale:1,seed:17,habitat:'tidelands',controller:'adaptive',gpu:false});
     try {
       const audit=observe && startWeaponAudit(w,30);
       for (let i=0;i<30;i++) {
@@ -93,7 +179,7 @@ test('private accounting leaves the real world unchanged and reconciles against 
       return await digest(w);
     } finally { w.dispose(); }
   }
-  assert.equal(await run(true),await run(false));
+  for (const rules of [201,202]) assert.equal(await run(true,rules),await run(false,rules));
 });
 
 test('shielding only the owner cannot expose the animal behind its own tissue',()=>{

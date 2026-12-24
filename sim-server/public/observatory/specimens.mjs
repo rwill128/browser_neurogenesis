@@ -1066,7 +1066,7 @@ function checkRetiredSupports(body, remaining, rules) {
   for (const p of remaining) {
     check(p.detached === true && supports.has(p) && validReservoir(body,p,rules) && validNectar(body,p,rules));
     if (FANG_POINT_FIELDS.some(key => p[key] !== undefined)) check(validFangPoint(p, body.surfaceGenes, true));
-    if (p.fouling !== undefined) check(body.surfaceGenes?.mucus !== undefined && validFouling(p,true));
+    if (p.fouling !== undefined) check(body.surfaceGenes?.mucus !== undefined && validFouling(p,true,rules));
   }
   check(validRenewal(body,rules,false,[...remaining]));
 }
@@ -1260,7 +1260,7 @@ export function decodeBody(bytes, state, rules) {
         p.pos instanceof Vec2 &&
         p.prevPos instanceof Vec2 &&
         p.force instanceof Vec2 &&
-        (p.fouling === undefined || (b.surfaceGenes?.mucus !== undefined && validFouling(p))) &&
+        (p.fouling === undefined || (b.surfaceGenes?.mucus !== undefined && validFouling(p,false,rules))) &&
         (p.embedded === undefined || (b.id >= 0 && validEmbedding(p.embedded,p,undefined,rules) &&
           Number.isSafeInteger(p.embedded.id) && p.embedded.id >= 0 && p.embedded.id !== b.id &&
           typeof p.embedded.site === 'string' && p.embedded.site.length <= 216 &&

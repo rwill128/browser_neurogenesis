@@ -1,4 +1,5 @@
-import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { recordedThorn } from './weaponState.mjs';
+import { isThorn, isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { FILTER_RULES, MIN_MUCUS, validWebState } from '../full-sim/js/classes/filterGenes.mjs';
 import { DEPLOYED, filterMidpoint } from '../full-sim/js/engine/filterShape.mjs';
@@ -20,7 +21,7 @@ export function readFilter(row, body, tick, count, role) {
   let last = -1;
   for (let k = 3; k < row.length; k+=2) {
     const i = row[k], value = row[k+1];
-    if (!Number.isSafeInteger(i) || i <= last || i >= count || role(i) !== NodeType.PREDATOR ||
+    if (!Number.isSafeInteger(i) || i <= last || i >= count || (role(i) !== NodeType.PREDATOR && !recordedThorn(body.weaponState,i)) ||
         !Number.isFinite(value) || !(value > 0 && value <= 1)) throw Error('Invalid fouled fang.');
     (body.fouledFangs ??= [])[i] = value;
     last = i;
@@ -32,7 +33,7 @@ export const filterChoices = [
   ['filterLoaded', 'Filter holding food'],
   ['filterFed', 'Fed through a filter'],
   ['filterTorn', 'Torn filter'],
-  ['fouled', 'Fouled fang'],
+  ['fouled', 'Fouled fang or thorn'],
 ];
 export const openFilter = web => web?.a >= 0 && web.integrity >= DEPLOYED;
 const hasCargo = web => web.load >= .01;
@@ -56,14 +57,15 @@ const energy = n => n > 0 && n < .01 ? '&lt;0.01' : n.toFixed(2);
 export function filterPanel(world, body, reading) {
   if (!(world.rules >= FILTER_RULES)) return;
   const web = body.filterWeb;
+  const thorn = p=>isThorn(p) || isSurfaceThorn(p,world.rules);
   let fangRows = '', filterRows = '', status;
   if (filterMatch(world,body,'fouled')) {
     const cells = body.massPoints;
     for (let i = 0; i < cells.length; i++) {
       const fouling = world.buffers ? body.fouledFangs[i] : cells[i].fouling;
-      if (fouling > 0) fangRows += reading((isThorn(cells[i])?'Thorn ':'Fang ')+(i+1), percent(fouling)+' fouled');
+      if (fouling > 0) fangRows += reading((thorn(cells[i])?'Thorn ':'Fang ')+(i+1), percent(fouling)+' fouled');
     }
-    if (cells.some(isThorn)) fangRows += '<p>Sticky strands and wear reduce cutting power. Cleaning costs the cell energy.</p>';
+    if (cells.some(thorn)) fangRows += '<p>Sticky strands and wear reduce cutting power. Cleaning costs the cell energy.</p>';
     else fangRows += '<p>Sticky strands and wear reduce the fang’s bite. Cleaning costs the cell energy. Low reserves and cyan can weaken it further.</p>';
   }
   if (web) {
@@ -84,7 +86,7 @@ export function filterPanel(world, body, reading) {
     filterRows += reading('Inherited mucus',percent(body.mucus ?? body.surfaceGenes.mucus));
   }
   if (!web && !fangRows) return;
-  const title = web ? 'Filter membrane' : body.massPoints.some(isThorn) ? 'Tip fouling' : 'Fang fouling';
+  const title = web ? 'Filter membrane' : body.massPoints.some(thorn) ? 'Tip fouling' : 'Fang fouling';
   const summary = status ?? 'Cleaning';
   const html = '<section class="block" id="filterFeeding" tabindex="-1"><div class="sectionhead"><h2>'+title+
     '</h2><small>'+summary+'</small></div>'+filterRows+fangRows+'</section>';

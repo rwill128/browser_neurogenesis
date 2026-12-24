@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Do feeding fangs earn their upkeep?
+
+[Checkpoint 489](docs/FANG-RETURNS.md) measured four seeds for 18,000 ticks each under rules 201 and 202. In the new worlds, 1,310 of 2,506 fangs on completed lives never had a foreign cell within maximum reach. Of the 454 that made actual tissue contact, 434 fed. Only 74 covered tracked running costs and self-injury with live prey. Counting seeds raised that to 92. Founder #33 in seed 17 paid for four fangs. The conspicuous attacker #225 took 204 from prey while inflicting 4,106 in self-injury.
+
+Fresh worlds let thorns intercept extended fangs and spare their own tissue and kin. A working organ can carry a shorter dry point. Dedicated spines have cheaper basal upkeep. Look under **Fangs and defense → Projected surface thorn** and watch for ivory sparks. In four paired replays, one defender lost less energy to the attacker, another lost more and two lost none in either version. Interceptions clustered in a single world. Keep tracking opportunities, paid meals and reproductive outcomes separately before adjusting attack strength.
+
 ## What do thorns return to the owner?
 
 [Checkpoint 488](docs/THORN-RETURNS.md) measures rules 201 without changing ordinary play. In four 4× Tidelands runs, 457 of 2,254 thorns on completed lives reached another animal’s cells. Once in contact, 82% of encounters drew energy. Just four points produced enough debris eaten by their own animal to cover tracked running costs. The six-armed #253 paid 632 energy for its 18 thorn cells and none ever reached another animal’s cells. Only one of four worlds saw the share of owners increase.

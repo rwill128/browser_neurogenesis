@@ -4,6 +4,23 @@ import { mulberry32 } from '../engine/random.mjs';
 import { NodeType } from './constants.js';
 
 export const WEAPON_RULES = 154;
+export const SURFACE_THORN_RULES = 202;
+
+// An ordinary tissue can express its latent fixed-point instruction. The
+// same heritable resting bias that sets a mobile fang's extension controls
+// emergence through this host. This uses no extra founder or birth draws.
+export const isSurfaceThorn = (p,rules) => rules >= SURFACE_THORN_RULES &&
+  p.thorn === true && p.nodeType !== NodeType.PREDATOR && p.fangBias > .55;
+
+// A dedicated spine has a smaller metabolically active base. Its own
+// membrane, tip, venom, cleaning and defense bills still apply. The whole
+// cell remains present for circulation, mass, crowding and collisions.
+export const thornBasalRate = (base,p,rules) =>
+  rules >= SURFACE_THORN_RULES && isThorn(p) ? .35 * base : base;
+
+// The host already pays for its living tissue. A dry, shorter projection
+// needs material even at the narrowest genetically possible tip.
+export const surfaceThornCost = (base,strength) => .05 * (1 + strength) * base;
 
 // Like predatorRadiusGene, these alleles travel with the organ locus even
 // when it currently expresses another tissue. No charge or wound is inherited.

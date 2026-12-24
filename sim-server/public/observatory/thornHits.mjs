@@ -1,5 +1,4 @@
-import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
-import { NodeType } from '../full-sim/js/classes/constants.js';
+import { WEAPON_RULES, isThorn, isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { pointRole } from './displayGeometry.mjs';
 import { recordedThorn } from './weaponState.mjs';
 
@@ -48,7 +47,7 @@ export function snapshotThornHits(world){
   h.trim();
   let rows;
   for(const {a,b,p,q,tick,before,after,loss,angle} of h.recent.values()){
-    if(p.detached || q.detached || !isThorn(p))continue;
+    if(p.detached || q.detached || !(isThorn(p) || isSurfaceThorn(p,world.rules)))continue;
     // Follow the original points through reindexing, never by locus.
     const i=world.living.get(a)?.massPoints.indexOf(p);
     const j=world.living.get(b)?.massPoints.indexOf(q);
@@ -72,8 +71,9 @@ export function readThornHits(rows,view,points){
        !Number.isFinite(r.before) || !Number.isFinite(r.after) ||
        r.before>1 || r.after<0 || r.after>r.before || !(r.loss>0 || r.before>r.after))invalid();
     const a=view.living.get(r.a),b=view.living.get(r.b);
-    if(pointRole(a,r.i)!==NodeType.PREDATOR || pointRole(b,r.j)===undefined ||
-       !(a.source?.points ? recordedThorn(a.weaponState,r.i) : isThorn(a.massPoints[r.i])) ||
+    if(pointRole(a,r.i)===undefined || pointRole(b,r.j)===undefined ||
+       !(a.source?.points ? recordedThorn(a.weaponState,r.i) :
+          isThorn(a.massPoints[r.i]) || isSurfaceThorn(a.massPoints[r.i],view.rules)) ||
        r.a===r.b && r.i===r.j)invalid();
     const key=r.a+'/'+r.i+'/'+r.tick;
     if(seen.has(key))invalid();

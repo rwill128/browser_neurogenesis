@@ -1,5 +1,5 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { WEAPON_RULES, SURFACE_THORN_RULES, isThorn, isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { displayedPower } from './powerView.mjs';
@@ -9,6 +9,7 @@ export const tipChoices = [
   ['angledFang','Fang bent 30° or more'],
   ['facingFangs','Fangs facing each other'],
   ['thorn','Thorn'],
+  ['surfaceThorn','Projected surface thorn'],
   ['dryThorn','Thorn without venom production'],
   ['chargedThorn','Thorn holding venom'],
   ['venomLoad','Tissue hit by venom'],
@@ -56,11 +57,23 @@ function matches(key,thorn,venom,stock,load) {
 export function tipMatch(world,body,key) {
   if (!(world.rules>=WEAPON_RULES)) return false;
   if (key==='facingFangs' || key==='angledFang') return !!facingTips(world,body,key==='angledFang');
+  if (key==='surfaceThorn') {
+    if (!(world.rules>=SURFACE_THORN_RULES) || (world.buffers && !body.weaponState)) return false;
+    // The general thorn filters include inactive and unsupported tips.
+    // This choice should take the camera to a point that actually projects.
+    const shape=read(body), power=displayedPower(world,body);
+    return shape.massPoints.some((p,i)=>isSurfaceThorn(p,world.rules) &&
+      visibleFang(shape,p,world.rules,power?.[i] ?? 1));
+  }
   if (world.buffers) {
     const row=body.weaponState;
     if (row) for (let k=1;k<row.length;k+=6)
       if (matches(key,row[k+2],row[k+3],row[k+4],row[k+5])) return true;
     return false;
   }
-  return body.massPoints.some(p=>!p.detached && matches(key,isThorn(p),p.venom,p.venomStock,p.venomLoad));
+  return body.massPoints.some(p=>{
+    const surface=isSurfaceThorn(p,world.rules);
+    return !p.detached && matches(key,surface || isThorn(p),surface ? 0 : p.venom,
+      surface ? 0 : p.venomStock,p.venomLoad);
+  });
 }

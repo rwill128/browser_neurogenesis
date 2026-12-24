@@ -1,6 +1,6 @@
 import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { isThorn, isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { pointRole } from './displayGeometry.mjs';
 import { recordedThorn } from './weaponState.mjs';
 import { venomCapacity } from '../full-sim/js/classes/thornVenom.mjs';
@@ -152,8 +152,9 @@ export function readPulses(rows,view,points){
   }
   function matchesWeapon(body,i,thorn){
     if(thorn!==undefined && thorn!==true)return false;
-    const actual=body.source?.points ? recordedThorn(body.weaponState,i) : isThorn(body.massPoints[i]);
-    return pointRole(body,i)===NodeType.PREDATOR && !!actual===(thorn===true);
+    const actual=body.source?.points ? recordedThorn(body.weaponState,i) :
+      isThorn(body.massPoints[i]) || isSurfaceThorn(body.massPoints[i],view.rules);
+    return actual ? thorn===true : !thorn && pointRole(body,i)===NodeType.PREDATOR;
   }
   function venomous(body,i){
     // Packed views carry only expressed weapons. Avoid waking the mesh.

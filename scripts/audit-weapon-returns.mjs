@@ -25,6 +25,10 @@ const host = await startChrome({ seed, scale, rules, habitat:'tidelands', contro
       if (!w.fluid.solver) throw Error('Lost WebGPU');
       a.census();
     }
+    if (w.tick!==until || a.history.at(-1)?.tick!==until) throw Error('Incomplete weapon census');
+    // Include dead owners in the denominator. A missed newborn can
+    // bias the results toward points with enough time to earn a meal.
+    if (a.owners.size!==a.history[0].pop+w.births) throw Error('Missing weapon owner');
     const ledger = w.tick === final && (await import('./observatory/weaponAudit.mjs')).reconcileWeapons(w,a);
     return { seed:w.seed, rules:w.rules, tick:w.tick, births:w.births, physics:w.state.instabilityTelemetry.totalPhysicsRemoved,
       current:a.history.at(-1), ...ledger && { ledger, history:a.history, rows:a.rows, episodes:a.episodes, owners:[...a.owners.values()] } };

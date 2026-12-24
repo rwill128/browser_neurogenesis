@@ -1,3 +1,5 @@
+import { SURFACE_THORN_RULES } from '../classes/weaponGenes.mjs';
+
 // Immediate relatives can recognize shared parents even after a
 // pollen cross. Beyond that, compare independently inherited surface
 // traits. Current armor, wounds, learned weights and founder IDs do not
@@ -28,8 +30,8 @@ export function kinReason(body, other) {
 
 // Only the attacking site makes the choice. Overrides are restricted to
 // offline controls and never written into the plan or a descendant.
-export function sparesKin(fang, grid) {
-  if (fang.thorn) return false;
+export function sparesKin(fang, grid, rules) {
+  if (fang.thorn && !(rules >= SURFACE_THORN_RULES)) return false;
   if (grid?.flipKinAt === fang) return !fang.spareKin;
   return (grid?.spareKinOverride ?? fang.spareKin) === true;
 }
@@ -47,8 +49,8 @@ export function recentRelative(fang,tick) {
   if (contact && contact.tick<=tick && contact.tick>tick-FAMILY_TICKS) return contact;
 }
 
-export function withholdBite(body, fang, tooth, grid) {
-  if (!sparesKin(fang, grid)) return false;
+export function withholdBite(body, fang, tooth, grid, rules) {
+  if (!sparesKin(fang, grid, rules)) return false;
   const other = tooth.item.bodyRef;
   if (other === body && grid.allowSelfStrike) return false;
   const reason = kinReason(body, other);

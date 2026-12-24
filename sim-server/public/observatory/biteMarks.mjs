@@ -8,6 +8,7 @@ import { CONTACT_TICKS } from './biteFlow.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { drawFringes } from './fringeView.mjs';
 import { drawFangs } from './fangView.mjs';
+import { drawInterceptions } from './interceptionMarks.mjs';
 import { drawThornHits, drawSelfHits } from './thornDraw.mjs';
 import { drawPulses } from './surfaceDraw.mjs';
 import { drawGripRoutes, shadeGripSurroundings } from './gripArrows.mjs';
@@ -481,13 +482,14 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
   let ctx;
   return (world, v, enabled, selectedId, pair, chemistry=false, partners=null, showThorns=enabled) => {
     const bites=enabled && (world.biteFlow || selectedId!=null) && (pair || v.z>=1.25);
+    const guards=showThorns && world.interceptions && (partners || pair || v.z>=1.25);
     const thorns=showThorns && world.thornHits && (partners || pair || v.z>=1.25);
     const own=enabled && world.selfHits && !partners && !pair && v.z>=1.25;
     const traces=chemistry && world.surfacePulses && (partners || pair || v.z>=1.25);
     const routes=chemistry && partners?.grip;
     const fields=chemistry && world.fieldForces && !pair && (partners?.field ||
       (!partners && (selectedId!=null ? v.z>=1.25 : v.z>=3.25)));
-    if (!bites && !thorns && !own && !traces && !routes && !fields) {
+    if (!bites && !guards && !thorns && !own && !traces && !routes && !fields) {
       canvas.hidden = true;
       return;
     }
@@ -508,7 +510,8 @@ export function biteLayer(canvas, motion = matchMedia('(prefers-reduced-motion: 
     const punctures=thorns && drawThornHits(ctx,world,v,world.thornHits,partners??pair,selectedId,motion.matches);
     const pulses = traces && drawPulses(ctx,world,v,world.surfacePulses,partners??pair,selectedId,motion.matches);
     const wounds = own && drawSelfHits(ctx,world,v,world.selfHits,selectedId,motion.matches);
-    canvas.hidden = !(marks || punctures || wounds || arrows || pulses || reach || fringe || force ||
+    const sparks=guards && drawInterceptions(ctx,world,v,world.interceptions,partners??pair,selectedId,motion.matches);
+    canvas.hidden = !(marks || sparks || punctures || wounds || arrows || pulses || reach || fringe || force ||
       (outlined && partners.trioIds));
   };
 }

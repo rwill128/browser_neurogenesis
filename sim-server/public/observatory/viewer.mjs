@@ -16,7 +16,7 @@ import { pairWounded } from './gripHistory.mjs';
 import { fieldKeys, fieldIndex } from './fieldView.mjs';
 import { FIELD_VIEW_RULES } from './fieldForces.mjs';
 import { tipKeys } from './tipView.mjs';
-import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
+import { WEAPON_RULES, SURFACE_THORN_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
 import { biteLights } from './biteLight.mjs';
 import { LATE_POLICY_RULES } from '../full-sim/js/classes/policySnapshot.mjs';
 import { MEAL_HISTORY_RULES } from './firstMeals.mjs';
@@ -2300,7 +2300,7 @@ export function mountViewer(source) {
         ...Array.from(linkKeys,key=>[key,linkAvailable(next,key)]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),
         ...kinChoices.map(([key])=>[key,next.hasKin ?? next.rules >= KIN_RULES]),
-        ...Array.from(tipKeys,key=>[key,next.rules >= WEAPON_RULES]),
+        ...Array.from(tipKeys,key=>[key,next.rules >= (key==='surfaceThorn' ? SURFACE_THORN_RULES : WEAPON_RULES)]),
         ['splitSight', splitSight],
         ['bearingShift', bearingShift],
         ['uptakeShift', uptakeShift],

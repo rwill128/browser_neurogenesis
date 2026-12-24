@@ -1,3 +1,4 @@
+import { isSurfaceThorn } from './weaponGenes.mjs';
 import { NodeType } from './constants.js';
 
 export const FILTER_RULES = 152;
@@ -27,8 +28,9 @@ export function validWebState(web, tick, mouth) {
   return rest > 0 && a !== b && count(a) && count(b) && mouth(a) && mouth(b);
 }
 
-export function validFouling(p, retired = false) {
-  return p.nodeType === NodeType.PREDATOR && fraction(p.fouling) && (retired ? p.detached === true : !p.detached);
+export function validFouling(p, retired = false, rules) {
+  return (p.nodeType === NodeType.PREDATOR || isSurfaceThorn(p,rules)) &&
+    fraction(p.fouling) && (retired ? p.detached === true : !p.detached);
 }
 
 export const validMucus = genes => fraction(genes.mucus);

@@ -8,7 +8,7 @@ import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 import { FANG_MECHANICS_RULES, fangEfficiency, rootSupport } from '../full-sim/js/engine/fangMechanics.mjs';
-import { WEAPON_RULES, isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { WEAPON_RULES, isThorn, isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 
 // Only inspector details carry the projection. A saved contact might have
@@ -19,12 +19,13 @@ export function inspectFangs(body, rules) {
   let fangs;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
-    if (p.nodeType !== NodeType.PREDATOR || p.detached) continue;
+    const surface = isSurfaceThorn(p,rules);
+    if ((p.nodeType !== NodeType.PREDATOR && !surface) || p.detached) continue;
     const inhibited = rules >= DYE_CHEMISTRY_RULES && !dyeActivity(p);
     const depleted = power?.[i] === 0;
     const fouled = rules >= FILTER_RULES && p.fouling >= 1;
     const controlled = rules >= FANG_MECHANICS_RULES;
-    const withdrawn = controlled && !isThorn(p) && !fangProjection(p);
+    const withdrawn = controlled && !surface && !isThorn(p) && !fangProjection(p);
     const impaired = controlled && !fangEfficiency(p);
     const envenomed = rules >= WEAPON_RULES && p.venomLoad >= 1;
     if (inhibited || depleted || fouled || withdrawn || impaired || envenomed) {
@@ -48,7 +49,7 @@ function valid(fangs, body, rules) {
   for (const t of fangs) {
     if (!Number.isSafeInteger(t?.cell) || t.cell <= prior || ![t.dx,t.dy,t.tip].every(Number.isFinite)) return false;
     const p = body.massPoints[t.cell - 1];
-    if (p?.nodeType !== NodeType.PREDATOR || !(p.radius > 0)) return false;
+    if (!p || (p.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(p,rules)) || !(p.radius > 0)) return false;
     if (t.inhibited !== undefined && (t.inhibited !== true || t.tip !== 0)) return false;
     if (t.depleted !== undefined && (!(rules >= POWER_RULES) || t.depleted !== true || t.tip !== 0)) return false;
     if (t.fouled !== undefined && (!(rules >= FILTER_RULES) || t.fouled !== true || t.tip !== 0)) return false;
@@ -59,7 +60,7 @@ function valid(fangs, body, rules) {
       if (t.dx || t.dy) return false;
     } else {
       const reach = (Math.hypot(t.dx,t.dy) + t.tip) / p.radius;
-      const thorn = rules >= WEAPON_RULES && isThorn(p);
+      const thorn = rules >= WEAPON_RULES && (isThorn(p) || isSurfaceThorn(p,rules));
       if (!(reach >= 1-1e-6 && reach <= toothReach(p,rules)+1e-6 &&
           t.tip >= (thorn ? .089999 : .199999)*p.radius && t.tip <= (thorn ? .210001 : .780001)*p.radius))
         return false;
@@ -84,7 +85,7 @@ export function fangPanel(body, fangs, rules, reading) {
     return reading('Cell ' + t.cell, t.tip ? (2*t.tip).toFixed(2) + ' wide · ' +
       (beyond < .005 ? '&lt;0.01' : beyond.toFixed(2)) + ' beyond rim' : 'Cell only');
   });
-  const title = body.massPoints.some(isThorn) ? 'Tip reach' : 'Fang reach';
+  const title = body.massPoints.some(p=>isThorn(p) || isSurfaceThorn(p,rules)) ? 'Tip reach' : 'Fang reach';
   return '<section class="block fang-reach"><div class="sectionhead"><h2>'+title+'</h2><small>World units</small></div>' +
     rows.join('') + '<p>In close Natural view, amber rings show each rounded tip at ' +
     (rules >= FANG_MECHANICS_RULES ? 'its current extension. ' : 'full reach for this pose. ') +
@@ -136,7 +137,7 @@ export function drawFangs(ctx, world, v, id) {
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = '#241317';
       ctx.fillStyle = tip ? '#ffe0a5' : '#dce5f4';
-      const marked = unsupported || withdrawn || p.toxinLoad || p.rootStrain || p.edgeWear || p.venomLoad || isThorn(p);
+      const marked = unsupported || withdrawn || p.toxinLoad || p.rootStrain || p.edgeWear || p.venomLoad || isThorn(p) || isSurfaceThorn(p,world.rules);
       const textY = marked ? y - p.radius*v.z - 6 : depleted ? y - p.radius*v.z*.54 : y;
       ctx.strokeText(String(cell),x,textY);
       ctx.fillText(String(cell),x,textY);

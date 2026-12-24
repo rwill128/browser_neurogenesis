@@ -1,3 +1,4 @@
+import { thornBasalRate } from './weaponGenes.mjs';
 import { exposedRate } from '../engine/footing.mjs';
 import { DEEP_PASSAGE_RULES, OFFSHORE_RULES, passageShare } from '../engine/deepPassage.mjs';
 import { traceUpkeep } from './foodScent.mjs';
@@ -147,7 +148,7 @@ export function inspectMembrane(body, rules, fluid, includeBasal = true) {
     }
     const nutrient = Math.max(floor, water * multiplier);
     const price = maintenancePrice(g, tuned, z, nutrient, rules);
-    const base = exposedRate(rate, fluid, p);
+    const base = thornBasalRate(exposedRate(rate, fluid, p), p, rules);
     const raw = basalRate(base, price, pores);
     let here = raw, matched = tuned === z ? price : maintenancePrice(g, z, z, nutrient, rules);
     let reference = maintenancePrice(g, tuned, z, 1, rules);

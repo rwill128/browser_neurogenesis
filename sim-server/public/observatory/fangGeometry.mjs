@@ -6,7 +6,7 @@ import { toothAxis } from '../full-sim/js/classes/livingSurface.mjs';
 import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { applyExtension, fangEfficiency, FANG_MECHANICS_RULES, socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
-import { WEAPON_RULES } from '../full-sim/js/classes/weaponGenes.mjs';
+import { WEAPON_RULES, isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 
 // Rules 61–152 had no fang exertion command. The first scalar
 // remains the feeding observation. A negative second scalar distinguishes
@@ -43,7 +43,7 @@ export function readFangStrength(value) {
 // borrowed set of points and springs. Do not cache it across bodies.
 // This is reach in the current pose, before a rock or tissue stops it.
 export function fangPose(shape, p, rules, power) {
-  if (!(rules >= LOAD_RULES) || power === 0 || p.nodeType !== NodeType.PREDATOR ||
+  if (!(rules >= LOAD_RULES) || power === 0 || (p.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(p,rules)) ||
       shape.isUnstable || p.detached || !(p.radius > 0)) return;
   const strength = shape._sanitizePredatorRadiusGene ? liveStrength(shape, p, rules, power) : p.fangStrength;
   if (!(strength > 0 && strength <= 1)) return;

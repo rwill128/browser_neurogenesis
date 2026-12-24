@@ -1,4 +1,5 @@
 import { FANG_MECHANICS_RULES, FANG_REACH_RULES, mendFang } from '../engine/fangMechanics.mjs';
+import { isSurfaceThorn } from './weaponGenes.mjs';
 import { VENOM_RULES, maintainVenom } from './thornVenom.mjs';
 import { maintainDefense } from './fangDefense.mjs';
 import { localPower } from './tissuePower.mjs';
@@ -21,6 +22,7 @@ export const REPAIR_DELAY = 24;
 // Width is independent. Only the distance from the socket to the tip
 // changes, so a longer tooth loads the same support at a longer lever arm.
 export function toothReach(fang, rules) {
+  if (isSurfaceThorn(fang,rules)) return 1.75;
   if (!(rules >= FANG_REACH_RULES) || fang.thorn || !Number.isFinite(fang.fangReach)) return TOOTH_REACH;
   return TOOTH_REACH * Math.max(.7, Math.min(2, fang.fangReach));
 }

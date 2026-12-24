@@ -66,8 +66,15 @@ function thread(rows, { a, b, fraction: t, bend }, nx, ny) {
   const n = (nx*x + ny*y) * scale, s = (nx*y - ny*x) * scale;
   add(rows, a, -nx*(1-t) + n*y, -ny*(1-t) - n*x, ny*(1-t) + s*y, -nx*(1-t) - s*x);
   add(rows, b, -nx*t - n*y, -ny*t + n*x, ny*t - s*y, -nx*t + s*x);
-  return rows[1].im * (rows[1].nx**2 + rows[1].ny**2) +
-    rows[2].im * (rows[2].nx**2 + rows[2].ny**2);
+  // A thorn on a mouth can catch the far half of its own bowed filter.
+  // add() has already combined the anchor and socket derivatives in row
+  // zero. Only distinct endpoints contribute separate target mobility.
+  let mobility = 0;
+  for (let i=1; i<rows.length; i++) {
+    const r = rows[i];
+    mobility += r.im * (r.nx**2 + r.ny**2);
+  }
+  return mobility;
 }
 
 // The two contact velocity rows are also the impulse response directions
@@ -75,7 +82,7 @@ function thread(rows, { a, b, fraction: t, bend }, nx, ny) {
 // periodic image. The arm extends to first tangency, not through the prey.
 export function toothLoad(tooth, body, fang, apply = true, omitFriction = false, drive) {
   const { ux, uy, tip, first, radius, x, y } = tooth;
-  const { bodyRef: prey, pointRef: target, web, link } = tooth.item;
+  const { bodyRef: prey, pointRef: target, web, link, guard, station } = tooth.item;
   if (tip ? first < 0 : !(tooth.d2 > 0)) return null;
   const side = tip ? (x*uy - y*ux) / (radius + tip) : 0;
   const normal = Math.sqrt(Math.max(0, 1 - side*side));
@@ -89,7 +96,13 @@ export function toothLoad(tooth, body, fang, apply = true, omitFriction = false,
     targetMobility = rows[1].im;
   }
   if (tip && !rotation(rows, body, fang, tooth, -first*side, first*normal + tip)) return null;
-  const grip = web || link || (tip && rotation(rows, prey, target, null, 0, radius));
+  // At a spine the defender's contact arm is station * guardAxis -
+  // radius * normal. Apply the opposite torque about that actual socket,
+  // including the tangential friction term at the surface of the spine.
+  const grip = web || link || (guard
+    ? rotation(rows,prey,target,guard,station*(guard.uy*nx-guard.ux*ny),
+        radius-station*(guard.ux*nx+guard.uy*ny))
+    : tip && rotation(rows, prey, target, null, 0, radius));
   let closing = 0, lateral = 0, kn = 0, kt = 0, cross = 0, centerClosing = 0;
   for (const a of rows) {
     if (!a.im) continue;

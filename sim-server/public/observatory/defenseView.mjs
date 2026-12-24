@@ -2,7 +2,8 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangProjection } from '../full-sim/js/classes/fangControl.mjs';
 import { toxinCapacity } from '../full-sim/js/classes/fangDefense.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
-import { WEAPON_RULES, isThorn, validFangBias } from '../full-sim/js/classes/weaponGenes.mjs';
+import { recognizesKin } from './weaponState.mjs';
+import { WEAPON_RULES, isThorn, isSurfaceThorn, validFangBias } from '../full-sim/js/classes/weaponGenes.mjs';
 import { JAW_RULES, validBend } from '../full-sim/js/classes/jawGenes.mjs';
 import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
@@ -77,7 +78,8 @@ export function defenseMatch(world,body,key) {
   if (key==='kinFang' || key==='sparedRelative') {
     if (!(world.rules>=KIN_RULES)) return false;
     if (world.buffers) return !!body[key];
-    return body.massPoints.some(p=>mobile(p) && p.spareKin && (key==='kinFang' || recentRelative(p,world.tick)));
+    return body.massPoints.some(p=>p.spareKin && (key==='kinFang' ? mobile(p) :
+      recognizesKin(p,world.rules) && recentRelative(p,world.tick)));
   }
   if (key==='selfHit') return !!latestSelfHit(world,body.id);
   if (key === 'fangBrace') {
@@ -98,8 +100,8 @@ export function defenseMatch(world,body,key) {
     p.rootStrain,p.toxinLoad,p.selfWound));
 }
 
-function inspectKin(p) {
-  if (!mobile(p)) return null;
+function inspectKin(p,rules) {
+  if (!recognizesKin(p,rules)) return null;
   // Snapshot the witness. Later contacts must not rewrite a paused frame.
   const last = p.spareKin && lastSpared(p);
   const relative = last && recentRelative(p,last.tick);
@@ -120,7 +122,7 @@ export function inspectDefense(body,rules) {
   if (!(rules >= FANG_CONTROL_RULES) || !body.surfaceGenes) return;
   const {toxin,resistance,retraction} = body.surfaceGenes;
   const capacity = toxinCapacity(toxin);
-  if (!capacity && !body.massPoints.some(isFang)) return;
+  if (!capacity && !body.massPoints.some(p=>isFang(p) || isSurfaceThorn(p,rules))) return;
   // Keep the inherited setting in the selected animal's detail only.
   // The physical travel already crosses the worker boundary in fangState.
   return { capacity, resistance, retraction,
@@ -128,8 +130,8 @@ export function inspectDefense(body,rules) {
       { fangBias:body.massPoints.map(p => mobile(p) ? p.fangBias : null) }),
     ...(rules >= MOTOR_GAIN_RULES && body.massPoints.some(mobile) &&
       { local:body.massPoints.map(p => mobile(p) ? inspectLocalMotor(p) : null) }),
-    ...(rules >= KIN_RULES && body.massPoints.some(mobile) &&
-      { kin:body.massPoints.map(inspectKin) }),
+    ...(rules >= KIN_RULES && body.massPoints.some(p=>recognizesKin(p,rules)) &&
+      { kin:body.massPoints.map(p=>inspectKin(p,rules)) }),
     ...(rules >= JAW_RULES && body.massPoints.some(mobile) &&
       { turns:body.massPoints.map(p => mobile(p) ? [p.fangSwing,p.touchTurn] : null) }),
     ...(capacity && { stock:body.massPoints.map(p => p.toxinStock ?? 0) }) };
@@ -167,13 +169,14 @@ export function defensePanel(world,body,development,reading) {
     detail.turns.length===body.massPoints.length ? detail.turns : null;
   const kin = current && world.rules >= KIN_RULES && Array.isArray(detail?.kin) &&
     detail.kin.length===body.massPoints.length &&
-    body.massPoints.every((p,i)=>mobile(p) ? typeof detail.kin[i]?.spareKin==='boolean' : detail.kin[i]===null)
+    body.massPoints.every((p,i)=>recognizesKin(p,world.rules) ? typeof detail.kin[i]?.spareKin==='boolean' : detail.kin[i]===null)
     ? detail.kin : null;
   let last, lastCell;
-  let rows='', armed=0, triangles=0, thorns=0, poisoned=false, strained=false, envenomed=false;
+  let rows='', armed=0, triangles=0, thorns=0, surfaces=0, poisoned=false, strained=false, envenomed=false;
   if (hit) {
     const name=i=>tissueName(body.massPoints[i])+' '+(i+1);
-    rows += '<div class="own-wound">'+reading(name(hit.i)+' → '+name(hit.j),energy(hit.loss)+' lost')+
+    const source=isSurfaceThorn(body.massPoints[hit.i],world.rules) ? 'Thorn on '+name(hit.i) : name(hit.i);
+    rows += '<div class="own-wound">'+reading(source+' → '+name(hit.j),energy(hit.loss)+' lost')+
       '<p>Self-injury at tick '+hit.tick.toLocaleString('en-US')+'. At 125% zoom or closer, look for the red ring with three rays in Natural view with Bite feedback on.</p></div>';
   }
   if (pair) {
@@ -188,15 +191,17 @@ export function defensePanel(world,body,development,reading) {
       rows += reading('Cell '+(i+1)+' · venom load',percent(p.venomLoad));
       envenomed=true;
     }
-    if (!isFang(p)) continue;
-    const thorn = isThorn(p);
+    const surface = isSurfaceThorn(p,world.rules);
+    if (!isFang(p) && !surface) continue;
+    const thorn = surface || isThorn(p);
+    if (surface) surfaces++;
     if (thorn) thorns++;
     else armed++;
     const {links,pair} = fangLinks(body,p);
     if (pair) triangles++;
     const reach = Array.isArray(development?.fangs) && development.fangs.find(t=>t?.cell===i+1);
     if(current && !thorn && (!socket || hit?.i===i))socket=socketPose(body,reach,links,world.rules) ?? socket;
-    rows += reading((thorn?'Thorn ':'Fang ')+(i+1),reach?.unsupported === true ? 'No outward support' :
+    rows += reading((surface?'Surface thorn · '+tissueName(p)+' ':thorn?'Thorn ':'Fang ')+(i+1),reach?.unsupported === true ? 'No outward support' :
       thorn ? 'Fixed' : !fangProjection(p) ? 'Withdrawn' : percent(fangProjection(p))+' extended');
     if (bias && !thorn) {
       if (reach?.unsupported) rows += reading('Socket travel',percent(fangProjection(p)));
@@ -207,7 +212,7 @@ export function defensePanel(world,body,development,reading) {
         if (sample && (!last || sample.tick>last.tick)) { last=sample; lastCell=i+1; }
       }
     }
-    if (kin && !thorn) {
+    if (kin?.[i]) {
       const {spareKin,last,relative} = kin[i];
       rows += reading('Spare kin',spareKin ? 'On' : 'Off');
       const spared = spareKin && sparedName(last,body,world.tick);
@@ -225,7 +230,7 @@ export function defensePanel(world,body,development,reading) {
       if (Array.isArray(traits) && traits.length===2 && validBend(traits[0]) && validBend(traits[1]))
         rows += reading('Motor turn',turn(traits[0])) + reading('Touch turn',turn(traits[1]));
     } else if (world.rules >= WEAPON_RULES && p.fangAngle) rows += reading('Socket angle',turn(p.fangAngle));
-    if (thorn) rows += reading('Venom',p.venom > 0 ? percent((p.venomStock ?? 0)/p.venom)+' full' : 'No production');
+    if (thorn && !surface) rows += reading('Venom',p.venom > 0 ? percent((p.venomStock ?? 0)/p.venom)+' full' : 'No production');
     rows += reading('Support',pair ? 'Triangle with '+pair.join(' and ') :
       links.length+' joint'+(links.length === 1 ? '' : 's'));
     if (Number.isFinite(reach?.axial) && reach.axial>0)
@@ -249,7 +254,8 @@ export function defensePanel(world,body,development,reading) {
       (usesRhythm(world.controller) ? 'Rhythm, touch and sight can change the command.' :
         'Each fang adds its bias to its neural command.') + ' Local energy limits how far the tip moves.</p>';
     if (turns) rows += '<p>Motor turn shows the direction a full extension command favors. Withdrawal reverses it. Touch on the fang or a joined cell can add to that turn or oppose it.</p>';
-    if (thorns) rows += '<p>Fixed thorns can cut tissue and filters. They take no food. Violet shows stored venom. Ivory means the thorn is dry or empty.</p>';
+    if (surfaces) rows += '<p>A surface thorn grows from a working cell. Its short ivory point can stop a fang or cut tissue. The point carries no venom and takes no food.</p>';
+    if (thorns>surfaces) rows += '<p>Fixed thorns can cut tissue and filters. They take no food. Violet shows stored venom. Ivory means the thorn is dry or empty.</p>';
     if (armed) rows += '<p>Extension is the fraction of available travel. Opposing joints can cancel it. A triangle means two neighbors of the fang are also joined. Lower axial compliance means less give under the same head-on force.</p>';
     if (strained) rows += '<p>Root strain records fatigue from recoil and weakens the next strike.</p>';
     if (poisoned) rows += '<p>The lime mark means toxin entered the tip. The load weakens attacks and fades over time.</p>';

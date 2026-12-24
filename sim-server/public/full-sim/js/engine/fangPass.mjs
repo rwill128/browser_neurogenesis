@@ -15,7 +15,7 @@ import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal, openLocal, settleLocal } from './localEnergy.mjs';
 import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
 import { turnShell } from './turnShell.mjs';
-import { BEARING_RULES } from '../classes/pressureBearing.mjs';
+import { addPressure, BEARING_RULES } from '../classes/pressureBearing.mjs';
 import { tissueActivity } from '../classes/dyeChemistry.mjs';
 import { FILTER_RULES } from '../classes/filterGenes.mjs';
 import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
@@ -30,7 +30,11 @@ import { punctureDefense } from '../classes/fangDefense.mjs';
 import { KIN_RULES } from '../classes/kinGene.mjs';
 import { withholdBite } from './kinRecognition.mjs';
 
+import { isSurfaceThorn } from '../classes/weaponGenes.mjs';
+import { INTERCEPTION_RULES, considerThorns } from './thornInterception.mjs';
+
 const EMPTY = [];
+const MOBILE = 1, THORNS = 2;
 export const FANG_PASS_RULES = 105;
 
 // The projected length is the free position of a powered socket. Only
@@ -63,7 +67,7 @@ export function socketDrive(body, fang, tooth, budget, origin) {
 // Use the final shape, including remodeled limbs. The disk boxes bound the
 // entire physical width of each link. Expand only disks capable of biting.
 function envelope(body, boxes, index, circulation, origins, localIncome, rules) {
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = false;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = 0;
   let split = false;
   if (!body.isUnstable) for (const p of body.massPoints) {
     if (p.detached) continue;
@@ -72,9 +76,9 @@ function envelope(body, boxes, index, circulation, origins, localIncome, rules) 
     const { x, y } = p.pos;
     // An inactive tooth still participates in the body collision solver.
     // Its projection cannot hit, abrade a shell or draw a feeding receipt.
-    const fang = p.nodeType === NodeType.PREDATOR && (p.embedded || tissueActivity(p) > 0);
+    const fang = (p.nodeType === NodeType.PREDATOR || isSurfaceThorn(p,rules)) && (p.embedded || tissueActivity(p) > 0);
     const r = p.radius * (fang ? toothReach(p, rules) : 1);
-    if (fang) armed = true;
+    if (fang) armed |= p.thorn ? THORNS : MOBILE;
     left = Math.min(left, x - r);
     top = Math.min(top, y - r);
     right = Math.max(right, x + r);
@@ -101,7 +105,7 @@ export function projectFang(body, fang, config) {
   return applyExtension(tooth,fang,straight ? 0 : socketAngle(fang,config.EVOLUTION_RULES));
 }
 
-function contact(population, body, fang, neighbors, config, reefs, filters, ownIndex) {
+function contact(population, body, fang, neighbors, config, reefs, filters, ownIndex, guards, grid) {
   const { x, y } = fang.pos, reach = fang.radius * toothReach(fang, config.EVOLUTION_RULES);
   let tooth;
   // A folded limb or a filter competes for first contact even in a
@@ -152,6 +156,12 @@ function contact(population, body, fang, neighbors, config, reefs, filters, ownI
     considerLinks(tooth,fang,body,x,y);
     for (let n = 0; n < neighbors.length; n += 3)
       considerLinks(tooth,fang,population[neighbors[n]],x-neighbors[n+1],y-neighbors[n+2]);
+    if (guards) {
+      // A nearby fang can hit this spine even if no tissue is within
+      // stabbing distance. Preserve its first obstruction in either case.
+      if (tooth.thorn) return tooth;
+      considerThorns(tooth,body,fang,neighbors,guards,reefs,grid);
+    }
     if (tooth.item && exposed(tooth,body,fang,reefs,false)) return tooth;
     return;
   }
@@ -179,6 +189,7 @@ export class FangPass {
   }
 
   finish(population, config, grid, reefs, origins, onTear, onWound, fluid) {
+    grid.weaponAudit?.pose?.(population,config);
     const { armed, neighbors } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
@@ -208,12 +219,33 @@ export class FangPass {
     if (!any) return;
 
     // Sparse lists hold only numeric slots and offsets, never retired bodies.
+    const intercept = config.EVOLUTION_RULES >= INTERCEPTION_RULES;
+    let guards;
     visitSweeps(boxes, population.length, config.WORLD_WIDTH, config.WORLD_HEIGHT, this.work,
       (i, j, sx = 0, sy = 0) => {
         if (armed[i]) (neighbors[i] ??= []).push(j, sx, sy);
         if (armed[j]) (neighbors[j] ??= []).push(i, -sx, -sy);
+        if (intercept) {
+          if ((armed[i]&THORNS) && (armed[j]&MOBILE)) ((guards ??= [])[i] ??= []);
+          if ((armed[j]&THORNS) && (armed[i]&MOBILE)) ((guards ??= [])[j] ??= []);
+        }
       }, config.GRID_CELL_SIZE, true);
 
+    // Only prepare spines whose owner overlaps a mobile fang's envelope.
+    // Reuse that same scan when resolving the thorn's own puncture.
+    if (guards) for (let i=0; i<guards.length; i++) {
+      const row=guards[i];
+      if (!row) continue;
+      const defender=population[i];
+      for (let index=0; index<defender.massPoints.length; index++) {
+        const point=defender.massPoints[index];
+        if (!point.thorn || point.detached || (point.nodeType!==NodeType.PREDATOR &&
+            !isSurfaceThorn(point,config.EVOLUTION_RULES)) || !tissueActivity(point) ||
+            grid.omitThorn?.(defender,point)) continue;
+        const guard=contact(population,defender,point,neighbors[i],config,reefs,filters,i,guards,grid);
+        if (guard) row[index]={guard,point,defender,index};
+      }
+    }
     const hits = [];
     for (let i = 0; i < population.length; i++) {
       if (!armed[i] || (!mechanics && !neighbors[i]?.length)) continue;
@@ -221,20 +253,24 @@ export class FangPass {
       let dye;
       for (let index = 0; index < body.massPoints.length; index++) {
         const fang = body.massPoints[index];
-        if (fang.nodeType !== NodeType.PREDATOR || fang.detached || (!fang.embedded && !tissueActivity(fang))) continue;
-        if (fang.thorn && grid.omitThorn?.(body,fang)) continue;
+        if ((fang.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(fang,config.EVOLUTION_RULES)) ||
+            fang.detached || (!fang.embedded && !tissueActivity(fang))) continue;
+        const prepared = fang.thorn && guards?.[i];
+        if (fang.thorn && !prepared && grid.omitThorn?.(body,fang)) continue;
         // A completely withdrawn socket cannot project a tip. Keep its
         // swept box (other fangs can still hit it) and release any old
         // hold through the same branch as a missed contact.
-        const tooth = mechanics && !fang.thorn && fang.fangExtension === 0 ? null :
-          contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i);
+        const tooth = prepared ? prepared[index]?.guard :
+          mechanics && !fang.thorn && fang.fangExtension === 0 ? null :
+          contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i, fang.thorn ? null : guards, grid);
+        if (prepared && (!tooth?.item || !exposed(tooth,body,fang,reefs,false))) continue;
         // A caught tooth is physically occupied, even if its cell has
         // since run out of energy. Use the ordinary contact geometry and
         // face ordering. Never snap to another cell after compaction or
         // reach through an obstacle. Releasing also uses this contact.
         const hold = fang.embedded;
         if (hold) {
-          if (!tooth?.tip || tooth.item.web || tooth.item.link || tooth.item.bodyRef.id !== hold.id ||
+          if (!tooth?.tip || tooth.item.web || tooth.item.link || tooth.item.guard || tooth.item.bodyRef.id !== hold.id ||
               tooth.item.pointRef.policyOrigin !== hold.site) {
             fang.embedded = undefined;
             continue;
@@ -251,11 +287,14 @@ export class FangPass {
         // Private replay control. Keep the first obstruction, including
         // a folded limb, so a spared surface never exposes the one behind.
         if (tooth.thorn && tooth.item.bodyRef === body && grid.omitOwnThorn?.(body,fang)) continue;
-        if (config.EVOLUTION_RULES >= KIN_RULES && withholdBite(body, fang, tooth, grid)) {
+        if (config.EVOLUTION_RULES >= KIN_RULES && withholdBite(body, fang, tooth, grid, config.EVOLUTION_RULES)) {
           if (hold) fang.embedded = undefined;
           continue;
         }
-        if (tooth.item.web || tooth.item.link || tooth.thorn) {
+        // A spine that stopped a fang cannot also attack the tissue on
+        // the other side. The common pose is settled before applying loads.
+        if (tooth.item.guard) tooth.item.guard.intercepted = true;
+        if (tooth.item.web || tooth.item.link || tooth.item.guard || tooth.thorn) {
           hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length, bodySlot:i });
           continue;
         }
@@ -282,6 +321,7 @@ export class FangPass {
     hits.sort(compare);
     for (const hit of hits) {
       const { tooth, body, fang, sap } = hit;
+      if (tooth.intercepted) continue;
       if (tooth.item.web) {
         const load = cutFilter(tooth,body,fang,grid,onTear);
         if (mechanics && load && !tooth.thorn) stressFang(body,fang,tooth,load,0,grid);
@@ -335,6 +375,15 @@ export class FangPass {
         receiver.stock -= cost;
         body.creatureEnergy -= cost;
         body.energyCostFromPredatorNodes += cost;
+      }
+      if (tooth.item.guard) {
+        if (load) {
+          if (load.fangLoad > 0) addPressure(fang,load.fangLoad,load.nx,load.ny,true);
+          if (load.targetLoad > 0) addPressure(target,load.targetLoad,-load.nx,-load.ny,true);
+          stressFang(body,fang,tooth,load,0,grid);
+        }
+        grid.observeInterception?.(body,fang,prey,target,tooth,load);
+        continue;
       }
       if (link) {
         if (load) {
@@ -392,7 +441,7 @@ export class FangPass {
           injectVenom(body,fang,prey,target,load.penetration,grid);
           grid.observeThorn?.(body,prey,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
         } else stressFang(body,fang,tooth,load,load.penetration ?? 0,grid);
-        punctureDefense(body,fang,prey,target,load.penetration,grid);
+        if (fang.nodeType === NodeType.PREDATOR) punctureDefense(body,fang,prey,target,load.penetration,grid);
         if (self) grid.observeSelfStrike?.(body,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
       }
       if (self || tooth.thorn) continue;

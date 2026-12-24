@@ -45,7 +45,8 @@ import { LINK_RULES, MOUTH_LINK_RULES } from '../engine/linkTissue.mjs';
 import { maintainLinks } from '../engine/linkMetabolism.mjs';
 import { FANG_PASS_RULES } from '../engine/fangPass.mjs';
 import { FANG_BIAS_RULES, FANG_CONTROL_RULES, hasFangOutput, moveFang } from './fangControl.mjs';
-import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn } from './weaponGenes.mjs';
+import { WEAPON_RULES, seedWeapons, setWeaponGenes, isThorn,
+    isSurfaceThorn, thornBasalRate, surfaceThornCost } from './weaponGenes.mjs';
 import { MOTOR_GAIN_RULES, copyMotorGains } from './motorGains.mjs';
 import { KIN_RULES } from './kinGene.mjs';
 import { CLASP_RULES, seedClaspGenes, setClaspGenes } from './claspGenes.mjs';
@@ -4658,7 +4659,8 @@ export class SoftBody {
             }
 
 
-            const baseRate = exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point, cells?.ground(i));
+            const baseRate = thornBasalRate(exposedRate(config.BASE_NODE_EXISTENCE_COST, fluidFieldRef, point,
+                cells?.ground(i)), point, config.EVOLUTION_RULES);
             let baseNodeCostThisFrame;
             if (recycling) {
                 const before = point.reclaim ?? 0;
@@ -4693,6 +4695,15 @@ export class SoftBody {
             } else baseNodeCostThisFrame = basalRate(baseRate, costMultiplier, poreCost);
             currentFrameEnergyCost += baseNodeCostThisFrame;
             this.energyCostFromBaseNodes += baseNodeCostThisFrame * dt;
+            let pointCost = 0;
+            if (isSurfaceThorn(point, config.EVOLUTION_RULES)) {
+                pointCost = surfaceThornCost(baseNodeCostThisFrame, point.predatorRadiusGene / config.PREDATOR_RADIUS_GENE_MAX);
+                currentFrameEnergyCost += pointCost;
+                this.energyCostFromPredatorNodes += pointCost * dt;
+                const audit = this.spatialGrid?.weaponAudit;
+                audit?.upkeep(this,point,0,0);
+                audit?.spend(this,point,'point',pointCost * dt);
+            }
             const resistance = local ? .25 * chemicalUnits(this, point, chemistry) +
                 (point.dyeAffinity && config.EVOLUTION_RULES >= AFFINITY_RULES ? affinityUpkeep(point.dyeAffinity) : 0) : 0;
             if (local) protection += resistance;
@@ -4705,7 +4716,7 @@ export class SoftBody {
                 const latch = point.__actuationEvaluatedThisTick & GRIP_SWITCHED
                     ? config.GRABBING_NODE_ENERGY_COST * costMultiplier * activationMultiplier : 0;
                 workBudget = Math.max(0, availableLocal(this,point) -
-                    (baseNodeCostThisFrame + resistance + latch) * dt);
+                    (baseNodeCostThisFrame + pointCost + resistance + latch) * dt);
             }
             // An idle cell still pays for maintenance, but has no effort to scale.
             let exertionSq = 0;
@@ -4761,8 +4772,8 @@ export class SoftBody {
                 case NodeType.PREDATOR: {
                     const audit = this.spatialGrid?.weaponAudit;
                     audit?.upkeep(this, point, baseNodeCostThisFrame * dt, resistance * dt);
-                    // A rigid spine has no motor. It pays ordinary tissue
-                    // upkeep, plus a small premium for maintaining its point.
+                    // A rigid spine pays its tissue rate and point premium,
+                    // with no socket motor. R202 discounts the tissue rate above.
                     if (config.EVOLUTION_RULES >= WEAPON_RULES && isThorn(point)) {
                         const cost = baseNodeCostThisFrame * .12 * point.predatorRadiusGene / config.PREDATOR_RADIUS_GENE_MAX;
                         currentFrameEnergyCost += cost;

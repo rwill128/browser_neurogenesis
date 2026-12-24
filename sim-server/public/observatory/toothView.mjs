@@ -4,7 +4,7 @@ import { LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { FANG_REACH_RULES, MAX_TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
 import { BARB_RULES } from '../full-sim/js/engine/embedding.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
-import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { isThorn, isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { caughtTooth, embeddedPose, liveEmbedding } from './embeddedView.mjs';
 
 export const thornCharge = p => p.venomStock>0 ? .4+.6*p.venomStock/p.venom : 0;
@@ -33,7 +33,8 @@ export function showTeeth(world, view, frame, read, focus, lights, paint, caught
     const power = displayedPower(world,b);
     for (let i=0; i<shape.massPoints.length; i++) {
       const p = shape.massPoints[i];
-      if (p.nodeType !== 0) continue;
+      const surface = isSurfaceThorn(p,world.rules);
+      if (p.nodeType !== 0 && !surface) continue;
       const hold = p.embedded ? liveEmbedding(world, b, p) : held?.[i];
       const tooth = hold ? caughtTooth(shape, p, hold, world.rules) : fangPose(shape, p, world.rules, power?.[i] ?? 1);
       if (!tooth) continue;
@@ -52,11 +53,11 @@ export function showTeeth(world, view, frame, read, focus, lights, paint, caught
         }
       }
       const lit = light && shape.massPoints[light.index] === p;
-      const thorn = isThorn(p);
+      const thorn = surface || isThorn(p);
       const shaft = world.rules >= BARB_RULES && !thorn ? hold?.shaft ?? .2 * p.radius : undefined;
       paint(p.pos, length, hold?.head ?? tip, Math.atan2(uy, ux), opacity * (focus && b !== focus && !light ? .55 : 1),
         lit ? 1-light.phase : 0, b.fouledFangs?.[i] ?? p.fouling ?? 0, p.edgeWear ?? 0,
-        thorn ? thornCharge(p) : undefined, shaft);
+        surface ? 0 : thorn ? thornCharge(p) : undefined, shaft);
     }
   }
   return unsupported;

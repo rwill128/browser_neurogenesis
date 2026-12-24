@@ -31,7 +31,7 @@ const { values, tokens } = parseArgs({
   tokens: true,
   options: {
     habitat: { type: 'string' },
-    'sight-pair': { type: 'string' }, 'mute-body-input': { type: 'boolean' },
+    'sight-pair': { type: 'string' }, 'mute-body-input': { type: 'boolean' }, bearing: {type:'string'},
     'kin-pair': { type: 'string' }, 'kin-cell': { type: 'string' }, 'flip-kin': { type: 'boolean' },
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
     'growth-site': { type: 'string' }, command: { type: 'string' }, joint: { type: 'string' }, shell: { type: 'string' },
@@ -88,6 +88,9 @@ if (values.help) {
   --camera fixed --x X --y Y                Hold a site in world units. Clamp only at the map edges.
   --sight-pair ID,ID    Fixed camera only. Mark an observer and a second animal in an R191 rhythms world.
   --mute-body-input     With --sight-pair, mute only the first animal's local response to tissue eyes.
+  --bearing normal|silent|reverse   R204 save with --sight-pair. Isolate the direct thrust response
+                    of the first animal to sightings of the second. Keep all other responses.
+  --bearing mask    Withhold the second animal's entire tissue image from the first.
   --kin-pair ID,ID --kin-cell N    Fixed view of a fang and a relative. Cell number starts at 1 in the first frame.
   --flip-kin            Reverse only this fang's recognition after the first frame in a private recording.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
@@ -161,7 +164,7 @@ if (values['kin-pair'] !== undefined || values['kin-cell'] !== undefined || valu
   options.kinCell=integer('kin-cell');
   options.flipKin=!!values['flip-kin'];
 }
-if (values['sight-pair'] !== undefined || values['mute-body-input']) {
+if (values['sight-pair'] !== undefined || values['mute-body-input'] || values.bearing!==undefined) {
   const raw=values['sight-pair']??'';
   const ids=raw.split(',').map(Number);
   if (!/^\d+,\d+$/.test(raw)||!ids.every(Number.isSafeInteger)||ids[0]===ids[1]||
@@ -169,6 +172,11 @@ if (values['sight-pair'] !== undefined || values['mute-body-input']) {
     throw Error('--sight-pair requires two distinct IDs, fixed camera and a private world');
   options.sightPair=ids;
   options.muteBodyInput=!!values['mute-body-input'];
+  if(values.bearing!==undefined){
+    if(!values.resume || options.muteBodyInput || !['normal','silent','reverse','mask'].includes(values.bearing))
+      throw Error('--bearing requires a save and a single optical thrust condition');
+    options.bearing=values.bearing;
+  }
 }
 if (values.touch !== undefined) {
   options.touch = integer('touch');
@@ -258,11 +266,14 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (values.watch && url.pathname === '/live' && route.request().method() === 'POST') return route.continue();
-    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<input type="file" hidden><canvas></canvas>' });
+    const headers=options.bearing ? {
+      'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp'
+    } : {};
+    if (url.pathname === '/') return route.fulfill({ headers,contentType: 'text/html', body: '<input type="file" hidden><canvas></canvas>' });
     if (!/\.(m?js)$/.test(url.pathname)) return route.abort();
     const file = new URL('.' + url.pathname, root);
     if (!file.href.startsWith(root.href)) return route.abort();
-    await route.fulfill({ contentType: 'text/javascript', body: await readFile(file) });
+    await route.fulfill({ headers,contentType: 'text/javascript', body: await readFile(file) });
   });
   await page.goto(origin + '/');
   // A browser file input reads in bounded chunks. Never base64-encode a
@@ -299,8 +310,14 @@ try {
         )
       : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
+    if (opts.bearing) {
+      const {enableParallelFlow}=await import('/observatory/parallelFlow.mjs');
+      const {enableParallelDrift}=await import('/observatory/parallelDrift.mjs');
+      if (!await enableParallelFlow(world)||!await enableParallelDrift(world,2))
+        throw Error('Bearing replay needs WebGPU and three workers');
+    }
     const sight=opts.sightPair ? (await import('/observatory/sightFilm.mjs'))
-      .sightFilm(canvas,world,opts.sightPair,opts.muteBodyInput) : null;
+      .sightFilm(canvas,world,opts.sightPair,opts.muteBodyInput,opts.bearing) : null;
     let kin;
     const contact = opts.touch ? await import('/observatory/touchFilm.mjs') : null;
     let sampleTouch;

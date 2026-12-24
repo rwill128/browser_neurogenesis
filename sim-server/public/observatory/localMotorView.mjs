@@ -40,7 +40,7 @@ export function changedSample(detail,tick,vision,fang) {
 
 // Compare one decision with the same inputs minus the local response.
 // These are requested targets before power limits and mechanical contact.
-export function localComparison(s,cell,fang) {
+export function localComparison(s,cell,fang,bearing=false) {
   const bar = (label,value) => '<div class="touch-reading"><span>'+label+
     '</span><span><i style="width:'+100*value+'%"></i></span><b>'+(100*value).toFixed(1)+'%</b></div>';
   const effects = [];
@@ -48,6 +48,7 @@ export function localComparison(s,cell,fang) {
   if (s.fold) effects.push(direction('Fold',s.fold));
   const omit = !s.sight ? 'No fold input' : !s.fold ? 'No local sight' : 'Neither input';
   return '<div class="touch-sample"><h3>'+cell+' · Last change at '+s.tick.toLocaleString('en-US')+'</h3>'+
-    '<small>'+effects.join(' · ')+'</small>'+bar(fang?'Extension target':'Effort target',s.command)+
-    bar(omit,s.reference)+'<p>Same tick, before energy limits. The second bar keeps all other signals.</p></div>';
+    '<small>'+effects.join(' · ')+'</small>'+bar(fang?'Extension target':bearing?'Rhythm effort':'Effort target',s.command)+
+    bar(omit,s.reference)+'<p>'+(bearing?'Both bars show effort before adding the push from each eye.':'Same tick, before energy limits.')+
+    ' The second bar keeps all other signals.</p></div>';
 }

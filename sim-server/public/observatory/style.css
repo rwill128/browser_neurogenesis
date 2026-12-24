@@ -984,6 +984,15 @@ input[type='range'] {
 }
 :is(.eye-responses, .dye-response) .eye-learning { color: #c5b4ff; }
 :is(.eye-responses, .dye-response) .eye-learning > * { padding-top: 0; }
+.eye-responses .eye-thrust td { padding-top: 0; }
+.eye-thrust td > span {
+  display: grid;
+  grid-template-columns: 24px 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+  color: var(--mint);
+  text-align: left;
+}
 .dye-response .dye-resistance {
   display: grid;
   grid-template-columns: 1fr 1fr;

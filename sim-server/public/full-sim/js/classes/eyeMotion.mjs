@@ -6,7 +6,7 @@ import { TRIAL } from './trialControl.mjs';
 // the same scan at its own aim. Weak signals stay weak. Several bright
 // targets can reinforce or cancel each other without unbounded thrust.
 export function combineEyes(body, local = false) {
-  let scan;
+  let scan, optical = 0, thrustX = 0, thrustY = 0;
   for (const p of body.massPoints) {
     if (p.nodeType !== N.EYE || p.detached) continue;
     if (p.dyeSignal > 0) {
@@ -26,6 +26,16 @@ export function combineEyes(body, local = false) {
     const x = Math.cos(p.nearestTargetDirection), y = Math.sin(p.nearestTargetDirection);
     scan.x += signal * r.steer * x;
     scan.y += signal * r.steer * y;
+    // Two inherited components in each optical ray's own frame. No
+    // target classification, position lookup or access to unseen rays.
+    // A replay can remove or reverse one connection, preserving the
+    // original sight for drive, local responses, the brain and the jaw.
+    if (r.radial !== undefined) {
+      const weight = signal * (body[TRIAL]?.bearingScale?.(p) ?? 1);
+      optical += signal;
+      thrustX += weight * (x*r.radial - y*r.lateral);
+      thrustY += weight * (y*r.radial + x*r.lateral);
+    }
     if (local) {
       // Keep individual sight lines until the last actuator samples them.
       // The optical gain includes transmission, distance and aperture.
@@ -42,6 +52,12 @@ export function combineEyes(body, local = false) {
   scan.drive /= scan.total;
   scan.x *= Math.PI / scan.total;
   scan.y *= Math.PI / scan.total;
+  if (thrustX || thrustY) {
+    // Half response at 0.2 total optical signal. Dim images fade to
+    // nothing and adding more eyes cannot multiply motor capacity.
+    scan.thrustX = thrustX / (.2 + optical);
+    scan.thrustY = thrustY / (.2 + optical);
+  }
   return scan;
 }
 

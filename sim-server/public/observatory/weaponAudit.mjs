@@ -3,6 +3,7 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { kinReason } from '../full-sim/js/engine/kinRecognition.mjs';
+import { strength } from '../full-sim/js/classes/eyeResponses.mjs';
 import { toothReach, toothAxis, considerSurface } from '../full-sim/js/classes/livingSurface.mjs';
 import { tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { applyExtension, socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
@@ -85,6 +86,9 @@ function opportunities(cell) {
 
 export function startWeaponAudit(w, final) {
   const grid = w.state.spatialGrid, points = new WeakMap(), cuts = new WeakMap(), crumbs = new WeakMap();
+  // Keep identities in the observer only. Pair the physical target of
+  // each successful transfer (including lodged teeth) with actual images.
+  const seen = new WeakMap(), tissue = new WeakMap();
   const rows = [], history = [], episodes = [], owners = new Map(), recent = new WeakMap();
   if (grid.weaponAudit || grid.observeFood) throw Error('Need a private world');
   const predator = p => p.nodeType === NodeType.PREDATOR;
@@ -192,10 +196,20 @@ export function startWeaponAudit(w, final) {
   watch('observeEmbeddedMeal',(b,v,p,q,paid)=>{cell(b,p).embedded+=paid;});
   watch('observeExchange',(b,v,payment,p,q)=>{
     const r=cell(b,p), reason=kinReason(b,v);
+    const owner=owners.get(b.id);
+    if (owner && payment > 0) {
+      const meals = owner.victims ??= [];
+      let receipt = meals.find(m=>m.id===v.id);
+      if (!receipt) {
+        const first = seen.get(b)?.get(v.id);
+        receipt = {id:v.id,first:w.tick,seen:first ?? null,energy:0};
+        meals.push(receipt);
+      }
+      receipt.energy += payment;
+    }
     r.prey += payment;
     if (reason && reason!=='similar') r.preyKin += payment;
     else if (payment > 0) {
-      const owner=owners.get(b.id);
       if (owner) owner.firstOutsideMeal ??= w.tick;
     }
     if (predator(q)) cell(v,q).incoming += payment;
@@ -220,7 +234,18 @@ export function startWeaponAudit(w, final) {
     const r = crumbs.get(grain);
     if (r) r[r.id === b.id ? 'returned' : 'scavenged'] += gain;
   }
-  grid.observeFood = { sight(){}, bite:eat, linkBite:eat };
+  grid.observeFood = { sight(){}, bite:eat, linkBite:eat, tissue(b,eye,target) {
+    if (!(strength(eye)>0)) return;
+    let v = tissue.get(target);
+    if (!v || !v.massPoints.includes(target)) {
+      v = w.population.find(body=>body.massPoints.includes(target));
+      if (!v) return;
+      tissue.set(target,v);
+    }
+    let images=seen.get(b);
+    if (!images) seen.set(b,images=new Map());
+    if (!images.has(v.id)) images.set(v.id,w.tick);
+  }};
   watch('observeFilterCatch',(b,web,grain,amount)=>{
     const r = crumbs.get(grain);
     if (r && b.id === r.id) r.trapped += amount;
@@ -286,6 +311,7 @@ export function reconcileWeapons(w,a) {
   if (w.living) {
     const owners = [...a.owners.values()];
     check(prey,owners.reduce((s,o)=>s+o.intakePrey,0));
+    check(prey,owners.reduce((s,o)=>s+(o.victims?.reduce((a,m)=>a+m.energy,0) ?? 0),0));
     check(rolled(w.state.globalEnergyGains.photosynthesis,'energyGainedFromPhotosynthesis'),
       owners.reduce((s,o)=>s+o.intakeLight,0));
     check(rolled(w.state.globalEnergyGains.eating,'energyGainedFromEating'),

@@ -75,6 +75,7 @@ function sequence(seed, phase) {
     draw.chemistry = birthChannel(0x26000000);
     draw.receptors = birthChannel(0x2a000000);
     draw.eyes = birthChannel(0x22000000);
+    draw.bearing = birthChannel(0x1f000000);
     draw.packing = birthChannel(0x24000000);
     draw.growthAnchor = birthChannel(0x28000000);
     draw.sensitivity = birthChannel(0x2c000000);
@@ -129,6 +130,7 @@ function sequence(seed, phase) {
       draw.chemistry.reset();
       draw.receptors.reset();
       draw.eyes.reset();
+      draw.bearing.reset();
       draw.packing.reset();
       draw.growthAnchor.reset();
       draw.sensitivity.reset();

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Does a sighting help an animal catch prey?
+
+[Checkpoint 491](docs/PREY-PURSUIT.md) gives each eye an independent inherited push along and across its sight line in fresh Adaptive and Genetic rhythm worlds. See **Organism → Eye responses**. The three generations in checkpoint 490 fed on extended relatives. Every identifiable direct victim shared ancestor #55, and their original paths are unknown.
+
+In four 4× Tidelands worlds under rules 204, #263 followed another animal but lost it. #633 kept close enough to take 73.23 energy in 300 ticks. Removing only the new push from sightings of that individual eliminated that meal. Two unrelated meals by sibling #434 survived the same intervention. Of 223 unrelated feeding pairs on completed lives, 29 involved prior sight, up from 13 of 263. All eight animals covering fang costs from previously seen unrelated prey came from one world. Overall prey share fell from 0.590% to 0.430%. Check whether repeated attempts pay for the propulsion and sensory tissue too, across independent families and habitats.
+
 ## Can one animal afford multiple feeding fangs?
 
 [Checkpoint 490](docs/FANG-ECONOMY.md) lowers feeding fang base upkeep in fresh rules 203 worlds. Each fang pays 10% of an ordinary cell's rate plus a charge for its actual extension and inherited reach. **Organism → Fang mechanics** quotes the next step. Earlier saves retain their original prices.

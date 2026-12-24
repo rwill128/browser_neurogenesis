@@ -4,6 +4,13 @@ import { NodeType, EyeTargetType } from './constants.js';
 // from a downloaded checkpoint or passed along to a descendant.
 export const TRIAL = Symbol('paired continuation');
 
+// Called only in a private continuation after a tissue image won the
+// optical search. Do not reveal anything hidden behind that tissue.
+export function maskTissueImage(eye) {
+  eye.seesTarget = false;
+  eye.nearestTargetMagnitude = eye.nearestTargetDirection = eye.eyeTransmission = 0;
+}
+
 export function parameters(nd) {
   return [nd.biasesH, nd.biasesO, ...nd.weightsIH, ...nd.weightsHH, ...nd.weightsHO,
     ...(nd.localMemory?.rows ?? []).map(r => r.theta), ...(nd.temporal ? [nd.temporal.weights] : [])];

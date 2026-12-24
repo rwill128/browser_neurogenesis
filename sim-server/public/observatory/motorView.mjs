@@ -9,6 +9,7 @@ import { AGING_JET_RULES, senescenceScale } from '../full-sim/js/classes/senesce
 import { motorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { motorReachPanel } from './motorReach.mjs';
 import { MOTOR_GAIN_RULES } from '../full-sim/js/classes/motorGains.mjs';
+import { BEARING_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
 import { changedSample, inheritedInputs, inspectLocalMotor, localComparison } from './localMotorView.mjs';
 
 // The startup grid is square in cells and rectangular in world units.
@@ -189,7 +190,7 @@ function touchLabel(value) {
   return `<small class="motor-touch" data-sign="${Math.sign(value)}">Touch ${sign}${text}</small>`;
 }
 
-export function touchSample(row, tick) {
+export function touchSample(row, tick, rules) {
   const c = row.contact;
   if (!c) return '<p>No contact sampled by this motor since the world was started or loaded.</p>';
   const matches = (effort, drive) => Number.isFinite(effort) && effort>=0 && effort<=1 &&
@@ -202,10 +203,10 @@ export function touchSample(row, tick) {
   const bar = (label, value) =>
     `<div class="touch-reading"><span>${label}</span><span><i style="width:${100*value}%"></i></span><b>${(100*value).toFixed(1)}%</b></div>`;
   return `<div class="touch-sample"><h3>Contact at tick ${c.tick.toLocaleString('en-US')}</h3>
-    ${bar('Actual command',c.command)}
+    ${bar(rules>=BEARING_RULES?'Rhythm effort':'Actual command',c.command)}
     ${c.touch === c.base ? '' : bar('Shared response',c.reference)}
     ${bar('No local touch',c.without)}
-    <p>Only the first command reached the motor. ${c.touch === c.base
+    <p>${rules>=BEARING_RULES?'The first bar shows effort before adding the push from each eye.':'Only the first command reached the motor.'} ${c.touch === c.base
       ? 'This cell uses the shared response.'
       : 'The shared response skips this cell’s adjustment.'}
     The last calculation omits its touch input. All keep the same rhythm, vision and brain signals.</p></div>`;
@@ -240,8 +241,8 @@ export function motorPanel(rows, pin, rules, reach, tick) {
     <div class="motor-label"><span>Cell</span><span>Effort</span><span>To water</span></div>
     ${samples}
     ${inherited ? inheritedInputs(inherited,true,false) : ''}
-    ${sample ? localComparison(sample,(selected.jet?'Jet ':'Swimmer ')+(selected.index+1),false) : ''}
-    ${selected && local ? touchSample(selected, tick) : ''}
+    ${sample ? localComparison(sample,(selected.jet?'Jet ':'Swimmer ')+(selected.index+1),false,rules>=BEARING_RULES) : ''}
+    ${selected && local ? touchSample(selected, tick, rules) : ''}
     ${selected ? motorAge(selected, rules) + choicePanel(selected) : ''}
     ${motorReachPanel(reach)}
     <p>Choose a cell to locate it. ${vision?'The arrow beside effort shows':'Arrows show'} the push on the water this tick, before mixing. A dash means the next step is needed.</p></section>`;

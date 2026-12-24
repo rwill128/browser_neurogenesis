@@ -149,6 +149,17 @@ export function motionBearing(aim, x, y) {
   return x*x + y*y < 1e-16 ? aim : Math.atan2(y,x);
 }
 
+// Mix motor requests before the existing power, contact and energy
+// limits. At rest there is no preferred direction to overcome. Equal
+// opposing requests cancel. A jet still pushes opposite its exhaust.
+export function mixThrust(angle, effort, x, y) {
+  x += effort * Math.cos(angle);
+  y += effort * Math.sin(angle);
+  const squared = x*x + y*y;
+  return squared < 1e-24 ? {angle, effort:0} :
+    {angle:Math.atan2(y,x), effort:Math.min(1, Math.sqrt(squared))};
+}
+
 const velocity = new Float64Array(3);
 
 // Called after the normal sensor pass. Only issue commands here. Cooldowns,
@@ -248,7 +259,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       const aim = motionBearing(heading + g.bearing + sweep * Math.cos(angle), biasX, biasY);
       const deflection = scan ? scan.y * Math.cos(aim) - scan.x * Math.sin(aim)
         : signal * g.steer * Math.sin(direction - aim);
-      const command = aim + deflection + (change?.turn ?? 0);
+      let command = aim + deflection;
       const sight = localSight(scan,p);
       // This is an input to drive, before the rectifier. Weak pulses
       // can disappear entirely, and a local touch can still raise one.
@@ -256,11 +267,20 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       if (sense) depth += g.trendDrive * sense.trend +
         g.gradientDrive * sideDepth(sense, center, p.pos.x, p.pos.y);
       const motor = drive + depth;
-      const effort = p.currentExertionLevel = sight ? localEffort(body,p,motor,sight) : Math.max(0,Math.tanh(motor));
+      let effort = sight ? localEffort(body,p,motor,sight) : Math.max(0,Math.tanh(motor));
+      // Like the local sight comparison, measure touch on the rhythm
+      // itself, before adding a separate vector from the eyes.
       if (contact && localTouch) {
         noteTouch(p, tick, rhythm + depth + sight, g.touch, touch, effort);
         body.spatialGrid?.observeMotorContact?.(body, p, rhythm + depth + sight, g.touch, touch, effort);
       }
+      if (scan?.thrustX !== undefined) {
+        const request = mixThrust(command, effort, scan.thrustX, scan.thrustY);
+        command = request.angle;
+        effort = request.effort;
+      }
+      command += change?.turn ?? 0;
+      p.currentExertionLevel = effort;
       if (type === N.FOOT) {
         p.footActuation.angle = command;
       } else if (type === N.SWIMMER) {

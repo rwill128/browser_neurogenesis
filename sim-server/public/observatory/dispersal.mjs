@@ -27,7 +27,7 @@ import { LOCAL_COAT_RULES, mutateCoatTargets, SURFACE_RULES, seedSurface, inheri
 import { seedMeals } from './seedFeeding.mjs';
 import { seedModulation, inheritModulation, transmitModulation } from '../full-sim/js/classes/modulation.mjs';
 import { DYE_CHEMISTRY_RULES, seedChemistry, inheritChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
-import { EYE_RESPONSE_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes } from '../full-sim/js/classes/eyeResponses.mjs';
+import { EYE_RESPONSE_RULES, BEARING_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes } from '../full-sim/js/classes/eyeResponses.mjs';
 import { seedMotion, inheritMotion, THRUST_RULES, DEPTH_DRIVE_RULES, DEPTH_SENSE_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { WEAPON_RULES, mutateFangBias, mutateWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -206,6 +206,8 @@ export function createDispersal({
   const receptors = chemistry && motion ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4348454d) : null;
   const eyes = motion && config.EVOLUTION_RULES >= EYE_RESPONSE_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x45594553) : null;
+  const bearing = eyes && config.EVOLUTION_RULES >= BEARING_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x42454152) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -235,7 +237,7 @@ export function createDispersal({
     if (motion) {
       body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses);
       if (modulation) body.modulation = seedModulation(modulation, depthSense);
-      if (eyes) seedEyeResponses(body, eyes);
+      if (eyes) seedEyeResponses(body, eyes, false, bearing);
       if (receptors) seedEyeResponses(body, receptors, true);
       body.brain.initialize();
     }
@@ -319,7 +321,8 @@ export function createDispersal({
     if (modulation) child.modulation = inheritModulation(parent.modulation, donor?.modulationGene, donor?.changes,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.modulation ?? draw);
     if (eyes) inheritEyes(child, parent, donor,
-      config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.eyes ?? draw);
+      config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.eyes ?? draw, false,
+      bearing && (draw.bearing ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x42454152)));
     if (chemistry) child.chemistry = inheritChemistry(parent.chemistry, donor?.chemistry,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.chemistry ?? draw);
     if (receptors) inheritEyes(child, parent, donor,

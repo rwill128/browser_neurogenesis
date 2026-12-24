@@ -611,8 +611,8 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         check(genetic && h.rules >= DEPTH_SENSE_RULES && b.id >= 0 &&
           validDepthSense(b.depthSense, b.absoluteAgeTicks - 1));
       check(adaptive ? validModulation(b, h.rules) : b.modulation === undefined);
-      check(eyes ? validEyeResponses(b) : b.eyeResponses === undefined);
-      check(receptors ? validEyeResponses(b, true) : b.dyeReceptors === undefined);
+      check(eyes ? validEyeResponses(b, false, h.rules) : b.eyeResponses === undefined);
+      check(receptors ? validEyeResponses(b, true, h.rules) : b.dyeReceptors === undefined);
       check(validExposure(b, chemistry));
       if (genetic) check(b.brain.brainNode === null && !b.latePolicy &&
         (adaptive || !b.observation?.experience?.updates) && b.massPoints.every(p => !p.neuronData?.isBrain));
@@ -783,10 +783,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       const id = donor.record.id;
       const gene = germline(donor.genome);
       const live = w.living.get(id);
-      check(eyes ? validEyePlan(donor.genome, live) : donor.genome.eyeGenes === undefined);
+      check(eyes ? validEyePlan(donor.genome, live, false, h.rules) : donor.genome.eyeGenes === undefined);
       if (eyes) eyeGenes.set(id, donor.genome.eyeGenes);
       check(chemistry ? validChemistry(donor.genome.chemistry, live?.chemistry) : donor.genome.chemistry === undefined);
-      check(receptors ? validEyePlan(donor.genome, live, true) : donor.genome.dyeGenes === undefined);
+      check(receptors ? validEyePlan(donor.genome, live, true, h.rules) : donor.genome.dyeGenes === undefined);
       if (receptors) dyeGenes.set(id, donor.genome.dyeGenes);
       if (genetic && live) check(validMotion(donor.genome.motionGene, live.motionGene, h.rules));
       check(adaptive ? validModulationGene(donor.genome.modulationGene, live?.modulation?.gene, h.rules)
@@ -919,9 +919,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           check(m.kind === 'seed' && (validJourney(m.journey, w.tick, 8) ||
             (m.landed && validJourney(m.journey, w.tick, 12))));
         if (h.rules >= 3 && m.kind === 'pollen') check(typeof m.passesPolicy === 'boolean');
-        check(receptors && m.kind === 'pollen' ? validEyeRelease(m.dyeChanges, dyeGenes.get(source), adaptive, true)
+        check(receptors && m.kind === 'pollen' ? validEyeRelease(m.dyeChanges, dyeGenes.get(source), adaptive, true, h.rules)
           : m.dyeChanges === undefined);
-        check(eyes && m.kind === 'pollen' ? validEyeRelease(m.eyeChanges, eyeGenes.get(source), adaptive)
+        check(eyes && m.kind === 'pollen' ? validEyeRelease(m.eyeChanges, eyeGenes.get(source), adaptive, false, h.rules)
           : m.eyeChanges === undefined);
         check(adaptive && m.kind === 'pollen' ? validTransmission(m.modulationChanges) : m.modulationChanges === undefined);
         if (template !== undefined) {

@@ -4,11 +4,14 @@
 // from receipts by the attacker. No observer owns a simulation decision.
 import { startChrome } from './webgpu-world.mjs';
 import { writeFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 
 const [out, ...args] = process.argv.slice(2);
-const [seed, ticks = 12000, scale = 4, rules = 201] = args.map(Number);
-if (!out || ![seed, ticks, scale, rules].every(Number.isSafeInteger) || ticks < 1 || rules < 201)
-  throw Error('Usage: node scripts/audit-weapon-returns.mjs OUT.json SEED [TICKS SCALE RULES]');
+const [seed, ticks = 12000, scale = 4, rules = 201, ...saves] = args.map(Number);
+if (!out || ![seed, ticks, scale, rules].every(Number.isSafeInteger) || ticks < 1 || rules < 201 ||
+    saves.some(t=>t<=0 || t>ticks || t%600))
+  throw Error('Usage: node scripts/audit-weapon-returns.mjs OUT.json SEED [TICKS SCALE RULES [SAVE_TICK ...]] (save every 600 ticks or multiples)');
 const host = await startChrome({ seed, scale, rules, habitat:'tidelands', controller:'adaptive' }, {
   async intervene(w, {until, final}) {
     if (!w.audit) {
@@ -41,6 +44,7 @@ try {
     const data=await host.intervene({until:Math.min(ticks,tick+600),final:ticks});
     tick=data.tick;
     console.log(JSON.stringify(data.current));
+    if (saves.includes(tick)) await pipeline(host.stream(true),createWriteStream(out+'.'+tick+'.ngz',{flags:'wx'}));
     if (tick===ticks) await writeFile(out,JSON.stringify({...data,scale}),{flag:'wx'});
   }
 } finally { await host.dispose(); }

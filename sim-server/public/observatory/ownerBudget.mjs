@@ -42,71 +42,100 @@ export function seedBudget(body) {
 // Balances are updated in place. Keep the cumulative counters so the worker
 // accrues small charges in the same order as the main thread. Negative one
 // means a lazily allocated cost counter has never been used.
-const MAX = 21, TICK = 22, ACTIVE = 23, WORK = 24, LOST = 25, RATES = 26, HEADER = 27;
+const MAX = 21, TICK = 22, ACTIVE = 23, WORK = 24, LOST = 25, RATES = 26, CHANGED = 27, HEADER = 28;
 const CLAIM = 2;
 export function budgetSize(body) {
   return HEADER + CLAIM * body.massPoints.length;
 }
 
-function writeBalances(b, d, h) {
-  d[h] = b.creatureEnergy;
-  d[h+1] = b.tunedDepth;
-  d[h+2] = b.energyCostFromBaseNodes;
-  d[h+3] = b.energyCostFromEmitterNodes;
-  d[h+4] = b.energyCostFromEaterNodes;
-  d[h+5] = b.energyCostFromPredatorNodes;
-  d[h+6] = b.energyCostFromNeuronNodes;
-  d[h+7] = b.energyCostFromSwimmerNodes;
-  d[h+8] = b.energyCostFromPhotosyntheticNodes;
-  d[h+9] = b.energyCostFromGrabbingNodes;
-  d[h+10] = b.energyCostFromEyeNodes;
-  d[h+11] = b.energyCostFromJetNodes;
-  d[h+12] = b.energyCostFromAttractorNodes;
-  d[h+13] = b.energyCostFromRepulsorNodes;
-  d[h+14] = b.energyCostFromActuationUpkeep;
-  d[h+15] = b.energyCostFromActuationEvents;
-  d[h+16] = b.energyGainedFromPhotosynthesis;
-  d[h+17] = b.energyGainedFromPhotosynthesisThisTick ?? 0;
-  d[h+18] = b.energyCostFromRenewal ?? -1;
-  d[h+19] = b.energyCostFromFootNodes ?? -1;
-  d[h+20] = b.energyCostFromMuscleTension ?? -1;
-  let sum = 0;
-  for (let i = h; i < h+MAX; ++i) sum += d[i];
+// A synchronous turn never calls back into the solver while assembling
+// these scalars. Keep the staging row private to this JS context. The
+// shared row holds the last publication even if we switch worker lanes.
+const balances = new Float64Array(MAX);
+function writeBalances(b, data, at, carry) {
+  const d = balances;
+  d[0] = b.creatureEnergy;
+  d[1] = b.tunedDepth;
+  d[2] = b.energyCostFromBaseNodes;
+  d[3] = b.energyCostFromEmitterNodes;
+  d[4] = b.energyCostFromEaterNodes;
+  d[5] = b.energyCostFromPredatorNodes;
+  d[6] = b.energyCostFromNeuronNodes;
+  d[7] = b.energyCostFromSwimmerNodes;
+  d[8] = b.energyCostFromPhotosyntheticNodes;
+  d[9] = b.energyCostFromGrabbingNodes;
+  d[10] = b.energyCostFromEyeNodes;
+  d[11] = b.energyCostFromJetNodes;
+  d[12] = b.energyCostFromAttractorNodes;
+  d[13] = b.energyCostFromRepulsorNodes;
+  d[14] = b.energyCostFromActuationUpkeep;
+  d[15] = b.energyCostFromActuationEvents;
+  d[16] = b.energyGainedFromPhotosynthesis;
+  d[17] = b.energyGainedFromPhotosynthesisThisTick ?? 0;
+  d[18] = b.energyCostFromRenewal ?? -1;
+  d[19] = b.energyCostFromFootNodes ?? -1;
+  d[20] = b.energyCostFromMuscleTension ?? -1;
+  let sum = 0, changed = 0;
+  for (let i = 0; i < MAX; ++i) {
+    const amount = d[i];
+    sum += amount;
+    if (Object.is(amount, data[at+i])) continue;
+    data[at+i] = amount;
+    changed |= 1 << i;
+  }
+  // A new or rejected draft can contain counters from another turn.
+  // Rehydrate it completely even if the shared row happens to agree.
+  data[at+CHANGED] = carry ? changed : -1;
   return Number.isFinite(sum) && b.creatureEnergy > 0;
 }
 
 function readBalances(b, d, h, restoring) {
+  const changed = d[h+CHANGED];
+  // Shell maintenance and flexion can spend energy after publication.
+  // Refresh the core balances even on an unchanged opening.
   b.creatureEnergy = d[h];
   b.tunedDepth = d[h+1];
   b.energyCostFromBaseNodes = d[h+2];
-  b.energyCostFromEmitterNodes = d[h+3];
-  b.energyCostFromEaterNodes = d[h+4];
-  b.energyCostFromPredatorNodes = d[h+5];
-  b.energyCostFromNeuronNodes = d[h+6];
-  b.energyCostFromSwimmerNodes = d[h+7];
-  b.energyCostFromPhotosyntheticNodes = d[h+8];
-  b.energyCostFromGrabbingNodes = d[h+9];
-  b.energyCostFromEyeNodes = d[h+10];
-  b.energyCostFromJetNodes = d[h+11];
-  b.energyCostFromAttractorNodes = d[h+12];
-  b.energyCostFromRepulsorNodes = d[h+13];
-  b.energyCostFromActuationUpkeep = d[h+14];
-  b.energyCostFromActuationEvents = d[h+15];
-  b.energyGainedFromPhotosynthesis = d[h+16];
+  if (changed & (1 << 3)) b.energyCostFromEmitterNodes = d[h+3];
+  if (changed & (1 << 4)) b.energyCostFromEaterNodes = d[h+4];
+  if (changed & (1 << 5)) b.energyCostFromPredatorNodes = d[h+5];
+  if (changed & (1 << 6)) b.energyCostFromNeuronNodes = d[h+6];
+  if (changed & (1 << 7)) b.energyCostFromSwimmerNodes = d[h+7];
+  if (changed & (1 << 8)) b.energyCostFromPhotosyntheticNodes = d[h+8];
+  if (changed & (1 << 9)) b.energyCostFromGrabbingNodes = d[h+9];
+  if (changed & (1 << 10)) b.energyCostFromEyeNodes = d[h+10];
+  if (changed & (1 << 11)) b.energyCostFromJetNodes = d[h+11];
+  if (changed & (1 << 12)) b.energyCostFromAttractorNodes = d[h+12];
+  if (changed & (1 << 13)) b.energyCostFromRepulsorNodes = d[h+13];
+  if (changed & (1 << 14)) b.energyCostFromActuationUpkeep = d[h+14];
+  if (changed & (1 << 15)) b.energyCostFromActuationEvents = d[h+15];
+  if (changed & (1 << 16)) b.energyGainedFromPhotosynthesis = d[h+16];
   b.energyGainedFromPhotosynthesisThisTick = d[h+17];
-  if (restoring || d[h+18] >= 0) b.energyCostFromRenewal = d[h+18] < 0 ? undefined : d[h+18];
-  if (restoring || d[h+19] >= 0) b.energyCostFromFootNodes = d[h+19] < 0 ? undefined : d[h+19];
-  if (restoring || d[h+20] >= 0) b.energyCostFromMuscleTension = d[h+20] < 0 ? undefined : d[h+20];
+  if ((changed & (1 << 18)) && (restoring || d[h+18] >= 0)) b.energyCostFromRenewal = d[h+18] < 0 ? undefined : d[h+18];
+  if ((changed & (1 << 19)) && (restoring || d[h+19] >= 0)) b.energyCostFromFootNodes = d[h+19] < 0 ? undefined : d[h+19];
+  if ((changed & (1 << 20)) && (restoring || d[h+20] >= 0)) b.energyCostFromMuscleTension = d[h+20] < 0 ? undefined : d[h+20];
 }
 
-export function packBudget(body, data, at) {
+export function packBudget(body, data, at, carry = false) {
   if (at < 0 || at + budgetSize(body) > data.length) return false;
   data[at+MAX] = body.currentMaxEnergy;
   data[at+TICK] = body.spatialGrid?.surfaceTick ?? 0;
   data[at+ACTIVE] = body.spatialGrid?.nutrientExchange?.active ? 1 : 0;
   data[at+WORK] = body.energyCostFromMuscleWork ?? 0;
-  return body.currentMaxEnergy > 0 &&
-    Number.isFinite(data[at+MAX] + data[at+TICK] + data[at+WORK]) && writeBalances(body, data, at);
+  if (!(body.currentMaxEnergy > 0) || !Number.isFinite(data[at+MAX] + data[at+TICK] + data[at+WORK]))
+    return false;
+  if (!carry) return writeBalances(body, data, at, false);
+  // Only metabolic work changes the other lifetime counters. Shells,
+  // clasps and barbs add to base costs, and a strike bills its fang.
+  // The tissue protocol permits carry only after the same worker's
+  // immediately preceding bill was applied to this exact live body.
+  data[at] = body.creatureEnergy;
+  data[at+1] = body.tunedDepth;
+  data[at+2] = body.energyCostFromBaseNodes;
+  data[at+5] = body.energyCostFromPredatorNodes;
+  data[at+CHANGED] = 1 << 5;
+  return body.creatureEnergy > 0 &&
+    Number.isFinite(data[at] + data[at+1] + data[at+2] + data[at+5]);
 }
 
 // A valid quote already contains the opening stock, reuse and full-supply
@@ -164,7 +193,7 @@ export function runBudget(body, data, at, water, cells, dt) {
   claims.data = body.lightField = body.nutrientField = null;
   data[at+LOST] = claims.lost;
   return !body.isUnstable && !claims.invalid && Number.isFinite(claims.lost) &&
-    (!claims.active || claims.count === body.massPoints.length) && writeBalances(body, data, at);
+    (!claims.active || claims.count === body.massPoints.length) && writeBalances(body, data, at, true);
 }
 
 export function commitBudget(body, data, at, dt) {

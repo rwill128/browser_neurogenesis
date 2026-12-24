@@ -89,6 +89,7 @@ function installWorkers(world, count) {
   drift.sun = solarPool(workers, drift, 1, fluid.climate);
   drift.cells = cellPool(field, workers, drift, 1, field);
   return {
+    bank(index) { field.solver.front = index; },
     flush() {
       if (lease && pending.length) assert.equal(Atomics.load(lease,0), pending.length);
       for (const finish of pending.splice(0)) finish();
@@ -119,6 +120,9 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   const workers = installWorkers(world, lanes);
   const history = [];
   for (let tick = 1; tick <= 5; tick++) {
+    // Force a full binding on the late turn so the fake worker can
+    // isolate the status it read, then reuse the original bank.
+    workers.bank(tick === 3 ? 1 : 0);
     if (tick === 5) {
       serial.population.reverse();
       world.population.reverse();
@@ -149,10 +153,25 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   assert.ok(end.ownerCarried > recovered.ownerCarried);
   assert.ok(end.mealSearches > 0 && end.mealMeshes <= end.checkedMeshes);
   assert.ok(end.bindings >= lanes && end.reused > 0);
+  assert.ok(end.boundOpenings > 0 && end.boundSkies > 0);
+  assert.ok(end.reusedPoses > 0 && end.verifiedSolves > 0);
   assert.equal(late.mealSearches, normal.mealSearches);
   assert.ok(recovered.mealSearches > late.mealSearches);
   assert.equal(end.installations, recovered.installations);
   assert.equal(end.installations, end.ownerSeeds);
+
+  // An arbitrary extension can move cells. A previous turn's proof
+  // must not exempt this turn from validating the live coordinates.
+  const grid = world.population[0].spatialGrid;
+  Object.defineProperty(grid, 'observeFieldForce', { value:() => {}, configurable:true });
+  reference();
+  advance();
+  workers.flush();
+  const instrumented = workers.stats();
+  assert.ok(instrumented.ownerBills > end.ownerBills);
+  assert.equal(instrumented.verifiedSolves, end.verifiedSolves);
+  assert.equal(instrumented.reusedPoses, end.reusedPoses);
+  assert.deepEqual(world.population.map(balances), serial.population.map(balances));
 });
 
 test('turning body ownership back on reallocates plans built without a budget', () => {

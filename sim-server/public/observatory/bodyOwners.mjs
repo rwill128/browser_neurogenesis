@@ -29,10 +29,10 @@ export function prepareOwner(plan, field, d, job, lane, tick) {
       owner.genes !== body.surfaceGenes || !eligibleBudget(body) ||
       !eligibleTissues(body,owner.layout) || owner.end > d.length) return false;
   plan.dye = body._getDyeEcologyStateAtBodyCenter(true);
-  if (!packBudget(body, d, owner.start)) return false;
-  if (owner.shell && !packShell(body,d,owner.shell)) return false;
   owner.carried = owner.lane === lane && owner.acceptedTick === tick-1 &&
     d[owner.tissues]+1 === body.absoluteAgeTicks;
+  if (!packBudget(body, d, owner.start, owner.carried)) return false;
+  if (owner.shell && !packShell(body,d,owner.shell)) return false;
   if (packTissues(body,d,owner.tissues,owner.carried,owner.layout,!!field.land) !== owner.slots) return false;
   owner.sentTick = tick;
   let cursor = owner.slots;

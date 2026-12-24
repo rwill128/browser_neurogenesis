@@ -3,12 +3,13 @@ import { reservedWork } from '../full-sim/js/classes/muscles.mjs';
 import { setLocalPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { sampledTouch, touchSignal } from '../full-sim/js/engine/touch.mjs';
 
-// The fixed row stores reserve, power, reclaim and flags. The temporary
-// stream holds at most a command, a shell, four impairment values and three
-// clocks per cell. Renewal outputs reuse that stream after it has been read.
-const HEADER = 8, CELL = 4, EXTRA = 9;
-const GRAB = 256, ROCK = 512, COMMAND = 1024, EFFECTS = 2048;
-const POWER = 4096, RECLAIM = 8192, RENEW = 16384, CHANGED = POWER | RECLAIM | RENEW;
+// Three dense columns carry liquid reserves, recycled stock and power.
+// The remaining space fits a shell, flags, a command, four impairment
+// values and three clocks per cell. Only active cells need flags after an
+// accepted turn. The worker reuses that stream for sparse corrections.
+const HEADER = 8, CELL = 3, EXTRA = 10;
+const GRAB = 256, ROCK = 512, COMMAND = 1024, EFFECTS = 2048, INDEX = 4096;
+const POWER = 1, RECLAIM = 2, RENEW = 4;
 const RESIDENT = 1, ALL_SHELLS = 2;
 const installed = Symbol();
 const gripped = Object.freeze({ gripped: true });
@@ -52,7 +53,7 @@ export function tissuePlan(body) {
     5 * fangs.length + leaves.length + venom.length + 3 * (muscles.length + flexors.length);
   return { points, edges, joints, n:points.length, m:edges.length, l:joints?.length ?? 0,
     muscles, nMuscles:muscles.length, roles, outputs, size, leaves, strips, fangs, feet, jets, swimmers,
-    emitters, venom, flexors, touch:[...contact], impaired:[] };
+    emitters, venom, flexors, touch:[...contact], active:[], impaired:[], acceptedAge:-1 };
 }
 
 // Used by standalone adapters. The live coordinator keeps the plan itself.
@@ -151,44 +152,47 @@ export function packTissues(body, d, start, resident = false, plan = tissuePlan(
   const age = body.absoluteAgeTicks;
   const carry = resident && d[start] + 1 === age;
   const allShells = dry || plan.flexors.length > 0;
+  const compact = carry && plan.acceptedAge === age-1;
   d[start] = age;
-  d[start+7] = (carry ? RESIDENT : 0) | (allShells ? ALL_SHELLS : 0);
   if (plan.flexors.length) writeDepth(body, d, start);
-  let at = start + HEADER, extra = at + CELL * plan.n;
-  const points = plan.points;
-  for (let i = 0; i < points.length; i++, at += CELL) {
+  const n = plan.n, points = plan.points;
+  const balance = start + HEADER, stock = balance+n, power = stock+n, shell = power+n;
+  const commands = shell + (allShells ? n : 0);
+  let extra = commands;
+  for (let i = 0; i < n; i++) {
     const p = points[i];
-    d[at] = p.localReserve ?? NaN;
-    d[at+1] = p.localPower ?? 1;
-    d[at+2] = p.reclaim ?? NaN;
+    d[balance+i] = p.localReserve ?? NaN;
+    d[stock+i] = p.reclaim ?? NaN;
+    // The power column survives publication. The host still has the
+    // final say after injuries, circulation or a newly issued command.
+    const level = p.localPower ?? 1;
+    if (!carry || d[power+i] !== level) d[power+i] = level;
+    if (allShells) d[shell+i] = p.shell ?? 0;
     let flags = p.__actuationEvaluatedThisTick & 255;
     if (p.isGrabbing) flags |= p.reefContact?.gripped ? GRAB | ROCK : GRAB;
-    if (p.currentExertionLevel) {
-      flags |= COMMAND;
-      d[extra++] = p.currentExertionLevel;
-    }
-    // Fresh cells dominate early Archipelago. Do not send stacks of
-    // undamaged defaults. Preserve zero vs absent on the shell inputs.
+    if (p.currentExertionLevel) flags |= COMMAND;
     if (p.dyeLoad || p.fouling !== undefined || p.reactionArmor !== undefined ||
-        (p.senescenceScale ?? 1) !== 1) {
-      flags |= EFFECTS;
+        (p.senescenceScale ?? 1) !== 1) flags |= EFFECTS;
+    if (!flags && compact) continue;
+    d[extra++] = i * INDEX + flags;
+    if (flags & COMMAND) d[extra++] = p.currentExertionLevel;
+    if (flags & EFFECTS) {
       d[extra++] = p.dyeLoad ?? 0;
       d[extra++] = p.fouling ?? NaN;
       d[extra++] = p.reactionArmor ?? NaN;
       d[extra++] = p.senescenceScale ?? 1;
     }
-    d[at+3] = flags;
-    if (allShells) d[extra++] = p.shell ?? 0;
     if (!carry) {
       d[extra++] = p.ageTicks;
       d[extra++] = p.renewedTicks ?? NaN;
       d[extra++] = p.renewalStep ?? NaN;
     }
   }
+  d[start+7] = 4 * (extra-commands) + (carry ? RESIDENT : 0) + (allShells ? ALL_SHELLS : 0);
   // In open water only photosynthetic cells use shell thickness in
   // metabolism. Flexing bodies always settle shell maintenance remotely.
   if (!allShells) for (const p of plan.leaves) d[extra++] = p.shell ?? 0;
-  at = start + plan.roles;
+  let at = start + plan.roles;
   for (const p of plan.touch) d[at++] = touchSignal(p);
   for (const p of plan.swimmers) {
     d[at++] = p.swimmerActuation?.magnitude ?? 0;
@@ -245,17 +249,33 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
     p.senescenceScale = 1;
   }
   impaired.length = 0;
-  let at = start + HEADER, extra = at + CELL * plan.n;
-  const points = plan.points;
-  for (let i = 0; i < points.length; i++, at += CELL) {
-    const p = points[i], flags = d[at+3];
-    p.localReserve = optional(d[at]);
-    p.localPower = d[at+1];
-    p.reclaim = optional(d[at+2]);
+  const active = plan.active;
+  for (let i = 0; i < active.length; i++) {
+    const p = active[i];
+    p.__actuationEvaluatedThisTick = p.currentExertionLevel = 0;
+    p.isGrabbing = false;
+    p.reefContact = undefined;
+  }
+  active.length = 0;
+  const n = plan.n, points = plan.points;
+  const balance = start + HEADER, stock = balance+n, power = stock+n, shell = power+n;
+  for (let i = 0; i < n; i++) {
+    const p = points[i];
+    p.localReserve = optional(d[balance+i]);
+    p.reclaim = optional(d[stock+i]);
+    p.localPower = d[power+i];
+    if (mode & ALL_SHELLS) p.shell = d[shell+i];
+    if (carry) p.ageTicks++;
+  }
+  let extra = shell + (mode & ALL_SHELLS ? n : 0);
+  const end = extra + (mode >>> 2);
+  while (extra < end) {
+    const tag = d[extra++], flags = tag & (INDEX-1), p = points[tag >>> 12];
     p.__actuationEvaluatedThisTick = flags & 255;
     p.isGrabbing = !!(flags & GRAB);
     p.reefContact = flags & ROCK ? gripped : undefined;
     p.currentExertionLevel = flags & COMMAND ? d[extra++] : 0;
+    if (flags & (EFFECTS-1)) active.push(p);
     if (flags & EFFECTS) {
       p.dyeLoad = d[extra++];
       p.fouling = optional(d[extra++]);
@@ -263,16 +283,14 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
       p.senescenceScale = d[extra++];
       impaired.push(p);
     }
-    if (mode & ALL_SHELLS) p.shell = d[extra++];
-    if (carry) p.ageTicks++;
-    else {
+    if (!carry) {
       p.ageTicks = d[extra++];
       p.renewedTicks = optional(d[extra++]);
       p.renewalStep = optional(d[extra++]);
     }
   }
   if (!(mode & ALL_SHELLS)) for (const p of plan.leaves) p.shell = d[extra++];
-  at = start + plan.roles;
+  let at = start + plan.roles;
   for (const p of plan.emitters) p.nodeType = N.EMITTER;
   for (const p of plan.touch) p[sampledTouch] = d[at++];
   for (const p of plan.swimmers) {
@@ -317,32 +335,34 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
 // writing and applying an intermediate reserve that would be overwritten.
 export function writeTissues(body, d, start, plan = body[installed] ?? tissuePlan(body), shell = false) {
   if (plan.flexors.length) writeDepth(body, d, start);
-  let at = start + HEADER, extra = at + CELL * plan.n;
-  const points = plan.points;
-  for (let i = 0; i < points.length; i++, at += CELL) {
+  const n = plan.n, points = plan.points;
+  const balance = start + HEADER, stock = balance+n, power = stock+n;
+  let extra = power+n;
+  for (let i = 0; i < n; i++) {
     const p = points[i];
     if (!Number.isFinite(p.localReserve + p.localPower)) return -1;
-    if (!shell) d[at] = p.localReserve;
+    if (!shell) d[balance+i] = p.localReserve;
     let changed = 0;
-    if (p.localPower !== d[at+1]) {
+    if (p.localPower !== d[power+i]) {
       changed |= POWER;
-      d[at+1] = p.localPower;
+      d[power+i] = p.localPower;
     }
-    if (p.reclaim !== undefined && p.reclaim !== d[at+2]) {
+    if (p.reclaim !== undefined && p.reclaim !== d[stock+i]) {
       changed |= RECLAIM;
-      d[at+2] = p.reclaim;
+      d[stock+i] = p.reclaim;
     }
-    if (p.renewedTicks !== undefined || p.renewalStep !== undefined) {
-      changed |= RENEW;
+    if (p.renewedTicks !== undefined || p.renewalStep !== undefined) changed |= RENEW;
+    if (!changed) continue;
+    d[extra++] = i * 8 + changed;
+    if (changed & RENEW) {
       d[extra++] = p.renewedTicks ?? NaN;
       d[extra++] = p.renewalStep ?? NaN;
     }
-    // Pack always clears output bits. The common case only writes stock.
-    if (changed) d[at+3] = changed;
   }
+  d[start+7] = 4 * (extra-power-n) + (d[start+7] & 3);
   // The host alone releases the paid dye during the physical step.
   for (const p of plan.emitters) p.nodeType = -1;
-  at = start + plan.outputs;
+  let at = start + plan.outputs;
   for (const p of plan.feet) {
     d[at] = p.footActuation.magnitude;
     at += 2;
@@ -371,22 +391,25 @@ export function writeTissues(body, d, start, plan = body[installed] ?? tissuePla
 
 export function commitTissues(body, d, start, plan = tissuePlan(body), shell = false) {
   if (plan.flexors.length) readDepth(body, d, start);
-  let at = start + HEADER, extra = at + CELL * plan.n;
-  const points = plan.points;
-  for (let i = 0; i < points.length; i++, at += CELL) {
-    const p = points[i];
-    if (!shell) p.localReserve = d[at];
-    const changed = d[at+3];
-    if (!(changed & CHANGED)) continue;
-    if (changed & POWER) setLocalPower(p, d[at+1]);
-    if (changed & RECLAIM) p.reclaim = d[at+2];
-    if (changed & RENEW) {
+  const n = plan.n, points = plan.points;
+  const balance = start + HEADER, stock = balance+n, power = stock+n;
+  plan.acceptedAge = d[start];
+  // No stride or per-cell flag test on the coordinator. A shell receipt
+  // carries all final balances, so it can skip this entire dense pass.
+  if (!shell) for (let i = 0; i < n; i++) points[i].localReserve = d[balance+i];
+  let extra = power+n;
+  const end = extra + (d[start+7] >>> 2);
+  while (extra < end) {
+    const tag = d[extra++], i = tag >>> 3, p = points[i];
+    if (tag & POWER) setLocalPower(p, d[power+i]);
+    if (tag & RECLAIM) p.reclaim = d[stock+i];
+    if (tag & RENEW) {
       if (!Number.isNaN(d[extra])) p.renewedTicks = d[extra];
       if (!Number.isNaN(d[extra+1])) p.renewalStep = d[extra+1];
       extra += 2;
     }
   }
-  at = start + plan.outputs;
+  let at = start + plan.outputs;
   for (const p of plan.feet) {
     p.footActuation.magnitude = d[at];
     at += 2;

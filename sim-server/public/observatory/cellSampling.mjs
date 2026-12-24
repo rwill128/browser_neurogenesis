@@ -1,3 +1,4 @@
+import { CellDispatch, readOpening, readLight } from './cellDispatch.mjs';
 import { SweepSamples, searchSweeps } from './sweepSampling.mjs';
 import { lightFrame } from './bodyOwners.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
@@ -93,6 +94,7 @@ export function sampleCells(field, job) {
     const current = lanes.get(field)?.[job.lane];
     if (current?.mesh?.generation !== job.generation || current.mesh.step !== job.step)
       throw Error('Out of order motion command');
+    readLight(field,job);
     current.motion = true;
     current.owners = job.owners;
     if (current.owners) current.owners.data = current.mesh.data;
@@ -106,6 +108,7 @@ export function sampleCells(field, job) {
     Atomics.sub(current.remaining,0,1);
     return;
   }
+  job=readOpening(field,job);
   if (job.lane !== undefined) {
     let pending = lanes.get(field);
     if (!pending) lanes.set(field, pending = []);
@@ -125,6 +128,17 @@ const movement = p => p.isFixed ? 0 : p.movementType;
 class CellSamples {
   starts = [];
   values = null;
+  // In the synchronous rules-204 turn, the command phase has already
+  // checked this exact pose. Foreign fields still invalidate the proof.
+  // Plain at() remains a complete check for all other callers.
+  turn(slot, points, plan) {
+    if (plan?.verified && plan===this.owners[slot] && plan.points===points && plan.n===points.length &&
+        plan.verified===this.mesh.step) {
+      this.stats.reusedPoses++;
+      return this.select(slot,this.starts[slot]);
+    }
+    return this.at(slot,points);
+  }
   at(slot, points) {
     this.checked = this.committedGeometry = null;
     const start = this.starts[slot];
@@ -136,6 +150,10 @@ class CellSamples {
       const { x, y } = points[i].pos;
       if (x !== rows[j] || y !== rows[j + 1]) return;
     }
+    return this.select(slot,start);
+  }
+  select(slot,start) {
+    this.checked = this.committedGeometry = null;
     this.start = start;
     this.slot = slot;
     this.offset = slot * BODY;
@@ -247,8 +265,12 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
   const target = Object.create(batch);
   batch.beforeContact = body => {
     const plan = mesh.plans.get(body);
-    if (plan?.due && batch.prepared[plan.slot] === plan)
-      settleTurn(batch,plan.slot,plan,batch.fluid,batch.settings.dt,target.at(plan.slot,body.massPoints));
+    if (!plan || batch.prepared[plan.slot] !== plan) return;
+    if (plan.due)
+      settleTurn(batch,plan.slot,plan,batch.fluid,batch.settings.dt,target.turn(plan.slot,body.massPoints,plan));
+    // The field can select this cell even when the bill was settled by
+    // a previous field or by reproduction. Recheck forces on its turn.
+    plan.verified=0;
   };
   batch.beforeBirth = () => {
     if (batch.flushed) return;
@@ -256,12 +278,13 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     for (let i=batch.prepared.length-1; i>=0; --i) {
       const plan = batch.prepared[i];
       if (plan?.due)
-        settleTurn(batch,i,plan,batch.fluid,batch.settings.dt,target.at(i,plan.points));
+        settleTurn(batch,i,plan,batch.fluid,batch.settings.dt,target.turn(i,plan.points,plan));
     }
   };
   const jobs = [];
   const lanes = new BodyLanes(workers.length);
   const mealBindings = [];
+  const dispatch = pool.retainBuffers && new CellDispatch();
   batch.prepareMotion = (population, field, dt, draws, tick, sight) => {
     if (!batch.mesh || !mesh.pending) return;
     const prepared = batch.prepared ??= [];
@@ -277,8 +300,11 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
       ownerLate:0, ownerRejected:0, ownerSeeds:0, ownerCarried:0,
     });
     const cfg = mesh.settings;
-    const canSearch = light && sight?.foodGrid?.stride && !sight.oversize &&
-      readsGeometryOnly(population[0]?.spatialGrid) &&
+    const grid=population[0]?.spatialGrid;
+    const ordinary=readsGeometryOnly(grid);
+    batch.verifyOnce = !!(dispatch && light && ordinary && !grid.omitFieldForce &&
+      !cfg.PHOTOSYNTH_NEUTRALIZE_NON_PHOTOSYNTH_NEIGHBORS);
+    const canSearch = light && sight?.foodGrid?.stride && !sight.oversize && ordinary &&
       sight.size===cfg.GRID_CELL_SIZE && sight.cols===cfg.GRID_COLS &&
       sight.cols===Math.ceil(cfg.WORLD_WIDTH/sight.size) && Atomics.load(sight.indexed,0);
     batch.foodParticles = canSearch ? sight.particles : null;
@@ -318,6 +344,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
           // until every dispatched motion lane has finished its searches.
           Atomics.add(remaining,0,1);
         }
+        if (dispatch) dispatch.motion(command,stats);
         workers[i].postMessage(command);
       } catch {
         pool.close();
@@ -326,6 +353,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     return prepared;
   };
   const stats = batch.stats = { batches: 0, missed: 0, predicted: 0 };
+  if (dispatch) Object.assign(stats,{openingBindings:0,boundOpenings:0,skyBindings:0,boundSkies:0,reusedPoses:0,verifiedSolves:0});
   let launched = 0;
   function compatible() {
     return pool.stats.workers && field.solver && field.periodic && field.land === land &&
@@ -382,6 +410,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     const count = Math.min(workers.length, rows);
     const order = batch.mesh && mesh.own ? lanes.partition(population,count) : null;
     jobs.length = count;
+    if (dispatch && batch.mesh) dispatch.begin(settings,field.solver.front);
     Atomics.store(remaining, 0, count);
     try {
       for (let i = 0; i < count; i++) {
@@ -391,7 +420,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
         if (settings) Object.assign(job, { meta, settings, Vx: field.Vx, Vy: field.Vy });
         if (batch.mesh) job.mesh = batch.mesh;
         jobs[i] = job;
-        workers[i].postMessage(job);
+        workers[i].postMessage(dispatch && batch.mesh ? dispatch.opening(job,stats) : job);
       }
     } catch {
       pool.close();
@@ -445,9 +474,13 @@ class BodyLanes {
         start[lane+1]++;
       } else assigned[i] = -1;
     }
-    for (let i=0; i<population.length; i++) if (assigned[i] < 0) {
-      let lane=0;
-      for (let k=1;k<count;k++) if (load[k] < load[lane]) lane=k;
+    // Commands go to the highest lane first, while lane zero also
+    // prepares collisions. Give the earliest lane a modestly larger
+    // share. Use normalized cell counts and never migrate a survivor.
+    for (let i=population.length-1; i>=0; i--) if (assigned[i] < 0) {
+      let lane=count-1;
+      for (let k=lane-1;k>=0;k--)
+        if (load[k]*(count+1+lane) < load[lane]*(count+1+k)) lane=k;
       home.set(population[i],lane);
       assigned[i]=lane;
       load[lane] += population[i].massPoints.length;

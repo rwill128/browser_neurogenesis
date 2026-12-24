@@ -1647,7 +1647,8 @@ export function stepWorld(state, dt, options = {}) {
           if (cut) rememberCut(body, edge, cut.removed, cut.lostSprings, runtimeConfig);
         }
       }
-      const cells = samples?.at(originalSlots ? originalSlots.get(body) : slot, body.massPoints);
+      const cells = start && samples.turn ? samples.turn(slot,body.massPoints,start)
+        : samples?.at(originalSlots ? originalSlots.get(body) : slot, body.massPoints);
       if (start?.due) samples.settle(slot,start,state.fluidField,dt,cells);
       if (start) body._finishMotion(dt, state.fluidField, scatter, cells, start.dye, !!start.flexors);
       else body.updateSelf(dt, state.fluidField, scatter, cells, sharedSight);

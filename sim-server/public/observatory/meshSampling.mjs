@@ -156,7 +156,9 @@ export class MeshBatch {
     const d = this.data, start = plan.start;
     plan.slot = slot;
     plan.geometryAccepted = plan.integrated = plan.proposed = plan.accepted = plan.due = false;
+    plan.verified=0;
     let clean = d[start+11] === this.step - 1;
+    let free=true;
     const pricing = openRates(d, plan, body, field, this.settings);
     let r = plan.rates + RATE_HEADER;
     plan.carried = 0;
@@ -167,8 +169,13 @@ export class MeshBatch {
         this.plans.delete(body);
         return;
       }
-      if (clean && (p.pos.x !== d[j+2] || p.pos.y !== d[j+3] || p.prevPos.x !== d[j+4] ||
-          p.prevPos.y !== d[j+5] || p.linkCount * 256 + p.rigidLinkCount !== d[j+6])) clean = false;
+      const linksMatch = p.linkCount * 256 + p.rigidLinkCount === d[j+6];
+      if (clean && (!linksMatch || p.pos.x !== d[j+2] || p.pos.y !== d[j+3] ||
+          p.prevPos.x !== d[j+4] || p.prevPos.y !== d[j+5])) clean = false;
+      // A corrected pose gets copied in full by packWater. Only changes
+      // that can occur after that copy need another check at publication.
+      if (free && (!linksMatch || p.planted !== undefined || (p.canBeGrabber && !p.reefGripOnly) ||
+          (p.fouling>0 && motor(p)))) free=false;
       // Neighbor forces can survive the end of the previous turn. Even
       // when the pose stayed resident, the worker needs the new load.
       d[j+20] = p.force.x;
@@ -178,6 +185,7 @@ export class MeshBatch {
         r += RATE_STRIDE;
       }
     }
+    plan.free=free;
     d[start+10] = +clean;
     d[start+2] = -1;
     this.offsets[slot] = start;
@@ -282,9 +290,14 @@ export class MeshBatch {
     stats.meshLate ??= 0;
     stats.meshFlexed ??= 0;
     if (!this.count) return;
-    const parametersForStep = {};
-    for (const key of parameters) parametersForStep[key] = this.settings[key];
-    if (this.own) for (const key of budgetKeys) parametersForStep[key] = this.settings[key];
+    let parametersForStep = this.parameters;
+    if (!parametersForStep || this.budgeted !== this.own ||
+        this.keys.some(key=>!Object.is(parametersForStep[key],this.settings[key]))) {
+      this.budgeted=this.own;
+      this.keys=this.own ? [...new Set([...parameters,...budgetKeys])] : parameters;
+      parametersForStep=this.parameters={};
+      for (const key of this.keys) parametersForStep[key]=this.settings[key];
+    }
     return { offsets:this.offsets, data:this.data, parametersForStep,
       generation:this.generation, step:this.step, status:this.status };
   }
@@ -335,7 +348,7 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
   if (start < 0) return false;
   const plan = batch.owners[slot];
   if (!matchesPlan(body,plan) || (plan.proposed && !plan.accepted)) return false;
-  if (Atomics.load(mesh.status,slot) === PENDING) {
+  if (!plan.accepted && Atomics.load(mesh.status,slot) === PENDING) {
     batch.stats.meshLate++;
     return false;
   }
@@ -349,18 +362,25 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
   const firstEdge = start + HEADER + POINT*n;
   let j = start + HEADER;
   if (plan.accepted) {
-    // This draft paid for the same commands that were just committed.
-    // Shape, role, mass and damage were checked before dispatch. The
-    // ordered turn has already verified position in CellSamples.at.
-    // An earlier field can still add a force. Pins and changed implicit
-    // velocities also invalidate the entire solve before any live write.
-    for (let i=0,k=batch.start; i<n; i++,j+=POINT,k+=stride) {
-      const p=points[i];
-      if (p.force.x !== d[j+20] || p.force.y !== d[j+21] ||
-          p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] ||
-          p.linkCount*256 + p.rigidLinkCount !== d[j+6] ||
-          p.isFixed || p.planted !== undefined || p.detached ||
-          (p.fouling > 0 && motor(p))) return false;
+    // A staged owner has the same mass, links and velocity
+    // as at opening. A foreign field, pin, replay or live edit takes the
+    // ordinary verification path. Only the host can mark a pose verified.
+    if (plan.verified===mesh.step && plan.free && body.spatialGrid?.pendingBodies===batch) {
+      batch.stats.verifiedSolves++;
+    } else {
+      // This draft paid for the same commands that were just committed.
+      // Shape, role, mass and damage were checked before dispatch. The
+      // ordered turn has already verified position in CellSamples.at.
+      // An earlier field can still add a force. Pins and changed implicit
+      // velocities also invalidate the entire solve before any live write.
+      for (let i=0,k=batch.start; i<n; i++,j+=POINT,k+=stride) {
+        const p=points[i];
+        if (p.force.x !== d[j+20] || p.force.y !== d[j+21] ||
+            p.prevPos.x !== v[k+6] || p.prevPos.y !== v[k+7] ||
+            p.linkCount*256 + p.rigidLinkCount !== d[j+6] ||
+            p.isFixed || p.planted !== undefined || p.detached ||
+            (p.fouling > 0 && motor(p))) return false;
+      }
     }
     j = firstEdge + EDGE*plan.m;
   } else {
@@ -796,6 +816,9 @@ export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,
         data[plan.start+7] = b.motorImpulseMagnitudeCap ?? 1;
         status[i] = FUNDING;
         plan.proposed = plan.due = true;
+        if (batch.verifyOnce && b._prepareCommands===SoftBody.prototype._prepareCommands &&
+            b._finishMotion===SoftBody.prototype._finishMotion && !b.onParticleBite)
+          plan.verified=job.mesh.step;
         plan.opening = b.creatureEnergy;
         queued++;
         continue;

@@ -41,3 +41,5 @@ export function localFangTarget(body, point, config, drive, sight = 0) {
   if (sight || fold) note(body, point, sight, fold, sight === 0 ? attempt : fangTarget(r, drive), target);
   return target;
 }
+
+export { note as noteLocalResponse };

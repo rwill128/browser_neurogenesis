@@ -11,9 +11,16 @@ import { tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 
 const POINT=5, BODY=7+markers.length, OUT=11;
 const SPACING=1, SIMILAR=2, PREY=4;
+const FANG=1, SPARE=2, UNPOWERED=4, INACTIVE=8, DETACHED=16;
+const EMPTY=-1, MASKED_EMPTY=-2;
 const shared = n => new Float64Array(new SharedArrayBuffer(8*n));
 const optional = n => Number.isNaN(n) ? undefined : n;
-const roles = p => p.detached ? -1 : p.nodeType!==N.PREDATOR || p.thorn ? 0 : p.spareKin===true ? 2 : 1;
+function roles(p) {
+  if (p.detached) return DETACHED;
+  const power=localPower(p)>0 ? 0 : UNPOWERED;
+  if (p.nodeType!==N.PREDATOR || p.thorn) return power;
+  return power | FANG | (p.spareKin===true ? SPARE : 0) | (tissueActivity(p)>0 ? 0 : INACTIVE);
+}
 
 // One reusable view per lane. These are the same two target selectors used
 // by serial turns, including short end bins, tie order and kin exclusion.
@@ -38,6 +45,7 @@ export function searchCourses(field,job) {
     for (let m=0; m<markers.length; m++) b.surfaceGenes[markers[m]]=info[k+7+m];
     const first=info[k], end=info[k+BODY];
     b.massPoints.length=end-first;
+    b.roles=0;
     for (let n=first, at=first*POINT; n<end; n++,at+=POINT) {
       const p=points[n] ??= {index:n,pos:{}};
       b.massPoints[n-first]=p;
@@ -46,34 +54,52 @@ export function searchCourses(field,job) {
       p.pos.y=p.y0=cells[at+1];
       p.radius=p.radius0=cells[at+2];
       const bin=cells[at+3], role=cells[at+4];
-      p.detached=role<0;
+      b.roles |= role;
+      p.role=role;
+      p.detached=!!(role & DETACHED);
       p.preyVX=p.detached ? undefined : 0;
-      p.nodeType=role>0 ? N.PREDATOR : -1;
-      p.spareKin=role===2;
+      p.nodeType=(role & (FANG | INACTIVE))===FANG ? N.PREDATOR : -1;
+      p.spareKin=!!(role & SPARE);
+      p.localPower=role & UNPOWERED ? 0 : 1;
       (grid[bin] ??= [])[sizes[bin]++]=p;
     }
   }
   for (let i=part; i<count; i+=parts) {
     const k=i*BODY, mode=info[k+4], b=bodies[i], at=i*OUT;
+    // Search with the opening mask, in the selector's usual tie order.
+    // On a miss, check whether any currently disabled receptor could have
+    // seen something. A full-outline miss survives any change in power.
     if (mode & SPACING) {
-      const s=spacingTarget(b,!!(mode & SIMILAR),config);
-      out[at]=s ? s.point.index : -1;
+      const similar=!!(mode & SIMILAR);
+      const s=spacingTarget(b,similar,config);
+      out[at]=s ? s.point.index : EMPTY;
       if (s) {
         out[at+1]=s.target.index;
         out[at+2]=s.best;
         out[at+3]=s.dx;
         out[at+4]=s.dy;
         out[at+5]=s.distance;
+      } else if (b.roles & UNPOWERED) {
+        // Inactive fangs remain excluded by nodeType for the prey search.
+        for (const q of b.massPoints) q.localPower=1;
+        if (spacingTarget(b,similar,config)) out[at]=MASKED_EMPTY;
       }
     }
     if (mode & PREY) {
-      const p=preyTarget(b,optional(info[k+5]),info[k+6],config);
-      out[at+6]=p ? p.fang.index : -1;
+      const previous=optional(info[k+5]), bias=info[k+6];
+      const p=preyTarget(b,previous,bias,config);
+      out[at+6]=p ? p.fang.index : EMPTY;
       if (p) {
         out[at+7]=p.target.index;
         out[at+8]=p.dx;
         out[at+9]=p.dy;
         out[at+10]=p.nearest;
+      } else if (b.roles & INACTIVE) {
+        for (const f of b.massPoints) if (f.role & INACTIVE) {
+          f.nodeType=N.PREDATOR;
+          f.localPower=1;
+        }
+        if (preyTarget(b,previous,bias,config)) out[at+6]=MASKED_EMPTY;
       }
     }
   }
@@ -169,11 +195,18 @@ export class CourseBatch {
 
   spacing(i,body,similar) {
     if (!this.ready(i,body)) return;
-    const {info,out}=this.arena, mode=info[i*BODY+4], at=i*OUT;
+    const {info,out,cells}=this.arena, mode=info[i*BODY+4], at=i*OUT;
     if (!(mode & SPACING) || similar!==!!(mode & SIMILAR)) return;
-    // Exposure and venom may disable a receptor after indexing. Re-run the
-    // serial selector with the narrower outline if even one site is lost.
-    for (const p of body.massPoints) if (p.detached || !(localPower(p)>0)) return;
+    // The power pass and water chemistry run after launch. A changed mask
+    // can reveal a different winner even if the previous winner still works.
+    if (out[at]!==EMPTY) {
+      let j=info[i*BODY]*POINT+4;
+      for (const p of body.massPoints) {
+        const powered=(cells[j] & UNPOWERED)===0;
+        if (p.detached || powered!==(localPower(p)>0)) return;
+        j+=POINT;
+      }
+    }
     this.stats.spacingSearches++;
     if (out[at]<0) return null;
     return {point:this.points[out[at]].pointRef,target:this.points[out[at+1]],
@@ -182,10 +215,18 @@ export class CourseBatch {
 
   prey(i,body,previous,bias) {
     if (!this.ready(i,body)) return;
-    const {info,out}=this.arena,k=i*BODY,at=i*OUT+6;
+    const {info,out,cells}=this.arena,k=i*BODY,at=i*OUT+6;
     if (!(info[k+4] & PREY) || optional(info[k+5])!==previous || info[k+6]!==bias) return;
-    for (const p of body.massPoints)
-      if (p.nodeType===N.PREDATOR && !p.thorn && (p.detached || !(tissueActivity(p)>0))) return;
+    if (out[at]!==EMPTY) {
+      let j=info[k]*POINT+4;
+      for (const p of body.massPoints) {
+        if (p.nodeType===N.PREDATOR && !p.thorn) {
+          const active=(cells[j] & INACTIVE)===0;
+          if (p.detached || active!==(tissueActivity(p)>0)) return;
+        }
+        j+=POINT;
+      }
+    }
     this.stats.preySearches++;
     if (out[at]<0) return null;
     return {fang:this.points[out[at]].pointRef,target:this.points[out[at+1]],

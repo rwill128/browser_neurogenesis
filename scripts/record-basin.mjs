@@ -33,7 +33,7 @@ if (process.argv.slice(2).some(value => value.includes('#watch=')))
 const { values, tokens } = parseArgs({
   tokens: true,
   options: {
-    habitat: { type: 'string' },
+    habitat: { type: 'string' }, parallel: { type: 'boolean' },
     'prey-pair': { type:'string' }, 'prey-mode': { type:'string' },
     'sight-pair': { type: 'string' }, 'mute-body-input': { type: 'boolean' }, bearing: {type:'string'},
     'kin-pair': { type: 'string' }, 'kin-cell': { type: 'string' }, 'flip-kin': { type: 'boolean' },
@@ -48,6 +48,7 @@ const { values, tokens } = parseArgs({
 });
 if (values.help) {
   console.log(`Usage: node scripts/record-basin.mjs [options]
+  --parallel         Use the browser worker count for a private WebGPU recording.
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
   --body-scale 1    Creature size, 1 or 0.5 (new worlds only)
   --eyes            Allow eye cells in a new world. Earlier rules always allow eyes.
@@ -152,6 +153,8 @@ const bodyScale = Number(values['body-scale']);
 if (bodyScale !== 1 && bodyScale !== .5) throw new Error('Choose --body-scale 1 or 0.5.');
 const fps = integer('fps');
 const ticksPerFrame = values['ticks-per-frame'] ? integer('ticks-per-frame') : values.watch ? 1 : 60 / fps;
+if (values.parallel && (values.cpu || values.watch))
+  throw new Error('--parallel requires a private WebGPU world.');
 if (values.watch && ticksPerFrame !== 1) throw new Error('Linked recording captures one frame per tick.');
 if (!Number.isInteger(ticksPerFrame)) throw new Error('For this frame rate, supply an integer --ticks-per-frame');
 const frames = Math.round(Number(values.seconds) * fps);
@@ -161,7 +164,7 @@ const options = {
   rules, spawnEyes: values.eyes, brace: values.brace,
   camera: values.camera, controller: values.controller, seed: integer('seed', 0),
   habitat: values.habitat ?? defaultHabitatForRules(rules),
-  gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), bodyScale, span: Number(values.span),
+  parallel:!!values.parallel, gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), bodyScale, span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
 if (!values.resume && !values.watch && options.controller === undefined) {
@@ -289,7 +292,7 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (values.watch && url.pathname === '/live' && route.request().method() === 'POST') return route.continue();
-    const headers=options.bearing || options.preyPair ? {
+    const headers=options.parallel || options.bearing || options.preyPair ? {
       'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp'
     } : {};
     if (url.pathname === '/') return route.fulfill({ headers,contentType: 'text/html', body: '<input type="file" hidden><canvas></canvas>' });
@@ -333,11 +336,13 @@ try {
         )
       : await createBasin({ seed, habitat, scale, bodyScale: opts.bodyScale, spawnEyes: opts.spawnEyes, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
-    if (opts.bearing || opts.preyPair) {
+    let lanes;
+    if (opts.parallel || opts.bearing || opts.preyPair) {
       const {enableParallelFlow}=await import('/observatory/parallelFlow.mjs');
-      const {enableParallelDrift}=await import('/observatory/parallelDrift.mjs');
-      if (!await enableParallelFlow(world)||!await enableParallelDrift(world,2))
-        throw Error('Steering replay needs WebGPU and three workers');
+      const {bodyWorkerCount,enableParallelDrift}=await import('/observatory/parallelDrift.mjs');
+      lanes=opts.parallel ? bodyWorkerCount(world) : 2;
+      if (!await enableParallelFlow(world)||!await enableParallelDrift(world,lanes))
+        throw Error('Could not start the WebGPU water and body workers');
     }
     if (opts.preyPair && !opts.preyPair.every(id=>world.living.has(id)))
       throw Error('Both animals must be alive at the start of the prey replay.');
@@ -475,6 +480,8 @@ try {
         // Every physics tick consumes the completed previous water field.
         // Fast or slow encoding never changes the number of solver passes.
         if (backend === 'WebGPU') await world.fluid.settled();
+        if (opts.parallel && (world.state.drift.stats.workers !== lanes || world.fluid.solver?.closed))
+          throw Error('Worker loss at tick '+world.tick);
         trial?.observe();
         if (i && world.tick < target) pair?.observe();
       }
@@ -534,6 +541,8 @@ try {
       const sample = prey || remote || overlay || pair || drawBites || encounter || i % opts.fps === 0 || i === opts.frames - 1 ? {
         encounter, prey:prey && {...prey,paid:prey.paid.splice(0)},
         growth, command, joint, shell, brace, tip, touch, biteFlow, thornHits, interceptions, selfHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
+        commands: opts.parallel ? world.state.drift.cells.stats.commandBodies : undefined,
+        commandMisses: opts.parallel ? world.state.drift.cells.stats.commandMisses : undefined,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,
         dispersal: world.dispersal?.stats, branches: world.divergence?.branches,
@@ -542,7 +551,7 @@ try {
       } : null;
       return { image, sample };
     };
-    return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height, bracePlan: trial?.plan,
+    return { hardware, backend, bodyWorkers:lanes, dt: DT, worldWidth: world.width, worldHeight: world.height, bracePlan: trial?.plan,
       grid: world.fluid.size, founders: world.founders, initialPopulation: world.population.length,
       controller: world.controller ?? 'neural', rules: world.rules, seed: world.seed, habitat: world.habitat, scale: world.scale, bodyScale: world.bodyScale, spawnEyes: world.spawnEyes, gpu: backend === 'WebGPU', originTick };
   }, { ...options, token });

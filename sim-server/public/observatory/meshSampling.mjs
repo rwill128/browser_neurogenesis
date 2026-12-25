@@ -2,6 +2,7 @@
 // worker also pays for the body's tissues and actuators before integrating.
 // Shared coordinates are the recovery image if a plan changes or runs late.
 import { createOwner, prepareOwner, installOwners, fundOwner, settleOwner, budgetKeys } from './bodyOwners.mjs';
+import { packSteering, steeringKeys } from './ownerSteering.mjs';
 import { FIRST, NODE_END, LINK_END, MEAL_WORDS, searchMeals } from './workerMeals.mjs';
 import config from '../full-sim/js/config.js';
 import { Vec2 } from '../full-sim/js/utils.js';
@@ -172,7 +173,7 @@ export class MeshBatch {
         d[a+5] = edges[i].restLength;
     }
     plan.slot = slot;
-    plan.geometryAccepted = plan.integrated = plan.proposed = plan.accepted = plan.due = false;
+    plan.remote = plan.geometryAccepted = plan.integrated = plan.proposed = plan.accepted = plan.due = false;
     plan.verified=0;
     let clean = d[start+11] === this.step - 1;
     let free=true;
@@ -316,7 +317,7 @@ export class MeshBatch {
     if (!parametersForStep || this.budgeted !== this.own ||
         this.keys.some(key=>!Object.is(parametersForStep[key],this.settings[key]))) {
       this.budgeted=this.own;
-      this.keys=this.own ? [...new Set([...parameters,...budgetKeys])] : parameters;
+      this.keys=this.own ? [...new Set([...parameters,...budgetKeys,...steeringKeys])] : parameters;
       parametersForStep=this.parameters={};
       for (const key of this.keys) parametersForStep[key]=this.settings[key];
     }
@@ -638,6 +639,7 @@ export function sampleMeshes(field, job, stride, bodyStride) {
   // The ordinary propulsion solver reads the published water and computes
   // motor flow and recoil. Only link wakes need variable-length storage.
   const samples = {
+    food:job.food,
     settings, matches() { return this; }, publish() {},
     stats:{},
     maintenance(body) {
@@ -883,10 +885,16 @@ export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,
     const cells=batch.at(i,b.massPoints);
     if (!cells) { status[i] = LOCAL; continue; }
     if (repair && !stageRepairs(b,plan,data,dt)) { status[i] = LOCAL; continue; }
-    const rng=draws.update(b.id,tick);
     prepared[i]=plan;
-    if (owners && plan.owner && b._prepareMotion === SoftBody.prototype._prepareMotion) {
-      withRandomSource(rng,()=>b._prepareCommands(dt,field,cells,true));
+    const owner=plan.owner;
+    if (owners && owner && b._prepareMotion === SoftBody.prototype._prepareMotion) {
+      // A controller that cannot draw randomness can stay with its mesh.
+      // On a rejected or late proposal the live clocks are still untouched.
+      plan.remote = !!(owner.steering && batch.verifyOnce && !b.onParticleBite &&
+        b._finishMotion===SoftBody.prototype._finishMotion &&
+        packSteering(b,owner.steering,cells,data,
+          owner.lane===job.lane && owner.commandTick===tick-1,owners.light));
+      if (!plan.remote) withRandomSource(draws.update(b.id,tick),()=>b._prepareCommands(dt,field,cells,true));
       if (!b.isUnstable && prepareOwner(plan,field,data,owners,job.lane,tick)) {
         data[plan.start+7] = b.motorImpulseMagnitudeCap ?? 1;
         status[i] = FUNDING;
@@ -898,8 +906,12 @@ export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,
         queued++;
         continue;
       }
+      if (plan.remote) {
+        plan.remote=false;
+        b._prepareCommands(dt,field,cells,true);
+      }
       plan.dye=b._updateEnergyBudget(dt,field,b.nutrientField,b.lightField,cells);
-    } else plan.dye=withRandomSource(rng,()=>b._prepareMotion(dt,field,cells,true));
+    } else plan.dye=withRandomSource(draws.update(b.id,tick),()=>b._prepareMotion(dt,field,cells,true));
     if (b.isUnstable) { status[i] = LOCAL; continue; }
     // A flexor spends its pivot's reserve at every substep. Settle shell
     // maintenance first, exactly as in the serial path, even on fallback.
@@ -918,9 +930,13 @@ export function settleTurn(batch,i,plan,field,dt,cells) {
   plan.due = false;
   const result=Atomics.load(status,i);
   if (result === FUNDED && cells && body.creatureEnergy === plan.opening && matchesPlan(body,plan)) {
-    settleOwner(plan,data,dt);
+    settleOwner(plan,data,dt,stats);
     plan.accepted=true;
     stats.ownerBills++;
+    if (plan.remote) {
+      stats.commandBodies++;
+      stats.commandPoints += plan.n;
+    }
     if (plan.bud) stats.growingBills = (stats.growingBills ?? 0) + 1;
     if (data[plan.start+DAMAGE]) stats.repairBills = (stats.repairBills ?? 0) + 1;
     if (plan.owner.carried) stats.ownerCarried++;
@@ -933,6 +949,10 @@ export function settleTurn(batch,i,plan,field,dt,cells) {
       stats.ownerLate++;
     }
     else stats.ownerRejected++;
+    if (plan.remote) {
+      stats.commandMisses++;
+      body._prepareCommands(dt,field,cells,true);
+    }
     plan.dye=body._updateEnergyBudget(dt,field,body.nutrientField,body.lightField,cells);
   }
   if (plan.flexors && !plan.accepted && !body.isUnstable)

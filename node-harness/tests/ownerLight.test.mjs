@@ -72,3 +72,20 @@ test('body workers harvest the live shared light under reefs, climate and compet
   }
   assert.ok(shaded && clear && dim);
 });
+
+test('ambient light for a motor follows its own climate clock, and a missing clock rejects the proposal', () => {
+  const origin = {rules:221,width:603,height:441,fieldSize:97,seed:1321,tick:2123};
+  const reference=climateFor(origin);
+  const worker={climate:climateFor({...origin})}, missing={};
+  for (const tick of [2124,30918,30919,22061]) {
+    reference.advance(tick);
+    applyLight(worker,{tick});
+    assert.equal(worker.climate.tick,tick);
+    assert.equal(worker.climate.lightAt(1,5),reference.lightAt(1,5));
+    assert.equal(worker.canopy.invalid,false);
+    applyLight(missing,{tick});
+    assert.equal(missing.canopy.invalid,false);
+    missing.climate.lightAt(1,5);
+    assert.equal(missing.canopy.invalid,true);
+  }
+});

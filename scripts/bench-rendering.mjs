@@ -56,6 +56,11 @@ worker = replace(worker, 'await world.fluid.settled();', `
               openingSprings:world.population.reduce((s,b)=>s+b.springs.length,0),
               openingPredicted:world.state.drift.cells.stats.predicted,
               openingMeshPoints:world.state.drift.cells.stats.meshPoints ?? 0,
+              openingCommands:world.state.drift.cells.stats.commandBodies ?? 0,
+              openingCommandPoints:world.state.drift.cells.stats.commandPoints ?? 0,
+              openingMisses:world.state.drift.cells.stats.commandMisses ?? 0,
+              openingFoodSearches:world.state.drift.cells.stats.foodSearches ?? 0,
+              openingSeedSearches:world.state.drift.cells.stats.seedSearches ?? 0,
               opening:world.population.length, packets:0, packMs:0, stepMs:0, settleMs:0, start:performance.now(),
               births:world.births, deaths:world.deaths, physics:world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0 };
           if (world.tick === ${end}) {
@@ -183,7 +188,7 @@ try {
     await metrics.send('DOM.setFileInputFiles', { nodeId, files:[resolve(file)] });
     await paused(start);
     const engine=await page.locator('#engine').textContent();
-    assert.match(engine,/WebGPU.*\+[235] workers/);
+    assert.match(engine,/WebGPU.*\+[2357] workers/);
     await page.locator('#speed').getByRole('button',{name:speed+'×',exact:true}).click();
     const hidden=mode==='hidden';
     if(hidden) await blank.bringToFront();

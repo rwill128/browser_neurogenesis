@@ -13,6 +13,9 @@ const GRAB = 256, ROCK = 512, COMMAND = 1024, EFFECTS = 2048, INDEX = 4096;
 const POWER = 1, RECLAIM = 2, RENEW = 4;
 const RESIDENT = 1, ALL_SHELLS = 2;
 const installed = Symbol();
+// A resident controller may activate sites that had no input record.
+// Share the worker's existing reset list with the command reader.
+export const pendingMotorResets = body => body[installed]?.active;
 const gripped = Object.freeze({ gripped: true });
 const optional = x => Number.isNaN(x) ? undefined : x;
 const socket = p => p?.nodeType === N.PREDATOR && !p.thorn && p.touchTurn;
@@ -257,6 +260,7 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
     p.__actuationEvaluatedThisTick = p.currentExertionLevel = 0;
     p.isGrabbing = false;
     p.reefContact = undefined;
+    p.feedingContact = false;
   }
   active.length = 0;
   const n = plan.n, points = plan.points;

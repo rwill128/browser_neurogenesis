@@ -287,6 +287,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
   const jobs = [];
   const lanes = new BodyLanes(workers.length);
   const mealBindings = [];
+  let seedBuffer;
   const dispatch = pool.retainBuffers && new CellDispatch();
   batch.prepareMotion = (population, field, dt, draws, tick, sight) => {
     if (!batch.mesh || !mesh.pending) return;
@@ -301,6 +302,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     if (light && stats.ownerBills === undefined) Object.assign(stats, {
       ownerBills:0, ownerPoints:0, ownerSolved:0, ownerSolvedPoints:0, ownerMotors:0,
       ownerLate:0, ownerRejected:0, ownerSeeds:0, ownerCarried:0,
+      commandBodies:0,commandPoints:0,commandMisses:0,foodSearches:0,seedSearches:0,
     });
     const cfg = mesh.settings;
     const grid=population[0]?.spatialGrid;
@@ -311,6 +313,10 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
       sight.size===cfg.GRID_CELL_SIZE && sight.cols===cfg.GRID_COLS &&
       sight.cols===Math.ceil(cfg.WORLD_WIDTH/sight.size) && Atomics.load(sight.indexed,0);
     batch.foodParticles = canSearch ? sight.particles : null;
+    batch.foodSignals = canSearch ? sight.foodSignals : null;
+    // A new batch cannot start while a motion lane still holds its lease.
+    batch.seedSignals = batch.foodSignals && grid?.seedCourse?.snapshot?.(seedBuffer);
+    if (batch.seedSignals) seedBuffer=batch.seedSignals;
     batch.fluid = light ? field : null;
     batch.flushed = false;
     batch.courses = ordinary && courses.active ? courses : null;
@@ -336,12 +342,12 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
         }
         const command = {cells:true, motion:true, lane:i, generation, step, owners, sweep};
         if (canSearch) {
-          const {xy, n, remaining, size, foodGrid:{heads,next,ranks}}=sight;
+          const {xy, n, remaining, size, foodSignals:signals, foodGrid:{heads,next,ranks}}=sight;
           const prev=mealBindings[i];
           const width=cfg.WORLD_WIDTH, height=cfg.WORLD_HEIGHT;
-          if (!pool.retainBuffers || prev?.heads!==heads || prev.xy!==xy ||
+          if (!pool.retainBuffers || prev?.heads!==heads || prev.xy!==xy || prev.signals!==signals || prev.seeds!==seedBuffer ||
               prev.width!==width || prev.height!==height || prev.size!==size || prev.remaining!==remaining) {
-            command.food=mealBindings[i]={xy,heads,next,ranks,width,height,size,remaining};
+            command.food=mealBindings[i]={xy,heads,next,ranks,width,height,size,remaining,signals,seeds:seedBuffer};
           }
           command.foodOffset=n;
           // The next sight pass cannot recycle this grid or opening xy

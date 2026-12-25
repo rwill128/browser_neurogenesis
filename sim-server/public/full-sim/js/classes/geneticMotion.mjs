@@ -138,7 +138,7 @@ function ready(p, channel) {
   const n = p.actuationCooldownByChannel?.[channel];
   return !Number.isFinite(n) || n <= 0;
 }
-function canDrive(p) {
+export function canDrive(p) {
   const type = p.nodeType;
   return type === N.SWIMMER || type === N.JET || type === N.FOOT || type === N.EMITTER || type === N.ATTRACTOR || type === N.REPULSOR ||
     (type === N.PREDATOR && !p.thorn && config.EVOLUTION_RULES >= FANG_CONTROL_RULES);

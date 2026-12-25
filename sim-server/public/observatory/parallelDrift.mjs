@@ -4,6 +4,7 @@ import { SHARED_SIGHT_RULES } from '../full-sim/js/engine/visionTick.mjs';
 import { CURRENT_DRIFT_RULES } from '../full-sim/js/engine/currentAt.mjs';
 import { OFFSHORE_RULES } from '../full-sim/js/engine/deepPassage.mjs';
 import { MAX_PARTICLE_RADIUS, Particle, spoilageScale } from '../full-sim/js/classes/Particle.js';
+import { looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { Vec2 } from '../full-sim/js/utils.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { PARALLEL_WATER_RULES } from '../full-sim/js/classes/waterContact.mjs';
@@ -132,6 +133,14 @@ export function driftPool(field, workers, minimum = 1, retainBuffers = false) {
     }
     if (!rows || rows.length < n) grow(n);
     const xy = sight?.xy;
+    // Drift overwrites its velocities while a creature is deciding. The
+    // sight lease keeps these opening readings immutable through that job.
+    let signals;
+    if (xy && rules === 221) {
+      if (!sight.foodSignals || sight.foodSignals.length < 3*n)
+        sight.foodSignals = new Float64Array(new SharedArrayBuffer(24 * rows.length));
+      signals = sight.foodSignals;
+    } else if (sight) sight.foodSignals = undefined;
     if (xy) sight.oversize = false;
     let pos = xy ? sight.n * 2 : 0;
     for (let i = first; i < n; i++) {
@@ -153,6 +162,11 @@ export function driftPool(field, workers, minimum = 1, retainBuffers = false) {
         entry.y = y;
         xy[pos++] = life <= 0 ? NaN : x;
         xy[pos++] = y;
+        if (signals) {
+          signals[3*i] = p.vel.x;
+          signals[3*i+1] = p.vel.y;
+          signals[3*i+2] = looseStock(p) ?? 0;
+        }
       }
       // When the bed is shared the worker needs only the class of food.
       // Partial bites never change that class. Keep the live serial helper
@@ -287,7 +301,10 @@ export function bodyWorkerCount(world, cores = globalThis.navigator?.hardwareCon
     let cells = 0;
     for (const b of world.population) {
       cells += b.massPoints.length;
-      if (cells >= 2048) return 4;
+      // In the default controller these lanes own sensing through
+      // integration. Leave room for the viewer and the water solver.
+      if (cells >= 2048) return cores >= 16 && world.rules === 221 &&
+        world.controller === 'genetic' && world.spawnEyes === false ? 6 : 4;
     }
   }
   return Math.max(1, Math.min(2, cores - 2));
@@ -310,8 +327,8 @@ export async function enableParallelDrift(world, count, minimum = 1) {
     const fields = fluid.depthField?.buffer instanceof SharedArrayBuffer &&
       state.nutrientField?.buffer instanceof SharedArrayBuffer
       ? { depthField:fluid.depthField, nutrientField:state.nutrientField, land } : undefined;
-    // Only lane zero handles solar claims. Reconstruct its clock once,
-    // including the delayed start of a world upgraded from older rules.
+    // Lane zero prices solar claims. Every owner can also sample the
+    // moving climate front for a motor decision, including a delayed start.
     const sky = fluid.climate && {
       rules:world.rules, seed:world.seed, width:world.width, height:world.height,
       fieldSize:size, epochOrigin:world.epochOrigin, regionalStart:world.regionalStart,
@@ -327,7 +344,7 @@ export async function enableParallelDrift(world, count, minimum = 1) {
         worker.onmessageerror = () => { pool.close(); reject(); };
         worker.onerror = e => { e.preventDefault(); pool.close(); reject(); };
         worker.postMessage({ startup: { size, scaleX, scaleY, referenceSize, periodic, useWrapping, land, ...fields },
-          sky:i === 0 ? sky : undefined });
+          sky });
       }));
     }
     await Promise.race([Promise.all(ready), new Promise((_, reject) => { timer = setTimeout(reject, 10000); })]);

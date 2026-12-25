@@ -5,6 +5,10 @@ import { checkpointFrames, loadFrames } from '../../sim-server/public/observator
 import { digest } from '../../scripts/replay-world.mjs';
 import { cellPool, sampleCells } from '../../sim-server/public/observatory/cellSampling.mjs';
 import { packView } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { chaseDetail } from '../../sim-server/public/observatory/chaseWatch.mjs';
+import { courseDetail } from '../../sim-server/public/observatory/courseWatch.mjs';
+import { spacingDetail } from '../../sim-server/public/observatory/spacingWatch.mjs';
+import { habitatDetail } from '../../sim-server/public/observatory/habitatWatch.mjs';
 import { startAppetiteWatch, appetiteDetail } from '../../sim-server/public/observatory/appetiteWatch.mjs';
 import { sightPool } from '../../sim-server/public/observatory/parallelSight.mjs';
 import { searchSight } from '../../sim-server/public/full-sim/js/engine/sightBatch.mjs';
@@ -117,6 +121,18 @@ function installWorkers(world, count) {
   };
 }
 
+function commands(body) {
+  return {
+    depth:body.depthSense,
+    counters:[body.actuationEvaluationsByNodeType,body.actuationSkipsByNodeType,
+      body.actuationIntervalTotal,body.actuationIntervalSamples,body.observation?.experience?.choices],
+    sites:body.massPoints.map(p=>[p.__actuationEvaluatedThisTick,p.actuationCooldownByChannel,
+      p.currentExertionLevel,p.isGrabbing,p.swimmerActuation,p.footActuation,p.jetData,
+      p.jawCommand,p.dyeColor]),
+    muscles:body.muscles?.map(s=>[s.actuationCooldownByChannel,s.__actuationEvaluatedThisTick,s.excitation]),
+  };
+}
+
 function balances(body) {
   return {
     id:body.id, energy:body.creatureEnergy, depth:body.tunedDepth, receipt:body.lastExchange,
@@ -144,6 +160,8 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   // Compare the requests on the same tick as the worker fallback. Checking
   // energy alone could miss the wrong target when two requests cancel.
   if (rules >= 218) startAppetiteWatch(serial);
+  const remote = rules === 221 && controller === 'genetic' && !spawnEyes;
+  if (remote) packView(serial);
   let mixed = 0, targets = 0;
   for (let tick = 1; tick <= 5; tick++) {
     // Force a full binding on the late turn so the fake worker can
@@ -163,6 +181,12 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
     assert.equal(world.population.length, serial.population.length);
     for (const [i, body] of world.population.entries()) {
       assert.deepEqual(balances(body), balances(serial.population[i]), `tick ${tick}, body ${body.id}`);
+      if (remote) {
+        const other=serial.population[i], label=`tick ${tick}, body ${body.id}`;
+        assert.deepEqual(commands(body),commands(other),label);
+        for (const detail of [courseDetail,chaseDetail,spacingDetail,habitatDetail])
+          assert.deepEqual(detail(world,body),detail(serial,other),detail.name+' '+label);
+      }
       if (body.preyTargetId !== undefined) targets++;
       if (rules >= 218) {
         const request = appetiteDetail(world, body);
@@ -175,6 +199,13 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   if (rules >= 219) assert.ok(targets > 0);
   else assert.equal(targets, 0);
   const [, normal, late, recovered, end] = history;
+  if (remote) {
+    assert.ok(normal.commandBodies>0 && normal.commandPoints>normal.commandBodies);
+    assert.ok(end.foodSearches > 0 && end.seedSearches <= end.foodSearches);
+    assert.equal(late.commandBodies,normal.commandBodies);
+    assert.ok(late.commandMisses>(normal.commandMisses??0));
+    assert.ok(recovered.commandBodies>late.commandBodies && end.commandBodies>recovered.commandBodies);
+  }
   assert.ok(normal.ownerBills > 0 && normal.ownerSolved > 0 && normal.ownerMotors > 0);
   assert.ok(normal.sweepBounds > 0 && normal.sweepBounds <= normal.checkedMeshes);
   assert.ok(late.ownerLate > normal.ownerLate);
@@ -253,10 +284,15 @@ test('turning body ownership back on reallocates plans built without a budget', 
   assert.equal(current, plans.generation);
 });
 
-test('reserve four body workers for large rhythm worlds with spare cores', () => {
+test('reserve extra workers for large worlds with resident genetic control and spare cores', () => {
   const world = { controller:'adaptive', rules:204, population:[{massPoints:{length:2618}}] };
   for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221]) for (const controller of ['adaptive','genetic'])
     assert.equal(bodyWorkerCount({...world, rules, controller}, 18), 4);
+  const resident = {...world, rules:221, controller:'genetic', spawnEyes:false};
+  assert.equal(bodyWorkerCount(resident, 18), 6);
+  assert.equal(bodyWorkerCount(resident, 12), 4);
+  assert.equal(bodyWorkerCount({...resident, spawnEyes:true}, 18), 4);
+  assert.equal(bodyWorkerCount({...resident, controller:'adaptive'}, 18), 4);
   assert.equal(bodyWorkerCount(world, 6), 2);
   assert.equal(bodyWorkerCount(world, 2), 1);
   assert.equal(bodyWorkerCount({...world, controller:undefined}, 18), 2);

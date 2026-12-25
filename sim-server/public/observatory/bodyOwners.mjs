@@ -1,6 +1,7 @@
 // A body owns one region in the existing mesh arena. Only the first
-// command transfers its anatomy. Later commands carry the current sensory
-// outputs, tissue balances and a reference to the shared sky.
+// command transfers its anatomy. Later jobs share sensory inputs, tissue
+// balances and the sky. The proposal includes motors where supported.
+import { steeringPlan, seedSteering, initSteering, settleSteering } from './ownerSteering.mjs';
 import { applyLight, collectorSlot, lightFrame } from './ownerLight.mjs';
 import { sizeShell, seedShell, initShell, packShell, runShell, commitShell } from './ownerShell.mjs';
 import { budgetKeys, budgetSize, seedBudget, eligibleBudget, packBudget, initBudget,
@@ -16,7 +17,9 @@ export function createOwner(body, start) {
   const slots = tissues + layout.size;
   const tail = slots + layout.leaves.length + layout.strips.length;
   const shell = layout.flexors.length ? tail : 0;
-  return { start, tissues, slots, layout, shell, end:shell ? shell + sizeShell(body) : tail,
+  const end = shell ? shell + sizeShell(body) : tail;
+  const steering = steeringPlan(body,end);
+  return { start, tissues, slots, layout, shell, steering, end:steering?.end ?? end,
     genes:body.surfaceGenes, lane:-1 };
 }
 
@@ -28,6 +31,7 @@ export function prepareOwner(plan, field, d, job, lane, tick) {
       (!job.light.count && (owner.layout.leaves.length || owner.layout.strips.length)) ||
       owner.genes !== body.surfaceGenes || !eligibleBudget(body) ||
       !eligibleTissues(body,owner.layout) || owner.end > d.length) return false;
+  if (owner.steering && !plan.remote) d[owner.steering.start] = 0;
   plan.dye = body._getDyeEcologyStateAtBodyCenter(true);
   owner.carried = owner.lane === lane && owner.acceptedTick === tick-1 &&
     d[owner.tissues]+1 === body.absoluteAgeTicks;
@@ -42,7 +46,7 @@ export function prepareOwner(plan, field, d, job, lane, tick) {
     (job.seeds ??= []).push({
       key:plan.start, start:owner.start, tissues:owner.tissues, slots:owner.slots,
       shell:owner.shell, armor:owner.shell ? seedShell(body) : undefined,
-      budget:seedBudget(body), tissue:seedTissues(body),
+      budget:seedBudget(body), tissue:seedTissues(body), steering:seedSteering(body,owner.steering),
     });
     owner.lane = lane;
   }
@@ -60,6 +64,7 @@ export function installOwners(plans, job, water, decode) {
     draft.input = { start:seed.start, slots:seed.slots, shell:seed.shell, tissues:seed.tissues };
     draft.layout = initTissues(body,seed.tissue);
     initBudget(body,seed.budget);
+    draft.steering = initSteering(body,seed.steering);
     if (seed.shell) initShell(body,seed.armor);
   }
 }
@@ -72,15 +77,19 @@ export function fundOwner(state, d, water, cells, dt) {
   for (const s of layout.strips) s.collectorSlot = d[cursor++];
   water.canopy.invalid = false;
   if (readTissues(body,d,input.tissues,layout) !== input.slots) return false;
-  if (!runBudget(body, d, input.start, water, cells, dt) || water.canopy.invalid || body.isUnstable)
+  if (!runBudget(body, d, input.start, water, cells, dt, state.steering) || water.canopy.invalid || body.isUnstable)
     return false;
   if (writeTissues(body,d,input.tissues,layout,!!input.shell) !== input.slots) return false;
   return !input.shell || runShell(body,d,input.shell,dt);
 }
 
-export function settleOwner(plan, d, dt) {
+export function settleOwner(plan, d, dt, stats) {
   const { body, owner } = plan;
   owner.acceptedTick = owner.sentTick;
+  if (plan.remote) {
+    settleSteering(body,owner.steering,d,stats);
+    owner.commandTick = owner.sentTick;
+  }
   commitBudget(body,d,owner.start,dt);
   commitTissues(body,d,owner.tissues,owner.layout,!!owner.shell);
   if (owner.shell) commitShell(body,d,owner.shell);

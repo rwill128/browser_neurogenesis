@@ -23,7 +23,7 @@ p.radius = 0;
 self.onmessage = ({data}) => {
   if (data.startup) {
     Object.assign(field, data.startup);
-    if (data.sky) climate = climateFor(data.sky);
+    if (data.sky) field.climate = climate = climateFor(data.sky);
     return self.postMessage('ready');
   }
   if (data.sun) return sampleSun(data, climate);

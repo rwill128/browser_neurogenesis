@@ -78,14 +78,14 @@ export function seedMeals(motes, stats, config) {
       from = new Float64Array(2 * n);
     }
     heads.fill(0);
-    indexed = false;
+    indexed = 0;
     marginX = marginY = SEED_RADIUS;
     budget = config.ENERGY_PER_PARTICLE * (60 * dt);
     remove = false;
   }
   function index(i, m, x, y) {
     const k = Math.floor(m.x / size) + cols * Math.floor(m.y / size);
-    indexed = true;
+    indexed = i+1;
     next[i] = heads[k];
     heads[k] = i + 1;
     // Store the short path in the final bin's image. A corner crossing
@@ -176,6 +176,32 @@ export function seedMeals(motes, stats, config) {
     }
     return nearest;
   }
+
+  // This snapshot belongs to the motion batch, not to the seed index.
+  // A late reader may outlive finish(), compaction and the next reset().
+  // Copy opening signals only. Never hand a worker the dormant body.
+  if (config.EVOLUTION_RULES === 221) course.snapshot = prior => {
+    let frame=prior;
+    if (!frame || frame.heads.length!==heads.length || frame.values.length<indexed*8) {
+      const capacity=Math.max(64,indexed*2);
+      frame={heads:new Uint32Array(new SharedArrayBuffer(heads.byteLength)),
+        values:new Float64Array(new SharedArrayBuffer(64*capacity))};
+    }
+    frame.heads.set(heads);
+    const d=frame.values;
+    for (let i=0; i<indexed; i++) {
+      const m=motes[i], k=8*i;
+      if (m.kind!=='seed') continue;
+      d[k]=next[i];
+      d[k+1]=m.x; d[k+2]=m.y;
+      d[k+3]=m.vx; d[k+4]=m.vy;
+      d[k+5]=m.leaving ?? -1;
+      d[k+6]=m.coat;
+      d[k+7]=openingOffer(m,tick,seedState(m).creatureEnergy);
+    }
+    return frame;
+  };
+  course.mote = i => motes[i];
 
   // Use only the provision and this mouth's match to the coat. A
   // dormant seed stays asleep, even when several mouths compare it.

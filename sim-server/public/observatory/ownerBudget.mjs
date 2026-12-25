@@ -1,5 +1,6 @@
 // Run SoftBody's normal metabolism on its resident mesh. Neither a worker
 // retry nor a rejected result may debit a world tile or a live observer.
+import { runSteering } from './ownerSteering.mjs';
 import config from '../full-sim/js/config.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import { RATE_STRIDE, REUSED } from '../full-sim/js/engine/metabolicRates.mjs';
@@ -30,8 +31,8 @@ export function eligibleBudget(body) {
     grid?.fullFangBillAt !== body && !grid?.weaponAudit && !grid?.observeStripLight && !grid?.observeNectar;
 }
 
-// The controller stays on the host. Only the expressed traits used by
-// metabolism and muscle activation belong to this copy of the animal.
+// Recurrent controllers stay on the host. The worker uses the expressed
+// traits for metabolism and, on eligible turns, the inherited controller.
 export function seedBudget(body) {
   const gene = body.modulation?.gene, brain = body.brain?.brainNode;
   return {
@@ -174,7 +175,7 @@ export function initBudget(body, seed) {
   body._getDyeEcologyStateAtBodyCenter = neutralDye;
 }
 
-export function runBudget(body, data, at, water, cells, dt) {
+export function runBudget(body, data, at, water, cells, dt, steering) {
   if (!(dt > 0) || !water.nutrientField || !water.depthField || !water.lightField ||
       at < 0 || at + budgetSize(body) > data.length) return false;
   const grid = body.spatialGrid, claims = grid.nutrientExchange;
@@ -189,6 +190,10 @@ export function runBudget(body, data, at, water, cells, dt) {
   body.currentMaxEnergy = data[at+MAX];
   body.energyCostFromMuscleWork = data[at+WORK];
   readBalances(body, data, at, true);
+  if (steering && !runSteering(body,steering,data,water,cells,dt)) {
+    claims.data = body.lightField = body.nutrientField = null;
+    return false;
+  }
   body._updateEnergyBudget(dt, water, body.nutrientField, body.lightField, cells);
   data[at+RATES] = cells?.rateStart ?? 0;
   // Retired bodies can outlive an arena expansion in the plan cache.

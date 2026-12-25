@@ -20,15 +20,18 @@ export function collectorSlot(fluid, receiver) {
   return fluid.canopy?.solar?.locate?.(receiver) ?? -1;
 }
 
-// Only the two harvest paths (cell and strip) may use this snapshot.
-// Sensing, germination and growth query arbitrary sites on the live host.
+// Harvest paths use the actual collector allocations. Motor decisions
+// sample ambient light using the lane's own deterministic climate clock.
 // A moved or missing leaf must invalidate the entire proposed update.
 // A closed strip has no slot and legitimately receives no light.
 export function applyLight(water, frame) {
   const { reef, lightField, input, output, count, tick } = frame;
   const canopy = water.canopy = { invalid:false, solar:{ collect, incident }, transmission:reject };
   water.lightField = lightField;
-  water.climate = { tick, lightAt:reject };
+  const clock = water.climate;
+  if (typeof clock?.advance === 'function' && Number.isSafeInteger(tick)) {
+    if (clock.tick !== tick) clock.advance(tick);
+  } else water.climate = { tick, lightAt:reject };
   water.reefs = reef ? { light:{ transmission:(x,y) => reefTransmission(reef,x,y) } } : undefined;
 
   function reject() {

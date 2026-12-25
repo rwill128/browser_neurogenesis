@@ -28,7 +28,8 @@ import { seedMeals } from './seedFeeding.mjs';
 import { seedModulation, inheritModulation, transmitModulation } from '../full-sim/js/classes/modulation.mjs';
 import { DYE_CHEMISTRY_RULES, seedChemistry, inheritChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, BEARING_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes } from '../full-sim/js/classes/eyeResponses.mjs';
-import { seedMotion, inheritMotion, THRUST_RULES, DEPTH_DRIVE_RULES, DEPTH_SENSE_RULES, FOOD_SENSE_RULES, PREY_SENSE_RULES } from '../full-sim/js/classes/motionGene.mjs';
+import { seedMotion, inheritMotion, THRUST_RULES, DEPTH_DRIVE_RULES, DEPTH_SENSE_RULES,
+  FOOD_SENSE_RULES, PREY_SENSE_RULES, SPACING_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { WEAPON_RULES, mutateFangBias, mutateWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
@@ -191,6 +192,8 @@ function founderStreams(config, genetic, adaptive, pollenSeed) {
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4653454e) : null;
   const preyResponses = motion && config.EVOLUTION_RULES >= PREY_SENSE_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5053454e) : null;
+  const spacingResponses = motion && config.EVOLUTION_RULES >= SPACING_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x53504143) : null;
   const chemistry = config.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52534953) : null;
   const receptors = chemistry && motion ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4348454d) : null;
@@ -203,7 +206,7 @@ function founderStreams(config, genetic, adaptive, pollenSeed) {
     opening, persistent, edible, dietFounders, surface, membrane, packing,
     sensitivity, directionality, trace, polarity, memory, fringe, mucus,
     defenses, renewal, recycling, modulation, motion, steering, depthDrive,
-    depthSense, depthResponses, foodResponses, preyResponses, chemistry, receptors, eyes,
+    depthSense, depthResponses, foodResponses, preyResponses, spacingResponses, chemistry, receptors, eyes,
     bearing, founders,
   };
 }
@@ -212,11 +215,11 @@ function initializeFounder(body, rng, {
     opening, persistent, edible, dietFounders, surface, membrane, packing,
     sensitivity, directionality, trace, polarity, memory, fringe, mucus,
     defenses, renewal, recycling, modulation, motion, steering, depthDrive,
-    depthSense, depthResponses, foodResponses, preyResponses, chemistry, receptors, eyes,
+    depthSense, depthResponses, foodResponses, preyResponses, spacingResponses, chemistry, receptors, eyes,
     bearing, founders,
   }) {
   if (motion) {
-    body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses, foodResponses, preyResponses);
+    body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses, foodResponses, preyResponses, spacingResponses);
     if (modulation) body.modulation = seedModulation(modulation, depthSense);
     if (eyes) seedEyeResponses(body, eyes, false, bearing);
     if (receptors) seedEyeResponses(body, receptors, true);
@@ -272,7 +275,7 @@ export function createDispersal({
   const {
     opening, persistent, edible, surface, membrane, packing, sensitivity,
     directionality, trace, polarity, memory, fringe, mucus, defenses,
-    renewal, recycling, modulation, motion, foodResponses, preyResponses, chemistry,
+    renewal, recycling, modulation, motion, foodResponses, preyResponses, spacingResponses, chemistry,
     receptors, eyes, bearing,
   } = streams;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
@@ -351,7 +354,8 @@ export function createDispersal({
     if (motion) child.motionGene = inheritMotion(parent.motionGene, donor?.motionGene,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.motion ?? draw,
       foodResponses && (draw.motion?.food ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x46534d55)),
-      preyResponses && (draw.motion?.prey ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x50534d55)));
+      preyResponses && (draw.motion?.prey ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x50534d55)),
+      spacingResponses && (draw.motion?.spacing ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x53504d55)));
     if (modulation) child.modulation = inheritModulation(parent.modulation, donor?.modulationGene, donor?.changes,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.modulation ?? draw);
     if (eyes) inheritEyes(child, parent, donor,

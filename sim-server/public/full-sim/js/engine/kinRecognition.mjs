@@ -17,15 +17,20 @@ export function kinReason(body, other) {
   if (hasParent(other, body.id)) return 'child';
   if (hasParent(body, other.id)) return 'parent';
   if (hasParent(other, body.parentBodyId) || hasParent(other, body.pollenParentId)) return 'sibling';
+  if (similarSurfaces(body,other)) return 'similar';
+}
+
+// Spacing uses the same inherited markers without access to ancestry.
+export function similarSurfaces(body, other) {
   const a = body.surfaceGenes, b = other.surfaceGenes;
   if (!a || !b) return;
   let distance = 0;
   for (const key of markers) {
     const delta = a[key] - b[key];
     distance += delta * delta;
-    if (!(distance <= maxSquaredDistance)) return;
+    if (!(distance <= maxSquaredDistance)) return false;
   }
-  return 'similar';
+  return true;
 }
 
 // Only the attacking site makes the choice. Overrides are restricted to

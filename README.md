@@ -64,6 +64,8 @@ A **gold ring** is a mouth. It collects loose plankton and remains. A **red disk
 
 In new rhythm worlds, **Ecosystem → Watch pursuit** shows **→ Seed** when a mouth is closing in on a seed it can digest. [Compare two meals with and without seed steering](docs/TIDELANDS.md#can-a-mouth-follow-an-edible-seed).
 
+Try **Find an organism → Movement and contact → Steering away from a neighbor**. The lilac arrow shows the animal's steering request. **Organism → Inherited rhythm** compares the gap it senses with [the distance it prefers](docs/TIDELANDS.md#how-close-will-two-animals-get).
+
 Try **Ecosystem → Find an organism → Feeding → Mouth and fang together**. Pick a cell number under the portrait to follow that cell and see where its last meal came from. [See both organs feeding on one animal](docs/CONTACT-FEEDING.md#one-animal-two-kinds-of-meal), [replay one bite at 43 tip widths](docs/arc-746.html) or [see which signals reach the brain](docs/CONTINUOUS-COATING.md).
 
 Choose **Ecosystem → Find an organism → Body plan → Gained a radial arm** to find a birth where one entire arm divided. Orange rings follow the new cells from the inherited plan to the living body. **Arm cells divided at birth** shows smaller changes such as forks and extensions in pink.

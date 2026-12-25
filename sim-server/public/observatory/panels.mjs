@@ -5,6 +5,8 @@ import { mountedKey } from './mountFinder.mjs';
 import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { spacingDetail } from './spacingWatch.mjs';
+import { MAX_SPACING_GAP, SPACING_RANGE } from '../full-sim/js/classes/spacingCourse.mjs';
 import { FOOD_RANGE, SEED_COURSE_RULES } from '../full-sim/js/classes/foodCourse.mjs';
 import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
 import { showChase } from './chaseWatch.mjs';
@@ -197,7 +199,29 @@ function steeringCue(rhythm, counts, cue, rules) {
       ${arrow ? 'The arrow shows the inherited push if the ' + (prey ? 'coral target' : 'gold target') + ' is still.' : 'Both steering strengths are zero.'}</small>`;
 }
 
-function rhythmPanel(development, age, counts, pin, rules) {
+function spacingReadings(g, spacing, counts) {
+  if (typeof g.spacingSense !== 'boolean') return '';
+  if (!g.spacingSense) return reading('Neighbor spacing', 'Off');
+  const {spacingGap:goal, spacingWeight:weight} = g;
+  if (![goal,weight].every(Number.isFinite) || goal<0 || goal>MAX_SPACING_GAP || weight<0 || weight>1) return '';
+  const mobile = [NodeType.JET,NodeType.SWIMMER,NodeType.FOOT].some(t => counts.has(t));
+  const command = !mobile ? 'Needs propulsion' : !weight ? 'No steering share' :
+    !spacing ? 'No current signal' : !(spacing.ax || spacing.ay) ? 'At rest' :
+    spacing.gap > spacing.preferred ? 'Steering closer' : 'Steering away';
+  return `<div id="neighborSpacing">
+    ${reading('Neighbor spacing',g.spacingSimilar ? 'Similar tissue' : 'Different tissue')}
+    ${reading('Preferred gap',goal.toFixed(1)+' units')}
+    ${reading('Steering share',Number((weight*100).toFixed(1))+'%')}
+    ${spacing ? reading('Gap to #'+spacing.target,spacing.gap.toFixed(1)+' units') : ''}
+    <div class="gap-scale" aria-hidden="true">
+      <i style="left:${100*goal/SPACING_RANGE}%"></i>
+      ${spacing ? '<b style="left:'+100*spacing.gap/SPACING_RANGE+'%"></b>' : ''}
+    </div>
+    <small>${command}. Lilac marks the preferred gap${spacing ? ' and white marks the last sample' : ''}.</small>
+  </div>`;
+}
+
+function rhythmPanel(development, age, counts, pin, rules, spacing) {
   if (!development?.rhythm) return '';
   const { rhythm, motors, feet, modulation, eyeResponses } = development;
   const { period, phase, drive, pulse, touch, sight } = rhythm;
@@ -239,6 +263,7 @@ function rhythmPanel(development, age, counts, pin, rules) {
     ${depthReadings(rhythm.depthDrive, selected, label)}
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
+    ${spacingReadings(rhythm,spacing,counts)}
     ${steeringCue(rhythm, counts, 'prey', rules)}
     ${steeringCue(rhythm, counts, 'food', rules)}
     ${steeringReadings(rhythm, outlets)}
@@ -632,7 +657,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${filter?.html ?? ''}
     ${defense?.html ?? ''}
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar, brainOff) : ''}
-    ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin, w.rules) : ''}
+    ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin, w.rules, spacingDetail(w,body)) : ''}
     ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}
     ${alive ? affinityPanel(w,body) : ''}
     ${alive ? chemistryPanel(body, development?.chemistry) : ''}

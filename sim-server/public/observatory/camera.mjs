@@ -1,6 +1,7 @@
 import { PERIODIC_RULES, wrap, wrapDelta, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { cover } from './viewImages.mjs';
 import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
+import { SPACING_RANGE } from '../full-sim/js/classes/spacingCourse.mjs';
 import { FOOD_RANGE } from '../full-sim/js/classes/foodCourse.mjs';
 import { WIDTH as UNIT_WIDTH, HEIGHT as UNIT_HEIGHT } from './world.mjs';
 
@@ -89,7 +90,8 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
       // longer side again if the viewport changes, e.g. phone rotation.
       // Fit the actual approach with room for drift. The full sensory
       // radius would leave a nearby target and its pursuer tiny.
-      const range = close === 'chase' ? PREY_RANGE : close === 'pursuit' ? FOOD_RANGE : 0;
+      const range = close === 'spacing' ? SPACING_RANGE + 12 :
+        close === 'chase' ? PREY_RANGE : close === 'pursuit' ? FOOD_RANGE : 0;
       const extra = range ? Math.min(range, Math.max(0, distance) + 6) : 0;
       const room = .4 * Math.min(
         view.w / (extra + Math.max(pos.x - box.minX, box.maxX - pos.x)),

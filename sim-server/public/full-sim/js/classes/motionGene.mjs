@@ -6,6 +6,7 @@ export const DEPTH_DRIVE_RULES = 196;
 export const DEPTH_SENSE_RULES = 197;
 export const FOOD_SENSE_RULES = 207;
 export const PREY_SENSE_RULES = 210;
+export const SPACING_RULES = 216;
 const directional = [...loci, 'jetOffset', 'motionGain'];
 const depthAware = [...directional, 'depthDrive'];
 const responses = ['trendDrive', 'trendTurn', 'gradientDrive', 'gradientTurn'];
@@ -14,6 +15,9 @@ const foodLoci = ['foodSense', 'foodApproach', 'foodCross', 'foodLead'];
 const foodSensitive = [...depthSensitive, ...foodLoci];
 const preyLoci = ['preySense', 'preyApproach', 'preyCross', 'preyLead'];
 const preySensitive = [...foodSensitive, ...preyLoci];
+const spacingLoci = ['spacingSense', 'spacingSimilar', 'spacingGap', 'spacingWeight'];
+const spacingSensitive = [...preySensitive, ...spacingLoci];
+const switches = new Set(['foodSense', 'preySense', 'spacingSense', 'spacingSimilar']);
 const circular = new Set(['phase', 'bearing', 'tint', 'jetOffset']);
 
 // Many founders try a small departure from a common heading and a weak
@@ -31,7 +35,7 @@ function seedResponse(gene, [sense, approach, cross, lead], draw) {
   gene[lead] = directed ? .6 + .2 * draw() : draw();
 }
 
-export function seedMotion(draw, steering, depth, sense, food, prey) {
+export function seedMotion(draw, steering, depth, sense, food, prey, spacing) {
   const gene = {};
   for (const key of loci) gene[key] = draw();
   if (steering) {
@@ -45,6 +49,12 @@ export function seedMotion(draw, steering, depth, sense, food, prey) {
       gene.depthMemory = sense();
       if (food) seedResponse(gene, foodLoci, food);
       if (food && prey) seedResponse(gene, preyLoci, prey);
+      if (food && prey && spacing) {
+        gene.spacingSense = spacing() < .5 ? 1 : 0;
+        gene.spacingSimilar = spacing() < .5 ? 1 : 0;
+        gene.spacingGap = spacing();
+        gene.spacingWeight = spacing();
+      }
     }
   }
   return gene;
@@ -54,14 +64,15 @@ function inheritResponse(gene, keys, a, b, chance, draw) {
   for (const key of keys) {
     let value = (b && draw() < .5 ? b : a)[key];
     if (chance > 0 && draw() < chance) {
-      value = key === keys[0] ? 1 - value :
+      value = switches.has(key) ? 1 - value :
         Math.min(1, Math.max(0, value + (draw() - draw()) * .18));
     }
     gene[key] = value;
   }
 }
 
-export function inheritMotion(a, b, chance, draw, food = draw.food ?? draw, prey = draw.prey ?? draw) {
+export function inheritMotion(a, b, chance, draw, food = draw.food ?? draw,
+    prey = draw.prey ?? draw, spacing = draw.spacing ?? draw) {
   const gene = {};
   const fields = a.depthMemory !== undefined ? depthSensitive :
     a.depthDrive !== undefined ? depthAware : a.jetOffset === undefined ? loci : directional;
@@ -75,6 +86,7 @@ export function inheritMotion(a, b, chance, draw, food = draw.food ?? draw, prey
   }
   if (a.foodSense !== undefined) inheritResponse(gene, foodLoci, a, b, chance, food);
   if (a.preySense !== undefined) inheritResponse(gene, preyLoci, a, b, chance, prey);
+  if (a.spacingSense !== undefined) inheritResponse(gene, spacingLoci, a, b, chance, spacing);
   return gene;
 }
 
@@ -84,9 +96,11 @@ export function validMotion(gene, parent, rules) {
   const sense = rules === undefined ? gene?.depthMemory !== undefined : rules >= DEPTH_SENSE_RULES;
   const food = rules === undefined ? gene?.foodSense !== undefined : rules >= FOOD_SENSE_RULES;
   const prey = rules === undefined ? gene?.preySense !== undefined : rules >= PREY_SENSE_RULES;
-  const fields = prey ? preySensitive : food ? foodSensitive : sense ? depthSensitive : depth ? depthAware : extended ? directional : loci;
+  const spacing = rules === undefined ? gene?.spacingSense !== undefined : rules >= SPACING_RULES;
+  const fields = spacing ? spacingSensitive : prey ? preySensitive : food ? foodSensitive :
+    sense ? depthSensitive : depth ? depthAware : extended ? directional : loci;
   return !!gene && Object.keys(gene).length === fields.length && fields.every(key =>
     Number.isFinite(gene[key]) && gene[key] >= 0 && gene[key] <= 1 &&
-    ((key !== 'foodSense' && key !== 'preySense') || Number.isInteger(gene[key])) &&
+    (!switches.has(key) || Number.isInteger(gene[key])) &&
     (!parent || gene[key] === parent[key]));
 }

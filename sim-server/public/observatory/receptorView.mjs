@@ -5,6 +5,7 @@ import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { EYE_REACH } from './dimensions.mjs';
 import { foodMark } from './foodView.mjs';
 import { chaseMark } from './chaseWatch.mjs';
+import { spacingMark, drawSpacing } from './spacingWatch.mjs';
 import { courseMark, drawCourse } from './courseWatch.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
@@ -144,9 +145,10 @@ export function visionLayer(canvas) {
     // A small tracked body may be below the eye diagram's zoom threshold.
     const course = tracked && courseMark(world,v,tracked);
     const chase = tracked && chaseMark(world,v,tracked);
+    const spacing = tracked && spacingMark(world,v,tracked);
     const mark = !course && v.z >= 1 && body && foodMark(world,v,body);
     const sites = chemical && siteMarks(world,v,chemical,picker);
-    canvas.hidden = !rays.length && !mark && !course && !chase && !sites?.length;
+    canvas.hidden = !rays.length && !mark && !course && !chase && !spacing && !sites?.length;
     if (canvas.hidden) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const w = Math.round(v.w*dpr), h = Math.round(v.h*dpr);
@@ -199,6 +201,7 @@ export function visionLayer(canvas) {
     ctx.save();
     labelEyes(ctx,rays);
     ctx.restore();
+    if (spacing) drawSpacing(ctx,spacing);
     if (course) drawCourse(ctx,course);
     if (chase) drawCourse(ctx,chase);
     if (mark) {

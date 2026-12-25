@@ -88,6 +88,7 @@ import { filterGroups, observeLife } from './activity.mjs';
 import { habitats, browserScales, DEFAULT_HABITAT, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
 import { browserLaunch, controllerNames, parallelAvailable, writeBrowserLaunch } from './browserLaunch.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
+import { spacingChoices, supportsSpacing, spacingDetail } from './spacingWatch.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
 import { openRecordings } from './reviewFile.mjs';
@@ -416,6 +417,13 @@ export function mountViewer(source) {
       return watchGrain(grain);
     }
     const panel = pendingSignal.growthReturn ? $('details').querySelector('.growth-sites') : $(pendingSignal.panel);
+    if (panel && pendingSignal.panel === 'neighborSpacing') {
+      const r = spacingDetail(world, selected);
+      // Allow room for the far rim and the desired retreat. Subsequent
+      // decisions do not override the user's zoom.
+      camera.focus(selected, 'spacing', r && Math.max(r.gap,r.preferred)+12);
+      dirty = true;
+    }
     if (panel && pendingSignal.renewal) {
       const cell = panel.querySelector('[data-wear-jump="paid"]');
       if (cell) cell.click();
@@ -1005,6 +1013,10 @@ export function mountViewer(source) {
         if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
           pendingSignal = {id:target.id, meals:true};
         else if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => spacingChoices.some(([key]) => p.value === key))) {
+          showLayer(0);
+          pendingSignal = {id:target.id, panel:'neighborSpacing'};
+        }
         else if (selectors.some(p => p.value === 'hasFoot' || p.value === 'footPush')) {
           showLayer(0);
           camera.focus(target, 'part');
@@ -2314,6 +2326,7 @@ export function mountViewer(source) {
         ['armBuds', next.hasArmBuds ?? next.rules >= BUD_RULES],
         ['pastLifespan', renewal],
         ['oppositeTouch', touch],
+        ...spacingChoices.map(([key]) => [key,supportsSpacing(next)]),
         ['hasFoot', supportsFeet(next)], ['footPush', supportsFeet(next)],
         ['extraRenewal', localRenewal],
         ['inheritedSequence', sequences],

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Neighbor spacing
+
+[Checkpoint 513](docs/TIDELANDS.md#how-close-will-two-animals-get) gives new rhythm worlds four independently inherited traits in rules 216. An animal can respond to similar or different tissue, aim for a gap between cell edges and devote part of its steering to maintaining that gap. The same movement budget has to cover food, prey and ordinary motion. Older saves keep their original rules.
+
+In 4× Tidelands 1321, #248 opened a 3.2-unit gap to its parent #194 and stayed near its preferred 64.4 units. Muting only that response left them 15.9 units apart. Controlled walkers with conflicting preferences kept moving together. Check whether this lasts through changes of neighbor, whether it affects feeding or survival, and which preferences spread among descendants in independent worlds. Keep introductions from population floors separate from births.
+
 ## Seed pursuit
 
 [Checkpoint 512](docs/TIDELANDS.md#can-a-mouth-follow-an-edible-seed) extends the existing food steering gene to compatible seeds in rules 215. The coordinator reuses the contact bins and the same wrapped search bounds as loose food. It samples the opening positions before competing mouths settle intake. Only the contact pass can draw from a seed. The viewer tracks the selected seed by identity through drift and landing.

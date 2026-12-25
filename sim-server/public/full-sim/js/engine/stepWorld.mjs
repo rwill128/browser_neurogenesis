@@ -651,6 +651,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     };
     gridScratch.set(spatialGrid, scratch);
     Object.defineProperty(spatialGrid, 'pointCounts', { value: scratch.split, configurable: true });
+    Object.defineProperty(spatialGrid, 'openingRadius', { value: 0, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'contactExtent', { value: 0, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'growthSpace', { value: null, writable: true, configurable: true });
     Object.defineProperty(spatialGrid, 'contactBounds', { value: null, writable: true, configurable: true });
@@ -711,7 +712,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         const bucket = spatialGrid[index];
         const slot = split[index]++;
         const entry = points[nPoints] ??= {
-          type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0,
+          type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0, radius0: 0,
           extension0: undefined, bend0: undefined, preyVX: undefined, preyVY: undefined,
         };
         if (entry.pointRef !== point) entry.pointRef = point;
@@ -722,6 +723,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
           // other bodies' integration, which overwrites pos and prevPos.
           entry.x0 = x;
           entry.y0 = y;
+          entry.radius0 = radius;
           entry.preyVX = point.detached ? undefined : x - point.prevPos.x;
           entry.preyVY = y - point.prevPos.y;
         }
@@ -808,6 +810,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   // Do not keep departed organisms alive through a pool's unused tail.
   points.length = nPoints;
   food.length = nFood;
+  spatialGrid.openingRadius = maxRadius;
   spatialGrid.contactExtent = maxRadius * factor;
   if (refresh) scratch.starts[softBodyPopulation.length] = nPoints;
   return refresh ? scratch : null;

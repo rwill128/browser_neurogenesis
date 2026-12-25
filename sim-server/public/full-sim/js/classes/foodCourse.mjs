@@ -10,7 +10,7 @@ export const FOOD_RANGE = 96;
 export const SEED_COURSE_RULES = 215;
 const runs = [];
 
-export function foodCourse(body, g, dt, config, prey) {
+export function foodCourse(body, g, dt, config, prey, share = 1) {
   const grid = body.spatialGrid;
   if (!g.foodSense || !grid || !body.numEaterNodes || !(g.foodApproach || g.foodCross)) {
     grid?.observeFood?.noCourse?.(body);
@@ -87,7 +87,8 @@ export function foodCourse(body, g, dt, config, prey) {
   }
   if (grid.watchCourse) {
     const weight = prey ? 2 - vector.keep - prey.keep : 1;
-    grid.watchCourse(body, mouth, target, weight > 1 ? {x:vector.x/weight,y:vector.y/weight} : vector, seed);
+    const scale = share / Math.max(1,weight);
+    grid.watchCourse(body, mouth, target, scale === 1 ? vector : {x:vector.x*scale,y:vector.y*scale}, seed);
   }
   return vector;
 }

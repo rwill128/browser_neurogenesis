@@ -68,18 +68,16 @@ export function preyCourse(body, g, config) {
 
 // A mixed feeder gets the same single stroke. Allocate in proportion to
 // the expressed steering weights. Opposite observations can cancel.
-export function shareCourses(body, food, prey) {
+export function shareCourses(body, food, prey, share = 1) {
   if (!prey) {
     body.spatialGrid?.watchPrey?.(body);
     return food;
   }
   const watch = body.spatialGrid?.watchPrey;
-  if (!food) {
-    watch?.(body,prey.fang,prey.owner,prey.point,prey);
-    return prey;
-  }
-  const weight = 2 - prey.keep - food.keep;
+  const weight = food ? 2 - prey.keep - food.keep : 1;
   const scale = 1 / Math.max(1,weight);
-  if (watch) watch(body,prey.fang,prey.owner,prey.point,{x:prey.x*scale,y:prey.y*scale,dx:prey.dx,dy:prey.dy});
+  if (watch) watch(body,prey.fang,prey.owner,prey.point,
+    {x:prey.x*scale*share,y:prey.y*scale*share,dx:prey.dx,dy:prey.dy});
+  if (!food) return prey;
   return { x:(food.x+prey.x)*scale, y:(food.y+prey.y)*scale, keep:Math.max(0,1-weight) };
 }

@@ -19,6 +19,7 @@ import { aimJaw } from './preyJaw.mjs';
 import { HELD_JAW_RULES } from './jawGenes.mjs';
 import { preyCourse, shareCourses } from './preyCourse.mjs';
 import { foodCourse } from './foodCourse.mjs';
+import { MAX_SPACING_GAP, spacingCourse, mixSpacing } from './spacingCourse.mjs';
 export { motorDepth };
 
 const TAU = 2 * Math.PI;
@@ -60,6 +61,12 @@ export function motionPhenotype(gene) {
       preyApproach: signed(gene.preyApproach),
       preyCross: signed(gene.preyCross),
       preyLead: 30 * signed(gene.preyLead),
+    }),
+    ...(gene.spacingSense !== undefined && {
+      spacingSense: !!gene.spacingSense,
+      spacingSimilar: !!gene.spacingSimilar,
+      spacingGap: MAX_SPACING_GAP * gene.spacingGap,
+      spacingWeight: gene.spacingWeight,
     }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
@@ -263,8 +270,12 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         const seeking = g.preySense && body.numPredatorNodes;
         if (seeking && prey === undefined) prey = preyCourse(body, g, config);
         const thrustCue = prey?.omitThrust ? null : prey;
-        if (g.foodSense) course = foodCourse(body, g, dt, config, thrustCue);
-        if (seeking) course = shareCourses(body, course, thrustCue);
+        const spacing = g.spacingSense ? spacingCourse(body, g, config) : null;
+        const rest = spacing ? 1 - spacing.weight : 1;
+        if (g.foodSense) course = foodCourse(body, g, dt, config, thrustCue, rest);
+        if (seeking) course = shareCourses(body, course, thrustCue, rest);
+        if (spacing) course = mixSpacing(course, spacing);
+        if (g.spacingSense) body.spatialGrid?.watchSpacing?.(body, spacing);
         heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
         if (g.motionGain) {
           if (!cells?.translation?.(body.massPoints, velocity)) measureSelfMotion(body, velocity);

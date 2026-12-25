@@ -1011,6 +1011,34 @@ input[type='range'] {
   color: #ffd376;
   background: #3c352b;
 }
+#neighborSpacing {
+  margin: 14px 0;
+  scroll-margin-top: 12px;
+}
+.gap-scale {
+  position: relative;
+  height: 3px;
+  margin: 12px 5px;
+  background: #36465b;
+}
+.gap-scale i, .gap-scale b {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.gap-scale i {
+  width: 4px;
+  height: 15px;
+  background: #c7a3ff;
+  border-radius: 2px;
+}
+.gap-scale b {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px #0b1525;
+}
 .inherited-rhythm svg {
   display: block;
   width: 100%;

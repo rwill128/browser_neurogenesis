@@ -131,6 +131,7 @@ import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { startFoodHistory, foodActivityReader, foodDetail } from './foodHistory.mjs';
 import { chaseDetail, chasePicker, readChase } from './chaseWatch.mjs';
 import { courseDetail, coursePicker, readPursuit } from './courseWatch.mjs';
+import { startSpacingWatch, spacingDetail, readSpacing, spacingActivity, supportsSpacing } from './spacingWatch.mjs';
 
 /**
  * A display frame owns two transferable buffers. Never transfer the simulation's
@@ -834,6 +835,7 @@ export function inspectView(world, id, includeGrip = true) {
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const course = courseDetail(world,b);
   const preyCourse = chaseDetail(world,b);
+  const spacing = spacingDetail(world,b);
   const bankSites = world.bankArrival?.(b)?.sites;
   const development = inspectDevelopment(b, world.rules, world.fluid, world.living, world.dispersal);
   // An eye can be present before its first scan. Offer tests from the
@@ -880,6 +882,7 @@ export function inspectView(world, id, includeGrip = true) {
     ...(history && { foodHistory: history }),
     ...(course && { course }),
     ...(preyCourse && { preyCourse }),
+    ...(spacing && { spacing }),
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
       ...(b.observation.opening && { opening: { ...b.observation.opening } }),
@@ -995,7 +998,9 @@ function buildView(world, selectedId = null, reusableBuffers, {
   if (world.descent?.rangePairs) counts.ranges = population.length;
   const pursuit = coursePicker(world);
   const chase = chasePicker(world);
+  const spacingResponses = startSpacingWatch(world) ? [] : null;
   for (const b of population) {
+    spacingResponses?.push(spacingActivity(world,b));
     pursuit?.consider(b);
     chase?.consider(b);
     counts.points += b.massPoints.length;
@@ -1088,6 +1093,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(sharedSeeds && { sharedSeeds }),
     ...(fieldForces && { fieldForces }),
     ...(branchLosses && { branchLosses }),
+    ...(spacingResponses && { spacingResponses }),
     ...(pursuit?.pick && { pursuit:pursuit.pick }),
     ...(chase?.pick && { chase:chase.pick }),
     ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true, biteCommands:true } : {}),
@@ -1287,6 +1293,9 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       shaftForks.length % 4 || shaftForks.length > 4 * packet.counts.bodies))
     throw Error('Invalid shaft fork roster.');
   let forkIndex = 0;
+  const spacingResponses = packet.spacingResponses;
+  if (spacingResponses !== undefined && (!supportsSpacing(view) || !Array.isArray(spacingResponses) ||
+      spacingResponses.length !== packet.counts.bodies)) throw new Error('Invalid spacing roster.');
   const sequences = packet.sequences;
   view.hasSequences = sequences !== undefined;
   if (view.hasSequences && (!(view.rules >= SEQUENCE_RULES) || !Array.isArray(sequences) ||
@@ -1360,6 +1369,9 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const activity = view.hasSequences ? sequences[i] : 0;
     if (activity !== 0 && activity !== 1 && activity !== 2) throw new Error('Invalid sequence activity.');
     b.sequenceActivity = activity;
+    const response = spacingResponses === undefined ? 0 : spacingResponses[i];
+    if (!Number.isInteger(response) || Math.abs(response)>2) throw new Error('Invalid spacing response.');
+    b.spacingActivity = response;
     b.advancedBud = advancedBuds?.[advancedIndex] === i;
     if (b.advancedBud) advancedIndex++;
     b.growthReturn = growthReturns?.[returnSlot] === i;
@@ -1712,6 +1724,7 @@ export function applyViewDetail(view, detail) {
   view.foodHistory = detail?.foodHistory ?? null;
   view.course = detail?.course ?? null;
   view.preyCourse = detail?.preyCourse ?? null;
+  view.spacing = readSpacing(view,b,detail?.spacing);
   view.development = detail?.development ?? null;
   view.anchors = detail?.anchors ?? null;
   view.censusDetail = detail?.census ?? null;

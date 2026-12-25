@@ -25,7 +25,7 @@ export const OFFSPRING_SHARE = 0.39;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
 export const BODY_SIZE_RULES = 209;
-export const CURRENT_RULES = 215;
+export const CURRENT_RULES = 216;
 export function validBodyScale(value, rules) {
   return value === 1 || (value === .5 && rules >= BODY_SIZE_RULES);
 }

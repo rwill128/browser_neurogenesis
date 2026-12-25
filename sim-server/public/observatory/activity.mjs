@@ -9,6 +9,7 @@ import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { tipSpring } from './tipSupportView.mjs';
 import { sharedSupports } from './siteRelatives.mjs';
 import { SEQUENCE_RULES } from '../full-sim/js/engine/sequenceGene.mjs';
+import { spacingChoices, spacingActivity } from './spacingWatch.mjs';
 import { sequenceActivity } from './sequenceView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
@@ -176,6 +177,7 @@ export const filterGroups = [
     ['paddle', 'Pushing water with a swimmer'],
     ['hasFoot', 'Has a foot'],
     ['footPush', 'Pushing against ground with a foot'],
+    ...spacingChoices,
     ['impact', 'Touching another body'],
     ['biteInputs', 'Both brains after a bite'],
     ['biteCommands', 'Motor test after a bite'],
@@ -523,6 +525,10 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&
       (b.advancedBud ?? b.massPoints.some(p => !p.detached && p.deferredRole !== undefined));
     if (key === 'deepWater') return inDeepWater(world, b);
+    if (key === 'spacingNear') return spacingActivity(world,b) > 0;
+    if (key === 'spacingFar') return spacingActivity(world,b) < 0;
+    if (key === 'spacingLike') return Math.abs(spacingActivity(world,b)) === 1;
+    if (key === 'spacingUnlike') return Math.abs(spacingActivity(world,b)) === 2;
     if (key === 'hasFoot' || key === 'footPush') {
       if (!supportsFeet(world)) return false;
       const n = b.cellCount ?? b.massPoints.length;

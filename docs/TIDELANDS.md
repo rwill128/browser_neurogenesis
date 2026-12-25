@@ -92,3 +92,46 @@ BASIN_TEST_WEBGPU=1 node --test node-harness/tests/seedPursuit.test.mjs
 ```
 
 The last command isolates a walker and a swimmer in separate tests. Each gets a closer resistant seed and a farther edible one, with other animals and food dots removed. Both must reach and eat from the compatible seed within 180 ticks while the matched control gets nothing. The controls still sense both surroundings and food. Only the seed steering contribution is muted.
+
+## How close will two animals get?
+
+Start a new Adaptive rhythms or Genetic rhythms world under rules 216. Under **Find an organism → Movement and contact**, combine a steering direction with **Responding to similar tissue** or **Responding to different tissue**. Select a match. The facing lilac arcs mark the two cells in the last decision and the arrow shows what spacing alone contributed. In **Organism → Inherited rhythm**, white marks the measured gap and lilac marks the preferred gap. The animal may move the other way if a stronger signal, momentum or the current carries it there.
+
+Four traits can mutate or pass between parents independently, including while the response is switched off.
+
+| Trait | Effect |
+| --- | --- |
+| Neighbor sensing | About half the founders start with it enabled. It works without eyes or a brain. |
+| Tissue preference | Consider only similar neighbors or only different ones. |
+| Preferred gap | Aim for 0–72 world units between cell edges. Approach from farther away and back off when closer. |
+| Steering share | Reserve 0–100% of the stroke for spacing when a match exists. Food, prey and ordinary movement share the rest. With no match they get the entire stroke. |
+
+The nearest eligible neighbor within 96 units wins. The search measures from a powered cell to a neighbor's cell at the start of the tick, including across the world seam. It can sense through rock. The comparison uses inherited hardness, fringe, mucus, toxin, resistance, sensitivity, chemoreception and renewal. A root mean square difference of at most 0.08 counts as similar. Parenthood, wounds and current armor do not enter this comparison.
+
+The steering request fades smoothly to zero at the preferred gap. A swimmer, a jet or a foot must still do the work, spend energy and contend with contact and drag. A closer eligible neighbor can take priority at the next decision.
+
+### A parent and offspring in 4× Tidelands
+
+Over the first 4,800 ticks of seed 1321, 103 distinct animals responded to similar tissue and 72 to different tissue. These counts include any animal that issued a spacing command during the interval, even if it later died.
+
+At tick 2,405, with 167 animals alive, #248 sensed its parent #194 just 3.18 units away. Their tissue matched. #248 preferred 64.38 units and allocated 84% of its steering to spacing. We replayed the encounter through tick 3,182, muting only #248's response to #194 in the second run. Both runs sampled the same pair on 778 decisions.
+
+| Response | Gap over the last 120 ticks | Final gap | Ticks within one unit of the preference |
+| --- | ---: | ---: | ---: |
+| Intact | 64.02–64.30 | 64.26 | 222 |
+| Muted | 14.30–16.02 | 15.95 | 0 |
+
+This encounter was selected after watching the run. It demonstrates an effect on movement. Whether spacing benefits a lineage over many generations remains open.
+
+### Controlled walkers
+
+In 4× Tidelands 6101, we isolated #40 and #42 on dry ground with 32 units between them. With full steering devoted to spacing, #40 reached 8.03 units when it preferred 8 and 56.02 when it preferred 56. With an edible seed between them and the preference held at 56, changing just the share changed the outcome. At 20% #40 ate the seed at tick 99. At 80% it backed away and left the seed untouched.
+
+Two mobile walkers, #40 and #161, settled near 22 units when both preferred 22. With preferences of 8 and 56 one followed as the other retreated. They traveled 52 and 62 units in 170 ticks. The preferences were set for this test. Neither animal received a chase instruction.
+
+Reproduce the full-world comparison and the isolated gap, food and paired walking tests with Chrome and WebGPU.
+
+```sh
+node scripts/neighbor-spacing.mjs 1321 248 194 2405 3182
+BASIN_TEST_WEBGPU=1 node --test node-harness/tests/spacing*.test.mjs
+```

@@ -172,16 +172,16 @@ export function geometryCapacity(bytes) {
   return Math.ceil((bytes * 1.2) / 4096) * 4096;
 }
 
-function storage(counts, reusable, exact, mapBytes) {
-  const bytes = geometryBytes(counts);
-  const old = reusable?.[1];
+function mapBuffer(cells, spare, mapBytes = cells * 10) {
   // A linked viewer reuses its full map buffer between terrain updates.
   // Retain the spare, but only send its populated prefix over HTTP.
-  const spare = reusable?.[0];
-  const maps = spare?.byteLength === counts.cells * 10 || spare?.byteLength === mapBytes
+  return spare?.byteLength === cells * 10 || spare?.byteLength === mapBytes
     ? spare : new ArrayBuffer(mapBytes);
-  const geometry = old?.byteLength >= bytes ? old : new ArrayBuffer(exact ? bytes : geometryCapacity(bytes));
-  return [maps, geometry];
+}
+
+function geometryBuffer(counts, old, exact) {
+  const bytes = geometryBytes(counts);
+  return old?.byteLength >= bytes ? old : new ArrayBuffer(exact ? bytes : geometryCapacity(bytes));
 }
 
 function planes([maps], cells) {
@@ -364,6 +364,8 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta, fra
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
        !validCellFlags(points[i+3], types, meta?.rules, meta?.frameSites === true) ||
+       (meta?.fieldOrgans === false && ((points[i+3] >> 2) === NodeType.ATTRACTOR ||
+         (points[i+3] >> 2) === NodeType.REPULSOR)) ||
        (meta?.dyes === false && (points[i+3] >> 2) === NodeType.EMITTER) ||
        (meta?.spawnEyes === false && (points[i+3] >> 2) === NodeType.EYE) ||
        (!neurons && (points[i+3] >> 2) === NodeType.NEURON) ||
@@ -403,8 +405,10 @@ function writeFields(world, { field, chemistry, labels }) {
   // original dye channels remain available in the chemistry texture.
   const trace = world.rules >= TRACE_RULES && world.fluid.foodTrace;
   chemistry.set(depth.bytes);
-  field.fill(0);
-  for (let i = 0, j = 0; i < n; i++, j += 4) {
+  // With a food trace every channel is overwritten below. The cached
+  // depth plane already clears all three chemistry channels on reuse.
+  if (!trace) field.fill(0);
+  if (world.dyes !== false) for (let i = 0, j = 0; i < n; i++, j += 4) {
     const r = densityR[i],
       g = densityG[i],
       b = densityB[i];
@@ -415,13 +419,18 @@ function writeFields(world, { field, chemistry, labels }) {
       if (!trace) field[j + 2] = r + g + b;
     }
   }
-  for (let i = 0, j = 0; i < n; i++, j += 4) {
-    field[j] = lightByte(lightField, i, light, climate);
-    field[j + 1] = nutrientField[i] * 155;
-    if (trace) field[j + 2] = 255 * Math.sqrt(Math.sqrt(trace[i]));
-    field[j + 3] = Math.sqrt(Vx[i] ** 2 + Vy[i] ** 2) * 430;
-  }
+  writeWater(field, lightField, nutrientField, Vx, Vy, trace, light, climate);
   world.reefs?.light?.shadeTexture(field, lightField, light, world.fluid, climate);
+}
+
+function writeWater(field, incident, nutrients, vx, vy, trace, light, climate) {
+  for (let i = 0, j = 0; i < incident.length; i++, j += 4) {
+    const x = vx[i], y = vy[i];
+    field[j] = lightByte(incident, i, light, climate);
+    field[j + 1] = nutrients[i] * 155;
+    if (trace) field[j + 2] = 255 * Math.sqrt(Math.sqrt(trace[i]));
+    field[j + 3] = Math.sqrt(x*x + y*y) * 430;
+  }
 }
 
 // The leading byte per body and each successive bit plane keep their
@@ -530,7 +539,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     // has no policy to execute. Its inherited parameters stay in the world.
     if (lateControllers && (b.latePolicy || nd?.latePolicyAge !== undefined))
       lateControllers.push(slot, b.policyParentId, nd?.latePolicyAge ?? -1);
-    if (multiSense && hasMultipleSenses(nd)) multiSense.push(slot);
+    if (nd && multiSense && hasMultipleSenses(nd)) multiSense.push(slot);
     if (feedingTests) {
       const bits=feedingTestMask(b);
       if (bits) feedingTests.push(slot*8+bits);
@@ -552,7 +561,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       const origin = displayOrigin(b, founders);
       if (origin !== null) armOrigins.push(slot, origin);
     }
-    if (world.rules >= MAP_HISTORY_RULES) {
+    if (nd && world.rules >= MAP_HISTORY_RULES) {
       const choice = mapDecisions(b);
       if (choice?.image?.shift >= MAP_CHANGE_MIN) activities[imageChange + (slot >>> 3)] |= 1 << (slot & 7);
       if (world.rules >= RETINAL_RULES && choice?.slip?.shift >= MAP_CHANGE_MIN)
@@ -597,8 +606,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       activities[extraRay + (slot >>> 3)] |= 1 << (slot & 7);
     if (b.planChange) activities[n + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > hinges && hasBend(b)) activities[hinges + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
-    if (activities.length > received && inheritedCommand(b)) activities[received + (slot >>> 3)] |= 1 << (slot & 7);
+    if (nd && activities.length > responses && changedCommand(b)) activities[responses + (slot >>> 3)] |= 1 << (slot & 7);
+    if (nd && activities.length > received && inheritedCommand(b)) activities[received + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > survivedSeed && o.seedBite) activities[survivedSeed + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > ateSeed && o.seedIntake > 0) activities[ateSeed + (slot >>> 3)] |= 1 << (slot & 7);
     if (activities.length > stroke) {
@@ -663,7 +672,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       const p = nodes[i],
         type = p.nodeType;
       if (clasps && p.reactionArmor > 0) (armorRow ??= [slot]).push(i,p.reactionArmor);
-      if (weapons) weaponRow = recordWeapon(weaponRow,slot,i,p,world.rules,b,power?.[i] ?? 1);
+      if (weapons && (type === NodeType.PREDATOR || p.thorn || p.venomLoad > 0))
+        weaponRow = recordWeapon(weaponRow,slot,i,p,world.rules,b,power?.[i] ?? 1);
       if (defenses) fangRow = recordFang(fangRow,slot,i,p);
       if (world.rules>=KIN_RULES && p.spareKin && recognizesKin(p,world.rules)) {
         if (!p.thorn) activities[kinFang + (slot >>> 3)] |= 1 << (slot & 7);
@@ -681,7 +691,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       if (world.fluid.land && plantedFoot(world.fluid,p)) (plantedSlots ??= []).push(k / POINT);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
-      if (p.dyeAffinity && world.rules >= AFFINITY_RULES)
+      if (world.dyes !== false && p.dyeAffinity && world.rules >= AFFINITY_RULES)
         (affinityRows ??= []).push(k / POINT, p.dyeAffinity, dyeFlowAges(p,tick));
       if (p.ring && world.rules >= RING_RULES) (rings ??= []).push(packRing(k / POINT, p.ring));
       if (islands) { cx += p.pos.x; cy += p.pos.y; }
@@ -945,12 +955,11 @@ function pairsFor(world) {
 // Only the live worker can lend out the map buffer. All synchronous
 // consumers (recordings, linked views and exports) keep the CPU encoder.
 export async function packLiveView(world, selectedId, reusableBuffers) {
-  let pending;
-  function launch(buffers) {
-    pending = startMaps(world, buffers);
-    return pending;
-  }
-  const result = buildView(world, selectedId, reusableBuffers, {}, launch);
+  // The map size doesn't depend on the population. Give the water worker
+  // the whole census and history pass to overlap with its readback, too.
+  const buffers = [mapBuffer(world.fluid.size ** 2, reusableBuffers?.[0])];
+  const pending = startMaps(world, buffers);
+  const result = buildView(world, selectedId, reusableBuffers, {}, buffers, pending);
   if (pending) {
     const maps = await pending;
     if (!maps) writeFields(world, planes(result.transfer, result.packet.counts.cells));
@@ -966,7 +975,7 @@ export function packView(world, selectedId = null, reusableBuffers, options) {
 
 function buildView(world, selectedId = null, reusableBuffers, {
   exactGeometry = false, fullGripHistory = exactGeometry, omitWater = false, depthOnly = false,
-} = {}, launchMaps) {
+} = {}, liveBuffers, pendingMaps) {
   // Start only at a live display or recording boundary. A checkpoint being
   // converted directly to a recording has no step() and no strike history.
   let biteFlow, selfHits, thornHits, interceptions, surfacePulses, sharedSeeds, fieldForces, branchLosses, foodHistory = false;
@@ -1035,11 +1044,12 @@ function buildView(world, selectedId = null, reusableBuffers, {
   if (world.rules >= LINK_RULES) counts.linkTissue = counts.springs;
   if (world.rules >= MOUTH_LINK_RULES) counts.linkMouth = counts.springs;
   const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
-  const buffers = storage(counts, reusableBuffers, exactGeometry, mapBytes);
+  const buffers = liveBuffers ?? [mapBuffer(counts.cells, reusableBuffers?.[0], mapBytes)];
+  buffers[1] = geometryBuffer(counts, reusableBuffers?.[1], exactGeometry);
   const arrays = geometry(buffers, counts);
   if (depthOnly) writeDepth(state.depthField, new Uint8ClampedArray(buffers[0], 0, counts.cells), 1);
   let sites;
-  if (!depthOnly && !omitWater && !launchMaps?.(buffers)) {
+  if (!depthOnly && !omitWater && !pendingMaps) {
     writeFields(world, planes(buffers, counts.cells));
     sites = packNutrientSites(world);
   }
@@ -2005,6 +2015,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   view.spawnEyes = packet.meta.spawnEyes ?? true;
   view.planKinds = packet.meta.planKinds ?? PLAN_KINDS;
   view.dyes = packet.meta.dyes ?? true;
+  view.fieldOrgans = packet.meta.fieldOrgans ?? true;
   if (packet.meta.regionalStart === undefined && view.regionalStart !== undefined) delete view.regionalStart;
   view.recolonization = packet.recolonization;
   view.bankRecolonization = packet.bankRecolonization;

@@ -94,9 +94,11 @@ export function depositShell(body, dt, tick, local = false, rules = 0) {
 // Intact meshes are unwrapped across seams. Average unit vectors so long
 // joints don't overwhelm short ones. With no resultant, only the actual
 // core is available, with no arbitrary preferred world direction.
-export function toothAxis(body, fang, strength, supported = false, rules = 0) {
+export function toothAxis(body, fang, strength, supported = false, rules = 0, supports) {
   let x = 0, y = 0;
-  for (const s of body.springs) {
+  const count = supports ? supports.length : body.springs.length;
+  for (let i=0; i<count; ++i) {
+    const s = body.springs[supports ? supports[i] : i];
     const q = s.p1 === fang ? s.p2 : s.p2 === fang ? s.p1 : null;
     if (!q || q.detached || (supported && s.detached)) continue;
     const dx = fang.pos.x - q.pos.x, dy = fang.pos.y - q.pos.y;

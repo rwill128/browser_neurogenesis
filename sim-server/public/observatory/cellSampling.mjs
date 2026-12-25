@@ -1,3 +1,4 @@
+import { ExchangeLane } from './parallelExchange.mjs';
 import { CourseBatch, searchCourses } from './courseSampling.mjs';
 import { CellDispatch, readOpening, readLight } from './cellDispatch.mjs';
 import { SweepSamples, searchSweeps } from './sweepSampling.mjs';
@@ -5,7 +6,7 @@ import { lightFrame } from './bodyOwners.mjs';
 import { supportsOwnerRules } from './ownerBudget.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
 import { readsGeometryOnly } from './geometryObservers.mjs';
-import { MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, settleTurn, metabolicRates } from './meshSampling.mjs';
+import { transportFor, MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, settleTurn, metabolicRates } from './meshSampling.mjs';
 import { BodyMotion, PARALLEL_WATER_RULES, publishContact, rigidShare, TOTALS,
   WaterContact, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
 
@@ -98,6 +99,10 @@ export function sampleCells(field, job) {
     if (current?.mesh?.generation !== job.generation || current.mesh.step !== job.step)
       throw Error('Out of order motion command');
     readLight(field,job);
+    if (job.from!==undefined) {
+      current.from=job.from;
+      current.to=job.to;
+    }
     current.motion = true;
     current.owners = job.owners;
     if (current.owners) current.owners.data = current.mesh.data;
@@ -261,6 +266,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
   const mesh = new MeshBatch();
   const sweeps = new SweepSamples();
   batch.owners = mesh.owners;
+  batch.transportFor = (body,slot) => transportFor(batch,body,slot);
   batch.settle = (slot,plan,field,dt,cells) => settleTurn(batch,slot,plan,field,dt,cells);
   // A force field needs a living target. A successful birth
   // edits shared maps, so first close every remaining bill against the
@@ -301,6 +307,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     const light = mesh.own && (lightFrame(field) ?? { count:0, lightField:field.lightField });
     if (light && stats.ownerBills === undefined) Object.assign(stats, {
       ownerBills:0, ownerPoints:0, ownerSolved:0, ownerSolvedPoints:0, ownerMotors:0,
+      muscleBills:0,transportBodies:0,transportPoints:0,
       ownerLate:0, ownerRejected:0, ownerSeeds:0, ownerCarried:0,
       commandBodies:0,commandPoints:0,commandMisses:0,foodSearches:0,seedSearches:0,
     });
@@ -321,8 +328,22 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     batch.flushed = false;
     batch.courses = ordinary && courses.active ? courses : null;
     batch.sweeps = null;
-    for (let i=jobs.length-1; i>=0; i--) {
-      const job=jobs[i];
+    // Each worker gets the bodies due first while the rest are still
+    // being prepared. A lane owns both slices and processes them FIFO.
+    // Partition by turn rank, so compaction and unequal lane loads
+    // never send an urgent creature behind a later range.
+    const waves=dispatch && light && jobs.length>=3 && population.length>=96 &&
+      cfg.PARALLEL_WAVES !== false && typeof DedicatedWorkerGlobalScope !== 'undefined' ? 2 : 1;
+    const boundary=Math.floor(population.length*.56);
+    for (let wave=0; wave<waves; wave++) for (let i=jobs.length-1; i>=0; i--) {
+      const active=jobs[i];
+      let job=active;
+      if (waves>1) {
+        let split=active.to;
+        while (split>active.from && active.order[split/BODY-1]>=boundary) split-=BODY;
+        job=wave ? {...active,to:split} : {...active,from:split};
+        if (job.to<=job.from) continue;
+      }
       const owners=light ? { light } : undefined;
       if (!stageMotion(job,BODY,batch,prepared,population,field,dt,draws,tick,owners)) continue;
       if (!pool.stats.workers) continue;
@@ -333,7 +354,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
         let sweep;
         // The last lane to receive its commands usually finishes after
         // the others. No barrier is needed for outstanding bodies.
-        if (i === 0 && mesh.own && mesh.settings.PARALLEL_COLLISIONS !== false) {
+        if (i === 0 && wave===waves-1 && mesh.own && mesh.settings.PARALLEL_COLLISIONS !== false) {
           if (stats.sweepPairs === undefined) Object.assign(stats,{
             sweepReady:0, sweepLate:0, sweepOverflow:0, sweepPairs:0, sweepUsed:0, sweepHits:0,
           });
@@ -341,6 +362,10 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
           batch.sweeps = sweeps;
         }
         const command = {cells:true, motion:true, lane:i, generation, step, owners, sweep};
+        if (waves>1) {
+          command.from=job.from;
+          command.to=job.to;
+        }
         if (canSearch) {
           const {xy, n, remaining, size, foodSignals:signals, foodGrid:{heads,next,ranks}}=sight;
           const prev=mealBindings[i];
@@ -360,11 +385,21 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
         pool.close();
       }
     }
+    // Hold the rate and stock rows until this lane finishes. Bootstrap
+    // turns, observer experiments and legacy worlds use the direct ledger.
+    const exchange=grid?.nutrientExchange;
+    if (market && batch.verifyOnce && exchange?.active && !exchange.observer && !exchange.watch &&
+        !exchange.count && pool.stats.workers && cfg.PARALLEL_EXCHANGE !== false) {
+      market.begin(batch.mesh.data,fields.nutrientField,batch.starts[population.length]/batch.stride,dt,exchange.perUnit);
+      exchange.lane=market;
+    }
     batch.courses = null;
     return prepared;
   };
   const stats = batch.stats = { batches: 0, missed: 0, predicted: 0 };
   if (dispatch) Object.assign(stats,{openingBindings:0,boundOpenings:0,skyBindings:0,boundSkies:0,reusedPoses:0,verifiedSolves:0});
+  const market = dispatch && fields?.nutrientField && typeof DedicatedWorkerGlobalScope !== 'undefined'
+    ? new ExchangeLane(workers[workers.length-1],remaining,stats) : null;
   const courses = new CourseBatch(pool, workers, stats);
   let launched = 0;
   function compatible() {

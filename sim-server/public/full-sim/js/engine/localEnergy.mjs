@@ -122,7 +122,7 @@ function spill(cells,source,capacity,adjacent) {
 // The global ledger owns growth, births, shedding and obligatory upkeep
 // a depleted cell could not meet. Preserve local differences on a shared
 // expense. A freshly added cell has no liquid until a transfer reaches it.
-export function settleLocal(body, scratch = {}) {
+export function settleLocal(body, scratch = {}, total, peak) {
   const cells = body.massPoints, n = cells.length;
   if (!n) return false;
   const stock = Math.max(0,body.creatureEnergy);
@@ -131,11 +131,15 @@ export function settleLocal(body, scratch = {}) {
     return false;
   }
   const capacity = body.currentMaxEnergy/n;
-  let total = 0, peak = 0;
-  for (const p of cells) {
-    const amount = p.localReserve ??= 0;
-    total += amount;
-    if (amount > peak) peak = amount;
+  // A complete opening pose already tallied every living cell in order.
+  // Late bites, new buds and detached tissue require a fresh accounting.
+  if (total === undefined) {
+    total = peak = 0;
+    for (const p of cells) {
+      const amount = p.localReserve ??= 0;
+      total += amount;
+      if (amount > peak) peak = amount;
+    }
   }
   if (!total) {
     for (const p of cells) p.localReserve = stock/n;

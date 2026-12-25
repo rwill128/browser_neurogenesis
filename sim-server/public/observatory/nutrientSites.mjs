@@ -45,7 +45,9 @@ export function writeSites({ bytes, Vx, Vy }, { size, scaleX, scaleY, referenceS
 }
 
 export function encodeSites(bytes) {
-  return bytes.toBase64?.() ?? btoa(String.fromCharCode(...bytes));
+  // Avoid the iterator and spread over 27,648 bytes in older browsers.
+  if (bytes.toBase64) return bytes.toBase64();
+  return btoa(String.fromCharCode.apply(null, bytes));
 }
 
 export function packNutrientSites(world) {

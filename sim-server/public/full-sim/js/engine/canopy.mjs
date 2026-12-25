@@ -51,13 +51,13 @@ export function shadowFactor(width, height, stride, head, shapes, entries, sourc
 // A sparse bin index. Reuse backing stores and clear only bins that actually
 // contained a shadow last tick. No rasterization, global sweep or GPU readback.
 export function createCanopy(width, height, limited = false, pool) {
+  if (pool) return pool.reserve(width, height);
   const stride = Math.ceil(width / SIDE);
-  const allocate = (Type, n) => pool ? new Type(new SharedArrayBuffer(Type.BYTES_PER_ELEMENT * n)) : new Type(n);
-  const head = allocate(Int32Array, stride * Math.ceil(height / SIDE));
+  const head = new Int32Array(stride * Math.ceil(height / SIDE));
   const touched = [], runs = [], sources = [];
-  const solar = pool ? pool.reserve(width, height, sources) : limited ? createSolarBudget(width, height, sources) : null;
+  const solar = limited ? createSolarBudget(width, height, sources) : null;
   let tiles = 0, count = 0, links = 0;
-  let shapes = allocate(Float64Array, 256), entries = allocate(Int32Array, 512);
+  let shapes = new Float64Array(256), entries = new Int32Array(512);
 
   function reset(competition) {
     solar?.reset(count, competition);
@@ -74,7 +74,7 @@ export function createCanopy(width, height, limited = false, pool) {
     y = wrap(y + shift, height);
     const k = 3 * count;
     if (k + 3 > shapes.length) {
-      const bigger = allocate(Float64Array, shapes.length * 2);
+      const bigger = new Float64Array(shapes.length * 2);
       bigger.set(shapes);
       shapes = bigger;
     }
@@ -95,7 +95,7 @@ export function createCanopy(width, height, limited = false, pool) {
       for (let bin = inside ? row + x0 : runs[row]; bin <= last; ++bin) {
         const j = 2 * ++links;
         if (j >= entries.length) {
-          const bigger = allocate(Int32Array, entries.length * 2);
+          const bigger = new Int32Array(entries.length * 2);
           bigger.set(entries);
           entries = bigger;
         }
@@ -108,14 +108,14 @@ export function createCanopy(width, height, limited = false, pool) {
     count++;
   }
 
+  function factor(x, y, receiver) {
+    return shadowFactor(width, height, stride, head, shapes, entries, sources, x, y, receiver);
+  }
   function transmission(x, y, receiver, incident = 1) {
     if (!count || incident <= DIFFUSE_LIGHT) return incident;
-    const factor = (pool && receiver ? solar.factor(receiver,x,y) : undefined) ??
-      shadowFactor(width, height, stride, head, shapes, entries, sources, x, y, receiver);
-    return applyShadow(incident, factor);
+    return applyShadow(incident, factor(x, y, receiver));
   }
-  const launch = pool && (() => solar.launch(count, stride, head, shapes, entries));
-  return { width, height, add, reset, transmission, solar, pool, launch,
+  return { width, height, add, reset, transmission, factor, solar, pool,
     get collectors() { return count; } };
 }
 
@@ -141,9 +141,9 @@ export function prepareCanopy(fluid, config, sun, population = 0) {
   return canopy;
 }
 
-// A standalone rebuild remains available for worlds without a spatial grid.
-export function updateCanopy(fluid, population, config) {
-  const canopy = prepareCanopy(fluid, config);
+// Also usable without a spatial grid. A parallel pass can provide its
+// already prepared collector list so it can start before grid construction.
+export function updateCanopy(fluid, population, config, canopy = prepareCanopy(fluid, config)) {
   if (!canopy) return;
   for (const b of population) {
     if (!b || b.isUnstable) continue;

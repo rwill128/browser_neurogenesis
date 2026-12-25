@@ -1,5 +1,7 @@
 import { RECOVERY_MINUTES } from './recoveryCycle.mjs';
 import { habitats } from './world.mjs';
+import { FIELD_ORGAN_RULES } from './worldFeatures.mjs';
+import { FEATURE_RULES } from './planFloor.mjs';
 
 const size = (bytes) => (bytes / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' MB';
 const date = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
@@ -47,7 +49,10 @@ export function recoveryPanel({ session, fileJob, restored, notify }) {
     const label = document.createElement('strong');
     const habitat = Object.hasOwn(habitats, run.habitat) ? habitats[run.habitat].name : run.habitat;
     label.textContent = habitat + ' · ' + run.scale + '×' + (run.bodyScale === .5 ? ' · Half-size creatures' : '') +
-      (run.spawnEyes ? ' · Eyes allowed' : '') + ' · Seed ' + run.seed;
+      (run.spawnEyes ? ' · Eyes allowed' : '') +
+      (run.rules >= FEATURE_RULES && run.dyes !== false ? ' · Dyes' : '') +
+      (run.rules >= FIELD_ORGAN_RULES && run.fieldOrgans !== false ? ' · Attractors & repulsors' : '') +
+      ' · Seed ' + run.seed;
     const meta = document.createElement('small');
     meta.textContent = date(run.updatedAt) + ' · ' + run.backend + ' · ' + size(run.totalSize);
     const generations = document.createElement('small');

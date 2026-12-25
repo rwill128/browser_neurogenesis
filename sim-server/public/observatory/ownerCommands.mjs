@@ -161,7 +161,7 @@ export function readCommands(body,plan,d,at) {
     // Previously active sites are already in the tissue reset list.
     // Enroll idle sites before they can acquire a stroke or contact bit,
     // including proposals that never reach publication.
-    if (plan.resets && !p.__actuationEvaluatedThisTick && !p.currentExertionLevel && !p.isGrabbing)
+    if (plan.resets && !p.__actuationEvaluatedThisTick && !p.isGrabbing)
       plan.resets.push(p);
     const signal=d[cursor++];
     p.feedingContact=signal===1;

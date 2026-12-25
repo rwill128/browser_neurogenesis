@@ -135,6 +135,18 @@ function growthTarget(value) {
     return Number.isFinite(Number(value)) ? Math.floor(Number(value)) : null;
 }
 
+// Feet sort after the two field organs. A numeric upper bound alone
+// cannot exclude those roles on a land map when copying a donor branch.
+function excludedField(type) {
+    return config.FIELD_ORGANS_ENABLED === false && (type === NodeType.ATTRACTOR || type === NodeType.REPULSOR);
+}
+
+function blueprintType(value) {
+    const type = Math.floor(Number(value));
+    if (!Number.isFinite(type) || excludedField(type)) return NodeType.EATER;
+    return Math.max(NodeType.PREDATOR, Math.min(growthNodeTypes(config).at(-1), type));
+}
+
 // Sanitizing the parent has already detached every weight and age interval.
 // Only small instruction records still need the old JSON conversions (such
 // as omitting an invalid site). Preserve the full conversion for imported
@@ -1427,7 +1439,7 @@ export class SoftBody {
                 // weights and mutation draws in the original entry order.
                 const a = Math.floor(Number(e?.nodeTypeA));
                 const b = Math.floor(Number(e?.nodeTypeB));
-                if (!Number.isInteger(a) || !Number.isInteger(b)) continue;
+                if (!Number.isInteger(a) || !Number.isInteger(b) || excludedField(a) || excludedField(b)) continue;
                 const nodeTypeA = Math.min(a, b) || 0;
                 const nodeTypeB = Math.max(a, b) || 0;
                 const weight = Math.max(0, Number(e?.weight) || 0);
@@ -1523,12 +1535,12 @@ export class SoftBody {
                 }),
                 newNodeTypeWeights: normalizeWeights(profile.newNodeTypeWeights, (e) => {
                     const nodeType = Math.floor(Number(e?.nodeType));
-                    if (!Number.isInteger(nodeType)) return null;
+                    if (!Number.isInteger(nodeType) || excludedField(nodeType)) return null;
                     return { nodeType, weight: Number(e?.weight) || 0 };
                 }),
                 anchorNodeTypeWeights: normalizeWeights(profile.anchorNodeTypeWeights, (e) => {
                     const nodeType = Math.floor(Number(e?.nodeType));
-                    if (!Number.isInteger(nodeType)) return null;
+                    if (!Number.isInteger(nodeType) || excludedField(nodeType)) return null;
                     return { nodeType, weight: Number(e?.weight) || 0 };
                 }),
                 anchorEdgeNodePairWeights: normalizePairWeights(growthPairs(profile)),
@@ -2051,9 +2063,7 @@ export class SoftBody {
         for (const rawPoint of this.blueprintPoints || []) {
             if (!rawPoint || typeof rawPoint !== 'object') continue;
 
-            const nodeType = Number.isFinite(Number(rawPoint.nodeType))
-                ? Math.max(NodeType.PREDATOR, Math.min(growthNodeTypes(config).at(-1), Math.floor(Number(rawPoint.nodeType))))
-                : NodeType.EATER;
+            const nodeType = blueprintType(rawPoint.nodeType);
 
             let movementType = Number.isFinite(Number(rawPoint.movementType))
                 ? Math.max(MovementType.FIXED, Math.min(MovementType.NEUTRAL, Math.floor(Number(rawPoint.movementType))))
@@ -2448,9 +2458,7 @@ export class SoftBody {
                 points, springs, { relX: newX, relY: newY, radius: newRadius }, [idxA, idxB]
             )) continue;
             const sourcePoint = Math.random() < 0.5 ? pA : pB;
-            const nodeType = Number.isFinite(Number(sourcePoint?.nodeType))
-                ? Math.max(NodeType.PREDATOR, Math.min(growthNodeTypes(config).at(-1), Math.floor(Number(sourcePoint.nodeType))))
-                : NodeType.EATER;
+            const nodeType = blueprintType(sourcePoint?.nodeType);
             let movementType = Number.isFinite(Number(sourcePoint?.movementType))
                 ? Math.max(MovementType.FIXED, Math.min(MovementType.NEUTRAL, Math.floor(Number(sourcePoint.movementType))))
                 : MovementType.NEUTRAL;
@@ -2731,9 +2739,7 @@ export class SoftBody {
             const src = donor.blueprintPoints[oldIndex];
             if (!src) continue;
 
-            const nodeType = Number.isFinite(Number(src.nodeType))
-                ? Math.max(NodeType.PREDATOR, Math.min(growthNodeTypes(config).at(-1), Math.floor(Number(src.nodeType))))
-                : NodeType.EATER;
+            const nodeType = blueprintType(src.nodeType);
             let movementType = Number.isFinite(Number(src.movementType))
                 ? Math.max(MovementType.FIXED, Math.min(MovementType.NEUTRAL, Math.floor(Number(src.movementType))))
                 : MovementType.NEUTRAL;
@@ -4343,7 +4349,7 @@ export class SoftBody {
         if (this.isUnstable) return; // Death from energy budget check
         this._performPhysicalUpdates(dt, fluidFieldRef, dyeState, cells, shellPaid);
         if (this.isUnstable) return; // Instability from physical updates
-        if (config.CONTRACTILE_SPRINGS && this.muscles) {
+        if (config.CONTRACTILE_SPRINGS && this.muscles && !cells?.committedGeometry?.musclePaid) {
             debitMuscleWork(this);
             if (this.isUnstable) return;
         }
@@ -4974,12 +4980,14 @@ export class SoftBody {
                     break;
                 }
                 case NodeType.ATTRACTOR: {
+                    if (config.FIELD_ORGANS_ENABLED === false) break;
                     const attractorCostThisFrame = splitActuationCost(config.ATTRACTOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += attractorCostThisFrame;
                     this.energyCostFromAttractorNodes += attractorCostThisFrame * dt;
                     break;
                 }
                 case NodeType.REPULSOR: {
+                    if (config.FIELD_ORGANS_ENABLED === false) break;
                     const repulsorCostThisFrame = splitActuationCost(config.REPULSOR_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += repulsorCostThisFrame;
                     this.energyCostFromRepulsorNodes += repulsorCostThisFrame * dt;
@@ -5959,6 +5967,7 @@ export class SoftBody {
     }
 
     _applyFieldForce(p1, grid) {
+        if (config.FIELD_ORGANS_ENABLED === false) return;
         // Apply the same available effort as the energy budget, even
         // between decisions. Preserve the stored command and older saves.
         const p1Exertion = (p1.currentExertionLevel || 0) * (config.EVOLUTION_RULES >= AGING_FIELD_RULES
@@ -6353,7 +6362,7 @@ export class SoftBody {
             for (const point of geometry?.interactionPoints ?? this.massPoints) {
                 const type = point.nodeType;
                 if (type === NodeType.ATTRACTOR || type === NodeType.REPULSOR) {
-                    this._applyFieldForce(point, grid);
+                    if (!grid.pairedFields) this._applyFieldForce(point, grid);
                 } else if (type === NodeType.PREDATOR || type === NodeType.EATER) {
                     point.fedLastTick = false;
                     point.intakeLastTick = 0;

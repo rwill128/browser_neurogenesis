@@ -46,19 +46,21 @@ function balanceReserves(body) {
   return true;
 }
 
-export function circulate(body, scratch = {}, local = false) {
-  if (!(local ? settleLocal(body,scratch) : balanceReserves(body))) return;
+export function circulate(body, scratch = {}, local = false, total, peak) {
+  if (!(local ? settleLocal(body,scratch,total,peak) : balanceReserves(body))) return;
   const cells = body.massPoints, n = cells.length;
   const springs = body.springs;
   if (!springs.length) return;
   if (!(scratch.delta?.length >= n)) scratch.delta = new Float64Array(n);
   const { delta } = scratch;
   let graph = graphs.get(springs);
-  if (!graph || graph.length !== 3 * springs.length) {
+  // Also a topology token for the local weapon query. Never rewrite a
+  // previously published graph, even for rewiring of the same size.
+  if (!graph || graph.length !== 3 * springs.length || !exchange(cells, springs, graph, delta, true)) {
     graph = new Uint32Array(3 * springs.length);
     graphs.set(springs, graph);
-  } else if (exchange(cells, springs, graph, delta, true)) {
-    return;
+  } else {
+    return graph;
   }
 
   if (!(scratch.degree?.length >= n)) scratch.degree = new Uint32Array(n);
@@ -87,7 +89,10 @@ export function circulate(body, scratch = {}, local = false) {
     const live = springs.filter(({p1,p2,detached}) => !detached && p1 && p2 &&
       p1 !== p2 && !p1.detached && !p2.detached && cells.includes(p1) && cells.includes(p2));
     exchange(cells, live, graph, delta, false);
-  } else exchange(cells, springs, graph, delta, false);
+  } else {
+    exchange(cells, springs, graph, delta, false);
+    return graph;
+  }
 }
 
 // Cache only endpoint indices and the larger endpoint degree. A weak key

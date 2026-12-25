@@ -1,4 +1,5 @@
-import { featureRecord } from './worldFeatures.mjs';
+import { featureRecord, FIELD_ORGAN_RULES } from './worldFeatures.mjs';
+import { FEATURE_RULES } from './planFloor.mjs';
 import { affinityKeys } from './affinityView.mjs';
 import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
 import { forkKeys } from './shaftForkView.mjs';
@@ -579,7 +580,7 @@ export function mountViewer(source) {
   const neuralOnly = new Set([
     'reshapedLearned', 'waitingPolicy', 'lateController', 'biteInputs', 'biteCommands', 'bearingShift', 'uptakeShift',
   ]);
-  const learningGroups = [], dyeGroups = [], affinityGroups = [], linkGroups = [], adaptiveGroups = [], adaptiveOnly = new Set();
+  const learningGroups = [], dyeGroups = [], fieldGroups = [], affinityGroups = [], linkGroups = [], adaptiveGroups = [], adaptiveOnly = new Set();
   for (const picker of selectors) {
     picker.add(new Option(picker === selectors[0] ? 'All organisms' : 'Also require…', 'all'));
     for (const [title, group] of filterGroups) {
@@ -589,6 +590,7 @@ export function mountViewer(source) {
       if (title === 'Dye movement') affinityGroups.push(menu);
       if (title === 'Living links') linkGroups.push(menu);
       if (title === 'Dye chemistry') dyeGroups.push(menu);
+      if (title === 'Push and pull') fieldGroups.push(menu);
       if (title === 'Adaptive rhythms') adaptiveGroups.push(menu);
       for (const [value, label] of group) {
         if (title === 'Learning') neuralOnly.add(value);
@@ -1536,6 +1538,7 @@ export function mountViewer(source) {
     $('bodyScale').value = String(world.bodyScale ?? 1);
     $('controller').value = world.controller ?? 'neural';
     $('allowDyes').checked = world.dyes !== false;
+    $('allowFieldOrgans').checked = world.rules >= FIELD_ORGAN_RULES && world.fieldOrgans === true;
     $('startFloor').checked = world.planFloor?.enabled ?? true;
     for (const input of planInputs) input.checked = world.planKinds?.includes(input.value) ?? true;
     planInputs[0].setCustomValidity('');
@@ -1585,6 +1588,7 @@ export function mountViewer(source) {
       bodyScale: Number($('bodyScale').value),
       spawnEyes: $('spawnEyes').checked,
       dyes: $('allowDyes').checked,
+      fieldOrgans: $('allowFieldOrgans').checked,
       planKinds,
       planFloorEnabled: $('startFloor').checked,
       gpu: !$('repeat').checked,
@@ -2036,6 +2040,9 @@ export function mountViewer(source) {
       world.fluid.backend +
       ' · ' + controllerNames[world.controller ?? 'neural'] +
       (world.rules >= EYE_SPAWN_RULES ? (world.spawnEyes ? ' · Eyes allowed' : ' · Eyes off') : '') +
+      (world.rules >= FEATURE_RULES ? (world.dyes === false ? ' · Dyes off' : ' · Dyes allowed') : '') +
+      (world.rules >= FIELD_ORGAN_RULES ?
+        (world.fieldOrgans === false ? ' · Attractors & repulsors off' : ' · Attractors & repulsors allowed') : '') +
       (world.rules ? ' · rules ' + world.rules : '');
   }
   $('archive').onclick = async () => {
@@ -2256,7 +2263,7 @@ export function mountViewer(source) {
     else installFrame(next, reset);
   }
   // The live worker reuses its view object when a crossing survey starts.
-  let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
+  let arrivalOptions, dimSightOption, dyeOption, fieldOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
   let affinityOption, linkOption, touchOption, feedingTestOptions, renewalOption, extraRenewalOption, advancedBudOption, sequenceOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || !world) $('bodyScaleLabel').hidden = next.bodyScale !== .5;
@@ -2267,6 +2274,7 @@ export function mountViewer(source) {
     const affinity = next.dyes !== false && (next.hasAffinity ?? next.rules >= AFFINITY_RULES);
     const links = next.hasLinkTissue ?? next.rules >= LINK_RULES;
     const chemistry = next.dyes !== false && (next.hasChemistry ?? next.rules >= DYE_CHEMISTRY_RULES);
+    const fields = next.fieldOrgans !== false && next.rules >= FIELD_VIEW_RULES;
     $('layers').children[DYE_LAYER].hidden = next.dyes === false;
     if (next.dyes === false && layer === DYE_LAYER) showLayer(0);
     const mixedEyes = next.spawnEyes !== false && (next.hasMixedEyes ?? next.rules >= EYE_RESPONSE_RULES);
@@ -2296,7 +2304,7 @@ export function mountViewer(source) {
         next.hasShaftForks !== world.hasShaftForks || next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData ||
         next.hasFlexion !== world.hasFlexion || next.hasLinkMouth !== world.hasLinkMouth ||
-        supportsFeet(world) !== supportsFeet(next)) {
+        fieldOption !== fields || supportsFeet(world) !== supportsFeet(next)) {
       controllerOption = controller;
       $('controllerLabel').textContent = controllerNames[controller];
       $('controllerLabel').hidden = controller === 'neural';
@@ -2312,6 +2320,8 @@ export function mountViewer(source) {
       for (const group of linkGroups) group.hidden = !links;
       dyeOption = chemistry;
       for (const group of dyeGroups) group.hidden = !chemistry;
+      fieldOption = fields;
+      for (const group of fieldGroups) group.hidden = !fields;
       mixedEyesOption = mixedEyes;
       splitSightOption = splitSight;
       seenMealOption = seenMeal;
@@ -2382,7 +2392,7 @@ export function mountViewer(source) {
         ...filterChoices.map(([key]) => [key, filterAvailable(next.rules, key)]),
         ...Array.from(claspKeys,key=>[key,key==='birthTurn' ? next.hasBirthTurns :
           (key!=='claspWashDye' || chemistry) && next.rules >= claspRulesFor(key)]),
-        ...Array.from(fieldKeys,key=>[key,next.rules >= FIELD_VIEW_RULES]),
+        ...Array.from(fieldKeys,key=>[key,fields]),
         ...Array.from(affinityKeys.keys(),key=>[key,affinity]),
         ...Array.from(linkKeys,key=>[key,linkAvailable(next,key)]),
         ...Array.from(defenseKeys,key=>[key,next.rules >= FANG_CONTROL_RULES]),

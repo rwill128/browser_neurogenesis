@@ -2,6 +2,7 @@ import { APPETITE_RULES, PREY_SENSE_RULES } from '../classes/motionGene.mjs';
 import { addStripLight, LINK_RULES } from './linkTissue.mjs';
 import { SHARED_SIGHT_RULES, visualTick } from './visionTick.mjs';
 import { SOLAR_RULES } from './solarBudget.mjs';
+import { PAIRED_FIELD_RULES, settleFields } from './pairedFields.mjs';
 import { PERIODIC_RULES, wrap } from './topology.mjs';
 /**
  * Shared world-step pipeline used by both browser and node harnesses.
@@ -676,6 +677,23 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   const mealSnapshot = preySnapshot && config.EVOLUTION_RULES >= APPETITE_RULES;
   const trackSockets = impacts && config.EVOLUTION_RULES >= FANG_REACH_RULES;
   const refresh = bounds || impacts || (beforeIntegration && factor);
+  // Owners need light prices by the time they integrate the bodies.
+  // Start the worker before indexing points. Serial collectors still
+  // share the grid loop below.
+  if (canopy?.launch) {
+    updateCanopy(state.fluidField, softBodyPopulation, config, canopy);
+    canopy.launch();
+    canopy = null;
+  }
+  // The contact grid and motor searches use exactly the same opening
+  // geometry. Stage while each point is hot, never while a worker is
+  // reading the previous batch.
+  const simultaneous=beforeIntegration && config.FIELD_ORGANS_ENABLED!==false && config.EVOLUTION_RULES>=PAIRED_FIELD_RULES;
+  const sites=simultaneous ? (scratch.fieldSites ??= []) : null;
+  if (sites) sites.length=0;
+  scratch.fieldSearch=null;
+  const courses = trackContacts && state.drift?.cells?.courses;
+  const staged = courses && courses.prepare(softBodyPopulation, config, spatialGrid);
   let maxRadius = 0;
   if (scratch.foodGrid) used.set(split);
   split.fill(0);
@@ -753,6 +771,9 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
           scratch.cells[nPoints] = k;
           includeContactPoint(bounds, k, entry, x, y, radius, slot === 0);
         }
+        if (simultaneous && (point.nodeType===NodeType.ATTRACTOR || point.nodeType===NodeType.REPULSOR))
+          sites.push(nPoints);
+        if (staged) courses.write(nPoints, point, x, y, radius, index);
         nPoints++;
         if (bucket[slot] !== entry) bucket[slot] = entry;
       }
@@ -761,9 +782,16 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
     if (indexReceiver) indexReceiver(body);
   }
 
-  // All collector poses are now frozen. Fill particle bins and advance
-  // water while the helper prices this tick's shared light.
-  canopy?.launch?.();
+  // Both searches use the complete point prefix. Launch before the
+  // food pass and retain the frozen point ordering until settlement.
+  if (staged) {
+    scratch.starts[softBodyPopulation.length]=nPoints;
+    points.length=nPoints;
+    spatialGrid.openingRadius=maxRadius;
+    courses.launch(scratch, softBodyPopulation, config, staged);
+    if (simultaneous && courses.active) scratch.fieldSearch=courses;
+  }
+
   // Food may be eaten but is stationary during the creature pass. The
   // eye search checks its own span for possible aliased edge columns.
   // Use the contiguous sight inputs only if this very launch filled
@@ -821,7 +849,6 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   spatialGrid.openingRadius = maxRadius;
   spatialGrid.contactExtent = maxRadius * factor;
   if (refresh) scratch.starts[softBodyPopulation.length] = nPoints;
-  if (trackContacts) state.drift?.cells?.courses?.launch(scratch, softBodyPopulation, config);
   return refresh ? scratch : null;
 }
 
@@ -1634,6 +1661,8 @@ export function stepWorld(state, dt, options = {}) {
   stepTiming.creatureUpdateMs += now() - creatureLoopStart;
   const billing = prepared && samples.fluid && state.spatialGrid;
   if (billing) billing.pendingBodies = samples;
+  const paired=contacts && runtimeConfig.FIELD_ORGANS_ENABLED!==false && runtimeConfig.EVOLUTION_RULES>=PAIRED_FIELD_RULES;
+  if (paired) state.spatialGrid.pairedFields=true;
   const originalSlots = contacts && !reverse ? new Map() : null;
   if (originalSlots) {
     for (let i = 0; i < population.length; i++) originalSlots.set(population[i], i);
@@ -1677,7 +1706,7 @@ export function stepWorld(state, dt, options = {}) {
       const cells = start && samples.turn ? samples.turn(slot,body.massPoints,start)
         : samples?.at(originalSlots ? originalSlots.get(body) : slot, body.massPoints);
       if (start?.due) samples.settle(slot,start,state.fluidField,dt,cells);
-      if (start) body._finishMotion(dt, state.fluidField, scatter, cells, start.dye, !!start.flexors);
+      if (start) body._finishMotion(dt, state.fluidField, scatter, cells, start.dye, !!start.flexors || start.accepted);
       else body.updateSelf(dt, state.fluidField, scatter, cells, sharedSight);
     });
     if (oldCells) reindexFilter(body,oldCells,filters);
@@ -1782,6 +1811,13 @@ export function stepWorld(state, dt, options = {}) {
     }
   }
   if (billing) billing.pendingBodies = undefined;
+  // Birth charges are complete. The contact passes do not spend tile
+  // nutrients or recycled stock, so settlement can overlap them.
+  if (billing) billing.nutrientExchange?.lane?.launch();
+  if (paired) {
+    state.spatialGrid.pairedFields=false;
+    settleFields(contacts,runtimeConfig);
+  }
   if (impacts) {
     const start = now();
     // All surviving bodies have now moved. Dispersed and direct offspring
@@ -1795,7 +1831,7 @@ export function stepWorld(state, dt, options = {}) {
       const wound = runtimeConfig.EVOLUTION_RULES >= CLASP_RULES && scatter
         ? (a,p,b,q,load,lost) => shedWound(state,scatter,a,p,b,q,load,lost) : null;
       (contacts.fangs ??= new FangPass()).finish(population, runtimeConfig, state.spatialGrid,
-        state.fluidField?.reefs, contacts, filters?.onTear, wound, state.fluidField);
+        state.fluidField?.reefs, contacts, filters?.onTear, wound, state.fluidField, billing ? samples.transportFor : undefined);
     }
     state.claspPass?.finish(state,runtimeConfig,dt);
     stepTiming.creatureUpdateMs += now() - start;

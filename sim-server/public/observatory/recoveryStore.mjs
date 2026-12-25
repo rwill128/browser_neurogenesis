@@ -49,14 +49,14 @@ function validRun(row) {
 
 function summary(row, selected = 0) {
   const generations = row.versions.map(
-    ({ sequence, seed, tick, scale, bodyScale, spawnEyes, dyes, planKinds, rules, backend, habitat, updatedAt, size }) => ({
+    ({ sequence, seed, tick, scale, bodyScale, spawnEyes, dyes, fieldOrgans, planKinds, rules, backend, habitat, updatedAt, size }) => ({
       sequence,
       seed,
       tick,
       scale,
       ...(bodyScale === .5 && {bodyScale}),
       ...(rules >= EYE_SPAWN_RULES && {spawnEyes}),
-      ...featureRecord({dyes,planKinds}),
+      ...featureRecord({dyes,fieldOrgans,planKinds}),
       rules,
       backend,
       habitat,

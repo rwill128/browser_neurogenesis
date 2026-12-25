@@ -32,7 +32,7 @@ function loadPreference(d,k) {
 export function steeringPlan(b,start) {
   // The adaptive controller can sample and learn during its turn. Only
   // inherited rhythms without optical or recurrent state travel here.
-  if (config.EVOLUTION_RULES!==221 || !b.motionGene || b.modulation || b.numEyeNodes ||
+  if ((config.EVOLUTION_RULES!==221 && config.EVOLUTION_RULES!==222) || !b.motionGene || b.modulation || b.numEyeNodes ||
       !b.brain || !b.blueprintPoints || b.restAxis===undefined) return;
   const plan=commandPlan(b);
   if (!plan) return;

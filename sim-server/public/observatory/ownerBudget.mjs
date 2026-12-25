@@ -18,7 +18,7 @@ export const budgetKeys = [
 
 // Only enable the resident metabolic draft for rules tested against the
 // serial turn. New rules may require additional inputs or settlement.
-export const supportsOwnerRules = rules => Number.isInteger(rules) && rules >= 204 && rules <= 221;
+export const supportsOwnerRules = rules => Number.isInteger(rules) && rules >= 204 && rules <= 222;
 
 // Legacy poison, body-center dye responses and private experiments stay local.
 export function eligibleBudget(body) {
@@ -204,14 +204,16 @@ export function runBudget(body, data, at, water, cells, dt, steering) {
     (!claims.active || claims.count === body.massPoints.length) && writeBalances(body, data, at, true);
 }
 
-export function commitBudget(body, data, at, dt) {
+export function commitBudget(body, data, at, dt, owner) {
   const grid = body.spatialGrid;
   const pool = data[at+ACTIVE] && grid.nutrientExchange;
   const receipt = pool && pool.startBody(body);
   readBalances(body, data, at, false);
   if (pool) {
     const first = at + HEADER, rates = data[at+RATES];
-    if (pool.requestOwner) pool.requestOwner(body, receipt, data, first, rates, dt);
+    if (pool.lane && owner) pool.lane.add(body.id,receipt,owner.sites,first,owner.sites.length,
+      rates,owner.stock,body.surfaceGenes.recycling);
+    else if (pool.requestOwner) pool.requestOwner(body, receipt, data, first, rates, dt);
     else {
       const n = body.massPoints.length;
       for (let i = 0, row = rates; i < n; ++i, row += RATE_STRIDE) {

@@ -58,13 +58,16 @@ try {
   assert.equal(await page.innerText('#floorFree'), 'Off');
   await page.click('#choosePlans');
   assert.equal(await page.isChecked('#allowDyes'), false);
+  assert.equal(await page.isChecked('#allowFieldOrgans'), false);
   assert.deepEqual(await page.locator('input[name="plan"]:checked').evaluateAll(rows=>rows.map(r=>r.value)),
     ['segmented','radial','bilateral']);
   // Continue the existing map and interaction checks with all features enabled.
   await page.check('#allowDyes');
+  await page.check('#allowFieldOrgans');
   await page.check('input[name="plan"][value="free"]');
   await page.click('#newForm .primary');
   await page.waitForURL(/dyes=1/);
+  assert.equal(new URL(page.url()).searchParams.get('fieldOrgans'),'1');
   assert.equal(new URL(page.url()).searchParams.get('plans'),'segmented,radial,bilateral,free');
   const click = (selector) => page.locator(selector).first().click({ timeout: 5000 });
   const text = (selector) => page.locator(selector).innerText();

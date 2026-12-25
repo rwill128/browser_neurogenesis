@@ -11,14 +11,14 @@ const index = (draw, count) => Math.floor(draw() * count);
 
 // Instructions address the original frame (-1) or an earlier stage on
 // this copy of the branch. Live cells, payments and progress stay local.
-export function validSequence(gene, dryLand = config.DRY_LAND, spawnEyes = true, spawnNeurons = true, dyes = true) {
+export function validSequence(gene, dryLand = config.DRY_LAND, spawnEyes = true, spawnNeurons = true, dyes = true, fields = true) {
   const stages = gene?.stages;
   if (!Array.isArray(stages) || stages.length < 1 || stages.length > MAX_STAGES ||
       Object.keys(gene).length !== 5 || typeof gene.plastic !== 'boolean' ||
       !unit(gene.spread) || !unit(gene.offset) || gene.offset === 1 ||
       !Number.isInteger(gene.copies) || gene.copies < 0 || gene.copies > 8) return false;
   const types = growthNodeTypes({EVOLUTION_RULES:SEQUENCE_RULES, DRY_LAND:dryLand,
-    SPAWN_EYES:spawnEyes, SPAWN_NEURONS:spawnNeurons, DYES_ENABLED:dyes});
+    SPAWN_EYES:spawnEyes, SPAWN_NEURONS:spawnNeurons, DYES_ENABLED:dyes, FIELD_ORGANS_ENABLED:fields});
   let age = 0;
   for (let i = 0; i < stages.length; i++) {
     const s = stages[i];

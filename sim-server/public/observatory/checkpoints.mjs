@@ -614,12 +614,13 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     const neurons = fluid.config.SPAWN_NEURONS;
     const excluded = point => (!neurons && point?.nodeType === NodeType.NEURON) ||
-      (!w.spawnEyes && point?.nodeType === NodeType.EYE) || (!w.dyes && point?.nodeType === NodeType.EMITTER);
+      (!w.spawnEyes && point?.nodeType === NodeType.EYE) || (!w.dyes && point?.nodeType === NodeType.EMITTER) ||
+      (!w.fieldOrgans && (point?.nodeType === NodeType.ATTRACTOR || point?.nodeType === NodeType.REPULSOR));
     function germline(body) {
       if (h.planKinds) check(h.planKinds.includes(planClass(body)));
       check(genetic ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
-      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands', w.spawnEyes, neurons, w.dyes));
-      if (!w.spawnEyes || !neurons || !w.dyes) {
+      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands', w.spawnEyes, neurons, w.dyes, w.fieldOrgans));
+      if (!w.spawnEyes || !neurons || !w.dyes || !w.fieldOrgans) {
         check(!body.blueprintPoints.some(excluded) && !body.massPoints?.some(excluded));
         check(!body.maturation?.pending?.some(job => excluded(job.point)));
         check(!body.regeneration?.jobs?.some(job => excluded(job.bud?.recipe)));

@@ -1,5 +1,5 @@
 import { launchFeatures } from './worldFeatures.mjs';
-import { DEFAULT_CONTROLLER } from './dimensions.mjs';
+import { CURRENT_RULES, DEFAULT_CONTROLLER } from './dimensions.mjs';
 
 // A loaded checkpoint always supplies its own controller.
 export const controllerNames = {
@@ -12,11 +12,12 @@ export function browserLaunch(params) {
   const controller = params.get('controller');
   const compute = params.get('compute');
   const dyes = params.get('dyes') === '1';
+  const fieldOrgans = params.get('fieldOrgans') === '1';
   let features;
   try {
-    features = launchFeatures(dyes, params.get('plans') ?? undefined);
+    features = launchFeatures(dyes, params.get('plans') ?? undefined, CURRENT_RULES, fieldOrgans);
   } catch {
-    features = launchFeatures(dyes);
+    features = launchFeatures(dyes, undefined, CURRENT_RULES, fieldOrgans);
   }
   return {
     ...features,
@@ -37,9 +38,11 @@ export function parallelAvailable(source, host = globalThis) {
 }
 
 export function writeBrowserLaunch(params, { controller, bodyScale, spawnEyes, gpu, parallel,
-  dyes, planKinds, planFloorEnabled }) {
+  dyes, fieldOrgans, planKinds, planFloorEnabled }) {
   if (dyes) params.set('dyes', '1');
   else params.delete('dyes');
+  if (fieldOrgans) params.set('fieldOrgans', '1');
+  else params.delete('fieldOrgans');
   if (planKinds && planKinds.join(',') !== launchFeatures().planKinds.join(','))
     params.set('plans', planKinds.join(','));
   else params.delete('plans');

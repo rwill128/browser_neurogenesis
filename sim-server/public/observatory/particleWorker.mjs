@@ -7,6 +7,7 @@ import { searchSight } from '../full-sim/js/engine/sightBatch.mjs';
 import config from '../full-sim/js/config.js';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
+import { runExchange } from './parallelExchange.mjs';
 import { sampleCells } from './cellSampling.mjs';
 
 let climate;
@@ -38,6 +39,7 @@ self.onmessage = ({data}) => {
     }
     return searchSight(sight[layer]);
   }
+  if (data.exchange) return runExchange(data);
   if (data.cells) return sampleCells(field, data);
   const bank = data.bank ?? 0;
   if (data.values) drift[bank] = data;

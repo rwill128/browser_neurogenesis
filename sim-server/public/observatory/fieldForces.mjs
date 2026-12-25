@@ -10,7 +10,7 @@ export const FIELD_VIEW_RULES=158;
 const stride=10;
 export function startFieldForces(world){
   const grid=world.state?.spatialGrid;
-  if(!(world.rules>=FIELD_VIEW_RULES) || !grid || sessions.has(world) || grid.observeFieldForce)return;
+  if(world.fieldOrgans===false || !(world.rules>=FIELD_VIEW_RULES) || !grid || sessions.has(world) || grid.observeFieldForce)return;
   const state={tick:-1,count:0,rows:[]};
   function observe(a,p,b,q,x,y,effort,reach){
     if(state.tick!==world.tick){
@@ -46,7 +46,7 @@ export function snapshotForces(world){
 
 export function readForces(data,view,points){
   if(data===undefined)return;
-  if(!(view.rules>=FIELD_VIEW_RULES) || !Array.isArray(data) || !data.length ||
+  if(view.fieldOrgans===false || !(view.rules>=FIELD_VIEW_RULES) || !Array.isArray(data) || !data.length ||
       data.length%stride || data.length>points*stride)throw Error('Invalid field forces.');
   const seen=new Set(),rows=[];
   for(let k=0;k<data.length;k+=stride){

@@ -27,7 +27,8 @@ export const OFFSPRING_SHARE = 0.39;
 export const BODY_SIZE_RULES = 209;
 export const EYE_SPAWN_RULES = 220;
 export const GENETIC_TISSUE_RULES = 221;
-export const CURRENT_RULES = GENETIC_TISSUE_RULES;
+import { FIELD_ORGAN_RULES } from '../full-sim/js/engine/fieldRules.mjs';
+export const CURRENT_RULES = FIELD_ORGAN_RULES;
 export const DEFAULT_CONTROLLER = 'genetic';
 export const allowsNeurons = (rules, controller) => controller !== 'genetic' || rules < GENETIC_TISSUE_RULES;
 // Earlier saves and recordings did not store a choice. Their tissue pool

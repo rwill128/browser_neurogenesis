@@ -1,4 +1,4 @@
-import { sameFeatures } from './worldFeatures.mjs';
+import { FIELD_ORGAN_RULES, sameFeatures } from './worldFeatures.mjs';
 import { depthOf, hasIntactSpine, segmentEdit } from '../full-sim/js/engine/segmentPlan.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { transportDye } from './dyeTransport.mjs';
@@ -296,13 +296,16 @@ export async function createBasin({
   planKinds = resume?.planKinds ?? PLAN_KINDS,
   beforeBind,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
+  fieldOrgans = resume ? (resume.fieldOrgans ?? true) : rules < FIELD_ORGAN_RULES,
   spawnEyes = rules < EYE_SPAWN_RULES ? true : resume ? resume.spawnEyes : false,
 } = {}) {
   validateRules(rules);
+  if (typeof fieldOrgans !== 'boolean' || (rules < FIELD_ORGAN_RULES && !fieldOrgans))
+    throw new RangeError('Invalid attractor and repulsor setting for this world.');
   if (typeof dyes !== 'boolean' || !validPlanKinds(planKinds) ||
       (rules < FEATURE_RULES && (!dyes || planKinds.length !== PLAN_KINDS.length)) ||
-      (resume && !sameFeatures({ dyes, planKinds }, resume)))
-    throw new RangeError('Invalid dye or body plan setting for this world.');
+      (resume && !sameFeatures({ dyes, planKinds, fieldOrgans }, resume)))
+    throw new RangeError('Invalid dye, body plan or field organ setting for this world.');
   planKinds = Object.freeze([...planKinds]);
   if (typeof spawnEyes !== 'boolean' || (rules < EYE_SPAWN_RULES && !spawnEyes) ||
       (resume && spawnEyes !== (resume.spawnEyes ?? true)))
@@ -330,6 +333,7 @@ export async function createBasin({
     BODY_LENGTH_SCALE: bodyScale,
     SPAWN_EYES: spawnEyes,
     DYES_ENABLED: dyes,
+    FIELD_ORGANS_ENABLED: fieldOrgans,
     PLAN_KINDS: planKinds,
     // Older Genetic rhythms runs deliberately kept neural anatomy for
     // matched comparisons. New ones can invest those cells in other organs.
@@ -522,7 +526,7 @@ export async function createBasin({
     ...size,
     bodyScale,
     spawnEyes,
-    dyes, planKinds,
+    dyes, planKinds, fieldOrgans,
     ...(state.claspPass && { clasps: state.claspPass.rows }),
     ...(genetic && { controller }),
     rules,

@@ -14,6 +14,8 @@ import { motorCapacity } from '../full-sim/js/classes/propulsion.mjs';
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { WAKE as DISCHARGE, noteFeeding } from '../full-sim/js/classes/firstMeals.mjs';
 import { TRIAL } from '../full-sim/js/classes/trialControl.mjs';
+import { debitMuscleWork, reservedWork } from '../full-sim/js/classes/muscles.mjs';
+import { circulate } from '../full-sim/js/engine/circulation.mjs';
 import { depositShell } from '../full-sim/js/classes/livingSurface.mjs';
 import { advanceWounds, tearRatio } from '../full-sim/js/engine/fracture.mjs';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
@@ -296,7 +298,17 @@ export class MeshBatch {
       j += BEND;
     }
     const active = !!(feet || flexors || body.numSwimmerNodes || body.numJetNodes || body.muscles?.length);
-    const plan = { bud, tip, interactionPoints, center:{x:0,y:0}, contacts:{}, meals:null,
+    let graph;
+    if (owner) {
+      graph = new Uint32Array(3*m);
+      for (let i=0,k=start+HEADER+POINT*n; i<m; i++,k+=EDGE) {
+        const a=d[k], b=d[k+1];
+        graph[3*i]=a;
+        graph[3*i+1]=b;
+        graph[3*i+2]=Math.max(d[start+HEADER+POINT*a+6]>>8,d[start+HEADER+POINT*b+6]>>8);
+      }
+    }
+    const plan = { graph, bud, tip, interactionPoints, center:{x:0,y:0}, contacts:{}, meals:null,
       body, points, edges, joints, n, m, l, start, rates, owner, refreshRates:true, size:end-start, active, flexors, feet };
     this.plans.set(body, plan);
     this.next = end;
@@ -443,7 +455,18 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
     if (d[start+15] !== d[start+13]) body.energyCostFromMuscleWork = d[start+15];
     for (const {bend,at} of plan.flexors) bend.c.localReserve = d[at+10];
     batch.stats.meshFlexed++;
-  } else depositShell(body, dt, body.spatialGrid?.surfaceTick, true, config.EVOLUTION_RULES);
+  } else if (!plan.accepted) depositShell(body, dt, body.spatialGrid?.surfaceTick, true, config.EVOLUTION_RULES);
+  // The worker holds both balances. If a field invalidated its pose
+  // above, the live solver still has the pre-work muscle reservation.
+  const post = plan.accepted && d[start+20] && plan.owner.settlement;
+  const resolved = post && d[post] > 0;
+  const paid = resolved && body.muscles && config.CONTRACTILE_SPRINGS;
+  if (paid) {
+    body.creatureEnergy=d[post];
+    body.energyCostFromMuscleWork=d[post+1];
+    for (const s of body.muscles) if (s.muscleTension>0) s[reservedWork]=0;
+    batch.stats.muscleBills++;
+  }
   j += plan.l * BEND;
   for (let i = 0; i < d[start+2]; i++, j += WAKE)
     fluid.addVelocity(d[j], d[j+1], d[j+2], d[j+3], d[j+4]);
@@ -468,6 +491,7 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
       }
     }
     if (v[k+15] || v[k+16]) fluid.addVelocity(v[k+2], v[k+3], v[k+15], v[k+16], v[k+4]);
+    if (paid) p.localReserve=d[post+3+i];
     p.pos.x = d[j+2];
     p.pos.y = d[j+3];
     p.prevPos.x = d[j+4];
@@ -504,6 +528,8 @@ export function commitMesh(batch, body, fluid, stride, dt, dyeState) {
   if (plan.accepted && d[start+20]) {
     batch.checked = body;
     plan.geometryAccepted = true;
+    plan.musclePaid = !!paid;
+    plan.transport = resolved && plan.verified===mesh.step && !plan.bud ? post : 0;
     plan.center.x = d[start+22];
     plan.center.y = d[start+23];
     plan.meals = null;
@@ -614,6 +640,41 @@ function refreshGrowth(body, d, start, tip) {
   for (const p of points)
     topology.maxDegreePerMass = Math.max(topology.maxDegreePerMass,p.linkCount*p.invMass);
   topology.dt = NaN;
+}
+
+const reserves = {};
+// Compute transport on each worker's settled mesh before releasing the
+// slot. A meal, birth, cut, collision or growth can invalidate transport
+// independently of the already completed movement.
+function finishOwner(state,d) {
+  const {body,input}=state, at=input.settlement;
+  if (config.CONTRACTILE_SPRINGS && body.muscles) debitMuscleWork(body);
+  d[at]=body.creatureEnergy;
+  if (!(body.creatureEnergy>0)) return;
+  d[at+1]=body.energyCostFromMuscleWork;
+  d[at+2]=body.currentMaxEnergy;
+  let j=at+3;
+  for (const p of body.massPoints) d[j++]=p.localReserve;
+  circulate(body,reserves,true);
+  for (const p of body.massPoints) d[j++]=p.localReserve;
+}
+
+export function transportFor(batch,body,slot) {
+  const plan=batch.owners[slot];
+  if (!plan?.geometryAccepted || !plan.transport || !matchesPlan(body,plan) || body.isUnstable) return;
+  const at=plan.transport, d=batch.mesh.data, n=plan.n;
+  if (body.creatureEnergy!==d[at] || body.currentMaxEnergy!==d[at+2]) return;
+  // Validate all inputs before replacing any balance. In particular a
+  // collision can move cells without changing their total energy.
+  for (let i=0,k=plan.start+HEADER; i<n; i++,k+=POINT) {
+    const p=plan.points[i];
+    if (p.localReserve!==d[at+3+i] || p.pos.x!==d[k+2] || p.pos.y!==d[k+3] ||
+        p.radius!==d[k] || p.detached) return;
+  }
+  for (let i=0;i<n;i++) plan.points[i].localReserve=d[at+3+n+i];
+  batch.stats.transportBodies++;
+  batch.stats.transportPoints+=n;
+  return plan.graph;
 }
 
 export function sampleMeshes(field, job, stride, bodyStride) {
@@ -830,6 +891,7 @@ export function sampleMeshes(field, job, stride, bodyStride) {
           d[start+22]=sumX/points.length;
           d[start+23]=sumY/points.length;
           searchMeals(body,job.food,d,start);
+          finishOwner(state,d);
         }
       }
     } else state.step=-1;

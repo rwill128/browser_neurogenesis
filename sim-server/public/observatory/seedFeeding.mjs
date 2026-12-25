@@ -180,7 +180,7 @@ export function seedMeals(motes, stats, config) {
   // This snapshot belongs to the motion batch, not to the seed index.
   // A late reader may outlive finish(), compaction and the next reset().
   // Copy opening signals only. Never hand a worker the dormant body.
-  if (config.EVOLUTION_RULES === 221) course.snapshot = prior => {
+  if (config.EVOLUTION_RULES === 221 || config.EVOLUTION_RULES === 222) course.snapshot = prior => {
     let frame=prior;
     if (!frame || frame.heads.length!==heads.length || frame.values.length<indexed*8) {
       const capacity=Math.max(64,indexed*2);

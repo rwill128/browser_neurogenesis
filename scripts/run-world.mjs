@@ -24,7 +24,7 @@ import { SEGMENT_RULES } from '../sim-server/public/full-sim/js/engine/segmentPl
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale ${headlessScales.join('|')}] [--seed 1321] [--habitat ${Object.keys(habitats).join('|')}]
-         [--no-floor] [--eyes] [--dyes] [--plans segmented,radial,bilateral,free]
+         [--no-floor] [--eyes] [--dyes] [--field-organs] [--plans segmented,radial,bilateral,free]
          [--body-scale 0.5|1] [--controller adaptive|neural|genetic] [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
          [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused] [--audit-contacts]
@@ -37,6 +37,7 @@ Use --stop-at-bodies N to save and exit at the first boundary with N or more liv
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --parallel-water to overlap CPU water and spatial indexing on two cores.
 New runs default to ${DEFAULT_SCALE}× ${habitats[DEFAULT_HABITAT].name} with --controller ${DEFAULT_CONTROLLER}.
+Use --field-organs to allow attractors and repulsors when starting a world.
 Choose --controller adaptive to allow neural learning or --controller neural for neural control.
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16 (32 in Tidelands and Archipelago).
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale ${headlessScales.at(-1)}.
@@ -59,7 +60,7 @@ export function parseOptions(args) {
     'review-every', 'review-samples', 'review-keep'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
-    'audit-contacts': { type: 'boolean' }, 'no-floor': { type: 'boolean' }, eyes: { type: 'boolean' }, dyes: { type: 'boolean' }, plans: { type: 'string' },
+    'audit-contacts': { type: 'boolean' }, 'no-floor': { type: 'boolean' }, eyes: { type: 'boolean' }, dyes: { type: 'boolean' }, 'field-organs': { type: 'boolean' }, plans: { type: 'string' },
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
     'parallel-water': { type: 'boolean' }, webgpu: { type: 'boolean' }, 'native-gpu': { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
   } });
@@ -72,8 +73,8 @@ export function parseOptions(args) {
   if (!v.out) throw new Error('Supply --out DIR for the progress log and checkpoints.');
   if (Boolean(v.forever) === (v.ticks !== undefined)) throw new Error('Choose --ticks N or --forever.');
   if (v.resume && v['no-floor']) throw new Error('Resuming a world keeps its saved population floor.');
-  if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'body-scale', 'habitat', 'controller', 'eyes', 'dyes', 'plans'].some(k => v[k] !== undefined))) {
-    throw new Error('Use --resume FILE.ngz by itself for the seed, scale, habitat, controller and eye setting.');
+  if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'body-scale', 'habitat', 'controller', 'eyes', 'dyes', 'field-organs', 'plans'].some(k => v[k] !== undefined))) {
+    throw new Error('Use --resume FILE.ngz without new-world settings. The checkpoint already defines them.');
   }
   function integer(key, fallback, min = 0) {
     if (v[key] === undefined) return fallback;
@@ -94,7 +95,7 @@ export function parseOptions(args) {
   return {
     parallelWater: Boolean(v['parallel-water']), auditContacts: Boolean(v['audit-contacts']),
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
-    ...(!v.resume && { ...launchFeatures(v.dyes,v.plans), controller: v.controller ?? DEFAULT_CONTROLLER, planFloorEnabled: !v['no-floor'] }),
+    ...(!v.resume && { ...launchFeatures(v.dyes, v.plans, undefined, v['field-organs']), controller: v.controller ?? DEFAULT_CONTROLLER, planFloorEnabled: !v['no-floor'] }),
     ...(bodyScale === .5 && { bodyScale }),
     ...(v.eyes && { spawnEyes:true }),
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
@@ -430,7 +431,7 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed, controller: w.controller ?? 'neural', stopAtBodies: options.stopAtBodies,
     parallelWater: w.fluid?.overlap ? true : undefined,
     ...(w.bodyScale === .5 && {bodyScale:w.bodyScale}),
-    spawnEyes:w.spawnEyes, dyes:w.dyes, planKinds:w.planKinds,
+    spawnEyes:w.spawnEyes, dyes:w.dyes, fieldOrgans:w.fieldOrgans, planKinds:w.planKinds,
     habitat: w.habitat, rules: w.rules, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   if (contact?.change) await log('contact-change', contact.change);
   while (true) {

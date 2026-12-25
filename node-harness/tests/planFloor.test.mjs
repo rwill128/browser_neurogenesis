@@ -19,8 +19,12 @@ function advance(w, tick) {
 const encode = async w => Buffer.from(await new Response(checkpointFrames(w)).arrayBuffer());
 const header = raw => JSON.parse(raw.subarray(4,4+raw.readUInt32LE()));
 
+// These two checks rely on seed 17 drawing no bilateral founders with
+// the original organ pool. Extinction and restoration use the new default.
+const missingBilateral = {...options,fieldOrgans:true};
+
 test('off preserves a closed world, including legacy saves and invalid settings', async t=>{
-  const w=using(t,await createBasin(options));
+  const w=using(t,await createBasin(missingBilateral));
   const old=using(t,await createBasin({...options,rules:185}));
   assert.equal(planFloorView(old),undefined);
   assert.throws(()=>old.setPlanFloor(true,10),RangeError);
@@ -37,7 +41,7 @@ test('off preserves a closed world, including legacy saves and invalid settings'
 });
 
 test('only missing plans return. Lowering a target or switching off leaves residents alone',async t=>{
-  const w=using(t,await createBasin({...options,spawnEyes:true}));
+  const w=using(t,await createBasin({...missingBilateral,spawnEyes:true}));
   w.setPlanFloor(true,2);
   const start=regionalSurvey(w);
   advance(w,13);

@@ -159,7 +159,7 @@ async function sendCheckpoint(w, { compressed, blockBytes }) {
   if (!w.fluid.solver) throw new Error('WebGPU device lost while saving.');
 }
 
-export async function startChrome({ resume, seed, habitat, scale, bodyScale, spawnEyes, dyes, planKinds, controller, rules, planFloorEnabled }, { census, intervene }) {
+export async function startChrome({ resume, seed, habitat, scale, bodyScale, spawnEyes, dyes, fieldOrgans, planKinds, controller, rules, planFloorEnabled }, { census, intervene }) {
   if (resume) await access(resume);
   const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
   const bridgeServer = await bridge(resume);
@@ -177,12 +177,12 @@ export async function startChrome({ resume, seed, habitat, scale, bodyScale, spa
     });
     const page = await browser.newPage();
     await page.goto(bridgeServer.url);
-    const world = await page.evaluateHandle(async ({ resume, seed, habitat, scale, bodyScale, spawnEyes, dyes, planKinds, controller, rules, planFloorEnabled }) => {
+    const world = await page.evaluateHandle(async ({ resume, seed, habitat, scale, bodyScale, spawnEyes, dyes, fieldOrgans, planKinds, controller, rules, planFloorEnabled }) => {
       const { createBasin, maxBrowserScale } = await import('./observatory/world.mjs');
       if (!resume && scale > maxBrowserScale(habitat)) throw new Error('World exceeds the Chrome heap limit. Use the Node runner.');
       const { loadStream } = await import('./observatory/checkpoints.mjs');
       const w = resume ? await loadStream((await fetch('resume')).body, undefined, { maxScale: maxBrowserScale }) :
-        await createBasin({ seed, habitat, scale, bodyScale, spawnEyes, dyes, planKinds, controller, rules, planFloorEnabled, gpu: true });
+        await createBasin({ seed, habitat, scale, bodyScale, spawnEyes, dyes, fieldOrgans, planKinds, controller, rules, planFloorEnabled, gpu: true });
       if (!w.fluid.solver) throw new Error(resume ?
         'Expected a WebGPU checkpoint. Omit --webgpu to open CPU saves.' : 'Hardware WebGPU is unavailable.');
       const info = w.fluid.solver.device.adapterInfo;
@@ -190,11 +190,11 @@ export async function startChrome({ resume, seed, habitat, scale, bodyScale, spa
         throw new Error('A hardware WebGPU adapter is required.');
       }
       return w;
-    }, { resume: Boolean(resume), seed, habitat, scale, bodyScale, spawnEyes, dyes, planKinds, controller, rules, planFloorEnabled });
+    }, { resume: Boolean(resume), seed, habitat, scale, bodyScale, spawnEyes, dyes, fieldOrgans, planKinds, controller, rules, planFloorEnabled });
     const info = await world.evaluate(w => {
       const { tick, seed, habitat, scale, width, height } = w;
       const { vendor, architecture, description } = w.fluid.solver.device.adapterInfo;
-      return { tick, seed, habitat, scale, bodyScale:w.bodyScale, spawnEyes:w.spawnEyes, dyes:w.dyes, planKinds:w.planKinds, width, height, controller: w.controller, rules: w.rules, bodyCount: w.population.length, backend: w.fluid.backend,
+      return { tick, seed, habitat, scale, bodyScale:w.bodyScale, spawnEyes:w.spawnEyes, dyes:w.dyes, fieldOrgans:w.fieldOrgans, planKinds:w.planKinds, width, height, controller: w.controller, rules: w.rules, bodyCount: w.population.length, backend: w.fluid.backend,
         adapter: { vendor, architecture, description } };
     });
     return {

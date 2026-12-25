@@ -1,6 +1,7 @@
 // Spacing and prey both see the opening contact grid. Search it while water,
 // dispersal and chemistry run. The workers return cell indices, never motor
 // commands. Current tissue power and target memory still belong to the turn.
+import { PAIRED_FIELD_RULES, fieldTarget, maximumFieldRange } from '../full-sim/js/engine/pairedFields.mjs';
 import { spacingTarget } from '../full-sim/js/classes/spacingCourse.mjs';
 import { preyTarget } from '../full-sim/js/classes/preyCourse.mjs';
 import { markers } from '../full-sim/js/engine/kinRecognition.mjs';
@@ -10,14 +11,15 @@ import { localPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 
 const POINT=5, BODY=7+markers.length, OUT=11;
-const SPACING=1, SIMILAR=2, PREY=4;
-const FANG=1, SPARE=2, UNPOWERED=4, INACTIVE=8, DETACHED=16;
+const SPACING=1, SIMILAR=2, PREY=4, FIELDS=8;
+const FANG=1, SPARE=2, UNPOWERED=4, INACTIVE=8, DETACHED=16, FIELD=32;
 const EMPTY=-1, MASKED_EMPTY=-2;
 const shared = n => new Float64Array(new SharedArrayBuffer(8*n));
 const optional = n => Number.isNaN(n) ? undefined : n;
 function roles(p) {
   if (p.detached) return DETACHED;
   const power=localPower(p)>0 ? 0 : UNPOWERED;
+  if (p.nodeType===N.ATTRACTOR || p.nodeType===N.REPULSOR) return power | FIELD;
   if (p.nodeType!==N.PREDATOR || p.thorn) return power;
   return power | FANG | (p.spareKin===true ? SPARE : 0) | (tissueActivity(p)>0 ? 0 : INACTIVE);
 }
@@ -43,24 +45,32 @@ export function searchCourses(field,job) {
     b.parentBodyId=optional(info[k+2]);
     b.pollenParentId=optional(info[k+3]);
     for (let m=0; m<markers.length; m++) b.surfaceGenes[markers[m]]=info[k+7+m];
+    // Both lanes need every target. Only the lane making a decision
+    // needs that organism's receptors, power state and moving outline.
+    const sensing=i%parts===part && info[k+4]!==0;
     const first=info[k], end=info[k+BODY];
-    b.massPoints.length=end-first;
+    if (sensing) b.massPoints.length=end-first;
     b.roles=0;
     for (let n=first, at=first*POINT; n<end; n++,at+=POINT) {
       const p=points[n] ??= {index:n,pos:{}};
-      b.massPoints[n-first]=p;
       p.bodyRef=b;
-      p.pos.x=p.x0=cells[at];
-      p.pos.y=p.y0=cells[at+1];
-      p.radius=p.radius0=cells[at+2];
+      p.x0=cells[at];
+      p.y0=cells[at+1];
+      p.radius0=cells[at+2];
       const bin=cells[at+3], role=cells[at+4];
-      b.roles |= role;
-      p.role=role;
-      p.detached=!!(role & DETACHED);
-      p.preyVX=p.detached ? undefined : 0;
-      p.nodeType=(role & (FANG | INACTIVE))===FANG ? N.PREDATOR : -1;
-      p.spareKin=!!(role & SPARE);
-      p.localPower=role & UNPOWERED ? 0 : 1;
+      p.preyVX=role & DETACHED ? undefined : 0;
+      if (sensing) {
+        b.massPoints[n-first]=p;
+        p.pos.x=p.x0;
+        p.pos.y=p.y0;
+        p.radius=p.radius0;
+        b.roles |= role;
+        p.role=role;
+        p.detached=!!(role & DETACHED);
+        p.nodeType=(role & (FANG | INACTIVE))===FANG ? N.PREDATOR : -1;
+        p.spareKin=!!(role & SPARE);
+        p.localPower=role & UNPOWERED ? 0 : 1;
+      }
       (grid[bin] ??= [])[sizes[bin]++]=p;
     }
   }
@@ -103,6 +113,19 @@ export function searchCourses(field,job) {
       }
     }
   }
+  // Publish the steering subset immediately. The field search has
+  // until the end of movement and cannot hold up the first controller.
+  if (job.fieldRange) {
+    Atomics.sub(lane.arena.steering,0,1);
+    for (let i=part; i<count; i+=parts) {
+      const b=bodies[i];
+      if (!(b.roles & FIELD)) continue;
+      for (const site of b.massPoints) if (site.role & FIELD) {
+        const near=fieldTarget(grid,site,site.radius0*job.fieldRange,config);
+        lane.arena.targets[site.index]=near ? near.index : -1;
+      }
+    }
+  }
   Atomics.sub(remaining,0,1);
 }
 
@@ -113,26 +136,49 @@ export class CourseBatch {
     this.stats=stats;
   }
 
-  launch(scratch,population,cfg) {
+  prepare(population,cfg,grid) {
     this.active=false;
-    const {contactGrid:grid,points,starts,cells:bins}=scratch;
     if (!this.pool.stats.workers || cfg.EVOLUTION_RULES<SPACING_RULES ||
         !grid.contactBounds || grid.flipKinAt || grid.spareKinOverride!==undefined || grid.omitTargetFidelity ||
-        !points.length || (this.arena && Atomics.load(this.arena.remaining,0))) return;
-    const count=population.length, n=points.length;
+        (this.arena && Atomics.load(this.arena.remaining,0))) return;
+    const count=population.length;
+    let n=0;
+    for (let i=0;i<count;i++) n+=population[i].massPoints.length;
+    if (!n) return;
     if (!this.arena || this.arena.cells.length<POINT*n || this.arena.info.length<BODY*count+1) {
       const capacity=count+128;
       this.arena={cells:shared(POINT*(n+1024)),info:shared(BODY*capacity+1),out:shared(OUT*capacity),
-        remaining:new Int32Array(new SharedArrayBuffer(4))};
+        targets:cfg.FIELD_ORGANS_ENABLED!==false ? new Int32Array(new SharedArrayBuffer(4*(n+1024))) : null,
+        steering:new Int32Array(new SharedArrayBuffer(4)),remaining:new Int32Array(new SharedArrayBuffer(4))};
       this.bound=false;
     }
-    const {cells,info,remaining}=this.arena;
+    return this.arena;
+  }
+
+  write(i,p,x,y,radius,bin) {
+    const cells=this.arena.cells,k=i*POINT;
+    cells[k]=x;
+    cells[k+1]=y;
+    cells[k+2]=radius;
+    cells[k+3]=bin;
+    cells[k+4]=roles(p);
+  }
+
+  launch(scratch,population,cfg,prepared) {
+    this.active=false;
+    const {contactGrid:grid,points,starts,cells:bins}=scratch;
+    if (!this.pool.stats.workers || !points.length || !prepared && !this.prepare(population,cfg,grid)) return;
+    const count=population.length,n=points.length;
+    const {info,remaining}=this.arena;
+    const fields=cfg.FIELD_ORGANS_ENABLED!==false && cfg.EVOLUTION_RULES>=PAIRED_FIELD_RULES && scratch.fieldSites?.length;
+    const fieldRange=fields ? maximumFieldRange(cfg) : 0;
+    this.fieldCount=fields || 0;
     let needed=0;
     for (let i=0,k=0; i<count; i++,k+=BODY) {
       const body=population[i], g=body.motionGene, genes=body.surfaceGenes;
       if (!genes || starts[i+1]-starts[i]!==body.massPoints.length) return;
-      let mode=0;
-      if (g?.spacingSense && g.spacingWeight>0) mode=SPACING | (g.spacingSimilar ? SIMILAR : 0);
+      let mode=fieldRange ? FIELDS : 0;
+      if (g?.spacingSense && g.spacingWeight>0) mode|=SPACING | (g.spacingSimilar ? SIMILAR : 0);
       if (g?.preySense && body.numPredatorNodes) mode|=PREY;
       info[k]=starts[i];
       info[k+1]=body.id;
@@ -148,25 +194,23 @@ export class CourseBatch {
     if (this.stats.courseJobs === undefined)
       Object.assign(this.stats,{courseJobs:0,courseLate:0,spacingSearches:0,preySearches:0});
     info[BODY*count]=n;
-    for (let i=0,k=0; i<n; i++,k+=POINT) {
+    if (!prepared) for (let i=0; i<n; i++) {
       const p=points[i];
-      cells[k]=p.x0;
-      cells[k+1]=p.y0;
-      cells[k+2]=p.radius0;
-      cells[k+3]=bins[i]/5;
-      cells[k+4]=roles(p.pointRef);
+      this.write(i,p.pointRef,p.x0,p.y0,p.radius0,bins[i]/5);
     }
     const config={GRID_CELL_SIZE:cfg.GRID_CELL_SIZE,WORLD_WIDTH:cfg.WORLD_WIDTH,
       WORLD_HEIGHT:cfg.WORLD_HEIGHT,EVOLUTION_RULES:cfg.EVOLUTION_RULES};
     // The first two workers may already have pending optical and sun jobs.
     const parts=Math.min(2,this.workers.length);
+    this.steering=fieldRange ? this.arena.steering : remaining;
+    Atomics.store(this.steering,0,parts);
     Atomics.store(remaining,0,parts);
     try {
       for (let part=0; part<parts; part++) {
         const lane=this.workers.length-1-part;
         this.workers[lane].postMessage({cells:true,courses:true,lane,part,parts,
           arena:this.pool.retainBuffers && this.bound ? undefined : this.arena,
-          count,bins:grid.length,radius:grid.openingRadius,config});
+          count,bins:grid.length,radius:grid.openingRadius,config,fieldRange});
       }
     } catch {
       this.pool.close();
@@ -182,10 +226,16 @@ export class CourseBatch {
 
   // A late job never stalls motion or owns grid memory. Its private arena
   // remains leased through the next launch until both readers are done.
+  fieldTargets() {
+    if (!this.fieldCount || this.steering===this.arena.remaining || Atomics.load(this.arena.remaining,0)) return;
+    this.stats.fieldSearches=(this.stats.fieldSearches ?? 0)+this.fieldCount;
+    return this.arena.targets;
+  }
+
   ready(i,b) {
     if (!this.active || this.population[i]!==b) return false;
     if (this.published) return true;
-    if (Atomics.load(this.arena.remaining,0)) {
+    if (Atomics.load(this.steering,0)) {
       this.stats.courseLate++;
       return false;
     }

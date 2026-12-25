@@ -6,7 +6,7 @@ import { applyLight, collectorSlot, lightFrame } from './ownerLight.mjs';
 import { sizeShell, seedShell, initShell, packShell, runShell, commitShell } from './ownerShell.mjs';
 import { budgetKeys, budgetSize, seedBudget, eligibleBudget, packBudget, initBudget,
   runBudget, commitBudget } from './ownerBudget.mjs';
-import { tissuePlan, seedTissues, eligibleTissues, packTissues, initTissues,
+import { stockColumn, tissuePlan, seedTissues, eligibleTissues, packTissues, initTissues,
   readTissues, writeTissues, commitTissues } from './ownerTissues.mjs';
 
 export { budgetKeys, lightFrame };
@@ -16,10 +16,18 @@ export function createOwner(body, start) {
   const layout = tissuePlan(body);
   const slots = tissues + layout.size;
   const tail = slots + layout.leaves.length + layout.strips.length;
-  const shell = layout.flexors.length ? tail : 0;
+  // The owner pays maintenance before motion, then settles muscle
+  // work on that exact pose. Keep the pre- and post-contact balances
+  // separate until meals, births and collisions have been reconciled.
+  const shell = tail;
+  layout.fullShell = true;
   const end = shell ? shell + sizeShell(body) : tail;
   const steering = steeringPlan(body,end);
-  return { start, tissues, slots, layout, shell, steering, end:steering?.end ?? end,
+  // Claims settle after growth and shedding. Retain the original
+  // references even when a body changes its live cell array in place.
+  const settlement=steering?.end ?? end;
+  return { start, tissues, slots, layout, settlement, sites:body.massPoints.slice(),
+    stock:stockColumn(tissues,layout.n), shell, steering, end:settlement + 3 + 2*layout.n,
     genes:body.surfaceGenes, lane:-1 };
 }
 
@@ -37,14 +45,15 @@ export function prepareOwner(plan, field, d, job, lane, tick) {
     d[owner.tissues]+1 === body.absoluteAgeTicks;
   if (!packBudget(body, d, owner.start, owner.carried)) return false;
   if (owner.shell && !packShell(body,d,owner.shell)) return false;
-  if (packTissues(body,d,owner.tissues,owner.carried,owner.layout,!!field.land) !== owner.slots) return false;
+  if (packTissues(body,d,owner.tissues,owner.carried,owner.layout,!!field.land,
+      plan.remote && owner.commandTick===tick-1) !== owner.slots) return false;
   owner.sentTick = tick;
   let cursor = owner.slots;
   for (const p of owner.layout.leaves) d[cursor++] = collectorSlot(field,p);
   for (const s of owner.layout.strips) d[cursor++] = collectorSlot(field,s);
   if (owner.lane !== lane) {
     (job.seeds ??= []).push({
-      key:plan.start, start:owner.start, tissues:owner.tissues, slots:owner.slots,
+      key:plan.start, start:owner.start, tissues:owner.tissues, slots:owner.slots, settlement:owner.settlement,
       shell:owner.shell, armor:owner.shell ? seedShell(body) : undefined,
       budget:seedBudget(body), tissue:seedTissues(body), steering:seedSteering(body,owner.steering),
     });
@@ -61,7 +70,7 @@ export function installOwners(plans, job, water, decode) {
     const state = plans.get(seed.key);
     const draft = state.owner = decode(job.data, seed.key, state.body.massPoints.length);
     const {body} = draft;
-    draft.input = { start:seed.start, slots:seed.slots, shell:seed.shell, tissues:seed.tissues };
+    draft.input = { settlement:seed.settlement, start:seed.start, slots:seed.slots, shell:seed.shell, tissues:seed.tissues };
     draft.layout = initTissues(body,seed.tissue);
     initBudget(body,seed.budget);
     draft.steering = initSteering(body,seed.steering);
@@ -90,7 +99,7 @@ export function settleOwner(plan, d, dt, stats) {
     settleSteering(body,owner.steering,d,stats);
     owner.commandTick = owner.sentTick;
   }
-  commitBudget(body,d,owner.start,dt);
+  commitBudget(body,d,owner.start,dt,owner);
   commitTissues(body,d,owner.tissues,owner.layout,!!owner.shell);
   if (owner.shell) commitShell(body,d,owner.shell);
 }

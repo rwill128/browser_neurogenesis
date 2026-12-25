@@ -910,6 +910,9 @@
           <div class="eye-option">
             <label class="check"><input type="checkbox" id="spawnEyes" /> Allow eyes</label>
             <label class="check"><input type="checkbox" id="allowDyes" /> Allow dyes</label>
+            <label class="check" title="Allow cells that pull nearby creatures closer or push them away">
+              <span><input type="checkbox" id="allowFieldOrgans" /></span> Attractors &amp; repulsors
+            </label>
           </div>
         </div>
         <p id="controllerHint"></p>
@@ -2413,8 +2416,10 @@
         loose food. If no intact particle starts within 48 units and clear of every mouth, this
         close-up is unavailable.
       </p>
-      <h3>Optional senses and dyes</h3>
-      <p>Allow eyes and Allow dyes are separate choices when starting a world.
+      <h3>Optional organs</h3>
+      <p>Eyes, dyes and the option to grow attractors and repulsors are off by default.
+        You can enable each option independently when starting a world.
+        Attractors and repulsors let creatures pull or push neighbors from a distance.
         With dyes off, creatures cannot grow dye glands, sense or move dye, or be affected
         by it. Currents still carry particles, pollen and seeds. Saved worlds keep their settings.</p>
       <h3>Population floor</h3>
@@ -3413,11 +3418,13 @@
       </p>
       <h3>Which cells push or pull each other?</h3>
       <p>
-        In Find an organism, look under Push and pull. An attractor pulls the nearest cell of
+        With Attractors &amp; repulsors enabled, look under Push and pull in Find an organism.
+        An attractor pulls the nearest cell of
         another animal within reach. A repulsor pushes it away. Violet arrows show attraction,
         orange arrows show repulsion and a dotted arc marks reach. Each free cell takes an
         opposing force. Fixed cells stay put. Springs, currents and other contacts can change
-        where either animal actually goes.
+        where either animal actually goes. In new worlds, both cells use their positions at the
+        start of the tick. They feel the force together on the next movement step.
       </p>
       <p>
         Click a pair label to see the cells, command, available effort and force for that tick.

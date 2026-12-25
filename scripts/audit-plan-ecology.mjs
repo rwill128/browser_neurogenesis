@@ -9,7 +9,7 @@ import { launchFeatures } from '../sim-server/public/observatory/worldFeatures.m
 const {values:v} = parseArgs({options:{
   seed:{type:'string',default:'1467904446'}, habitat:{type:'string',default:'archipelago'},
   size:{type:'string',default:'4'}, ticks:{type:'string',default:'6000'},
-  plans:{type:'string'}, dyes:{type:'boolean'}, floor:{type:'boolean'},
+  plans:{type:'string'}, dyes:{type:'boolean'}, 'field-organs':{type:'boolean'}, floor:{type:'boolean'},
 }});
 const ticks = Number(v.ticks);
 if (!Number.isSafeInteger(ticks) || ticks<=120) throw Error('Choose more than 120 ticks for follow-up.');
@@ -124,11 +124,11 @@ async function audit(w, ticks) {
     if (w.tick%1000===0 || w.tick===ticks) census();
   }
   return {seed:w.seed,habitat:w.habitat,size:w.scale,rules:w.rules,controller:w.controller,
-    dyes:w.dyes,plans:w.planKinds,history};
+    dyes:w.dyes,fieldOrgans:w.fieldOrgans,plans:w.planKinds,history};
 }
 
 const host = await startChrome({seed:Number(v.seed),habitat:v.habitat,scale:Number(v.size),
-  ...launchFeatures(v.dyes,v.plans),controller:'genetic',spawnEyes:false,planFloorEnabled:!!v.floor},
+  ...launchFeatures(v.dyes, v.plans, undefined, v['field-organs']),controller:'genetic',spawnEyes:false,planFloorEnabled:!!v.floor},
   {intervene:audit});
 try {
   console.log(JSON.stringify(await host.intervene(ticks),null,2));

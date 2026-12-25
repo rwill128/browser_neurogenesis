@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Attractors and repulsors
+
+[Checkpoint 524](docs/OPTIONAL-FIELD-ORGANS.md) makes these organs opt-in for new worlds. Use **Attractors & repulsors**, `fieldOrgans=1` or `--field-organs` to allow them. Saved worlds keep their original settings. New worlds with the organs enabled apply both ends of a force together using the opening positions.
+
+The rendered 4× Archipelago default reached 100.78 and 120.81 ticks/s early and 43.95 ticks/s in a later instrumented window. Skipping force searches had no consistent speed advantage in a matched replay. Worker changes moved coating, muscle work, circulation and shared nutrient settlement off the coordinator for eligible bodies. Body turns and births alone still took 6.41 ms per tick in the later window. See [the individual runs](docs/FIELD-ORGAN-RUNS.csv) for counts and hashes.
+
 ## Body plan and dye experiments
 
 [Checkpoint 523](docs/PLAN-AND-DYE-TRIALS.md) starts browser and runner worlds with segmented, radial and bilateral plans. Freeform and dyes are opt-in. Use the new-world choices in Environment, or start a closed trial with the population floor unchecked. Saves keep their original settings. Keep reporting tiny living bodies and tiny inherited plans separately.

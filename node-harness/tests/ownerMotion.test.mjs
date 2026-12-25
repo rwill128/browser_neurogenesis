@@ -140,17 +140,17 @@ function balances(body) {
     maintenance:body.energyCostFromBaseNodes, light:body.energyGainedFromPhotosynthesis,
     tension:body.energyCostFromMuscleTension, work:body.energyCostFromMuscleWork,
     cells:body.massPoints.map(p => [p.localReserve, p.reclaim, p.nectar, p.pos.x, p.pos.y,
-      p.prevPos.x, p.prevPos.y]),
+      p.prevPos.x, p.prevPos.y, p.force.x, p.force.y]),
   };
 }
 
-for (const rules of [204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221])
-for (const controller of rules === 221 ? ['genetic','adaptive'] : ['adaptive'])
+for (const rules of [204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222])
+for (const controller of rules >= 221 ? ['genetic','adaptive'] : ['adaptive'])
 for (const spawnEyes of rules>=220 ? [false,true] : [true])
-for (const dyes of rules===221 && controller==='genetic' && !spawnEyes ? [true,false] : [true])
+for (const dyes of rules>=221 && controller==='genetic' && !spawnEyes ? [true,false] : [true])
 for (const [habitat, lanes] of [['archipelago', 2], ['tidelands', 4]])
 test(`resident motion and metabolism pay once across late jobs and reordered ${habitat} bodies under rules ${rules} · ${controller}${spawnEyes ? '' : ' without eyes'}${dyes ? '' : ' without dyes'}`, async t => {
-  const options = { seed:1467904446, scale:4, habitat, controller, rules, spawnEyes, dyes, bodyScale:rules === 209 ? .5 : 1, gpu:false };
+  const options = { seed:1467904446, scale:4, habitat, controller, rules, spawnEyes, dyes, fieldOrgans:rules < 222 || dyes, bodyScale:rules === 209 ? .5 : 1, gpu:false };
   const serial = await createBasin(options);
   t.after(() => serial.dispose());
   const world = await createBasin(options);
@@ -161,7 +161,7 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   // Compare the requests on the same tick as the worker fallback. Checking
   // energy alone could miss the wrong target when two requests cancel.
   if (rules >= 218) startAppetiteWatch(serial);
-  const remote = rules === 221 && controller === 'genetic' && !spawnEyes;
+  const remote = rules >= 221 && controller === 'genetic' && !spawnEyes;
   if (remote) packView(serial);
   let mixed = 0, targets = 0;
   for (let tick = 1; tick <= 5; tick++) {
@@ -227,6 +227,12 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   assert.equal(late.mealSearches, normal.mealSearches);
   assert.ok(recovered.mealSearches > late.mealSearches);
   assert.equal(end.installations, end.ownerSeeds);
+  if (rules >= 222) {
+    if (options.fieldOrgans) assert.ok(end.fieldSearches > 0);
+    else assert.equal(end.fieldSearches ?? 0,0);
+    assert.ok(end.muscleBills > 0);
+    assert.ok(end.transportBodies > 0 && end.transportPoints > end.transportBodies);
+  }
   if (rules >= 221) {
     assert.ok(end.courseJobs > 0);
     assert.ok(end.spacingSearches > 0 && end.preySearches > 0);
@@ -288,7 +294,7 @@ test('turning body ownership back on reallocates plans built without a budget', 
 
 test('reserve extra workers for large worlds with resident genetic control and spare cores', () => {
   const world = { controller:'adaptive', rules:204, population:[{massPoints:{length:2618}}] };
-  for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221]) for (const controller of ['adaptive','genetic'])
+  for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222]) for (const controller of ['adaptive','genetic'])
     assert.equal(bodyWorkerCount({...world, rules, controller}, 18), 4);
   const resident = {...world, rules:221, controller:'genetic', spawnEyes:false};
   assert.equal(bodyWorkerCount(resident, 18), 6);

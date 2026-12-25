@@ -99,11 +99,11 @@ test('a mismatched return cannot replace the viewer or resume the wrong tick',as
   await session.clock(false,1);
   const file = await session.save();
   const meta = { seed:packet.seed, scale:packet.scale, habitat:packet.habitat,
-    backend:packet.fluid.backend, rules:packet.rules, spawnEyes:packet.spawnEyes, start:packet.tick, tick:packet.tick };
+    backend:packet.fluid.backend, rules:packet.rules, spawnEyes:packet.spawnEyes, fieldOrgans:packet.fieldOrgans, start:packet.tick, tick:packet.tick };
   session.step();
   await session.clock(false,1);
   const before = packet;
-  for (const wrong of [{tick:2},{seed:42},{start:2},{backend:'WebGPU'},{spawnEyes:true},{spawnEyes:undefined}]) {
+  for (const wrong of [{tick:2},{seed:42},{start:2},{backend:'WebGPU'},{spawnEyes:true},{spawnEyes:undefined},{fieldOrgans:true},{fieldOrgans:undefined}]) {
     await assert.rejects(session.resumeLocal(file,{...meta,...wrong},false), /does not match/);
     assert.equal(packet,before);
     assert.equal((await session.progress()).tick,2);

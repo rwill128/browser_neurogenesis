@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { browserLaunch, parallelAvailable, writeBrowserLaunch } from '../../sim-server/public/observatory/browserLaunch.mjs';
 
-const defaults = { dyes:false, planKinds:['segmented', 'radial', 'bilateral'] };
+const defaults = { dyes:false, fieldOrgans:false, planKinds:['segmented', 'radial', 'bilateral'] };
 
 test('a bare tab chooses genetic rhythms, no eyes and parallel WebGPU, including after a restart', () => {
   const initial = browserLaunch(new URLSearchParams());
   assert.deepEqual(initial, { controller: 'genetic', ...defaults, spawnEyes: false, gpu: true, parallel: true });
-  const params = new URLSearchParams('seed=718&controller=neural&flow=cpu&compute=single&eyes=1');
+  const params = new URLSearchParams('seed=718&controller=neural&flow=cpu&compute=single&eyes=1&dyes=1&fieldOrgans=1');
   writeBrowserLaunch(params, initial);
   assert.equal(params.toString(), 'seed=718');
   assert.deepEqual(browserLaunch(params), initial);
@@ -50,6 +50,27 @@ test('eye cells require an explicit launch choice that survives a new seed and c
   for (const value of ['', '0', '-1', '1.1', 'false', 'yes']) {
     assert.equal(browserLaunch(new URLSearchParams({eyes:value})).spawnEyes, false);
   }
+});
+
+test('attractors and repulsors are opt-in, independently of eyes, dyes and the selected body plans', () => {
+  for (const dyes of [false,true]) for (const spawnEyes of [false,true]) {
+    const params = new URLSearchParams('habitat=tidelands&seed=718&plans=radial&floor=0');
+    const selected = { ...browserLaunch(params), dyes, spawnEyes, fieldOrgans:true };
+    writeBrowserLaunch(params, selected);
+    assert.equal(params.get('fieldOrgans'), '1');
+    params.set('seed','719');
+    assert.deepEqual(browserLaunch(params), selected);
+    writeBrowserLaunch(params, {...selected,fieldOrgans:false});
+    assert.equal(params.has('fieldOrgans'), false);
+    assert.equal(params.get('seed'), '719');
+    assert.deepEqual(browserLaunch(params), {...selected,fieldOrgans:false});
+  }
+  for (const value of ['', '0', '-1', '1.1', 'false', 'yes']) {
+    assert.equal(browserLaunch(new URLSearchParams({fieldOrgans:value})).fieldOrgans,false);
+  }
+  const fallback = browserLaunch(new URLSearchParams('fieldOrgans=1&plans=invalid'));
+  assert.equal(fallback.fieldOrgans,true);
+  assert.deepEqual(fallback.planKinds,defaults.planKinds);
 });
 
 test('the standalone bundle and browsers without worker support keep their original solver', () => {

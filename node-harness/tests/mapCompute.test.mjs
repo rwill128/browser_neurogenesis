@@ -15,6 +15,40 @@ test('live display without a water helper uses the original packet format', asyn
   assert.deepEqual(live.packet.counts, reference.packet.counts);
 });
 
+test('a dye-free frame overwrites recycled maps even if the water helper loses its buffer', async t => {
+  const w = await createBasin({seed:1467904446,scale:1,habitat:'archipelago',gpu:false,
+    controller:'genetic',dyes:false,planKinds:['segmented','radial','bilateral']});
+  t.after(() => w.dispose());
+  w.step();
+  const selected = w.population[0].id;
+  const reference = packView(w, selected);
+  const spare = reference.transfer.map(buf => new ArrayBuffer(buf.byteLength));
+  new Uint8Array(spare[0]).fill(255);
+  const live = await packLiveView(w, selected, spare);
+  assert.equal(live.transfer[0], spare[0]);
+  assert.deepEqual(live.transfer, reference.transfer);
+  let dispatches = 0;
+  w.fluid.solver = {
+    cells:w.fluid.size ** 2, pending:new Set(), serial:1, published:1,
+    async mapFields({output}) {
+      dispatches++;
+      structuredClone(output, {transfer:[output.buffer]});
+      return false;
+    },
+  };
+  try {
+    const fallback = await packLiveView(w, selected, live.transfer);
+    assert.equal(dispatches,1);
+    assert.equal(spare[0].byteLength,0);
+    assert.deepEqual(fallback.transfer,reference.transfer);
+    assert.equal(fallback.packet.nutrientSites,reference.packet.nutrientSites);
+    assert.deepEqual(fallback.packet.detail,reference.packet.detail);
+    assert.deepEqual(fallback.packet.planFloor,reference.packet.planFloor);
+  } finally {
+    w.fluid.solver = null;
+  }
+});
+
 // Runs in isolated hardware Chrome. Require real dispatches so that silent
 // fallback to a second copy of the reference encoder cannot pass the test.
 async function compare(w) {

@@ -9,9 +9,10 @@ import { sampledTouch, touchSignal } from '../full-sim/js/engine/touch.mjs';
 // values and three clocks per cell. Only active cells need flags after an
 // accepted turn. The worker reuses that stream for sparse corrections.
 const HEADER = 8, CELL = 3, EXTRA = 10, FANG = 6;
+export const stockColumn = (start,n) => start+HEADER+n;
 const GRAB = 256, ROCK = 512, COMMAND = 1024, EFFECTS = 2048, INDEX = 4096;
 const POWER = 1, RECLAIM = 2, RENEW = 4;
-const RESIDENT = 1, ALL_SHELLS = 2;
+const RESIDENT = 1, ALL_SHELLS = 2, HELD_DRIVE = 0x80000000;
 const installed = Symbol();
 // A resident controller may activate sites that had no input record.
 // Share the worker's existing reset list with the command reader.
@@ -151,11 +152,16 @@ function readDepth(body, d, at) {
 // solve on the same lane and plan. Growth, missed deadlines, or local
 // fallback cause a full refresh. Commands, contact, shell, circulating
 // stock and all damage can change outside the worker on *every* tick.
-export function packTissues(body, d, start, resident = false, plan = tissuePlan(body), dry = true) {
+export function packTissues(body, d, start, resident = false, plan = tissuePlan(body), dry = true, keepDrive = false) {
   if (start < 0 || start + plan.size > d.length) return -1;
   const age = body.absoluteAgeTicks;
   const carry = resident && d[start] + 1 === age;
-  const allShells = dry || plan.flexors.length > 0;
+  // A continuous genetic controller owns the held command as well as
+  // its clock. Only touch, impairment and the live grip latch can change
+  // between the previous solve and this decision. A single missed
+  // publication or local command breaks that chain.
+  const drive=carry && keepDrive;
+  const allShells = dry || plan.flexors.length > 0 || plan.fullShell;
   const compact = carry && plan.acceptedAge === age-1;
   d[start] = age;
   if (plan.flexors.length) writeDepth(body, d, start);
@@ -172,9 +178,9 @@ export function packTissues(body, d, start, resident = false, plan = tissuePlan(
     const level = p.localPower ?? 1;
     if (!carry || d[power+i] !== level) d[power+i] = level;
     if (allShells) d[shell+i] = p.shell ?? 0;
-    let flags = p.__actuationEvaluatedThisTick & 255;
+    let flags = drive ? 0 : p.__actuationEvaluatedThisTick & 255;
     if (p.isGrabbing) flags |= p.reefContact?.gripped ? GRAB | ROCK : GRAB;
-    if (p.currentExertionLevel) flags |= COMMAND;
+    if (!drive && p.currentExertionLevel) flags |= COMMAND;
     if (p.dyeLoad || p.fouling !== undefined || p.reactionArmor !== undefined ||
         (p.senescenceScale ?? 1) !== 1) flags |= EFFECTS;
     if (!flags && compact) continue;
@@ -192,22 +198,25 @@ export function packTissues(body, d, start, resident = false, plan = tissuePlan(
       d[extra++] = p.renewalStep ?? NaN;
     }
   }
-  d[start+7] = 4 * (extra-commands) + (carry ? RESIDENT : 0) + (allShells ? ALL_SHELLS : 0);
+  d[start+7] = 4 * (extra-commands) + (carry ? RESIDENT : 0) + (allShells ? ALL_SHELLS : 0) + (drive ? HELD_DRIVE : 0);
   // In open water only photosynthetic cells use shell thickness in
   // metabolism. Flexing bodies always settle shell maintenance remotely.
   if (!allShells) for (const p of plan.leaves) d[extra++] = p.shell ?? 0;
   let at = start + plan.roles;
   for (const p of plan.touch) d[at++] = touchSignal(p);
-  for (const p of plan.swimmers) {
-    d[at++] = p.swimmerActuation?.magnitude ?? 0;
-    d[at++] = p.swimmerActuation?.angle ?? 0;
-  }
-  for (const p of plan.jets) {
-    d[at++] = p.jetData.currentMagnitude;
-    d[at++] = p.jetData.currentAngle;
+  if (drive) at=start+plan.outputs;
+  else {
+    for (const p of plan.swimmers) {
+      d[at++] = p.swimmerActuation?.magnitude ?? 0;
+      d[at++] = p.swimmerActuation?.angle ?? 0;
+    }
+    for (const p of plan.jets) {
+      d[at++] = p.jetData.currentMagnitude;
+      d[at++] = p.jetData.currentAngle;
+    }
   }
   for (const p of plan.feet) {
-    d[at+1] = p.footActuation.angle;
+    if (!drive) d[at+1] = p.footActuation.angle;
     at += 2;
   }
   for (const p of plan.fangs) {
@@ -225,7 +234,7 @@ export function packTissues(body, d, start, resident = false, plan = tissuePlan(
   for (const s of plan.venom) d[at++] = s.venomStock ?? NaN;
   for (const s of plan.muscles) {
     if (!carry) d[at] = s.activation;
-    d[at+1] = s.excitation;
+    if (!drive) d[at+1] = s.excitation;
     d[at+2] = s.dyeLoad ?? 0;
     at += 3;
   }
@@ -238,6 +247,7 @@ export function packTissues(body, d, start, resident = false, plan = tissuePlan(
 
 export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan(body)) {
   const mode = d[start+7], age = d[start], carry = mode & RESIDENT;
+  const drive=mode & HELD_DRIVE;
   if (carry && body.absoluteAgeTicks + 1 !== age) return -1;
   body.absoluteAgeTicks = age;
   if (plan.flexors.length) {
@@ -257,7 +267,7 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
   const active = plan.active;
   for (let i = 0; i < active.length; i++) {
     const p = active[i];
-    p.__actuationEvaluatedThisTick = p.currentExertionLevel = 0;
+    p.__actuationEvaluatedThisTick = 0;
     p.isGrabbing = false;
     p.reefContact = undefined;
     p.feedingContact = false;
@@ -267,6 +277,7 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
   const balance = start + HEADER, stock = balance+n, power = stock+n, shell = power+n;
   for (let i = 0; i < n; i++) {
     const p = points[i];
+    if (!drive) p.currentExertionLevel=0;
     p.localReserve = optional(d[balance+i]);
     p.reclaim = optional(d[stock+i]);
     p.localPower = d[power+i];
@@ -274,13 +285,13 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
     if (carry) p.ageTicks++;
   }
   let extra = shell + (mode & ALL_SHELLS ? n : 0);
-  const end = extra + (mode >>> 2);
+  const end = extra + ((mode & ~HELD_DRIVE) >>> 2);
   while (extra < end) {
     const tag = d[extra++], flags = tag & (INDEX-1), p = points[tag >>> 12];
     p.__actuationEvaluatedThisTick = flags & 255;
     p.isGrabbing = !!(flags & GRAB);
     p.reefContact = flags & ROCK ? gripped : undefined;
-    p.currentExertionLevel = flags & COMMAND ? d[extra++] : 0;
+    if (flags & COMMAND) p.currentExertionLevel = d[extra++];
     if (flags & (EFFECTS-1)) active.push(p);
     if (flags & EFFECTS) {
       p.dyeLoad = d[extra++];
@@ -299,16 +310,19 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
   let at = start + plan.roles;
   for (const p of plan.emitters) p.nodeType = N.EMITTER;
   for (const p of plan.touch) p[sampledTouch] = d[at++];
-  for (const p of plan.swimmers) {
-    p.swimmerActuation.magnitude = d[at++];
-    p.swimmerActuation.angle = d[at++];
-  }
-  for (const p of plan.jets) {
-    p.jetData.currentMagnitude = d[at++];
-    p.jetData.currentAngle = d[at++];
+  if (drive) at=start+plan.outputs;
+  else {
+    for (const p of plan.swimmers) {
+      p.swimmerActuation.magnitude = d[at++];
+      p.swimmerActuation.angle = d[at++];
+    }
+    for (const p of plan.jets) {
+      p.jetData.currentMagnitude = d[at++];
+      p.jetData.currentAngle = d[at++];
+    }
   }
   for (const p of plan.feet) {
-    p.footActuation.angle = d[at+1];
+    if (!drive) p.footActuation.angle = d[at+1];
     at += 2;
   }
   for (const p of plan.fangs) {
@@ -326,7 +340,7 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
   for (const s of plan.venom) s.venomStock = optional(d[at++]);
   for (const s of plan.muscles) {
     if (!carry) s.activation = d[at];
-    s.excitation = d[at+1];
+    if (!drive) s.excitation = d[at+1];
     s.dyeLoad = d[at+2];
     s[reservedWork] = 0;
     at += 3;

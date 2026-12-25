@@ -30,7 +30,8 @@ export function cleanSite(gene) {
     ...(config.EVOLUTION_RULES >= CLOSING_REACH_RULES && Number.isFinite(gene.closingReach)
       ? { closingReach: closingReach(gene.closingReach) } : {}),
     ...(config.EVOLUTION_RULES >= STROKE_RULES && validStroke(gene.stroke) ? { stroke: { ...gene.stroke } } : {}),
-    ...(config.EVOLUTION_RULES >= SEQUENCE_RULES && validSequence(gene.sequence)
+    ...(config.EVOLUTION_RULES >= SEQUENCE_RULES && validSequence(gene.sequence, config.DRY_LAND,
+      config.SPAWN_EYES, config.SPAWN_NEURONS, config.DYES_ENABLED, config.FIELD_ORGANS_ENABLED)
       ? { sequence: copySequence(gene.sequence) } : {}),
     ...(config.EVOLUTION_RULES >= MOUNT_RULES && validMount(gene.mount) && validStroke(gene.stroke)
       ? { mount: { ...gene.mount } } : {}),

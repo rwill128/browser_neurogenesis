@@ -213,9 +213,10 @@ export class Founder extends SoftBody {
     const uptake = [N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER, N.PREDATOR];
     const primary = patterned ? null : pick(uptake);
     const eyes = config.SPAWN_EYES !== false;
-    const organs = config.DYES_ENABLED === false
-      ? [N.SWIMMER, N.REPULSOR, N.ATTRACTOR, N.JET]
-      : [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET];
+    const organs = [N.SWIMMER];
+    if (config.DYES_ENABLED !== false) organs.push(N.EMITTER, N.EMITTER);
+    if (config.FIELD_ORGANS_ENABLED !== false) organs.push(N.REPULSOR, N.ATTRACTOR);
+    organs.push(N.JET);
     if (eyes) organs.push(N.EYE);
     organs.push(...uptake);
     // On mixed land and water maps give a foot the same total weight

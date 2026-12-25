@@ -53,6 +53,10 @@ export class NutrientExchange {
   }
 
   request(body, receipt, point, index, dt, reused, trait, price, charged, raw, opening, renewalWork, nextStock) {
+    if (this.lane) {
+      this.lane.add(body.id,receipt,point,-1-index,1,reused,point.reclaim ?? 0,trait);
+      return;
+    }
     const c = this.claims[this.count++] ??= {};
     c.patch = this.demand(body.id, index, dt, reused);
     c.point = point;
@@ -117,6 +121,12 @@ export class NutrientExchange {
   }
 
   finish(field, dt) {
+    if (this.lane) {
+      this.lane.finish();
+      this.lane = undefined;
+      this.active = false;
+      return;
+    }
     const { patches, claims, slots, perUnit, observer, watch } = this;
     for (let j = 1; j <= this.used; j++) {
       const patch = patches[j], index = patch.index;

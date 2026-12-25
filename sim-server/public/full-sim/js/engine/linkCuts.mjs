@@ -13,14 +13,16 @@ import { woundSpan } from './fracture.mjs';
 // axis. Clip the projection to the finite link. x,y are fang coordinates
 // in the target's continuous periodic image. Ties favor the endpoint cell,
 // then the filter, then the lower body ID and spring index.
-export function considerLinks(tooth, fang, other, x, y) {
+export function considerLinks(tooth, fang, other, x, y, candidates) {
   const { tip, ux, uy } = tooth;
   let limit = Math.min(tooth.first, tooth.length);
   if (!(limit >= 0) || !tip) return;
   const ex = x + limit*ux, ey = y + limit*uy;
   const left = Math.min(x,ex)-tip, right = Math.max(x,ex)+tip;
   const top = Math.min(y,ey)-tip, bottom = Math.max(y,ey)+tip;
-  for (let i = 0; i < other.springs.length; i++) {
+  const count = candidates ? candidates.length : other.springs.length;
+  for (let k = 0; k < count; k++) {
+    const i = candidates ? candidates[k] : k;
     const edge = other.springs[i], { p1:a, p2:b } = edge;
     if (a === fang || b === fang || edge.detached || a.detached || b.detached) continue;
     const r = linkRadius(edge);

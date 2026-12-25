@@ -13,9 +13,9 @@ import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
 const { values: options, positionals } = parseArgs({allowPositionals:true, options:{
-  fresh:{type:'boolean'}, dyes:{type:'boolean'}, plans:{type:'string'}, 'no-floor':{type:'boolean'},
+  fresh:{type:'boolean'}, dyes:{type:'boolean'}, 'field-organs':{type:'boolean'}, plans:{type:'string'}, 'no-floor':{type:'boolean'},
   seed:{type:'string'}, habitat:{type:'string'}, size:{type:'string'},
-  phases:{type:'boolean',default:false},
+  'field-control':{type:'string'}, phases:{type:'boolean',default:false},
   warm:{type:'string',default:'52'}, ticks:{type:'string',default:'180'},
   dpr:{type:'string',default:'1'},
   speed:{type:'string',default:'4'}, order:{type:'string',default:'on,off,off,on,off,on,on,off'},
@@ -26,17 +26,21 @@ const [file, tick = options.fresh ? '0' : undefined] = positionals;
 const params = new URLSearchParams({habitat:'archipelago',size:4,seed:1321,compute:'parallel',paused:1});
 if (options.fresh) {
   assert(!positionals.length, 'Choose a fresh run or a checkpoint');
-  const features = launchFeatures(options.dyes, options.plans);
+  const features = launchFeatures(options.dyes, options.plans, undefined, options['field-organs']);
   params.set('seed', options.seed ?? '1467904446');
   if (options.size) params.set('size',options.size);
   if (options.habitat) params.set('habitat',options.habitat);
   if (options.plans) params.set('plans',features.planKinds.join(','));
   if (features.dyes) params.set('dyes','1');
+  if (features.fieldOrgans) params.set('fieldOrgans','1');
   if (options['no-floor']) params.set('floor','0');
 } else {
-  assert(file && !['dyes','plans','no-floor','seed','size','habitat'].some(k=>k in options),
+  assert(file && !['dyes','field-organs','plans','no-floor','seed','size','habitat'].some(k=>k in options),
     'Use --fresh for new world settings');
 }
+const control=options['field-control'];
+if (control!==undefined) assert(options.fresh && options['field-organs'] && ['search','skip'].includes(control),
+  'Use --fresh --field-organs --field-control search or skip');
 const [start, warm, ticks, speed] = [tick,options.warm,options.ticks,options.speed].map(Number);
 const order = options.order.split(',');
 assert((options.fresh || start>0) && Number.isSafeInteger(start) && [warm,ticks].every(n=>Number.isSafeInteger(n)&&n>0) && [1,2,4].includes(speed));
@@ -70,7 +74,7 @@ worker = replace(worker, 'await world.fluid.settled();', `
             bench.settleMs += performance.now()-startedWait;
           }
           if (world.tick === ${first})
-            bench = { dyes:world.dyes, plans:world.planKinds, openingIntake:totalIntake(world),
+            bench = { dyes:world.dyes, fieldOrgans:world.fieldOrgans, plans:world.planKinds, openingIntake:totalIntake(world),
               controller:world.controller, eyes:world.spawnEyes, rules:world.rules, habitat:world.habitat,
               openingCells:world.population.reduce((s,b)=>s+b.massPoints.length,0),
               openingSprings:world.population.reduce((s,b)=>s+b.springs.length,0),
@@ -154,6 +158,23 @@ if (options.phases) {
       phaseStart = now;
     };\n  let bench, world,`);
   patched.set('/observatory/simulation-worker.mjs',worker);
+}
+// Matched cost control. Keep the same organs, metabolism, controller,
+// grid and turn order. Neither arm applies an impulse. Only the search
+// arm stages the organs and computes the candidate pairs. Compare hashes.
+if (control) {
+  const base='full-sim/js/engine/';
+  if (control==='search') {
+    const path=base+'pairedFields.mjs';
+    const source=await readFile(new URL(path,root),'utf8');
+    patched.set('/'+path, replace(source,'grid.omitFieldForce?.(',
+      '((a,p,b,q,x,y) => { if (!Number.isFinite(x+y)) throw Error("Invalid force"); return true; })('));
+  } else {
+    const path=base+'stepWorld.mjs';
+    const source=patched.get('/'+path) ?? await readFile(new URL(path,root),'utf8');
+    const skip=replace(source,'const simultaneous=beforeIntegration','const simultaneous=false && beforeIntegration');
+    patched.set('/'+path, replace(skip,'settleFields(contacts,runtimeConfig);',''));
+  }
 }
 let origin;
 const server = createServer(async (req,res)=>{
@@ -255,11 +276,15 @@ try {
     assert.equal(r.visible,!hidden && mode!=='off');
     assert.equal(r.packets===0,hidden || mode==='off');
     assert.ok(engine.includes(`+${r.workers} workers`));
+    if (options.fresh && r.rules>=222) {
+      assert.equal(r.fieldOrgans, !!options['field-organs']);
+      if (!r.fieldOrgans || control==='skip') assert.equal(r.cells.fieldSearches ?? 0,0);
+    }
     assert.equal(r.speed,speed);
     assert.equal(r.tick,end);
     reference ??= r.hash;
     assert.equal(r.hash,reference);
-    console.log(JSON.stringify({chrome:browser.version(),mode,dpr,first,ticks,...r,tps:1000*ticks/r.ms}));
+    console.log(JSON.stringify({chrome:browser.version(),mode,control,dpr,first,ticks,...r,tps:1000*ticks/r.ms}));
   }
 } finally {
   await browser?.close();

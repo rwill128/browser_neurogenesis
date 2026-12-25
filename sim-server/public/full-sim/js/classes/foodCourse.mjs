@@ -25,6 +25,7 @@ export function foodCourse(body, g, dt, config, prey, share = 1) {
   // and later local turns must sample the same opening signal. Feeding
   // itself checks live stock again, so the same food cannot be paid twice.
   const opening = grid.stationaryFoodCellSize === size;
+  const packed = opening && grid.contactBounds;
   const seedCourse = grid.seedCourse;
   let limit = FOOD_RANGE ** 2, mouth, target, dx, dy, seed = false;
   for (const p of body.massPoints) {
@@ -36,11 +37,15 @@ export function foodCourse(body, g, dt, config, prey, share = 1) {
         const bucket = grid[i];
         if (!bucket?.length) continue;
         for (let k = grid.pointCounts?.[i] ?? 0; k < bucket.length; k++) {
-          const q = bucket[k].particleRef;
-          if (!q || (!(looseStock(q) > 0) && !(opening && q.isEaten && q.life === 0))) continue;
-          const a = wrapDelta(q.pos.x-x,w), b = wrapDelta(q.pos.y-y,h);
+          // The indexed opening coordinates stay fixed through integration.
+          // Read stock only for a particle close enough to win the search.
+          const entry = bucket[k], q = entry.particleRef;
+          if (!q) continue;
+          const pos = packed ? entry : q.pos;
+          const a = wrapDelta(pos.x-x,w), b = wrapDelta(pos.y-y,h);
           const d2 = a*a + b*b;
           if (d2 >= limit) continue;
+          if (!(looseStock(q) > 0) && !(opening && q.isEaten && q.life === 0)) continue;
           limit = d2;
           mouth = p;
           target = q;

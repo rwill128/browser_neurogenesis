@@ -44,6 +44,7 @@ function installWorkers(world, count) {
     solver: { worker:true }, nutrientField:state.nutrientField,
   });
   const clock = climateFor(world), pending = [];
+  const installed = new Map();
   let installations = 0, lease, bindings = 0, reused = 0;
   // Each worker has its own mesh cache. Clone every message so only
   // explicitly shared buffers can publish a result to the coordinator.
@@ -61,6 +62,20 @@ function installWorkers(world, count) {
         } else reused++;
       }
       installations += job.owners?.seeds?.length ?? 0;
+      for (const seed of job.owners?.seeds ?? []) {
+        // An animal that has lost a joint may rejoin a worker as soon
+        // as its surviving wounds can be mended without another tear.
+        // Mere reordering must not reinstall any unchanged survivor.
+        const id = seed.budget.id, prior = installed.get(id);
+        const body = world.population.find(b=>b.id===id);
+        if (prior) {
+          assert.equal(prior.lane, lane);
+          assert.ok(prior.cells !== body.massPoints.length || prior.links !== body.springs.length ||
+            prior.bud !== body.maturation?.active, 'reinstalled unchanged body ' + id);
+        }
+        installed.set(id, {lane, cells:body.massPoints.length, links:body.springs.length,
+          bud:body.maturation?.active});
+      }
       if (job.mesh) opening = job;
       if (job.motion && world.tick === 3) {
         // Lane zero has already read its assignment. It will compute
@@ -178,8 +193,11 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   assert.ok(end.reusedPoses > 0 && end.verifiedSolves > 0);
   assert.equal(late.mealSearches, normal.mealSearches);
   assert.ok(recovered.mealSearches > late.mealSearches);
-  assert.equal(end.installations, recovered.installations);
   assert.equal(end.installations, end.ownerSeeds);
+  if (rules >= 221) {
+    assert.ok(end.courseJobs > 0);
+    assert.ok(end.spacingSearches > 0 && end.preySearches > 0);
+  }
 
   // An arbitrary extension can move cells. A previous turn's proof
   // must not exempt this turn from validating the live coordinates.
@@ -244,4 +262,48 @@ test('reserve four body workers for large rhythm worlds with spare cores', () =>
   assert.equal(bodyWorkerCount({...world, controller:undefined}, 18), 2);
   assert.equal(bodyWorkerCount({...world, rules:203}, 18), 2);
   assert.equal(bodyWorkerCount({...world, population:[]}, 18), 2);
+});
+
+test('resident motion follows growing tips, local repairs and tears across a late turn', async t => {
+  const opts = {seed:1467904446, scale:4, habitat:'archipelago', controller:'genetic', spawnEyes:false, gpu:false};
+  const serial = await createBasin(opts);
+  const world = await createBasin(opts);
+  t.after(()=>{ serial.dispose(); world.dispose(); });
+  const reference = deferredWater(serial), advance = deferredWater(world);
+  const workers = installWorkers(world,4);
+  // Use a real hinge as the tip, including its angular ramp. Other
+  // bodies have a repairable joint, or both a repair and a pending cut.
+  function seedChanges(w) {
+    let growing=0;
+    for (const [i,b] of w.population.entries()) {
+      if (b.maturation || b.springs.length<3) continue;
+      if (i%3===0 && b.bends?.length) {
+        const point=b.bends[0].b;
+        const rods=b.springs.filter(s=>s.p2===point).map(s=>({s,start:s.restLength,end:s.restLength*1.03}));
+        if (!rods.length) continue;
+        b.maturation={pending:[],waiting:0,active:{point,rods,elapsed:0,seconds:.09,
+          radius:point.radius, grownRadius:point.radius*1.02, startMass:point.mass,grownMass:point.mass*1.03}};
+        growing++;
+      } else if (i%3===1) {
+        b.springs[0].fray=.035;
+        if (i%2) b.springs[1].fray=1;
+      }
+    }
+    assert.ok(growing>0);
+  }
+  function snapshot(w) {
+    return w.population.map(b=>[balances(b),b.massPoints.map(p=>[p.radius,p.mass,p.invMass]),
+      b.springs.map(s=>[s.restLength,s.fray,s.coat])]);
+  }
+  seedChanges(world);
+  seedChanges(serial);
+  for (let i=1;i<=8;i++) {
+    workers.bank(i===3 ? 1 : 0);
+    reference();
+    advance();
+    workers.flush();
+    assert.deepEqual(snapshot(world), snapshot(serial), 'turn '+i);
+  }
+  const stats=workers.stats();
+  assert.ok(stats.growingBills>0 && stats.repairBills>0 && stats.ownerLate>0);
 });

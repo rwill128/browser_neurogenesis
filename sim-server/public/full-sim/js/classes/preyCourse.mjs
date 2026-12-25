@@ -10,19 +10,9 @@ import { binRuns, wrapDelta } from '../engine/topology.mjs';
 export const PREY_RANGE = 96;
 const runs = [];
 
-export function preyCourse(body, g, config) {
+export function preyTarget(body, previous, bias, config) {
   const grid = body.spatialGrid;
-  const remembers = g.targetFidelity !== undefined;
-  const previous = remembers ? body.preyTargetId : undefined;
-  if (!g.preySense || !body.numPredatorNodes || !grid || !(g.preyApproach || g.preyCross)) {
-    if (previous !== undefined) body.preyTargetId = undefined;
-    return null;
-  }
   const {WORLD_WIDTH:w, WORLD_HEIGHT:h, GRID_CELL_SIZE:size} = config;
-  // At one extreme the nearest cell always wins. At the other a
-  // challenger must be half as far away as the animal still in sight.
-  const bias = previous === undefined || grid.omitTargetFidelity?.(body,previous)
-    ? 1 : (1 + g.targetFidelity) ** 2;
   const range2 = PREY_RANGE ** 2;
   let best = range2, nearest = range2, fang, target, dx, dy;
   for (const p of body.massPoints) {
@@ -64,10 +54,29 @@ export function preyCourse(body, g, config) {
       }
     }
   }
-  if (!target) {
+  return target ? {fang, target, dx, dy, nearest} : null;
+}
+
+export function preyCourse(body, g, config, cells) {
+  const grid = body.spatialGrid;
+  const remembers = g.targetFidelity !== undefined;
+  const previous = remembers ? body.preyTargetId : undefined;
+  if (!g.preySense || !body.numPredatorNodes || !grid || !(g.preyApproach || g.preyCross)) {
     if (previous !== undefined) body.preyTargetId = undefined;
     return null;
   }
+  const {WORLD_WIDTH:w, WORLD_HEIGHT:h} = config;
+  // At one extreme the nearest cell always wins. At the other a
+  // challenger must be half as far away as the animal still in sight.
+  const bias = previous === undefined || grid.omitTargetFidelity?.(body,previous)
+    ? 1 : (1 + g.targetFidelity) ** 2;
+  let match = cells?.courses?.prey(cells.slot,body,previous,bias);
+  if (match === undefined) match = preyTarget(body,previous,bias,config);
+  if (!match) {
+    if (previous !== undefined) body.preyTargetId = undefined;
+    return null;
+  }
+  const {fang,target,dx,dy,nearest} = match;
   // Verlet velocity is a displacement per tick. The tooth aims at present
   // tissue even when locomotion leads, trails or crosses the target.
   const vx = wrapDelta(target.preyVX,w), vy = wrapDelta(target.preyVY,h);

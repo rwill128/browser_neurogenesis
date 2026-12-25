@@ -124,6 +124,25 @@ test('coincident spans use stable body order and detached links stop shielding',
   }
 });
 
+test('reusing population slots refreshes disks, tooth indices and spring bounds across seams',()=>{
+  const pass=new FangPass();
+  for (const seam of [true,false]) for (const mode of ['bare','bud','far','reversed','detached','bare']) {
+    // Give each strike a fresh target. Only the geometry scratch space
+    // outlives a hit, so damage to the previous victim cannot mask a miss.
+    const {attacker,fang,victim,edge,hits,grid}=setup({seam,distance:mode==='far'?2.8:1.8});
+    if (mode==='bud') victim.massPoints.push(cell(fang.pos.x+1.7-(seam?600:0),40));
+    if (mode==='reversed') attacker.massPoints.reverse();
+    if (mode==='detached') edge.detached=true;
+    pass.finish([attacker,victim],cfg,grid);
+    const hit = mode==='bare' || mode==='reversed';
+    assert.equal(hits.length,Number(hit),mode);
+    if (hit) {
+      assert.equal(hits[0].s,edge);
+      assert.equal(hits[0].f,fang);
+    }
+  }
+});
+
 test('first contact agrees with numerical distance to the finite segment at arbitrary angles',()=>{
   const rand=mulberry32(103);
   const randomPoint=()=>({pos:{x:9*rand()-4,y:9*rand()-4},radius:.5+rand()});

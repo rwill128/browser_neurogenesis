@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Rendered Archipelago performance
+
+[Checkpoint 521](docs/RENDERED-ARCHIPELAGO.md) moves more growing and wounded bodies onto the existing workers, overlaps prey and spacing searches with other work and cuts redundant fang and thorn checks. With rendering on in seed 1467904446, the median for ticks 2,170–2,770 rose from 66.08 to 76.16 ticks/s. The younger world reached 128.32 ticks/s. Both current windows matched the prior saves exactly. The older Adaptive rhythms reconstruction reached 126.34 ticks/s with a small movement difference after the change in repair timing.
+
+The 240 ticks/s goal allows 4.17 ms per tick. Body turns and births still take about 3.4 ms alone in the busier window. Measure the grid and movement preparation together when moving command generation onto workers. Keep testing late commands, changing anatomy, shared resources and older saves, then check throughput in a dense overnight world.
+
 ## Genetic rhythms by default
 
 Checkpoint 520 introduces rules 221. A fresh browser tab, headless run or recording now starts with **Genetic rhythms**. Choose **Adaptive rhythms** to allow an evolving neural adjustment to inherited motion, or **Neural network** for the original controller. Eyes remain independently selectable. Old saves keep both the controller and the tissues possible under their own rules. Explicit historical film commands and the low-level engine fallback for unmarked archives and experiments retain their prior defaults.

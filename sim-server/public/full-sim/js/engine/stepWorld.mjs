@@ -821,6 +821,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   spatialGrid.openingRadius = maxRadius;
   spatialGrid.contactExtent = maxRadius * factor;
   if (refresh) scratch.starts[softBodyPopulation.length] = nPoints;
+  if (trackContacts) state.drift?.cells?.courses?.launch(scratch, softBodyPopulation, config);
   return refresh ? scratch : null;
 }
 

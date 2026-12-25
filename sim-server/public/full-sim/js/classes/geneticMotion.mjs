@@ -31,7 +31,9 @@ const signed = value => 2 * value - 1;
 // The inspector uses the same units as the motors. Faster rhythms have
 // shorter periods, with the same fractional change per step in pace.
 export function motionPhenotype(gene) {
-  return {
+  // Decode in one object. Each optional set of traits used to allocate a
+  // temporary object and copy it into the result on every motor command.
+  const g = {
     period: Math.round(256 * 2 ** (-4 * gene.pace)),
     phase: TAU * gene.phase,
     drive: signed(gene.drive),
@@ -41,58 +43,65 @@ export function motionPhenotype(gene) {
     // A small change near zero can fine-tune a straight stroke. Full
     // sweeps and counter-thrust remain available at the other extreme.
     sweep: Math.PI * gene.sweep * (gene.jetOffset === undefined ? 1 : gene.sweep),
-    ...(gene.jetOffset !== undefined && {
-      jetOffset: Math.PI * signed(gene.jetOffset),
-      motionGain: 2 * signed(gene.motionGain),
-    }),
-    ...(gene.depthDrive !== undefined && { depthDrive: signed(gene.depthDrive) }),
-    ...(gene.depthMemory !== undefined && {
-      trendDrive: signed(gene.trendDrive),
-      trendTurn: Math.PI * signed(gene.trendTurn),
-      gradientDrive: signed(gene.gradientDrive),
-      gradientTurn: 2 * signed(gene.gradientTurn),
-      depthMemory: memoryTicks(gene.depthMemory),
-    }),
-    ...(gene.foodSense !== undefined && {
-      foodSense: !!gene.foodSense,
-      foodApproach: signed(gene.foodApproach),
-      foodCross: signed(gene.foodCross),
-      foodLead: 30 * signed(gene.foodLead),
-    }),
-    ...(gene.preySense !== undefined && {
-      preySense: !!gene.preySense,
-      preyApproach: signed(gene.preyApproach),
-      preyCross: signed(gene.preyCross),
-      preyLead: 30 * signed(gene.preyLead),
-    }),
-    ...(gene.spacingSense !== undefined && {
-      spacingSense: !!gene.spacingSense,
-      spacingSimilar: !!gene.spacingSimilar,
-      spacingGap: MAX_SPACING_GAP * gene.spacingGap,
-      spacingWeight: gene.spacingWeight,
-    }),
-    ...(gene.sunSense !== undefined && {
-      sunSense: !!gene.sunSense, sunTarget: gene.sunTarget, sunWeight: gene.sunWeight,
-      landSense: !!gene.landSense, landTarget: gene.landTarget, landWeight: gene.landWeight,
-      waterSense: !!gene.waterSense, waterTarget: gene.waterTarget, waterWeight: gene.waterWeight,
-    }),
-    ...(gene.mealBias !== undefined && {
-      mealBias: signed(gene.mealBias),
-      hungerBias: signed(gene.hungerBias),
-      mealValue: signed(gene.mealValue),
-      preyExposure: signed(gene.preyExposure),
-    }),
-    ...(gene.interceptGain !== undefined && {
-      interceptGain: gene.interceptGain,
-      pursuitTurn: gene.pursuitTurn,
-      targetFidelity: gene.targetFidelity,
-      gripDraw: signed(gene.gripDraw),
-    }),
-    touch: signed(gene.touch),
-    sight: signed(gene.sight),
-    steer: Math.PI * signed(gene.steer),
-    tint: TAU * gene.tint,
   };
+  if (gene.jetOffset !== undefined) {
+    g.jetOffset = Math.PI * signed(gene.jetOffset);
+    g.motionGain = 2 * signed(gene.motionGain);
+  }
+  if (gene.depthDrive !== undefined) g.depthDrive = signed(gene.depthDrive);
+  if (gene.depthMemory !== undefined) {
+    g.trendDrive = signed(gene.trendDrive);
+    g.trendTurn = Math.PI * signed(gene.trendTurn);
+    g.gradientDrive = signed(gene.gradientDrive);
+    g.gradientTurn = 2 * signed(gene.gradientTurn);
+    g.depthMemory = memoryTicks(gene.depthMemory);
+  }
+  if (gene.foodSense !== undefined) {
+    g.foodSense = !!gene.foodSense;
+    g.foodApproach = signed(gene.foodApproach);
+    g.foodCross = signed(gene.foodCross);
+    g.foodLead = 30 * signed(gene.foodLead);
+  }
+  if (gene.preySense !== undefined) {
+    g.preySense = !!gene.preySense;
+    g.preyApproach = signed(gene.preyApproach);
+    g.preyCross = signed(gene.preyCross);
+    g.preyLead = 30 * signed(gene.preyLead);
+  }
+  if (gene.spacingSense !== undefined) {
+    g.spacingSense = !!gene.spacingSense;
+    g.spacingSimilar = !!gene.spacingSimilar;
+    g.spacingGap = MAX_SPACING_GAP * gene.spacingGap;
+    g.spacingWeight = gene.spacingWeight;
+  }
+  if (gene.sunSense !== undefined) {
+    g.sunSense = !!gene.sunSense;
+    g.sunTarget = gene.sunTarget;
+    g.sunWeight = gene.sunWeight;
+    g.landSense = !!gene.landSense;
+    g.landTarget = gene.landTarget;
+    g.landWeight = gene.landWeight;
+    g.waterSense = !!gene.waterSense;
+    g.waterTarget = gene.waterTarget;
+    g.waterWeight = gene.waterWeight;
+  }
+  if (gene.mealBias !== undefined) {
+    g.mealBias = signed(gene.mealBias);
+    g.hungerBias = signed(gene.hungerBias);
+    g.mealValue = signed(gene.mealValue);
+    g.preyExposure = signed(gene.preyExposure);
+  }
+  if (gene.interceptGain !== undefined) {
+    g.interceptGain = gene.interceptGain;
+    g.pursuitTurn = gene.pursuitTurn;
+    g.targetFidelity = gene.targetFidelity;
+    g.gripDraw = signed(gene.gripDraw);
+  }
+  g.touch = signed(gene.touch);
+  g.sight = signed(gene.sight);
+  g.steer = Math.PI * signed(gene.steer);
+  g.tint = TAU * gene.tint;
+  return g;
 }
 
 // A heritable organ address keeps its place in the rhythm when another
@@ -143,11 +152,11 @@ export function scheduleMotor(body, p, plan) {
     plan.neurons++;
     if (localPower(p) < 1) plan.impaired = true;
   }
-  if (canDrive(p) && body._shouldEvaluatePointActuation(p, 'node')) {
+  if (canDrive(p) && body._shouldEvaluatePointActuation(p, 'node', plan)) {
     plan.fresh = true;
     if (p.nodeType === N.SWIMMER || p.nodeType === N.JET || p.nodeType === N.FOOT) plan.turning = true;
   }
-  if (p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber')) plan.fresh = true;
+  if (p.canBeGrabber && body._shouldEvaluatePointActuation(p, 'grabber', plan)) plan.fresh = true;
 }
 
 function correction(body, phase, signal, direction, tick, scan, fluid, plan, cells) {
@@ -245,7 +254,12 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField, plan, cells);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
   let prey, course, turn, heading, center, sense, count = 0, biasX = 0, biasY = 0, sweep = g.sweep;
-  for (let i = 0; i < body.massPoints.length; i++) {
+  // The clock pass already knows which sites can issue a command. A site
+  // with both a latch and a motor occupies a single slot in anatomy order.
+  const due = plan?.due;
+  const limit = due ? plan.count : body.massPoints.length;
+  for (let slot = 0; slot < limit; slot++) {
+    const i = due ? due[slot] : slot;
     const p = body.massPoints[i];
     const type = p.nodeType;
     const thrust = type === N.SWIMMER || type === N.JET || type === N.FOOT;
@@ -290,16 +304,16 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       // without a usable target returns it to its ordinary linkage.
       if (config.EVOLUTION_RULES >= HELD_JAW_RULES) p.jawCommand = undefined;
       if (g.preySense) {
-        if (prey === undefined) prey = preyCourse(body, g, config);
+        if (prey === undefined) prey = preyCourse(body, g, config, cells);
         if (prey?.fang === p && !prey.omitJaw)
           p.currentExertionLevel = aimJaw(body,p,prey.dx,prey.dy,g.preyApproach,p.currentExertionLevel);
       }
     } else if (thrust) {
       if (heading === undefined) {
         const seeking = g.preySense && body.numPredatorNodes;
-        if (seeking && prey === undefined) prey = preyCourse(body, g, config);
+        if (seeking && prey === undefined) prey = preyCourse(body, g, config, cells);
         const thrustCue = prey?.omitThrust ? null : prey;
-        const spacing = g.spacingSense ? spacingCourse(body, g, config) : null;
+        const spacing = g.spacingSense ? spacingCourse(body, g, config, cells) : null;
         let habitat;
         if (g.sunSense || g.landSense || g.waterSense) {
           center ??= body.getAveragePosition();

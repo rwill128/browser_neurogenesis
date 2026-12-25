@@ -217,6 +217,7 @@ function circularHueDistance(a, b) {
 // Internal dye samples belong to one body. Diagnostic calls always get
 // independent snapshots, even when the simulation advances again.
 const dyeSamples = new WeakMap();
+const motorSchedules = new WeakMap();
 
 // Prepare the restored layout for each type on first use. Frequent counters
 // can take fractions even when all of their initial values are integers.
@@ -1115,7 +1116,12 @@ export class SoftBody {
         const max = Math.max(min, Math.floor(config.ACTUATION_INTERVAL_GENE_MAX || min));
         const rMin = Math.max(0.05, Number(config.PREDATOR_RADIUS_GENE_MIN) || 0.2);
         const rMax = Math.max(rMin, Number(config.PREDATOR_RADIUS_GENE_MAX) || rMin);
-        for (const point of this.massPoints) {
+        if (plan) {
+            plan.min = min;
+            plan.max = max;
+        }
+        for (let i = 0; i < this.massPoints.length; i++) {
+            const point = this.massPoints[i];
             if (!brainNode && point.neuronData?.isBrain) brainNode = point;
             point.__actuationEvaluatedThisTick = false;
             const interval = point.activationIntervalGene;
@@ -1143,13 +1149,23 @@ export class SoftBody {
             if (!point.swimmerActuation) {
                 point.swimmerActuation = { magnitude: 0, angle: 0 };
             }
-            if (plan) scheduleMotor(this, point, plan);
+            if (plan) {
+                scheduleMotor(this, point, plan);
+                if (point.__actuationEvaluatedThisTick && plan.due) plan.due[plan.count++] = i;
+            }
         }
         return brainNode;
     }
 
-    _shouldEvaluatePointActuation(point, channel = 'node') {
-        const effectiveInterval = this._computeEffectiveActuationInterval(point, channel);
+    _shouldEvaluatePointActuation(point, channel = 'node', plan) {
+        let effectiveInterval;
+        if (plan?.min) {
+            // The clock pass already validated this gene and the world
+            // limits. Scale just the channel that will actually be sampled.
+            const scaled = point.activationIntervalGene * this._resolveActuationCooldownMultiplier(point, channel);
+            effectiveInterval = Number.isFinite(scaled)
+                ? Math.max(plan.min, Math.min(plan.max, Math.round(scaled))) : plan.min;
+        } else effectiveInterval = this._computeEffectiveActuationInterval(point, channel);
         const key = String(channel || 'node');
         let clocks = point.actuationCooldownByChannel;
         if (!clocks || typeof clocks !== 'object') clocks = point.actuationCooldownByChannel = {};
@@ -4254,8 +4270,16 @@ export class SoftBody {
     _prepareCommands(dt, fluidFieldRef, cells, eyesReady) {
 
         this._enforcePhotosyntheticPhenotypeConstraints();
-        const plan = eyesReady && this.motionGene
-            ? { fresh: false, turning: false, neurons: 0, impaired: false } : undefined;
+        let plan;
+        if (eyesReady && this.motionGene) {
+            plan = motorSchedules.get(this);
+            if (!plan) {
+                plan = { due: [], count: 0, fresh: false, turning: false, neurons: 0, impaired: false, min: 0, max: 0 };
+                motorSchedules.set(this, plan);
+            }
+            plan.count = plan.neurons = 0;
+            plan.fresh = plan.turning = plan.impaired = false;
+        }
         const brainNode = this._prepareActuationStateForTick(plan);
         this._updateSensoryInputsAndDefaultActivations(
             fluidFieldRef,
@@ -5070,6 +5094,13 @@ export class SoftBody {
     }
 
     _performPhysicalUpdates(dt, fluidFieldRef, dyeState = this._getDyeEcologyStateAtBodyCenter(), cells, shellPaid = false) {
+        // A completed worker solve already includes the elastic substeps.
+        // Enter the local integrator only after a miss or an invalidated pose.
+        if (fluidFieldRef && cells?.integrate?.(this, fluidFieldRef, dt, dyeState)) return;
+        return this._integrateLocally(dt, fluidFieldRef, dyeState, cells, shellPaid);
+    }
+
+    _integrateLocally(dt, fluidFieldRef, dyeState, cells, shellPaid) {
         const adaptive = config.EVOLUTION_RULES >= ELASTIC_RULES;
         const terrain = fluidFieldRef?.land ? fluidFieldRef : null;
         let maxWeight = fluidFieldRef ? 0 : Infinity;
@@ -5079,7 +5110,6 @@ export class SoftBody {
         let emitterDyeScale;
 
         if (fluidFieldRef) {
-            if (cells?.integrate?.(this, fluidFieldRef, dt, dyeState)) return;
             const settings = cells?.settings ?? waterSettings(config, fluidFieldRef, dt);
             const { sx: safeScaleX, sy: safeScaleY, cap: baseImpulseCap, epsilon: minImpulseEpsilon, swimmerFeedback } = settings;
             const hasIX = typeof fluidFieldRef.IX === 'function';
@@ -5894,14 +5924,103 @@ export class SoftBody {
         return eaterDyeScale;
     }
 
-    _finalizeUpdateAndCheckStability(dt, scatter, checkedMesh = false, geometry) {
-        if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
-        if (this.preyPredatedThisTick.size) this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
-        if (this.isUnstable) return; 
+    _applyFieldForce(p1, grid) {
+        // Apply the same available effort as the energy budget, even
+        // between decisions. Preserve the stored command and older saves.
+        const p1Exertion = (p1.currentExertionLevel || 0) * (config.EVOLUTION_RULES >= AGING_FIELD_RULES
+            ? this._getNodeSenescenceScale(p1) * localPower(p1) : localPower(p1));
+        if (!(p1Exertion > 0.01)) return;
+        const split = grid.pointCounts, bounds = grid.contactBounds;
+        const cols = config.GRID_COLS, rows = config.GRID_ROWS, size = config.GRID_CELL_SIZE;
+        const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+        const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
+        const x = p1.pos.x, y = p1.pos.y;
+        const p1Gx = Math.max(0, Math.min(cols - 1, Math.floor(x / size)));
+        const p1Gy = Math.max(0, Math.min(rows - 1, Math.floor(y / size)));
+        let nearestForeignPoint = null, nearestForeignBody = null;
+        const isAttractor = p1.nodeType === NodeType.ATTRACTOR;
 
-        const dyeState = this._getDyeEcologyStateAtBodyCenter(true, geometry?.center);
+        const radiusMultiplier = isAttractor
+            ? config.ATTRACTION_RADIUS_MULTIPLIER_BASE + config.ATTRACTION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion
+            : config.REPULSION_RADIUS_MULTIPLIER_BASE + config.REPULSION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion;
+        const interactionRadius = p1.radius * radiusMultiplier;
+        let min_dist_sq = interactionRadius * interactionRadius;
+        const reach = Math.ceil(interactionRadius / size);
+        const left = Math.max(0, p1Gx - reach), right = Math.min(cols - 1, p1Gx + reach);
+        const top = Math.max(0, p1Gy - reach), bottom = Math.min(rows - 1, p1Gy + reach);
+        const scan = interactionRadius + (grid.contactExtent || 0);
+        const count = periodic && nearJoin(grid,x,y,scan,config)
+            ? binRuns(contactRuns,x-scan,y-scan,x+scan,y+scan,width,height,size) : 0;
+        for (let gy = count ? 0 : top; count ? gy < count : gy <= bottom; gy += count ? 2 : 1) {
+            const row = gy * cols;
+            const stop = count ? contactRuns[gy+1] : row + right;
+            for (let cell = count ? contactRuns[gy] : row + left; cell <= stop; cell++) {
+                const end = split ? split[cell] : grid[cell]?.length;
+                if (!end) continue;
+                // Only strictly nearer points can replace the first
+                // match. The old bucket follows already moved points.
+                if (bounds && !count) {
+                    const k = cell * 5;
+                    const dx = Math.max(0, bounds[k] - x, x - bounds[k + 1]);
+                    const dy = Math.max(0, bounds[k + 2] - y, y - bounds[k + 3]);
+                    if (dx * dx + dy * dy >= min_dist_sq) continue;
+                }
+                const bucket = grid[cell];
+                // Entries from a single body are contiguous in the opening grid.
+                if (split && bucket[0].bodyRef === this && bucket[end-1].bodyRef === this) continue;
+                for (let k = 0; k < end; k++) {
+                    const item = bucket[k];
+                    if (!split && item.type !== 'softbody_point') continue;
+                    if (item.bodyRef === this) continue;
+                    const candidate = item.pointRef;
+                    const pos = bounds ? item : candidate.pos;
+                    const dx = count ? wrapDelta(x - pos.x,width) : x - pos.x;
+                    const dy = count ? wrapDelta(y - pos.y,height) : y - pos.y;
+                    const distSq = dx * dx + dy * dy;
+                    // An opening charge may have killed this neighbor.
+                    // Resolve it before choosing the nearest living target.
+                    if (distSq < min_dist_sq) grid.pendingBodies?.beforeContact(item.bodyRef);
+                    if (distSq < min_dist_sq && !item.bodyRef.isUnstable && !candidate.detached) {
+                        min_dist_sq = distSq;
+                        nearestForeignPoint = candidate;
+                        nearestForeignBody = item.bodyRef;
+                    }
+                }
+            }
+        }
+
+        if (nearestForeignPoint) {
+            const maxForce = isAttractor ? config.ATTRACTOR_MAX_FORCE : config.REPULSOR_MAX_FORCE;
+            const forceMagnitude = p1Exertion * maxForce * (1.0 - (Math.sqrt(min_dist_sq) / interactionRadius));
+            const finalForceMagnitude = isAttractor ? -forceMagnitude : forceMagnitude;
+
+            const forceDir = this._tempVec2.copyFrom(p1.pos).subInPlace(nearestForeignPoint.pos);
+            if (count) {
+                forceDir.x = wrapDelta(forceDir.x, width);
+                forceDir.y = wrapDelta(forceDir.y, height);
+            }
+            forceDir.normalizeInPlace();
+            const forceOnP1 = forceDir.mulInPlace(finalForceMagnitude);
+
+            // A replay can withhold just this force after paying
+            // for the field. Observe only actual nonzero writes.
+            const activeForce = (!p1.isFixed || !nearestForeignPoint.isFixed) && (forceOnP1.x || forceOnP1.y);
+            if (!activeForce || !grid.omitFieldForce?.(this,p1,nearestForeignBody,nearestForeignPoint,
+                    forceOnP1.x,forceOnP1.y,p1Exertion,interactionRadius)) {
+                if (!p1.isFixed) p1.applyForce(forceOnP1);
+                if (!nearestForeignPoint.isFixed) nearestForeignPoint.applyForce(forceOnP1.clone().mulInPlace(-1));
+                if (grid.observeFieldForce && activeForce) {
+                    grid.observeFieldForce(this,p1,nearestForeignBody,nearestForeignPoint,
+                        forceOnP1.x,forceOnP1.y,p1Exertion,interactionRadius);
+                }
+            }
+        }
+    }
+
+    // Before retractable teeth, a fang could bite or damage its own cells
+    // on its owner's turn. Later worlds handle strikes after all turns.
+    _settleEarlyContacts(dyeState) {
         let predatorDyeScale;
-        let eaterDyeScale;
 
         // Inter-body repulsion & Predation
         // Use this._tempVec1 for diff, and this._tempVec2 for forceDir/repulsionForce
@@ -5919,17 +6038,7 @@ export class SoftBody {
         const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
         const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
         const candidates = coupled ? null : contactCandidates(this, grid, bounds, split, size, cols, rows);
-        // Inspect the actual post-integration pose before a meal can shrink a particle.
-        if (this.numEaterNodes) grid?.observeFood?.feeding?.(this);
-        // In an unchanged rules-204 mesh only field organs exert a force
-        // here. Fang strikes occur in the later, coupled impact pass.
-        if (geometry && !geometry.hasField) {
-            for (const p of geometry.feeders) {
-                p.fedLastTick = false;
-                p.intakeLastTick = 0;
-                p.feedingContact = false;
-            }
-        } else for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
+        for (let i_p1 = 0; i_p1 < this.massPoints.length; i_p1++) {
             const p1 = this.massPoints[i_p1];
             // Coupled contact is resolved for the entire mesh later. Only
             // field organs and feeders have work here in those worlds.
@@ -5939,90 +6048,8 @@ export class SoftBody {
             const p1Gx = Math.max(0, Math.min(cols - 1, Math.floor(x / size)));
             const p1Gy = Math.max(0, Math.min(rows - 1, Math.floor(y / size)));
 
-            // Apply the same available effort as the energy budget, even
-            // between decisions. Preserve the stored command and older saves.
-            const field = p1.nodeType === NodeType.ATTRACTOR || p1.nodeType === NodeType.REPULSOR;
-            const p1Exertion = field ? (p1.currentExertionLevel || 0) * (config.EVOLUTION_RULES >= AGING_FIELD_RULES
-                ? this._getNodeSenescenceScale(p1) * localPower(p1) : localPower(p1)) : 0;
-            if (p1Exertion > 0.01) {
-                let nearestForeignPoint = null, nearestForeignBody = null;
-                const isAttractor = p1.nodeType === NodeType.ATTRACTOR;
-
-                const radiusMultiplier = isAttractor
-                    ? config.ATTRACTION_RADIUS_MULTIPLIER_BASE + config.ATTRACTION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion
-                    : config.REPULSION_RADIUS_MULTIPLIER_BASE + config.REPULSION_RADIUS_MULTIPLIER_MAX_BONUS * p1Exertion;
-                const interactionRadius = p1.radius * radiusMultiplier;
-                let min_dist_sq = interactionRadius * interactionRadius;
-                const reach = Math.ceil(interactionRadius / size);
-                const left = Math.max(0, p1Gx - reach), right = Math.min(cols - 1, p1Gx + reach);
-                const top = Math.max(0, p1Gy - reach), bottom = Math.min(rows - 1, p1Gy + reach);
-                const scan = interactionRadius + (grid.contactExtent || 0);
-                const count = periodic && nearJoin(grid,x,y,scan,config)
-                    ? binRuns(contactRuns,x-scan,y-scan,x+scan,y+scan,width,height,size) : 0;
-                for (let gy = count ? 0 : top; count ? gy < count : gy <= bottom; gy += count ? 2 : 1) {
-                    const row = gy * cols;
-                    const stop = count ? contactRuns[gy+1] : row + right;
-                    for (let cell = count ? contactRuns[gy] : row + left; cell <= stop; cell++) {
-                        const end = split ? split[cell] : grid[cell]?.length;
-                        if (!end) continue;
-                        // Only strictly nearer points can replace the first
-                        // match. The old bucket follows already moved points.
-                        if (bounds && !count) {
-                            const k = cell * 5;
-                            const dx = Math.max(0, bounds[k] - x, x - bounds[k + 1]);
-                            const dy = Math.max(0, bounds[k + 2] - y, y - bounds[k + 3]);
-                            if (dx * dx + dy * dy >= min_dist_sq) continue;
-                        }
-                        const bucket = grid[cell];
-                        for (let k = 0; k < end; k++) {
-                            const item = bucket[k];
-                            if (!split && item.type !== 'softbody_point') continue;
-                            if (item.bodyRef === this) continue;
-                            const candidate = item.pointRef;
-                            const pos = bounds ? item : candidate.pos;
-                            const dx = count ? wrapDelta(x - pos.x,width) : x - pos.x;
-                            const dy = count ? wrapDelta(y - pos.y,height) : y - pos.y;
-                            const distSq = dx * dx + dy * dy;
-                            // An opening charge may have killed this neighbor.
-                            // Resolve it before choosing the nearest living target.
-                            if (distSq < min_dist_sq) grid.pendingBodies?.beforeContact(item.bodyRef);
-                            if (distSq < min_dist_sq && !item.bodyRef.isUnstable && !candidate.detached) {
-                                min_dist_sq = distSq;
-                                nearestForeignPoint = candidate;
-                                nearestForeignBody = item.bodyRef;
-                            }
-                        }
-                    }
-                }
-
-                if (nearestForeignPoint) {
-                    const maxForce = isAttractor ? config.ATTRACTOR_MAX_FORCE : config.REPULSOR_MAX_FORCE;
-                    const forceMagnitude = p1Exertion * maxForce * (1.0 - (Math.sqrt(min_dist_sq) / interactionRadius));
-                    const finalForceMagnitude = isAttractor ? -forceMagnitude : forceMagnitude;
-
-                    const forceDir = this._tempVec2.copyFrom(p1.pos).subInPlace(nearestForeignPoint.pos);
-                    if (count) {
-                        forceDir.x = wrapDelta(forceDir.x, width);
-                        forceDir.y = wrapDelta(forceDir.y, height);
-                    }
-                    forceDir.normalizeInPlace();
-                    const forceOnP1 = forceDir.mulInPlace(finalForceMagnitude);
-
-                    // A replay can withhold just this force after paying
-                    // for the field. Observe only actual nonzero writes.
-                    const activeForce = (!p1.isFixed || !nearestForeignPoint.isFixed) && (forceOnP1.x || forceOnP1.y);
-                    if (!activeForce || !grid.omitFieldForce?.(this,p1,nearestForeignBody,nearestForeignPoint,
-                            forceOnP1.x,forceOnP1.y,p1Exertion,interactionRadius)) {
-                        if (!p1.isFixed) p1.applyForce(forceOnP1);
-                        if (!nearestForeignPoint.isFixed) nearestForeignPoint.applyForce(forceOnP1.clone().mulInPlace(-1));
-                        if (grid.observeFieldForce && activeForce) {
-                            grid.observeFieldForce(this,p1,nearestForeignBody,nearestForeignPoint,
-                                forceOnP1.x,forceOnP1.y,p1Exertion,interactionRadius);
-                        }
-                    }
-                }
-            }
-
+            if (p1.nodeType === NodeType.ATTRACTOR || p1.nodeType === NodeType.REPULSOR)
+                this._applyFieldForce(p1, grid);
 
             const contactFang = passive && p1.nodeType === NodeType.PREDATOR;
             const directional = contactFang && config.EVOLUTION_RULES >= SURFACE_RULES;
@@ -6208,27 +6235,15 @@ export class SoftBody {
                 }
             }
         }
+    }
 
-        // Activity is sampled once per mouth, before its first candidate.
-        // A preceding node or creature can still shrink or consume a grain.
-        const meals = geometry?.meals;
-        if (meals) {
-            const { data, particles, first, start } = meals;
-            let point, activity;
-            for (let j=first; j<start; j+=4) {
-                const mouth = this.massPoints[data[j]];
-                if (point !== mouth) {
-                    point = mouth;
-                    activity = feedingActivity(point);
-                }
-                if (!activity) continue;
-                const particle = particles[data[j+1]];
-                if (!(particle.life>0) || particle.isEaten) continue;
-                const reach = feedingRadius(point.radius, this.surfaceGenes?.fringe, config.EVOLUTION_RULES) + (particle.radius ?? 0);
-                if (data[j+3] <= reach*reach)
-                    eaterDyeScale = this._eatParticle(point,particle,activity,dyeState,eaterDyeScale,limited,passive,grid);
-            }
-        } else for (let point of this.massPoints) {
+    _searchParticleMeals(dyeState, limited, passive, grid) {
+        let eaterDyeScale;
+        const split = grid?.pointCounts;
+        const cols = config.GRID_COLS, size = config.GRID_CELL_SIZE;
+        const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+        const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
+        for (let point of this.massPoints) {
             if (!passive && point.isFixed) continue;
             if (point.nodeType === NodeType.EATER) {
                 const activity = feedingActivity(point);
@@ -6284,6 +6299,56 @@ export class SoftBody {
                 }
             }
         }
+        return eaterDyeScale;
+    }
+
+    _finalizeUpdateAndCheckStability(dt, scatter, checkedMesh = false, geometry) {
+        if (!(this.preyPredatedThisTick instanceof Set)) this.preyPredatedThisTick = new Set();
+        if (this.preyPredatedThisTick.size) this.preyPredatedThisTick.clear(); // Keyed by "predatorPointIndex:preyBodyId" for this body's current tick
+        if (this.isUnstable) return;
+
+        const dyeState = this._getDyeEcologyStateAtBodyCenter(true, geometry?.center);
+        const grid = this.spatialGrid;
+        const passive = config.EVOLUTION_RULES >= 61;
+        const limited = config.EVOLUTION_RULES >= 66;
+        // Inspect the actual post-integration pose before a meal can shrink a particle.
+        if (this.numEaterNodes) grid?.observeFood?.feeding?.(this);
+        if (config.EVOLUTION_RULES >= FANG_CONTROL_RULES) {
+            // A verified mesh supplies just the active organ references in
+            // their original order. Unstaged or edited bodies scan live cells.
+            for (const point of geometry?.interactionPoints ?? this.massPoints) {
+                const type = point.nodeType;
+                if (type === NodeType.ATTRACTOR || type === NodeType.REPULSOR) {
+                    this._applyFieldForce(point, grid);
+                } else if (type === NodeType.PREDATOR || type === NodeType.EATER) {
+                    point.fedLastTick = false;
+                    point.intakeLastTick = 0;
+                    point.feedingContact = false;
+                }
+            }
+        } else this._settleEarlyContacts(dyeState);
+
+        let eaterDyeScale;
+        // Activity is sampled once per mouth, before its first candidate.
+        // A preceding node or creature can still shrink or consume a grain.
+        const meals = geometry?.meals;
+        if (meals) {
+            const { data, particles, first, start } = meals;
+            let point, activity;
+            for (let j=first; j<start; j+=4) {
+                const mouth = this.massPoints[data[j]];
+                if (point !== mouth) {
+                    point = mouth;
+                    activity = feedingActivity(point);
+                }
+                if (!activity) continue;
+                const particle = particles[data[j+1]];
+                if (!(particle.life>0) || particle.isEaten) continue;
+                const reach = feedingRadius(point.radius, this.surfaceGenes?.fringe, config.EVOLUTION_RULES) + (particle.radius ?? 0);
+                if (data[j+3] <= reach*reach)
+                    eaterDyeScale = this._eatParticle(point,particle,activity,dyeState,eaterDyeScale,limited,passive,grid);
+            }
+        } else eaterDyeScale = this._searchParticleMeals(dyeState, limited, passive, grid);
         if (this.isUnstable) return; 
 
         if (config.EVOLUTION_RULES >= MOUTH_LINK_RULES)

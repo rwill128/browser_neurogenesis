@@ -9,9 +9,8 @@ const runs = [];
 // One wrapped search per motor decision. Search the whole outline, including
 // long limbs, but visit each grid bin once. Each candidate competes on the
 // closest surface gap. A large neighbor doesn't get a vote for every cell.
-export function spacingCourse(body, g, config) {
+export function spacingTarget(body, similar, config) {
   const grid = body.spatialGrid;
-  if (!grid || !g.spacingSense || !(g.spacingWeight > 0)) return null;
   const {WORLD_WIDTH:w, WORLD_HEIGHT:h, GRID_CELL_SIZE:size} = config;
   const points = body.massPoints;
   let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
@@ -26,6 +25,8 @@ export function spacingCourse(body, g, config) {
   if (left === Infinity) return null;
   const reach = SPACING_RANGE + grid.openingRadius;
   const n = binRuns(runs,left-reach,top-reach,right+reach,bottom+reach,w,h,size);
+  const cx = (left+right)*.5, cy = (top+bottom)*.5;
+  const halfX = (right-left)*.5, halfY = (bottom-top)*.5;
   let best = SPACING_RANGE, target, point, dx, dy, distance, prior, eligible;
   search: for (let j=0; j<n; j+=2) {
     for (let i=runs[j]; i<=runs[j+1]; i++) {
@@ -35,12 +36,17 @@ export function spacingCourse(body, g, config) {
         // Opening poses are shared with prey sensing. A worker may have
         // moved the other body or removed the cell since the grid was built.
         if (owner === body || entry.preyVX === undefined) continue;
+        // As the gap shrinks, a candidate outside the padded outline
+        // cannot reach even the closest limb. Use the nearest world
+        // image of the box and keep boundary ties for the exact test.
+        const r = entry.radius0, pad = best + r + 1e-8;
+        if (Math.abs(wrapDelta(entry.x0-cx,w)) > halfX+pad ||
+            Math.abs(wrapDelta(entry.y0-cy,h)) > halfY+pad) continue;
         if (prior !== owner) {
           prior = owner;
-          eligible = similarSurfaces(body,owner) === g.spacingSimilar;
+          eligible = similarSurfaces(body,owner) === similar;
         }
         if (!eligible) continue;
-        const r = entry.radius0;
         for (const p of points) {
           if (p.detached || !(localPower(p) > 0)) continue;
           const contact = r + p.radius, limit = best + contact;
@@ -60,7 +66,16 @@ export function spacingCourse(body, g, config) {
       }
     }
   }
-  if (!target) return null;
+  return target ? {point, target, best, dx, dy, distance} : null;
+}
+
+export function spacingCourse(body, g, config, cells) {
+  const grid = body.spatialGrid;
+  if (!grid || !g.spacingSense || !(g.spacingWeight > 0)) return null;
+  let match = cells?.courses?.spacing(cells.slot,body,g.spacingSimilar);
+  if (match === undefined) match = spacingTarget(body,g.spacingSimilar,config);
+  if (!match) return null;
+  const {point,target,best,dx,dy,distance} = match;
   // A signed error tapers the stroke to zero at the desired gap. The
   // response is a motor request only. Contact, drag and inertia still apply.
   const preferred = g.spacingGap, weight = g.spacingWeight;

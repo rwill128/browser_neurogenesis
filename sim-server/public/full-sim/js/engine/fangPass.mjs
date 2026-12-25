@@ -68,19 +68,30 @@ export function socketDrive(body, fang, tooth, budget, origin) {
 
 // Use the final shape, including remodeled limbs. The disk boxes bound the
 // entire physical width of each link. Expand only disks capable of biting.
-function envelope(body, boxes, index, circulation, origins, localIncome, rules) {
+// Gather tooth indices in body and cell order during this same walk.
+// Both the guard and strike passes use these ranges. Recheck tissue
+// activity at use because an intervening barb can change a cell's state.
+function envelope(body, { boxes, starts, weapons }, slotIndex, circulation, origins, localIncome, rules) {
+  const index = 4*slotIndex;
+  let count = starts[slotIndex];
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, armed = 0;
   let split = false;
-  if (!body.isUnstable) for (const p of body.massPoints) {
+  if (!body.isUnstable) for (let i=0; i<body.massPoints.length; i++) {
+    const p = body.massPoints[i];
     if (p.detached) continue;
-    if (p.ring && origins) turnShell(body,p,origins,index/4);
+    if (p.ring && origins) turnShell(body,p,origins,slotIndex);
     if (circulation && p.localReserve !== undefined) split = true;
     const { x, y } = p.pos;
     // An inactive tooth still participates in the body collision solver.
     // Its projection cannot hit, abrade a shell or draw a feeding receipt.
-    const fang = (p.nodeType === NodeType.PREDATOR || isSurfaceThorn(p,rules)) && (p.embedded || tissueActivity(p) > 0);
-    const r = p.radius * (fang ? toothReach(p, rules) : 1);
-    if (fang) armed |= p.thorn ? THORNS : MOBILE;
+    let r = p.radius;
+    if (p.nodeType === NodeType.PREDATOR || isSurfaceThorn(p,rules)) {
+      weapons[count++] = i;
+      if (p.embedded || tissueActivity(p) > 0) {
+        r *= toothReach(p, rules);
+        armed |= p.thorn ? THORNS : MOBILE;
+      }
+    }
     left = Math.min(left, x - r);
     top = Math.min(top, y - r);
     right = Math.max(right, x + r);
@@ -91,6 +102,7 @@ function envelope(body, boxes, index, circulation, origins, localIncome, rules) 
   boxes[index + 1] = right;
   boxes[index + 2] = top;
   boxes[index + 3] = bottom;
+  starts[slotIndex+1] = count;
   return armed;
 }
 
@@ -107,8 +119,18 @@ export function projectFang(body, fang, config) {
   return applyExtension(tooth,fang,straight ? 0 : socketAngle(fang,config.EVOLUTION_RULES));
 }
 
-function contact(population, body, fang, neighbors, config, reefs, filters, ownIndex, guards, grid) {
+// Two bodies can overlap while an individual tooth is far from every
+// cell and link on the other animal. Compare in the target's image with
+// rounding slack at periodic seams. Thorns keep their own projection test.
+function beyond(boxes, index, x, y, reach) {
+  const k = 4*index;
+  return boxes[k+1] < x-reach || boxes[k] > x+reach ||
+    boxes[k+3] < y-reach || boxes[k+2] > y+reach;
+}
+
+function contact(population, body, fang, neighbors, config, reefs, filters, ownIndex, guards, grid, boxes) {
   const { x, y } = fang.pos, reach = fang.radius * toothReach(fang, config.EVOLUTION_RULES);
+  const range = reach + 32*Number.EPSILON*(config.WORLD_WIDTH + config.WORLD_HEIGHT + reach);
   let tooth;
   // A folded limb or a filter competes for first contact even in a
   // solitary animal. There is still only one impulse per tooth.
@@ -131,7 +153,9 @@ function contact(population, body, fang, neighbors, config, reefs, filters, ownI
   }
   // Keep the target in the same continuous image as its supporting links.
   for (let n = 0; n < neighbors.length; n += 3) {
-    const other = population[neighbors[n]], sx = neighbors[n+1], sy = neighbors[n+2];
+    const j = neighbors[n], sx = neighbors[n+1], sy = neighbors[n+2];
+    if (beyond(boxes,j,x-sx,y-sy,range)) continue;
+    const other = population[j];
     for (let i = 0; i < other.massPoints.length; i++) {
       const p = other.massPoints[i];
       const dx = p.pos.x + sx - x, dy = p.pos.y + sy - y;
@@ -156,8 +180,10 @@ function contact(population, body, fang, neighbors, config, reefs, filters, ownI
     tooth ??= projectFang(body,fang,config);
     if (!tooth) return;
     considerLinks(tooth,fang,body,x,y);
-    for (let n = 0; n < neighbors.length; n += 3)
-      considerLinks(tooth,fang,population[neighbors[n]],x-neighbors[n+1],y-neighbors[n+2]);
+    for (let n = 0; n < neighbors.length; n += 3) {
+      const j = neighbors[n], a = x-neighbors[n+1], b = y-neighbors[n+2];
+      if (!beyond(boxes,j,a,b,range)) considerLinks(tooth,fang,population[j],a,b);
+    }
     if (guards) {
       // A nearby fang can hit this spine even if no tissue is within
       // stabbing distance. Preserve its first obstruction in either case.
@@ -188,6 +214,8 @@ export class FangPass {
     this.armed = [];
     this.neighbors = [];
     this.circulation = {};
+    this.starts = [0];
+    this.weapons = [];
   }
 
   finish(population, config, grid, reefs, origins, onTear, onWound, fluid) {
@@ -195,7 +223,7 @@ export class FangPass {
     // An offline observer can inspect reach without switching off worker
     // metabolism for the per-weapon cost ledger.
     grid.fangSurvey?.pose(config);
-    const { armed, neighbors } = this;
+    const { armed, neighbors, starts, weapons } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
     const circulation = config.EVOLUTION_RULES >= CIRCULATION_RULES && this.circulation;
@@ -206,7 +234,7 @@ export class FangPass {
     const strands = usesFilterWeb(config.EVOLUTION_RULES);
     let any = false, filters;
     for (let i = 0; i < population.length; i++) {
-      armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins, localIncome, config.EVOLUTION_RULES);
+      armed[i] = envelope(population[i], this, i, circulation, local && origins, localIncome, config.EVOLUTION_RULES);
       if (strands && population[i].filterWeb) {
         const span = filterSpan(population[i]);
         if (span) {
@@ -243,12 +271,10 @@ export class FangPass {
       const row=guards[i];
       if (!row) continue;
       const defender=population[i];
-      for (let index=0; index<defender.massPoints.length; index++) {
-        const point=defender.massPoints[index];
-        if (!point.thorn || point.detached || (point.nodeType!==NodeType.PREDATOR &&
-            !isSurfaceThorn(point,config.EVOLUTION_RULES)) || !tissueActivity(point) ||
-            grid.omitThorn?.(defender,point)) continue;
-        const guard=contact(population,defender,point,neighbors[i],config,reefs,filters,i,guards,grid);
+      for (let j=starts[i]; j<starts[i+1]; j++) {
+        const index = weapons[j], point = defender.massPoints[index];
+        if (!point.thorn || point.detached || !tissueActivity(point) || grid.omitThorn?.(defender,point)) continue;
+        const guard=contact(population,defender,point,neighbors[i],config,reefs,filters,i,guards,grid,boxes);
         if (guard) row[index]={guard,point,defender,index};
       }
     }
@@ -257,10 +283,9 @@ export class FangPass {
       if (!armed[i] || (!mechanics && !neighbors[i]?.length)) continue;
       const body = population[i];
       let dye;
-      for (let index = 0; index < body.massPoints.length; index++) {
-        const fang = body.massPoints[index];
-        if ((fang.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(fang,config.EVOLUTION_RULES)) ||
-            fang.detached || (!fang.embedded && !tissueActivity(fang))) continue;
+      for (let j=starts[i]; j<starts[i+1]; j++) {
+        const index = weapons[j], fang = body.massPoints[index];
+        if (fang.detached || (!fang.embedded && !tissueActivity(fang))) continue;
         const prepared = fang.thorn && guards?.[i];
         if (fang.thorn && !prepared && grid.omitThorn?.(body,fang)) continue;
         // A completely withdrawn socket cannot project a tip. Keep its
@@ -268,7 +293,7 @@ export class FangPass {
         // hold through the same branch as a missed contact.
         const tooth = prepared ? prepared[index]?.guard :
           mechanics && !fang.thorn && fang.fangExtension === 0 ? null :
-          contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i, fang.thorn ? null : guards, grid);
+          contact(population, body, fang, neighbors[i] ?? EMPTY, config, reefs, filters, i, fang.thorn ? null : guards, grid, boxes);
         if (prepared && (!tooth?.item || !exposed(tooth,body,fang,reefs,false))) continue;
         // A caught tooth is physically occupied, even if its cell has
         // since run out of energy. Use the ordinary contact geometry and

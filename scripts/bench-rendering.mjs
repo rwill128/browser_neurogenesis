@@ -51,7 +51,12 @@ worker = replace(worker, 'await world.fluid.settled();', `
             bench.settleMs += performance.now()-startedWait;
           }
           if (world.tick === ${first})
-            bench = { opening:world.population.length, packets:0, packMs:0, stepMs:0, settleMs:0, start:performance.now(),
+            bench = { controller:world.controller, eyes:world.spawnEyes, rules:world.rules, habitat:world.habitat,
+              openingCells:world.population.reduce((s,b)=>s+b.massPoints.length,0),
+              openingSprings:world.population.reduce((s,b)=>s+b.springs.length,0),
+              openingPredicted:world.state.drift.cells.stats.predicted,
+              openingMeshPoints:world.state.drift.cells.stats.meshPoints ?? 0,
+              opening:world.population.length, packets:0, packMs:0, stepMs:0, settleMs:0, start:performance.now(),
               births:world.births, deaths:world.deaths, physics:world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0 };
           if (world.tick === ${end}) {
             const ms = performance.now()-bench.start;
@@ -59,6 +64,8 @@ worker = replace(worker, 'await world.fluid.settled();', `
             const bytes = await new Response(checkpointFrames(world)).arrayBuffer();
             const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).toHex();
             port.postMessage({ result:{...bench, ms, hash, final:world.population.length,
+              finalCells:world.population.reduce((s,b)=>s+b.massPoints.length,0),
+              finalSprings:world.population.reduce((s,b)=>s+b.springs.length,0),
               births:world.births-bench.births, deaths:world.deaths-bench.deaths,
               physics:(world.state.instabilityTelemetry?.totalPhysicsRemoved ?? 0)-bench.physics,
               workers:1+world.state.drift.stats.workers, cells:world.state.drift.cells.stats,

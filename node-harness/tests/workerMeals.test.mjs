@@ -96,7 +96,7 @@ test('live stock, prior bites and partial uptake give the same ordered result fo
     particles[2].radius=.1;
     particles[4].life=0;
     body._finalizeUpdateAndCheckStability(DT,undefined,worker,worker && {
-      meals,feeders:[a,b],center:body.getAveragePosition(),hasField:false,
+      meals,interactionPoints:[a,b],center:body.getAveragePosition(),
     });
     return {seen,stock:particles.map(p=>p.life),intake:[a,b].map(p=>p.intakeLastTick)};
   }
@@ -104,6 +104,42 @@ test('live stock, prior bites and partial uptake give the same ordered result fo
   const parallel=consume(world.population[1],true);
   assert.deepEqual(serial.seen,[[0,1],[0,0],[0,3],[1,0]]);
   assert.deepEqual(parallel,serial);
+});
+
+test('the staged organ list preserves field forces between two feeding resets',async t=>{
+  const w=await createBasin({seed:7319,rules:221,scale:1,gpu:false});
+  t.after(()=>w.dispose());
+  const body=w.population.find(b=>b.massPoints.length>=4);
+  const prey=w.population.find(b=>b!==body);
+  const [mouth,idle,field,fang]=body.massPoints, target=prey.massPoints[0];
+  const {GRID_CELL_SIZE:size,GRID_COLS:cols,GRID_ROWS:rows}=config;
+  body.massPoints=[mouth,idle,field,fang];
+  Object.assign(mouth,{nodeType:N.EATER,fedLastTick:true,intakeLastTick:2});
+  Object.assign(idle,{nodeType:N.EYE});
+  Object.assign(field,{nodeType:N.REPULSOR,radius:2,currentExertionLevel:1,localPower:1});
+  Object.assign(fang,{nodeType:N.PREDATOR,fedLastTick:true,intakeLastTick:3});
+  const grid=Array.from({length:cols*rows},()=>[]);
+  grid.pointCounts=new Uint32Array(grid.length);
+  body.setSpatialGrid(grid);
+  Object.assign(field.pos,{x:3*size-1,y:3*size});
+  Object.assign(target.pos,{x:3*size+1,y:3*size});
+  const k=3*cols+2;
+  grid[k].push({bodyRef:body,pointRef:field},{bodyRef:body,pointRef:mouth});
+  grid[k+1].push({bodyRef:prey,pointRef:target});
+  grid.pointCounts[k]=2;
+  grid.pointCounts[k+1]=1;
+  const seen=[];
+  grid.observeFieldForce=(_,p,b,q,x)=>{
+    assert.ok(p===field && b===prey && q===target && x<0);
+    seen.push([mouth.intakeLastTick,fang.intakeLastTick]);
+  };
+  body._finalizeUpdateAndCheckStability(DT,undefined,true,{
+    interactionPoints:[mouth,field,fang],center:body.getAveragePosition(),
+    meals:{first:0,start:0,end:0},
+  });
+  assert.deepEqual(seen,[[0,3]]);
+  assert.equal(fang.intakeLastTick,0);
+  assert.equal(fang.fedLastTick,false);
 });
 
 // A radius-two mouth at x=1 faces one grain across the periodic seam.
@@ -143,7 +179,7 @@ async function fringeFixture(t,rules,habitat,capacity=200) {
     if (earlier) assert.equal(takeFood(grain,stockIn,0,earlier),earlier);
     const before=empty ? 0 : looseStock(grain);
     body._finalizeUpdateAndCheckStability(DT,undefined,worker,worker && {
-      meals,feeders:[mouth],center:body.getAveragePosition(),hasField:false,
+      meals,interactionPoints:[mouth],center:body.getAveragePosition(),
     });
     assert.equal(body.isUnstable,false);
     const gain=body.creatureEnergy-energy;

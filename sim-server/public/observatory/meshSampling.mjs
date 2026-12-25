@@ -14,6 +14,7 @@ import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { WAKE as DISCHARGE, noteFeeding } from '../full-sim/js/classes/firstMeals.mjs';
 import { TRIAL } from '../full-sim/js/classes/trialControl.mjs';
 import { depositShell } from '../full-sim/js/classes/livingSurface.mjs';
+import { advanceWounds, tearRatio } from '../full-sim/js/engine/fracture.mjs';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 import { RATE_HEADER, RATE_STRIDE, CACHED_RESISTANCE, initializeRate,
   openRates, packRate, sampleRates, validRates } from '../full-sim/js/engine/metabolicRates.mjs';
@@ -42,7 +43,10 @@ const parameters = [
 // followed by the recoil actually applied to the body, foot power and
 // the net external force carried into this turn.
 // Each flexing hinge also gets a sign, effort and two pivot balances.
-export const HEADER = 27, POINT = 22, EDGE = 10, BEND = 11, WAKE = 5;
+// The last three header slots describe a growing bud and any tensile
+// damage. The last edge slot carries the fraction remaining after repair.
+const BUD = 27, PROGRESS = 28, DAMAGE = 29;
+export const HEADER = 30, POINT = 22, EDGE = 11, BEND = 11, WAKE = 5;
 const shared = n => new Float64Array(new SharedArrayBuffer(8 * n));
 const motor = p => p.nodeType === N.JET || p.nodeType === N.SWIMMER;
 // The opening pass handles EARLY bodies. The second job consumes PENDING
@@ -141,19 +145,32 @@ export class MeshBatch {
     this.owners[slot] = null;
     const points = body.massPoints, n = points.length;
     if (n < 2 || !body.springs?.length) return;
-    if (body.maturation?.active) {
+    const bud = body.maturation?.active;
+    if (bud && !(this.own && this.stage && body.motionGene && bud.rods?.length)) {
       this.plans.delete(body);
       return;
     }
     const edges = body.springs, joints = body.bends, m = edges.length, l = joints?.length ?? 0;
     let plan = this.plans.get(body);
     if (!plan || plan.points !== points || plan.edges !== edges || plan.joints !== joints ||
-        plan.n !== n || plan.m !== m || plan.l !== l) {
+        plan.n !== n || plan.m !== m || plan.l !== l || plan.bud !== bud) {
       plan = this.create(body,points,edges,joints,n,m,l);
       if (!plan) return;
     }
     if (plan.flexors && !(this.stage && body.motionGene)) return;
     const d = this.data, start = plan.start;
+    if (bud) {
+      // Growth changes one cell and its attached rods after integration.
+      // Reuse the rest of the arena until the next topology change.
+      const i = plan.tip, p = points[i], k = start + HEADER + i*POINT;
+      if (p !== bud.point || !(p.invMass > 0) || !(bud.seconds > 0)) return;
+      d[k] = p.radius;
+      d[k+1] = p.invMass;
+      d[k+7] = p.mass;
+      d[start+PROGRESS] = bud.elapsed / bud.seconds;
+      for (let a = start + HEADER + POINT*n, i=0; i<m; i++, a+=EDGE)
+        d[a+5] = edges[i].restLength;
+    }
     plan.slot = slot;
     plan.geometryAccepted = plan.integrated = plan.proposed = plan.accepted = plan.due = false;
     plan.verified=0;
@@ -186,6 +203,7 @@ export class MeshBatch {
       }
     }
     plan.free=free;
+    d[start+DAMAGE] = 0;
     d[start+10] = +clean;
     d[start+2] = -1;
     this.offsets[slot] = start;
@@ -208,9 +226,12 @@ export class MeshBatch {
     const start = this.next, rates = start + HEADER + POINT * n + (EDGE + WAKE) * m + BEND * l;
     const tail = rates + RATE_HEADER + RATE_STRIDE * n;
     const owner = this.own && body.motionGene ? createOwner(body,tail) : undefined;
-    const feeders = points.filter(p=>p.nodeType===N.EATER || p.nodeType===N.PREDATOR);
-    const hasField = points.some(p=>p.nodeType===N.ATTRACTOR || p.nodeType===N.REPULSOR);
-    const mouths = owner && (feeders.some(p=>p.nodeType===N.EATER) || edges.some(s=>s.mouth>0));
+    const bud = body.maturation?.active;
+    const tip = bud ? points.indexOf(bud.point) : -1;
+    if (bud && (!owner || tip < 0)) return;
+    const interactionPoints = points.filter(p=>p.nodeType===N.EATER || p.nodeType===N.PREDATOR ||
+      p.nodeType===N.ATTRACTOR || p.nodeType===N.REPULSOR);
+    const mouths = owner && (interactionPoints.some(p=>p.nodeType===N.EATER) || edges.some(s=>s.mouth>0));
     const first = owner?.end ?? tail;
     const end = first + (mouths ? MEAL_WORDS : 0);
     if (!this.data || end > this.data.length) {
@@ -219,6 +240,7 @@ export class MeshBatch {
       this.data = bigger;
     }
     const d = this.data;
+    d[start+BUD] = tip;
     d[start+FIRST] = mouths ? first : 0;
     d[start] = m;
     d[start+1] = l;
@@ -240,7 +262,7 @@ export class MeshBatch {
       j += POINT;
     }
     for (const s of edges) {
-      if (s.detached || s.fray || s.girth === undefined) return;
+      if (s.detached || (s.fray && !(this.stage && owner)) || s.girth === undefined) return;
       const a = points.indexOf(s.p1), b = points.indexOf(s.p2);
       if (a < 0 || b < 0) return;
       d[j] = a;
@@ -273,7 +295,7 @@ export class MeshBatch {
       j += BEND;
     }
     const active = !!(feet || flexors || body.numSwimmerNodes || body.numJetNodes || body.muscles?.length);
-    const plan = { feeders, hasField, center:{x:0,y:0}, contacts:{}, meals:null,
+    const plan = { bud, tip, interactionPoints, center:{x:0,y:0}, contacts:{}, meals:null,
       body, points, edges, joints, n, m, l, start, rates, owner, refreshRates:true, size:end-start, active, flexors, feet };
     this.plans.set(body, plan);
     this.next = end;
@@ -323,7 +345,7 @@ export function restoreWater(mesh, slot, v, first, end, stride) {
 function matchesPlan(body,plan) {
   return body === plan.body && body.massPoints === plan.points && body.springs === plan.edges &&
     body.bends === plan.joints && body.massPoints.length === plan.n && body.springs.length === plan.m &&
-    (body.bends?.length ?? 0) === plan.l && !body.maturation?.active;
+    (body.bends?.length ?? 0) === plan.l && body.maturation?.active === plan.bud;
 }
 
 export function metabolicRates(batch, body, dt) {
@@ -570,6 +592,29 @@ function decode(d,start,n) {
   return { body, flexors, cursor:j, step:-1 };
 }
 
+// The passive mesh and the funded copy can run on different turns. Each
+// refreshes from the current opening, even after a missed or migrated job.
+function refreshGrowth(body, d, start, tip) {
+  const points = body.massPoints, point = points[tip];
+  let k = start + HEADER + tip*POINT;
+  point.radius = d[k];
+  point.invMass = d[k+1];
+  point.mass = d[k+7];
+  // applyBends uses the fraction elapsed to ramp the new hinge's torque.
+  const m = body.maturation ??= {active:{point, seconds:1}};
+  m.active.elapsed = d[start+PROGRESS];
+  k = start + HEADER + points.length*POINT;
+  for (const s of body.springs) {
+    s.restLength = d[k+5];
+    k += EDGE;
+  }
+  const topology = body[residentTopology];
+  topology.maxDegreePerMass = 0;
+  for (const p of points)
+    topology.maxDegreePerMass = Math.max(topology.maxDegreePerMass,p.linkCount*p.invMass);
+  topology.dt = NaN;
+}
+
 export function sampleMeshes(field, job, stride, bodyStride) {
   const { mesh, settings, values:v, meta:b } = job;
   const { data:d, offsets, parametersForStep } = mesh;
@@ -633,6 +678,15 @@ export function sampleMeshes(field, job, stride, bodyStride) {
     if (!job.motion) {
       sampleRates(state,d,state.cursor + WAKE * body.springs.length,points.length,field,v,first,stride,settings.dt);
       if (mesh.status[slot] !== EARLY) continue;
+    }
+    if (d[start+BUD] >= 0) refreshGrowth(body,d,start,d[start+BUD]);
+    if (d[start+DAMAGE] || state.damaged) {
+      let at = start + HEADER + POINT*points.length;
+      for (const s of body.springs) {
+        s.fray = d[start+DAMAGE] ? d[at+10] : 0;
+        at += EDGE;
+      }
+      state.damaged = !!d[start+DAMAGE];
     }
     const same = d[start+10] && state.step === mesh.step-1;
     d[start+9] = same ? 2 : resident && state.used ? 1 : 0;
@@ -783,8 +837,22 @@ export function sampleMeshes(field, job, stride, bodyStride) {
   }
 }
 
-// Decide and pay once against the shared sensory snapshot. A wound that
-// might tear or repair must first resolve at the ordinary turn. Keep food,
+// Repair spends only this organism's reserves. Preflight every damaged
+// link before doing any work: even a single tear needs the ordered pass
+// to release tissue, change topology and consume its random draws.
+function stageRepairs(body, plan, d, dt) {
+  for (const edge of body.springs) if (edge.detached || tearRatio(edge) >= 1) return false;
+  advanceWounds(body,dt);
+  let k = plan.start + HEADER + POINT*plan.n;
+  for (const edge of body.springs) {
+    d[k+10] = edge.fray ?? 0;
+    k += EDGE;
+  }
+  d[plan.start+DAMAGE] = 1;
+  return true;
+}
+
+// Decide and pay once against the shared sensory snapshot. Keep food,
 // growth, reproduction and the actual deposition of every wake in that turn.
 export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,tick,owners) {
   const { status, data } = job.mesh;
@@ -793,8 +861,14 @@ export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,
     const i = job.order ? job.order[ordinal] : ordinal;
     if (status[i] !== PENDING) continue;
     const b=population[i], plan=batch.owners[i];
-    if (!matchesPlan(b,plan) || b.isUnstable || b[TRIAL] || b.updateSelf!==SoftBody.prototype.updateSelf ||
-        b.springs.some(s=>s.fray>0 || s.coat<s.armor || s.detached)) {
+    if (!matchesPlan(b,plan) || b.isUnstable || b[TRIAL] || b.updateSelf!==SoftBody.prototype.updateSelf) {
+      status[i] = LOCAL;
+      continue;
+    }
+    const repair = b.springs.some(s=>s.fray>0 || s.coat<s.armor || s.detached);
+    if (repair && !(owners && plan.owner && batch.verifyOnce && b.motionGene &&
+        b._prepareMotion === SoftBody.prototype._prepareMotion &&
+        b._prepareCommands === SoftBody.prototype._prepareCommands)) {
       status[i] = LOCAL;
       continue;
     }
@@ -808,6 +882,7 @@ export function stageMotion(job,stride,batch,prepared,population,field,dt,draws,
     }
     const cells=batch.at(i,b.massPoints);
     if (!cells) { status[i] = LOCAL; continue; }
+    if (repair && !stageRepairs(b,plan,data,dt)) { status[i] = LOCAL; continue; }
     const rng=draws.update(b.id,tick);
     prepared[i]=plan;
     if (owners && plan.owner && b._prepareMotion === SoftBody.prototype._prepareMotion) {
@@ -846,6 +921,8 @@ export function settleTurn(batch,i,plan,field,dt,cells) {
     settleOwner(plan,data,dt);
     plan.accepted=true;
     stats.ownerBills++;
+    if (plan.bud) stats.growingBills = (stats.growingBills ?? 0) + 1;
+    if (data[plan.start+DAMAGE]) stats.repairBills = (stats.repairBills ?? 0) + 1;
     if (plan.owner.carried) stats.ownerCarried++;
     stats.ownerPoints += plan.n;
   } else {

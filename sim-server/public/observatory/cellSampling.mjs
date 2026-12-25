@@ -1,3 +1,4 @@
+import { CourseBatch, searchCourses } from './courseSampling.mjs';
 import { CellDispatch, readOpening, readLight } from './cellDispatch.mjs';
 import { SweepSamples, searchSweeps } from './sweepSampling.mjs';
 import { lightFrame } from './bodyOwners.mjs';
@@ -91,6 +92,7 @@ function mealView(field, job) {
 }
 
 export function sampleCells(field, job) {
+  if (job.courses) return searchCourses(field,job);
   if (job.motion) {
     const current = lanes.get(field)?.[job.lane];
     if (current?.mesh?.generation !== job.generation || current.mesh.step !== job.step)
@@ -311,6 +313,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     batch.foodParticles = canSearch ? sight.particles : null;
     batch.fluid = light ? field : null;
     batch.flushed = false;
+    batch.courses = ordinary && courses.active ? courses : null;
     batch.sweeps = null;
     for (let i=jobs.length-1; i>=0; i--) {
       const job=jobs[i];
@@ -351,10 +354,12 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
         pool.close();
       }
     }
+    batch.courses = null;
     return prepared;
   };
   const stats = batch.stats = { batches: 0, missed: 0, predicted: 0 };
   if (dispatch) Object.assign(stats,{openingBindings:0,boundOpenings:0,skyBindings:0,boundSkies:0,reusedPoses:0,verifiedSolves:0});
+  const courses = new CourseBatch(pool, workers, stats);
   let launched = 0;
   function compatible() {
     return pool.stats.workers && field.solver && field.periodic && field.land === land &&
@@ -363,6 +368,7 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
 
   function launch(population, dt, config, stage = false) {
     launched = 0;
+    courses.active = false;
     mesh.owners.length = 0;
     if (batch.prepared) batch.prepared.length = 0;
     if (!compatible() || Atomics.load(remaining, 0)) return;
@@ -444,7 +450,11 @@ export function cellPool(field, workers, pool, minimum = 512, fields) {
     stats.predicted += count;
     return batch;
   }
-  return { launch, collect, stats };
+  // A terrain-only batch, failed opening or ineligible mesh never issues
+  // commands against the shared grid. Leave both spare lanes available.
+  return { launch, collect, stats, get courses() {
+    return launched && batch.mesh && mesh.own && mesh.pending ? courses : undefined;
+  } };
 }
 
 // Numeric slots compact whenever a body dies. Preserve the identity of

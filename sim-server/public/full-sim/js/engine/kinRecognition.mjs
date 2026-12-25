@@ -4,7 +4,7 @@ import { SURFACE_THORN_RULES } from '../classes/weaponGenes.mjs';
 // pollen cross. Beyond that, compare independently inherited surface
 // traits. Current armor, wounds, learned weights and founder IDs do not
 // enter this signal. A similar stranger can also be mistaken for kin.
-const markers = ['hardness','fringe','mucus','toxin','resistance','sensitivity','chemoreception','renewal'];
+export const markers = ['hardness','fringe','mucus','toxin','resistance','sensitivity','chemoreception','renewal'];
 const maxSquaredDistance = markers.length * .08 ** 2;
 
 function hasParent(body, id) {

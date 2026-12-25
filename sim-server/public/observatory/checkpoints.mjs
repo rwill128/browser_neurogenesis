@@ -6,7 +6,7 @@ import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
 import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, validEyePlan, validEyeRelease, validEyeResponses } from '../full-sim/js/classes/eyeResponses.mjs';
 import { validModulation, validModulationGene, validTransmission } from '../full-sim/js/classes/modulation.mjs';
-import { validMotion, DEPTH_SENSE_RULES } from '../full-sim/js/classes/motionGene.mjs';
+import { validMotion, DEPTH_SENSE_RULES, PURSUIT_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { validDepthSense } from '../full-sim/js/classes/depthSense.mjs';
 import { restoreMeals } from './restoreMeals.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
@@ -629,6 +629,10 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       if (b.depthSense !== undefined)
         check(genetic && h.rules >= DEPTH_SENSE_RULES && b.id >= 0 &&
           validDepthSense(b.depthSense, b.absoluteAgeTicks - 1));
+      // Last sighting only. The animal may since have died or moved away.
+      if (b.preyTargetId !== undefined)
+        check(genetic && h.rules >= PURSUIT_RULES && b.id >= 0 && b.absoluteAgeTicks > 0 &&
+          b.motionGene.preySense && bounded(b.preyTargetId, state.nextSoftBodyId - 1) && b.preyTargetId !== b.id);
       check(adaptive ? validModulation(b, h.rules) : b.modulation === undefined);
       check(eyes ? validEyeResponses(b, false, h.rules) : b.eyeResponses === undefined);
       check(receptors ? validEyeResponses(b, true, h.rules) : b.dyeReceptors === undefined);
@@ -804,7 +808,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     const donorGenes = h.rules >= CREDIT_TIME_RULES ? new Map() : null;
     for (let i = 0; i < h.donors; i++) {
       const donor = decodeGamete(await input.frame(), h.rules);
-      check(donor.genome.depthSense === undefined);
+      check(donor.genome.depthSense === undefined && donor.genome.preyTargetId === undefined);
       const id = donor.record.id;
       const gene = germline(donor.genome);
       const live = w.living.get(id);
@@ -969,7 +973,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
           if (exposed) check(Number.isFinite(m.exposure) && m.exposure >= 0 &&
             (m.exposure < EXPOSURE_LIMIT || (m.exposure === EXPOSURE_LIMIT && m.landed)));
           const child = specimen(await input.frame());
-          check(child.depthSense === undefined);
+          check(child.depthSense === undefined && child.preyTargetId === undefined);
           if (m.parentGrip !== undefined) check(validParentGrip(m.parentGrip,
             child.parentBodyId,child.pollenParentId,state.nextSoftBodyId,m.journey?.[3]));
           check(child.observation?.firstMeals === undefined);

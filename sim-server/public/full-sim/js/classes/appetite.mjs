@@ -37,6 +37,7 @@ export function mixMeals(body, g, food, prey, share) {
   const bias = Math.exp(2*g.mealBias);
   const tilt = bias * Math.exp(2*shift);
   const scale = budget / (f + p*tilt);
+  if (prey.motorScale !== undefined) prey.motorScale = share * scale * tilt;
   const fx = food.x*scale, fy = food.y*scale;
   const px = prey.x*scale*tilt, py = prey.y*scale*tilt;
   const x = fx+px, y = fy+py;

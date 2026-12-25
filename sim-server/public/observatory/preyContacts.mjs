@@ -125,15 +125,32 @@ export function preyContacts(w,end) {
     const r=pair(b,t);
     if (r && feeding(f) && (edge.fray>fray || edge.coat<coat)) mark(r,'cutLink',w.tick);
   });
-  watch(grid,'observeExchange',(b,t,n)=>{
+  // A link bite reports a donor endpoint to ordinary exchange observers.
+  // Tag that exact receipt before it arrives so a link and a cell paying
+  // in the same tick are each counted once, on the correct surface.
+  let linkReceipt;
+  watch(grid,'observeLinkBite',(b,t,f,edge,n)=>{
+    if (n>0) linkReceipt={b,t,f,n};
+  });
+  watch(grid,'observeExchange',(b,t,n,f)=>{
     if (!(n>0)) return;
+    if (linkReceipt && (linkReceipt.b!==b || linkReceipt.t!==t || linkReceipt.f!==f || linkReceipt.n!==n))
+      throw Error('Unmatched link payment');
+    const surface=linkReceipt ? 'link' : 'cell';
+    linkReceipt=undefined;
     const e=active.get(b);
     if (e && t===e.target) {
       mark(e.r,'paid',w.tick);
+      mark(e.r,surface+'Paid',w.tick);
+      const key=surface+'Amount';
+      e.r[key]=(e.r[key]??0)+n;
       e.r.amount=(e.r.amount??0)+n;
     } else if (e) mark(e.r,'paidElsewhere',w.tick);
     for (const old of later) {
-      if (old.body===b && old.target===t) mark(old.r,'lateMeal',w.tick);
+      if (old.body===b && old.target===t && old.r.lateMeal==null) {
+        mark(old.r,'lateMeal',w.tick);
+        old.r.lateSurface=surface;
+      }
     }
   });
   watch(grid,'watchPrey',(b,f,t)=>{
@@ -163,10 +180,11 @@ export function preyContacts(w,end) {
         !w.living.has(e.body.id) || !w.living.has(e.target.id)) later.delete(e);
   }
   function report(count) {
-    if (active.size || later.size || count.trials!==rows.length ||
+    if (linkReceipt || active.size || later.size || count.trials!==rows.length ||
         count.immediate!==rows.filter(r=>r.paid===0).length ||
         count.later!==rows.filter(r=>r.paid>0).length ||
-        rows.some(r=>r.paid!=null && !(r.cell<=r.paid)))
+        rows.some(r=>(r.cellPaid!=null && !(r.cell<=r.cellPaid)) ||
+          (r.linkPaid!=null && !(r.link<=r.linkPaid))))
       throw Error('Prey contact trace disagrees with the original payment ledger');
     return rows;
   }

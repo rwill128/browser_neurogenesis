@@ -5,18 +5,18 @@ import { parseArgs } from 'node:util';
 import { startChrome } from './webgpu-world.mjs';
 import { preyModes } from '../sim-server/public/observatory/preyTrial.mjs';
 import { PREY_SENSE_RULES } from '../sim-server/public/full-sim/js/classes/motionGene.mjs';
-const {values:v} = parseArgs({options:Object.fromEntries(
-  ['rules','seed','resume','ticks','id','target','at','mode'].map(k=>[k,{type:'string'}]))});
+const {values:v} = parseArgs({options:{'no-floors':{type:'boolean'},...Object.fromEntries(
+  ['rules','seed','resume','ticks','id','target','at','mode'].map(k=>[k,{type:'string'}]))}});
 const rules = Number(v.rules ?? PREY_SENSE_RULES);
 const mode = v.mode ?? 'survey';
 const ticks = Number(v.ticks ?? 600), id = Number(v.id), target = Number(v.target), seed = Number(v.seed ?? 1321);
 if (!['survey','forfeit',...preyModes].includes(mode) || !Number.isSafeInteger(ticks) || ticks<1 ||
-    !Number.isSafeInteger(rules) || rules<PREY_SENSE_RULES || (v.resume && (v.seed || v.rules)) || !Number.isSafeInteger(seed) || seed<0 ||
+    !Number.isSafeInteger(rules) || rules<PREY_SENSE_RULES || (v.resume && (v.seed || v.rules || v['no-floors'])) || !Number.isSafeInteger(seed) || seed<0 ||
     (mode!=='survey' && (![id,target].every(i=>Number.isSafeInteger(i)&&i>=0) || id===target)) ||
     (mode==='survey' && (v.at || v.id || v.target)))
-  throw Error('Use --seed N [--rules N] or --resume FILE [--ticks N] [--mode normal|off|no-jaw|no-thrust|forfeit --id N --target N --at TICK]');
+  throw Error('Use --seed N [--rules N] or --resume FILE [--ticks N] [--mode normal|off|no-jaw|no-thrust|no-turn|no-intercept|no-draw|no-memory|forfeit --id N --target N --at TICK]');
 
-const host = await startChrome({resume:v.resume,seed,controller:'adaptive',scale:4,habitat:'tidelands',rules},{
+const host = await startChrome({resume:v.resume,seed,...(v['no-floors'] && {planFloorEnabled:false}),controller:'adaptive',scale:4,habitat:'tidelands',rules},{
   async intervene(w,{mode,id,target,at,end}) {
     const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
     const { enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
@@ -53,6 +53,19 @@ const host = await startChrome({resume:v.resume,seed,controller:'adaptive',scale
       r.commands++;
       if (vector.x*vector.dx+vector.y*vector.dy>0) r.toward++;
     };
+    const aim=[];
+    grid.observePursuit=(b,cue,plan)=>{
+      const r=tracks.get(b);
+      if (r && r.v===cue.owner) {
+        if (r.firstFang===cue.fang) {
+          r.error0 ??= plan.error;
+          r.error=plan.error;
+        }
+        if (cue.preferred) r.preferred=(r.preferred??0)+1;
+      }
+      if (!survey && b.id===id && w.tick>at)
+        aim.push([w.tick,cue.owner.id,b.massPoints.indexOf(cue.fang),plan.error,plan.turn]);
+    };
     const seen=new Set();
     grid.observeExchange=(b,v,n,f,q)=>{
       if (!(n>0) || b===v || w.tick<=at || (!survey && b.id!==id)) return;
@@ -66,6 +79,7 @@ const host = await startChrome({resume:v.resume,seed,controller:'adaptive',scale
       const moved=(dx(c.x-r.x)*r.dx+dy(c.y-r.y)*r.dy)/r.range;
       events.push({id:b.id,target:v.id,kin:kinReason(b,v)??null,generation:b.generation,
         start:r.first,tick:w.tick,x:r.x,y:r.y,range:r.range,moved,energy:n,
+        error0:r.error0,error:r.error,preferred:r.preferred,
         motorCost:spend(b)-r.spent,commands:r.commands,toward:r.toward,
         sameFang:r.firstFang===f,sameCell:r.firstCell===q});
     };
@@ -90,7 +104,7 @@ const host = await startChrome({resume:v.resume,seed,controller:'adaptive',scale
       if (!w.fluid.solver) throw Error('Lost WebGPU');
     }
     return {seed:w.seed,rules:w.rules,first,end,mode,physics:w.state.instabilityTelemetry.totalPhysicsRemoved,
-      ...(survey ? {} : {id,target,at,path,...trial,forfeited,children,alive:w.living.has(id)}),events};
+      ...(survey ? {} : {id,target,at,path,aim,...trial,forfeited,children,alive:w.living.has(id)}),events};
   },
 });
 try {

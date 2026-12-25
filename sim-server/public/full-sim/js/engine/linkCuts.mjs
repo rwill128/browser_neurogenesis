@@ -1,6 +1,9 @@
 // A projected tip meets the exposed side of a span. Its two rounded caps
 // already lie entirely inside the endpoint cells tested by considerSurface.
-import { layerWork } from '../classes/livingSurface.mjs';
+import { feedingActivity } from '../classes/dyeChemistry.mjs';
+import { surfaceOpenness } from '../classes/claspGenes.mjs';
+import { debitCell, linkTransport } from './circulation.mjs';
+import { meal, layerWork } from '../classes/livingSurface.mjs';
 import { addPressure } from '../classes/pressureBearing.mjs';
 import { injectVenom } from '../classes/thornVenom.mjs';
 import { linkRadius } from './linkTissue.mjs';
@@ -93,4 +96,34 @@ export function strikeLink(tooth, body, fang, grid, load) {
     edge.cutTick = grid.surfaceTick ?? 0;
   }
   grid.observeLinkStrike?.(body,fang,prey,edge,tooth,load,before,prior);
+}
+
+// The same liquid that moves through a living span can leave through
+// an exposed bite. Interpolate the local supply at the actual contact.
+// Use opening continuity so the stroke that severs a span can still eat.
+export function drawThroughLink(tooth,body,fang,grid,source,receiver,sap,fray) {
+  const {bodyRef:prey,link:edge,a,b,fraction:t} = tooth.item;
+  if (body === prey || tooth.thorn || (edge.coat ?? edge.armor ?? 0) > 0) return 0;
+  fang.feedingContact = true;
+  const left = (1-t) * (a.localReserve ?? source.share) * surfaceOpenness(a);
+  const right = t * (b.localReserve ?? source.share) * surfaceOpenness(b);
+  const available = left+right;
+  if (!(available > 0)) return 0;
+  const rate = Math.min(1,sap*(1-.3*(fang.shell ?? 0))) * feedingActivity(fang);
+  // Use the seated fang's quarter-share rate at unit conductance. Even
+  // the widest intact conduit cannot supply more than its two ends own.
+  const flow = available * Math.min(1,.25 * linkTransport(edge) * (1-fray)) * rate;
+  const donor = left >= right ? a : b;
+  const before = body.creatureEnergy;
+  const paid = meal(tooth,body,fang,grid,Math.min(flow,receiver.room,source.stock,
+    prey.creatureEnergy,body.currentMaxEnergy-before),donor);
+  if (!(paid > 0)) return 0;
+  const fromLeft = paid * (left / available);
+  debitCell(prey,a,source.share,fromLeft);
+  debitCell(prey,b,source.share,paid-fromLeft);
+  receiver.room -= paid;
+  source.stock -= paid;
+  const income = body.creatureEnergy-before;
+  grid.observePartnerWound?.(body,prey,fang,donor,paid,income,false);
+  return income;
 }

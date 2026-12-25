@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {NodeType} from '../../sim-server/public/full-sim/js/classes/constants.js';
+import {meal} from '../../sim-server/public/full-sim/js/classes/livingSurface.mjs';
 import {preyContacts} from '../../sim-server/public/observatory/preyContacts.mjs';
 import {createBasin} from '../../sim-server/public/observatory/world.mjs';
 import {digest} from '../../scripts/replay-world.mjs';
@@ -41,6 +42,46 @@ test('a grip, a thorn and a strut can touch prey without a feeding fang reaching
   assert.equal(r.fang,3);
   assert.equal(r.link,3);
   assert.equal(r.cell,undefined);
+});
+
+test('a paying link is a meal, even when a cell pays on the same tick or only later',()=>{
+  const {a,b,grid,f,contact,trace,open,through,prior}=fixture(420);
+  Object.assign(a,{creatureEnergy:5,currentMaxEnergy:100,energyGainedFromPredation:0});
+  b.creatureEnergy=100;
+  const biteLink=n=>{
+    const edge={};
+    contact(f,{link:edge});
+    const tooth={item:{bodyRef:b,link:edge,fraction:.4},radius:1,d2:1};
+    assert.equal(meal(tooth,a,f,grid,n,{}),n);
+  };
+  biteLink(4);
+  through(60);
+  open(b);
+  through(61);
+  biteLink(1);
+  contact(f,{});
+  grid.observeExchange(a,b,2,f,{});
+  through(120);
+  open(b);
+  through(180);
+  biteLink(3);
+  through(420);
+  const prey={trials:3,immediate:1,later:1};
+  const contacts=trace.report(prey);
+  const [link,both,late]=contacts;
+  assert.equal(link.cell,undefined);
+  assert.equal(link.linkPaid,0);
+  assert.equal(both.cellPaid,1);
+  assert.equal(both.linkPaid,1);
+  assert.equal(both.amount,3);
+  assert.equal(late.lateSurface,'link');
+  assert.equal(late.lateMeal,60);
+  assert.equal(prior().paid,10);
+  const s=summarizeContacts([{rules:219,seed:1,ticks:420,contacts,feeding:{prey}}]);
+  assert.deepEqual(s.outcome,{noContact:1,contactWithoutStrike:0,structureOnly:0,cellWithoutMeal:0,meal:2});
+  assert.deepEqual(s.mealsBySurface,{cellOnly:0,linkOnly:1,both:1});
+  assert.deepEqual(s.towardMealsBySurface,{cellOnly:0,linkOnly:0,both:1});
+  assert.deepEqual(s.energyBySurface,{cell:2,link:5});
 });
 
 test('keep the original target and separate a seated meal at +59 from an unrelated bite at +60',()=>{
@@ -124,6 +165,7 @@ test('the report separates opening contacts, delayed meals and fresh approaches'
   const w={seed:1,ticks:360,contacts,feeding:{prey:{trials:6,immediate:1,later:1}}};
   const s=summarizeContacts([w]);
   assert.deepEqual(s.outcome,{noContact:1,contactWithoutStrike:1,structureOnly:1,cellWithoutMeal:1,meal:2});
+  assert.deepEqual(s.mealsBySurface,{cellOnly:2,linkOnly:0,both:0});
   assert.deepEqual(s.towardWithoutOpeningContact,{windows:4,contact:3,cell:2,meal:1,farthestMealStart:12});
   assert.equal(s.unpaidCell.fullAtEveryBreach,1);
   assert.deepEqual(s.followup,{windows:3,within60:1,firstPaidAt60To299:1});
@@ -131,10 +173,26 @@ test('the report separates opening contacts, delayed meals and fresh approaches'
   assert.throws(()=>summarizeContacts([w]),/inconsistent/);
 });
 
-test('recording live target reach and collisions leaves a 4× world unchanged',async()=>{
+test('overlapping follow-up windows retain one start per pair and payment tick',()=>{
+  const pair={id:66,prey:136,toward:true};
+  const contacts=[
+    {...pair,tick:3065,distance:95,lateMeal:136},
+    {...pair,tick:3125,distance:57,lateMeal:76},
+    {...pair,tick:3185,distance:16,contact:15,fang:16,cell:16,paid:16},
+  ];
+  const w={seed:221,ticks:3600,contacts,feeding:{prey:{trials:3,immediate:0,later:1}}};
+  const result=summarizeContacts([w]).directedFollowup;
+  assert.equal(result.full300,3);
+  assert.equal(result.paidWithin300,3);
+  assert.equal(result.distinctPaymentTicksByPair,1);
+  assert.deepEqual(result.replayCandidates.map(r=>[r.tick,r.paidAt]),[[3065,3201]]);
+});
+
+for (const rules of [218,219])
+test(`recording live target reach and collisions leaves a 4× world unchanged at rules ${rules}`,async()=>{
   async function run(watch) {
     const w=await createBasin({seed:1321,scale:4,habitat:'tidelands',controller:'adaptive',
-      planFloorEnabled:false,rules:218,gpu:false});
+      planFloorEnabled:false,rules,gpu:false});
     try {
       if (watch) {
         const grid=w.state.spatialGrid;

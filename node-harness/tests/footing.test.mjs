@@ -20,16 +20,16 @@ async function fixture(t) {
   return w;
 }
 
-test('Tidelands founders on both sides of the shore inherit contractile soft links', async () => {
-  for (const habitat of ['tidelands','archipelago']) {
-    const w = await createBasin({ seed:53, scale:2, gpu:false, habitat, controller:'adaptive' });
+test('both shores inherit contractile links and offshore worlds gain them at rules 219', async () => {
+  for (const [habitat,rules] of [['tidelands',219],['archipelago',218],['archipelago',219]]) {
+    const w = await createBasin({ seed:53, scale:2, gpu:false, habitat, rules, controller:'adaptive' });
     try {
-      if (habitat === 'archipelago') {
+      if (rules===218) {
         assert.ok(w.population.every(b => !b.muscles?.length));
         continue;
       }
       const active = w.population.filter(b => b.muscles?.length);
-      for (const land of [0,1])
+      for (const land of habitat === 'tidelands' ? [0,1] : [0])
         assert.ok(active.some(b => b.massPoints.every(p => groundAt(w.fluid,p.pos.x,p.pos.y) === land)));
       for (const b of active) for (const muscle of b.muscles) {
         assert.ok(!muscle.isRigid && muscle.contractility >= .04 && muscle.contractility <= .22);

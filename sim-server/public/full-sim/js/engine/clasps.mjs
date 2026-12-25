@@ -9,18 +9,25 @@ import { GRIP_FLOOR, openingWashes, sampleBalance } from './gripBalance.mjs';
 export const RECIPROCAL_CLEANING_RULES = 158;
 
 // At most one animal bond can occupy either endpoint. Index the actual
-// saved row by cell identity, so growth can change a slot without moving
+// live link by cell identity, so growth can change a slot without moving
 // its sensation. Motors run before the next clasp pass updates tension.
 const attachments = new WeakMap();
-function indexGrip(p, q, row) {
-  attachments.set(p, row);
-  attachments.set(q, row);
+function indexGrip(link) {
+  attachments.set(link.p, link);
+  attachments.set(link.q, link);
+}
+
+// Only the adhesive side controls the bond. Read the last completed
+// pass, without sampling a partner's in-progress motion during this tick.
+export function grippedAnimal(p) {
+  const link = attachments.get(p);
+  if (link?.p === p) return link.b;
 }
 
 // A slack attachment is perceptible even when it exerts no impulse.
 // Both ends sense it, including the one that didn't initiate the bond.
 export function gripSignal(p) {
-  const row = attachments.get(p), rock = p.reefContact;
+  const row = attachments.get(p)?.row, rock = p.reefContact;
   if (!row && !rock?.gripped) return 0;
   return .5 + .5 * Math.max(row?.tension ?? 0, rock?.gripped ? rock.pressure ?? 0 : 0);
 }
@@ -201,7 +208,7 @@ export class ClaspPass {
         continue;
       }
       row.i=i; row.j=j;
-      if (!row.age) indexGrip(p,q,row);
+      if (!row.age) indexGrip(link);
       row.age++;
       row.tension=tension;
       row.match=recognition(p,q,water);
@@ -260,8 +267,9 @@ export class ClaspPass {
       const d=Math.hypot(wrapDelta(q.pos.x-p.pos.x,width),wrapDelta(q.pos.y-p.pos.y,height));
       check(d>0 && d<=(1.52+1e-10)*(p.radius+q.radius));
       this.busy.add(p);this.busy.add(q);
-      indexGrip(p,q,row);
-      this.links.push({a,p,b,q,row});
+      const link = {a,p,b,q,row};
+      indexGrip(link);
+      this.links.push(link);
       this.rows.push(row);
     }
   }

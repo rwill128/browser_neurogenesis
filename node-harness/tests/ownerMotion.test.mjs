@@ -105,6 +105,7 @@ function installWorkers(world, count) {
 function balances(body) {
   return {
     id:body.id, energy:body.creatureEnergy, depth:body.tunedDepth, receipt:body.lastExchange,
+    preyTargetId:body.preyTargetId,
     maintenance:body.energyCostFromBaseNodes, light:body.energyGainedFromPhotosynthesis,
     tension:body.energyCostFromMuscleTension, work:body.energyCostFromMuscleWork,
     cells:body.massPoints.map(p => [p.localReserve, p.reclaim, p.nectar, p.pos.x, p.pos.y,
@@ -112,7 +113,7 @@ function balances(body) {
   };
 }
 
-for (const rules of [204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218])
+for (const rules of [204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219])
 for (const [habitat, lanes] of [['archipelago', 2], ['tidelands', 4]])
 test(`resident motion and metabolism pay once across late jobs and reordered ${habitat} bodies under rules ${rules}`, async t => {
   const options = { seed:1467904446, scale:4, habitat, controller:'adaptive', rules, bodyScale:rules === 209 ? .5 : 1, gpu:false };
@@ -126,7 +127,7 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   // Compare the requests on the same tick as the worker fallback. Checking
   // energy alone could miss the wrong target when two requests cancel.
   if (rules >= 218) startAppetiteWatch(serial);
-  let mixed = 0;
+  let mixed = 0, targets = 0;
   for (let tick = 1; tick <= 5; tick++) {
     // Force a full binding on the late turn so the fake worker can
     // isolate the status it read, then reuse the original bank.
@@ -145,6 +146,7 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
     assert.equal(world.population.length, serial.population.length);
     for (const [i, body] of world.population.entries()) {
       assert.deepEqual(balances(body), balances(serial.population[i]), `tick ${tick}, body ${body.id}`);
+      if (body.preyTargetId !== undefined) targets++;
       if (rules >= 218) {
         const request = appetiteDetail(world, body);
         assert.deepEqual(request, appetiteDetail(serial, serial.population[i]), `tick ${tick}, body ${body.id}`);
@@ -153,6 +155,8 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
     }
   }
   if (rules >= 218) assert.ok(mixed > 0);
+  if (rules >= 219) assert.ok(targets > 0);
+  else assert.equal(targets, 0);
   const [, normal, late, recovered, end] = history;
   assert.ok(normal.ownerBills > 0 && normal.ownerSolved > 0 && normal.ownerMotors > 0);
   assert.ok(normal.sweepBounds > 0 && normal.sweepBounds <= normal.checkedMeshes);
@@ -231,7 +235,7 @@ test('turning body ownership back on reallocates plans built without a budget', 
 
 test('reserve four body workers for large rhythm worlds with spare cores', () => {
   const world = { controller:'adaptive', rules:204, population:[{massPoints:{length:2618}}] };
-  for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218]) for (const controller of ['adaptive','genetic'])
+  for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219]) for (const controller of ['adaptive','genetic'])
     assert.equal(bodyWorkerCount({...world, rules, controller}, 18), 4);
   assert.equal(bodyWorkerCount(world, 6), 2);
   assert.equal(bodyWorkerCount(world, 2), 1);

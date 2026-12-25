@@ -11,6 +11,8 @@ import { FANG_CONTROL_RULES, FANG_BIAS_RULES, fangTarget } from './fangControl.m
 import { localPower } from './tissuePower.mjs';
 import { circuitSupply } from './neuralPower.mjs';
 import { modulate, interruptModulation } from './modulation.mjs';
+import { intercept, turnPlan, turnStroke } from './pursuit.mjs';
+import { gripDraw, drawExcitation } from './gripDraw.mjs';
 import { measureSelfMotion } from './selfMotion.mjs';
 import { bodyHeading } from './organSenses.mjs';
 
@@ -79,6 +81,12 @@ export function motionPhenotype(gene) {
       hungerBias: signed(gene.hungerBias),
       mealValue: signed(gene.mealValue),
       preyExposure: signed(gene.preyExposure),
+    }),
+    ...(gene.interceptGain !== undefined && {
+      interceptGain: gene.interceptGain,
+      pursuitTurn: gene.pursuitTurn,
+      targetFidelity: gene.targetFidelity,
+      gripDraw: signed(gene.gripDraw),
     }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
@@ -236,7 +244,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   }
   const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField, plan, cells);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
-  let prey, course, heading, center, sense, count = 0, biasX = 0, biasY = 0, sweep = g.sweep;
+  let prey, course, turn, heading, center, sense, count = 0, biasX = 0, biasY = 0, sweep = g.sweep;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     const type = p.nodeType;
@@ -300,15 +308,22 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         }
         const available = 1 - (habitat?.weight ?? 0);
         const rest = available * (spacing ? 1 - spacing.weight : 1);
+        const tracking = thrustCue && g.interceptGain !== undefined && rest > 0;
+        if (tracking) {
+          measureSelfMotion(body,velocity);
+          intercept(body,g,thrustCue,velocity,config.EVOLUTION_RULES);
+          thrustCue.motorScale = rest;
+        }
         if (g.foodSense) course = foodCourse(body, g, dt, config, thrustCue, rest);
         if (seeking) course = shareCourses(body, course, thrustCue, rest, g);
         else if (g.mealBias !== undefined) body.spatialGrid?.watchAppetite?.(body,null);
         course = mixPreference(mixPreference(course, spacing), habitat);
+        if (tracking) turn = turnPlan(body,g,thrustCue,velocity,center ??= body.getAveragePosition(),config);
         if (g.spacingSense) body.spatialGrid?.watchSpacing?.(body, spacing && available < 1 ?
           {...spacing,x:spacing.x*available,y:spacing.y*available} : spacing);
         heading = bodyHeading(body, body.restAxis === undefined ? (center ??= body.getAveragePosition()) : null, true);
         if (g.motionGain) {
-          if (!cells?.translation?.(body.massPoints, velocity)) measureSelfMotion(body, velocity);
+          if (!tracking && !cells?.translation?.(body.massPoints, velocity)) measureSelfMotion(body, velocity);
           // World units per tick. Fade smoothly through a standstill.
           const scale = g.motionGain / Math.sqrt(.05 ** 2 + velocity[0] ** 2 + velocity[1] ** 2);
           biasX = velocity[0] * scale;
@@ -352,7 +367,8 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       if (course) {
         // Share one bounded stroke between the ongoing rhythm and target
         // tracking. The learned turn and physical nozzle offset still apply.
-        const request = mixThrust(command, effort * course.keep, course.x, course.y);
+        const vector = turn ? turnStroke(turn,course,p) : course;
+        const request = mixThrust(command, effort * course.keep, vector.x, vector.y);
         command = request.angle;
         effort = request.effort;
       }
@@ -377,6 +393,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
     }
   }
   if (config.CONTRACTILE_SPRINGS && body.muscles) {
+    const draw = g.gripDraw && gripDraw(body,g,prey);
     for (const s of body.muscles) {
       s.__actuationEvaluatedThisTick = false;
       if (!body._shouldEvaluatePointActuation(s, 'edge')) continue;
@@ -403,6 +420,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       }
       const drive = baseline + g.pulse * Math.sin(angle) + touch + depth;
       s.excitation = sight ? localEffort(body,s,drive,sight) : Math.max(0,Math.tanh(drive));
+      if (draw) s.excitation = drawExcitation(draw,s,s.excitation);
     }
   }
   return count;

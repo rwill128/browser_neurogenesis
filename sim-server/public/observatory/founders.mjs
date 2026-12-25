@@ -8,6 +8,7 @@ import { seedCoupling } from '../full-sim/js/classes/propulsion.mjs';
 import { seedRetention } from '../full-sim/js/classes/retention.mjs';
 import { seedBranches } from '../full-sim/js/engine/branches.mjs';
 import { JAW_RULES, seedJaws } from '../full-sim/js/classes/jawGenes.mjs';
+import { PURSUIT_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { LINK_RULES, seedLinks } from '../full-sim/js/engine/linkGenes.mjs';
@@ -265,7 +266,7 @@ export class Founder extends SoftBody {
     // Give the founding pool variation in the same contractility that
     // descendants can gain or lose. The draw knows neither birthplace
     // nor grip placement. Repeated arms share their link material.
-    const muscle = config.DRY_LAND
+    const muscle = config.DRY_LAND || config.EVOLUTION_RULES >= PURSUIT_RULES
       ? mulberry32(config.EXPLORATION_SEED ^ Math.imul(1 + this.id, 0x2c1b3c6d)) : null;
     const materials = sites || mesh.sections ? new Map() : null;
     for (const [a, b] of edges) {

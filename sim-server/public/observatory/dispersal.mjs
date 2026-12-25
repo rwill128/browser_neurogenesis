@@ -29,7 +29,8 @@ import { seedModulation, inheritModulation, transmitModulation } from '../full-s
 import { DYE_CHEMISTRY_RULES, seedChemistry, inheritChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, BEARING_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes } from '../full-sim/js/classes/eyeResponses.mjs';
 import { seedMotion, inheritMotion, THRUST_RULES, DEPTH_DRIVE_RULES, DEPTH_SENSE_RULES,
-  FOOD_SENSE_RULES, PREY_SENSE_RULES, SPACING_RULES, HABITAT_RULES, APPETITE_RULES } from '../full-sim/js/classes/motionGene.mjs';
+  FOOD_SENSE_RULES, PREY_SENSE_RULES, SPACING_RULES, HABITAT_RULES, APPETITE_RULES,
+  PURSUIT_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { WEAPON_RULES, mutateFangBias, mutateWeapons } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
@@ -198,6 +199,8 @@ function founderStreams(config, genetic, adaptive, pollenSeed) {
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x48414249) : null;
   const appetiteResponses = motion && config.EVOLUTION_RULES >= APPETITE_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x41505045) : null;
+  const pursuitResponses = motion && config.EVOLUTION_RULES >= PURSUIT_RULES
+    ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x50555253) : null;
   const chemistry = config.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x52534953) : null;
   const receptors = chemistry && motion ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x4348454d) : null;
@@ -211,7 +214,7 @@ function founderStreams(config, genetic, adaptive, pollenSeed) {
     sensitivity, directionality, trace, polarity, memory, fringe, mucus,
     defenses, renewal, recycling, modulation, motion, steering, depthDrive,
     depthSense, depthResponses, foodResponses, preyResponses, spacingResponses, habitatResponses,
-    appetiteResponses, chemistry, receptors, eyes, bearing, founders,
+    appetiteResponses, pursuitResponses, chemistry, receptors, eyes, bearing, founders,
   };
 }
 
@@ -220,11 +223,11 @@ function initializeFounder(body, rng, {
     sensitivity, directionality, trace, polarity, memory, fringe, mucus,
     defenses, renewal, recycling, modulation, motion, steering, depthDrive,
     depthSense, depthResponses, foodResponses, preyResponses, spacingResponses, habitatResponses,
-    appetiteResponses, chemistry, receptors, eyes, bearing, founders,
+    appetiteResponses, pursuitResponses, chemistry, receptors, eyes, bearing, founders,
   }) {
   if (motion) {
     body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses, foodResponses,
-      preyResponses, spacingResponses, habitatResponses, appetiteResponses);
+      preyResponses, spacingResponses, habitatResponses, appetiteResponses, pursuitResponses);
     if (modulation) body.modulation = seedModulation(modulation, depthSense);
     if (eyes) seedEyeResponses(body, eyes, false, bearing);
     if (receptors) seedEyeResponses(body, receptors, true);
@@ -281,7 +284,7 @@ export function createDispersal({
     opening, persistent, edible, surface, membrane, packing, sensitivity,
     directionality, trace, polarity, memory, fringe, mucus, defenses,
     renewal, recycling, modulation, motion, foodResponses, preyResponses, spacingResponses, habitatResponses,
-    appetiteResponses, chemistry, receptors, eyes, bearing,
+    appetiteResponses, pursuitResponses, chemistry, receptors, eyes, bearing,
   } = streams;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
@@ -362,7 +365,8 @@ export function createDispersal({
       preyResponses && (draw.motion?.prey ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x50534d55)),
       spacingResponses && (draw.motion?.spacing ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x53504d55)),
       habitatResponses && (draw.motion?.habitat ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x48414d55)),
-      appetiteResponses && (draw.motion?.appetite ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x41504d55)));
+      appetiteResponses && (draw.motion?.appetite ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x41504d55)),
+      pursuitResponses && (draw.motion?.pursuit ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x50554d55)));
     if (modulation) child.modulation = inheritModulation(parent.modulation, donor?.modulationGene, donor?.changes,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.modulation ?? draw);
     if (eyes) inheritEyes(child, parent, donor,

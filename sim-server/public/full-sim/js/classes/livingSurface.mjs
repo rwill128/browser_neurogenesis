@@ -312,8 +312,8 @@ export function strike(tooth, body, fang, grid, sap, limit = Infinity, load) {
 
 // The same receipt settles both an opening bite and fluid arriving
 // through a barbed head that is still inside the original wound.
-function meal(tooth, body, fang, grid, paid) {
-  const { pointRef: target, bodyRef: prey } = tooth.item;
+export function meal(tooth, body, fang, grid, paid, target = tooth.item.pointRef) {
+  const { bodyRef: prey, link, fraction } = tooth.item;
   if (paid > 0 && body.creatureEnergy + paid > body.creatureEnergy && prey.creatureEnergy - paid < prey.creatureEnergy) {
     prey.creatureEnergy -= paid;
     // Matched replay only. Keep the wound, coating loss, recoil and
@@ -323,6 +323,10 @@ function meal(tooth, body, fang, grid, paid) {
     body.energyGainedFromPredation += paid;
     if (body.provisions) packMeal(body, 'prey', paid);
     receiveMeal(fang, paid, grid.surfaceTick, 'prey');
+    if (link) {
+      grid.observeLinkBite?.(body,prey,fang,link,paid,fraction);
+      grid.observeBiteFlow?.link?.(body,prey,fang,link,paid,fraction,target);
+    }
     grid.observeExchange?.(body, prey, paid, fang, target, tooth.d2, fang.radius + tooth.radius);
     return paid;
   }

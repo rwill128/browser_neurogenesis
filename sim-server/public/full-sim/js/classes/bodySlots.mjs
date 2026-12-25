@@ -17,7 +17,7 @@ const optional = new Set([
     'energyCostFromMuscleTension', 'energyCostFromMuscleWork', 'preyPredatedThisTick',
     'maturation', 'rlBufferRemapsDueToTopology', 'energyTransferredToOffspring', 'autonomousInvestment',
     'energyLostToShedding', 'latePolicy', 'policyParentId', 'pollenParentId', 'pollenRootId', 'seedParents', 'alleleSource',
-    'regeneration', 'nectarEaten', 'depthSense', 'energyCostFromFootNodes',
+    'regeneration', 'nectarEaten', 'depthSense', 'preyTargetId', 'energyCostFromFootNodes',
 ]);
 
 // A harness or editor may append an ordinary property between life events.

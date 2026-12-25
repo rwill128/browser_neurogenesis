@@ -3,7 +3,8 @@ import { scatter, shadeReserves } from './strikeMotion.mjs';
 // a seed meal and an impact are all independent of the balance shown here.
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { SECTOR_ANGLE } from '../full-sim/js/classes/shellRing.mjs';
-import { LIGHT_TICKS } from './biteLight.mjs';
+import { MAX_TOOTH_REACH } from '../full-sim/js/classes/livingSurface.mjs';
+import { LIGHT_TICKS, linkSite } from './biteLight.mjs';
 import { CONTACT_TICKS } from './biteFlow.mjs';
 import { makeShapeReader } from './displayGeometry.mjs';
 import { drawFringes } from './fringeView.mjs';
@@ -188,14 +189,29 @@ function markTissue(ctx, cell, footprint, width, color) {
   ctx.restore();
 }
 
+// Small opposing crescents leave the damaged fibers in view. The mint
+// intake below starts here, not at the larger of the two paying cells.
+function markLink(ctx, site, width) {
+  const r = Math.max(4, site.r + 3);
+  ctx.beginPath();
+  for (const angle of [0, Math.PI]) {
+    ctx.moveTo(site.x + r*Math.cos(angle-1.12), site.y + r*Math.sin(angle-1.12));
+    ctx.arc(site.x, site.y, r, angle-1.12, angle+1.12);
+  }
+  ctx.lineWidth = width + 2; ctx.strokeStyle = ink; ctx.stroke();
+  ctx.lineWidth = width; ctx.strokeStyle = coral; ctx.stroke();
+}
+
 function contact(ctx, fang, wound, row, tick, age, zoom, reciprocal) {
   const x = wound.x, y = wound.y, dx = fang.x - x, dy = fang.y - y;
   const d = Math.hypot(dx, dy);
-  if (d < .1) return;
+  if (d < .1 && !row.link) return;
   ctx.save();
   ctx.globalAlpha = Math.min(1, (CONTACT_TICKS - age) / 4);
   const width = Math.min(5, 2 + zoom * .21);
-  markTissue(ctx, wound, row.footprint, width, row.paid > 0 ? coral : blue);
+  if (row.link) markLink(ctx, wound, width);
+  else markTissue(ctx, wound, row.footprint, width, row.paid > 0 ? coral : blue);
+  if (d < .1) { ctx.restore(); return; }
   if (row.paid > 0) markTissue(ctx, fang, null, width, mint);
   else {
     // Two red flanks keep the attacking tooth visible behind a shield
@@ -238,7 +254,8 @@ function contact(ctx, fang, wound, row, tick, age, zoom, reciprocal) {
     ctx.restore();
   }
   // Leave the actual tooth, cleft and draining organ in view.
-  if (reciprocal || d > 25) ctx.translate(0, Math.min(34, d * .52));
+  if (row.link) ctx.translate(0, Math.min(34, wound.r + 10));
+  else if (reciprocal || d > 25) ctx.translate(0, Math.min(34, d * .52));
   // At tangency the midpoint often lies on top of the struck material.
   // Leave enough room to see it, even when the two radii differ.
   const clear = row.footprint ? Math.min(d * .88, wound.r + 14) : 0;
@@ -297,6 +314,7 @@ export function strikeCaption(row) {
   const c = row.coatedLast && row.contact;
   if (row.paid > 0) {
     const gain = biteValue({ net: row.paid, taken: row.paid, lost: 0 });
+    if (row.link) return '#' + row.a + ' bit #' + row.b + '’s link  ·  ' + gain;
     if (row.embeddedLast) return '#' + row.a + ' drew from #' + row.b + '  ·  ' + gain;
     return '#' + row.a + (c ? ' broke through #' + row.b + '’s shell' : ' bit #' + row.b) + '  ·  ' + gain;
   }
@@ -366,6 +384,10 @@ export function bitePainter({contactsOnly=false,frameTicks=CONTACT_TICKS}={}) {
     const p = read(subject.body).massPoints[index];
     if (p) return { ...position(p.pos, world, v), r: p.radius * v.z, angle: p.ring?.angle };
   }
+  function strand(world, v, subject, link) {
+    const site = linkSite(read(subject.body),link);
+    if (site) return { ...position(site.pos,world,v), r:site.radius * v.z };
+  }
   return (ctx, world, v, flow, selectedId, pair = null, reduced = false) => {
     if (!flow || flow.since >= world.tick || flow.since < world.tick - 60 || (!pair && v.z < 1.25)) {
       prior.clear();
@@ -432,16 +454,18 @@ export function bitePainter({contactsOnly=false,frameTicks=CONTACT_TICKS}={}) {
       // previous frame would hide a later unloaded touch on the same site.
       if (contactsOnly && world.tick-r.last>=frameTicks) continue;
       const fang = endpoint(world, v, visible.get(r.a), r.fang);
-      const wound = endpoint(world, v, visible.get(r.b), r.target);
+      const wound = r.link ? strand(world, v, visible.get(r.b), r.link)
+        : endpoint(world, v, visible.get(r.b), r.target);
       if (!fang || !wound) continue;
       // Small local cues only. Never span the map if endpoints drift
       // apart or fall on opposite edges of the visible period.
-      if (Math.hypot(fang.x - wound.x, fang.y - wound.y) > 3 * fang.r + wound.r + 8) continue;
+      const reach = (r.link ? MAX_TOOTH_REACH : 3) * fang.r;
+      if (Math.hypot(fang.x - wound.x, fang.y - wound.y) > reach + wound.r + 8) continue;
       contacts.set(r.a + '/' + r.b, { r, fang, wound });
     }
     for (const { r, fang, wound } of contacts.values()) {
       const reverse = contacts.get(r.b + '/' + r.a)?.r;
-      const reciprocal = reverse?.fang === r.target && reverse.target === r.fang;
+      const reciprocal = !r.link && !reverse?.link && reverse?.fang === r.target && reverse.target === r.fang;
       // Keep both labels clear of the opening and the material in flight.
       // Do not cover a twisting contact just because there is room between arms.
       if (v.w > 640 && v.z >= 2 && !pair)

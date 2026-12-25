@@ -1,6 +1,6 @@
 // Each fresh motor decision can sample one nearby cell via a working fang.
-// The opening grid is shared with collisions. No body-wide search, target
-// lock, body-wide energy reading, future movement or penetration odds.
+// The opening grid is shared with collisions. A remembered animal gets
+// another chance only through a currently sensed, eligible cell.
 import { mixMeals } from './appetite.mjs';
 import { NodeType as N } from './constants.js';
 import { tissueActivity } from './dyeChemistry.mjs';
@@ -12,12 +12,24 @@ const runs = [];
 
 export function preyCourse(body, g, config) {
   const grid = body.spatialGrid;
-  if (!g.preySense || !body.numPredatorNodes || !grid || !(g.preyApproach || g.preyCross)) return null;
+  const remembers = g.targetFidelity !== undefined;
+  const previous = remembers ? body.preyTargetId : undefined;
+  if (!g.preySense || !body.numPredatorNodes || !grid || !(g.preyApproach || g.preyCross)) {
+    if (previous !== undefined) body.preyTargetId = undefined;
+    return null;
+  }
   const {WORLD_WIDTH:w, WORLD_HEIGHT:h, GRID_CELL_SIZE:size} = config;
-  let best = PREY_RANGE ** 2, fang, target, dx, dy;
+  // At one extreme the nearest cell always wins. At the other a
+  // challenger must be half as far away as the animal still in sight.
+  const bias = previous === undefined || grid.omitTargetFidelity?.(body,previous)
+    ? 1 : (1 + g.targetFidelity) ** 2;
+  const range2 = PREY_RANGE ** 2;
+  let best = range2, nearest = range2, fang, target, dx, dy;
   for (const p of body.massPoints) {
     if (p.nodeType !== N.PREDATOR || p.thorn || p.detached || !(tissueActivity(p) > 0)) continue;
-    const {x,y} = p.pos, reach = Math.sqrt(best);
+    // A later fang might be able to see the old target just outside the
+    // current best distance. Keep that part of the search, within range.
+    const {x,y} = p.pos, reach2 = Math.min(range2, best * bias), reach = Math.sqrt(reach2);
     const spare = sparesKin(p,grid,config.EVOLUTION_RULES);
     const n = binRuns(runs,x-reach,y-reach,x+reach,y+reach,w,h,size);
     let prior, skip;
@@ -31,7 +43,9 @@ export function preyCourse(body, g, config) {
           // Only the incoming pose and velocity can inform this command.
           const a = wrapDelta(item.x0-x,w), b = wrapDelta(item.y0-y,h);
           const d2 = a*a + b*b;
-          if (!(d2 < best) || item.preyVX === undefined) continue;
+          if (!(d2 < reach2) || item.preyVX === undefined) continue;
+          const score = bias > 1 && other.id === previous ? d2 / bias : d2;
+          if (score >= best && d2 >= nearest) continue;
           if (spare) {
             if (other !== prior) {
               prior = other;
@@ -39,7 +53,9 @@ export function preyCourse(body, g, config) {
             }
             if (skip) continue;
           }
-          best = d2;
+          nearest = Math.min(nearest,d2);
+          if (score >= best) continue;
+          best = score;
           dx = a;
           dy = b;
           target = item;
@@ -48,11 +64,15 @@ export function preyCourse(body, g, config) {
       }
     }
   }
-  if (!target) return null;
+  if (!target) {
+    if (previous !== undefined) body.preyTargetId = undefined;
+    return null;
+  }
   // Verlet velocity is a displacement per tick. The tooth aims at present
   // tissue even when locomotion leads, trails or crosses the target.
-  const x = dx + g.preyLead * wrapDelta(target.preyVX,w);
-  const y = dy + g.preyLead * wrapDelta(target.preyVY,h);
+  const vx = wrapDelta(target.preyVX,w), vy = wrapDelta(target.preyVY,h);
+  const x = dx + g.preyLead * vx;
+  const y = dy + g.preyLead * vy;
   const gain = Math.hypot(g.preyApproach,g.preyCross);
   const scale = 1 / (Math.max(1,gain) * Math.sqrt(fang.radius ** 2 + x*x + y*y));
   const cue = {
@@ -64,6 +84,13 @@ export function preyCourse(body, g, config) {
   if (g.mealBias !== undefined) {
     cue.reserve0 = target.reserve0 ?? target.pointRef?.localReserve ?? 0;
     cue.shell0 = target.shell0 ?? target.pointRef?.shell ?? 0;
+  }
+  if (remembers) {
+    body.preyTargetId = cue.owner.id;
+    cue.retained = previous !== undefined && previous === cue.owner.id;
+    cue.preferred = cue.retained && dx*dx + dy*dy > nearest;
+    cue.vx = vx;
+    cue.vy = vy;
   }
   // Offline comparisons can remove the signal after sampling, leaving
   // predation, ordinary senses and the prey's own motion untouched.

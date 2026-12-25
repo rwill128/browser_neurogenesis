@@ -7,7 +7,8 @@ import { visitSweeps } from './bodyPairs.mjs';
 import { slot } from './sweepOrigins.mjs';
 import { strutShields } from './fangShield.mjs';
 import { LINK_RULES } from './linkTissue.mjs';
-import { considerLinks, strikeLink } from './linkCuts.mjs';
+import { PURSUIT_RULES } from '../classes/motionGene.mjs';
+import { considerLinks, strikeLink, drawThroughLink } from './linkCuts.mjs';
 import { strikeBarbs } from './edgeBarbs.mjs';
 import { BITE_PRESSURE_RULES, LOAD_RULES, toothLoad } from './toothLoad.mjs';
 import { startLateContact } from '../classes/uptake.mjs';
@@ -299,7 +300,8 @@ export class FangPass {
         // A spine that stopped a fang cannot also attack the tissue on
         // the other side. The common pose is settled before applying loads.
         if (tooth.item.guard) tooth.item.guard.intercepted = true;
-        if (tooth.item.web || tooth.item.link || tooth.item.guard || tooth.thorn) {
+        if (tooth.item.web || (tooth.item.link && config.EVOLUTION_RULES < PURSUIT_RULES) ||
+            tooth.item.guard || tooth.thorn) {
           hits.push({ tooth, body, fang, index, depth: tooth.first / tooth.length, bodySlot:i });
           continue;
         }
@@ -396,10 +398,13 @@ export class FangPass {
         continue;
       }
       if (link) {
-        if (load) {
-          strikeLink(tooth,body,fang,grid,load);
-          if (!tooth.thorn) stressFang(body,fang,tooth,load,0,grid);
+        const fray = link.fray ?? 0;
+        if (load) strikeLink(tooth,body,fang,grid,load);
+        if (config.EVOLUTION_RULES >= PURSUIT_RULES && !tooth.thorn && body !== prey) {
+          startLateContact(fang,config.EVOLUTION_RULES);
+          hit.income = drawThroughLink(tooth,body,fang,grid,source,receiver,max > 0 ? sap/max : 0,fray);
         }
+        if (load && !tooth.thorn) stressFang(body,fang,tooth,load,0,grid);
         continue;
       }
       if (local && load) load.patch = contactPatch(target,load,config.EVOLUTION_RULES);

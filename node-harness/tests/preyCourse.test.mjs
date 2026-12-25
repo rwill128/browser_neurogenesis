@@ -170,3 +170,68 @@ test('each fang forgets its aim at its own next decision without a suitable obse
   b.motionGene.preySense=0;
   assert.equal(decide(),undefined);
 });
+
+test('lateral drift changes the inferred interception point while the signed response and stroke stay bounded',async()=>{
+  const {intercept}=await import('../../sim-server/public/full-sim/js/classes/pursuit.mjs');
+  const {b,add,sample}=scene();
+  Object.assign(b.motionGene,{interceptGain:1,targetFidelity:0,gripDraw:.5,pursuitTurn:0});
+  const target=add(2,180,120,{},0,.5);
+  const sampleBearing=(speed=0)=>{
+    const c=sample();
+    intercept(b,motionPhenotype(b.motionGene),c,[0,speed,0],219);
+    assert.ok(Math.hypot(c.x,c.y)<=1);
+    return c;
+  };
+  assert.ok(sampleBearing().y>.5);
+  near(sampleBearing(.5).y,0);
+  assert.ok(sampleBearing(.8).y<0);
+  b.motionGene.preyApproach=0;
+  const away=sampleBearing();
+  assert.ok(away.x<0 && away.y<0);
+  b.motionGene.preyApproach=1;
+  target.x0=122;
+  near(sampleBearing().y,0);
+  target.x0=180;
+  b.motionGene.interceptGain=0;
+  near(sampleBearing().y,0);
+});
+
+test('a supported fang can divert part of the prey stroke to opposing turns on swimmers, feet and jets',t=>{
+  const old=Object.fromEntries(Object.keys(cfg).map(k=>[k,config[k]]));
+  Object.assign(config,cfg,{EVOLUTION_RULES:219});
+  t.after(()=>Object.assign(config,old));
+  for (const type of [N.SWIMMER,N.JET,N.FOOT]) {
+    const {grid,b,add,fang}=scene();
+    Object.assign(b.motionGene,{interceptGain:0,pursuitTurn:1,targetFidelity:0,gripDraw:.5,foodSense:0});
+    const motors=[-6,6].map(d=>({nodeType:type,pos:{x:120+d,y:120},radius:1,
+      __actuationEvaluatedThisTick:1,jetData:{},swimmerActuation:{},footActuation:{}}));
+    b.massPoints.push(...motors);
+    b.springs=[{p1:fang,p2:motors[0]}];
+    b._sanitizePredatorRadiusGene=()=>5;
+    const v=add(1,120,170);
+    const y=p=>Math.sin(type===N.JET?p.jetData.currentAngle-Math.PI:
+        type===N.FOOT?p.footActuation.angle:p.swimmerActuation.angle)*p.currentExertionLevel;
+    const update=()=>{
+      applyGeneticMotion(b,1/60,null,{fresh:true});
+      for (const p of motors) assert.ok(p.currentExertionLevel>=0 && p.currentExertionLevel<=1);
+      return motors.map(y);
+    };
+    let [left,right]=update();
+    assert.ok(left<-.8 && right>.8);
+    const w={rules:219,tick:0,state:{spatialGrid:grid}};
+    const trial=preyTrial(w,b.id,v.bodyRef.id,'no-turn');
+    w.tick++;
+    [left,right]=update();
+    near(left,right);
+    assert.ok(left>.9);
+    assert.equal(trial.omissions,1);
+    delete grid.omitPursuitTurn;
+    fang.fangAngle=Math.PI/2;
+    [left,right]=update();
+    near(left,right);
+    fang.fangAngle=0;
+    b.springs[0].detached=true;
+    [left,right]=update();
+    near(left,right);
+  }
+});

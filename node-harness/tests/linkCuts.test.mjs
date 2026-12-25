@@ -42,7 +42,7 @@ function setup({seam=false,thorn=false,speed=0,distance=1.8,girth=.5,armor=0,off
   return {attacker,fang,victim,edge,grid,hits,step};
 }
 
-test('a supported fang hits the exposed middle of a spring and pays locally without gaining a meal',()=>{
+test('prior rules: a supported fang hits the exposed middle of a spring and pays locally without gaining a meal',()=>{
   for(const seam of [false,true]) {
     const {attacker,fang,victim,edge,hits,step}=setup({seam});
     step();
@@ -275,4 +275,106 @@ test('a folded limb can hit its own span and controls can suppress the cut witho
     assert.equal(a.edge.fray>0,!protect);
     close(a.attacker.creatureEnergy,80);
   }
+});
+
+test('bare spans supply a meal in proportion to the bite position, including across a seam',()=>{
+  for (const seam of [false,true]) for (const offset of [-3,0,3]) {
+    const {grid,attacker,victim,edge,fang,step}=setup({offset,seam});
+    const calls=[];
+    grid.observeLinkBite=(a,b,f,s,n,t)=>calls.push({a,b,f,s,n,t});
+    step(undefined,undefined,219);
+    assert.equal(calls.length,1);
+    const {a,b,f,s,n,t}=calls[0];
+    assert.ok(a===attacker && b===victim && f===fang && s===edge && n>0);
+    close(t,(offset+6)/12);
+    close(edge.p1.localReserve,20-n*(1-t));
+    close(edge.p2.localReserve,20-n*t);
+    close(victim.creatureEnergy,40-n);
+    close(attacker.energyGainedFromPredation,n);
+    const cost=attacker.energyCostFromPredatorNodes;
+    close(attacker.creatureEnergy,40+n-cost);
+    close(fang.localReserve,20+n-cost);
+  }
+});
+
+test('a feeding span spends only available endpoint energy and opening room',()=>{
+  const {step,attacker,victim,edge,grid}=setup();
+  let opening;
+  grid.fangSurvey={pose(){},contact(){opening=edge.p1.localReserve;}};
+  attacker.currentMaxEnergy=40.2;
+  edge.p1.localReserve=0;
+  victim.creatureEnergy=20;
+  step(undefined,undefined,219);
+  close(attacker.energyGainedFromPredation,.2);
+  close(edge.p1.localReserve,.99*opening);
+  close(edge.p2.localReserve,19.8-.99*opening);
+  close(victim.creatureEnergy,19.8);
+});
+
+test('two attackers cannot double-spend the same segment or use energy from remote cells',()=>{
+  const a=setup({offset:-2}), b=setup({offset:2});
+  b.attacker.id=3;
+  a.victim.massPoints.push(cell(120));
+  a.edge.p1.localReserve=.2;
+  a.edge.p2.localReserve=.1;
+  a.victim.creatureEnergy=20.3;
+  a.grid.omitLinkCut=()=>true;
+  a.step([a.attacker,b.attacker,a.victim],undefined,219);
+  const paid=a.attacker.energyGainedFromPredation+b.attacker.energyGainedFromPredation;
+  assert.ok(a.attacker.energyGainedFromPredation>0 && b.attacker.energyGainedFromPredation>0);
+  assert.ok(paid<=.3);
+  close(a.victim.creatureEnergy,20.3-paid);
+  close(a.edge.p1.localReserve+a.edge.p2.localReserve,.3-paid);
+  close(a.victim.massPoints[2].localReserve,20);
+});
+
+test('span bites respect armor, thorns, self, kin, depleted tissue, a full attacker and prior rules',()=>{
+  for (const mode of ['armor','thorn','self','kin','empty','full','old','broken','disabled']) {
+    const a=setup({thorn:mode==='thorn',armor:mode==='armor'?1:0});
+    const {attacker,fang,victim,edge}=a;
+    if (mode==='self') {
+      attacker.massPoints.push(...victim.massPoints);
+      attacker.springs.push(edge,link(edge.p1,attacker.massPoints[1]));
+      attacker.creatureEnergy=80;
+    }
+    if (mode==='armor') a.grid.omitBitePressure=()=>true;
+    if (mode==='kin') { fang.spareKin=true; victim.parentBodyId=attacker.id; }
+    if (mode==='empty') victim.creatureEnergy=edge.p1.localReserve=edge.p2.localReserve=0;
+    if (mode==='full') attacker.currentMaxEnergy=attacker.creatureEnergy;
+    if (mode==='disabled') fang.localPower=0;
+    if (mode==='broken') edge.fray=1;
+    a.step(mode==='self'?[attacker]:undefined,undefined,mode==='old'?218:219);
+    assert.equal(attacker.energyGainedFromPredation,0,mode);
+    if (mode==='armor') assert.ok((edge.coat??edge.armor)>0);
+  }
+});
+
+test('a stationary fang keeps feeding through a bare link until depleted, without cutting or fresh impacts',()=>{
+  const {step,attacker,edge,victim,grid}=setup();
+  grid.omitBitePressure=()=>true;
+  const meals=[];
+  grid.observeLinkBite=(a,b,f,s,n)=>meals.push(n);
+  for (let i=0;i<67;i++) {
+    grid.surfaceTick++;
+    step(undefined,undefined,219);
+  }
+  assert.ok(meals.length>40 && meals[0]>meals.at(-1));
+  assert.ok(victim.creatureEnergy>=0 && victim.creatureEnergy<.001);
+  assert.equal(edge.fray??0,0);
+  close(edge.p1.localReserve+edge.p2.localReserve,victim.creatureEnergy);
+  close(attacker.creatureEnergy+victim.creatureEnergy,80);
+  close(meals.reduce((a,b)=>a+b,0),attacker.energyGainedFromPredation);
+});
+
+test('a held bite draws more through thicker, better connected or less damaged links',()=>{
+  function sample(girth,conductivity,fray) {
+    const {step,edge,grid,attacker}=setup({girth});
+    Object.assign(edge,{conductivity,fray});
+    grid.omitBitePressure=()=>true;
+    step(undefined,undefined,219);
+    return attacker.energyGainedFromPredation;
+  }
+  const base=sample(.5,.5,0);
+  assert.ok(base>sample(.1,.5,0) && base>sample(.5,.1,0));
+  close(sample(.5,.5,.5),base/2);
 });

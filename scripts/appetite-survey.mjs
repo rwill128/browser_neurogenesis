@@ -1,9 +1,10 @@
 // Observe fresh commands only. A change from the inherited baseline is
 // different from one animal favoring both options at different times.
+import {parseArgs} from 'node:util';
 import {startChrome} from './webgpu-world.mjs';
 
-async function run(seed, ticks, contacts) {
-  const host = await startChrome({seed,scale:4,habitat:'tidelands',rules:218,
+async function run(seed, ticks, contacts, rules) {
+  const host = await startChrome({seed,scale:4,habitat:'tidelands',rules,
     controller:'adaptive',planFloorEnabled:false}, {
     async intervene(w,{end,contacts}) {
       const {enableParallelFlow} = await import('./observatory/parallelFlow.mjs');
@@ -69,7 +70,7 @@ async function run(seed, ticks, contacts) {
       const rows = [...animals.values()];
       const swings = rows.filter(a=>a.low && a.high).sort((a,b)=>
         (b.high.preyShare-b.low.preyShare)-(a.high.preyShare-a.low.preyShare));
-      return {ticks:w.tick,population:w.population.length,ms:performance.now()-start,
+      return {rules:w.rules,ticks:w.tick,population:w.population.length,ms:performance.now()-start,
         ...(trace && {contacts:trace.report(feeding.prey)}),
         mixedAnimals:rows.length,reversedAnimals:rows.filter(r=>r.reversals).length,
         commands,reversed,opposed,prey,seeds,switches:swings.length,feeding,examples:swings.slice(0,3)};
@@ -79,9 +80,13 @@ async function run(seed, ticks, contacts) {
   finally { await host.dispose(); }
 }
 
-const contacts = process.argv[2]==='--contacts';
-const [ticks=1200,...seeds] = process.argv.slice(contacts ? 3 : 2).map(Number);
+const {values,positionals} = parseArgs({allowPositionals:true,options:{
+  contacts:{type:'boolean',default:false}, rules:{type:'string',default:'218'},
+}});
+const rules = Number(values.rules);
+if (rules!==218 && rules!==219) throw Error('Expected --rules=218 or --rules=219.');
+const [ticks=1200,...seeds] = positionals.map(Number);
 if (!Number.isSafeInteger(ticks) || ticks<1 || seeds.some(x=>!Number.isSafeInteger(x) || x<0))
   throw Error('Expected a positive tick count followed by any world seeds.');
 for (const seed of seeds.length ? seeds : [1321,6101,221])
-  console.log(JSON.stringify({seed,...await run(seed,ticks,contacts)}));
+  console.log(JSON.stringify({seed,...await run(seed,ticks,values.contacts,rules)}));

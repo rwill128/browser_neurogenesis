@@ -3,6 +3,7 @@ import { dyeFlowAges } from '../full-sim/js/classes/dyeFlow.mjs';
 import { readAffinityRows, readAffinity } from './affinityPacket.mjs';
 import { readSevers, snapshotSevers } from './severView.mjs';
 import { LINK_RULES, MOUTH_LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
+import { PURSUIT_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { LINK_BYTES, validLinkPlane, writeLink, writeLinkMouth, readLinkMarks } from './linkPacket.mjs';
 import { startMaps } from './mapCompute.mjs';
 import { FOOT_RULES, plantedFoot } from '../full-sim/js/engine/land.mjs';
@@ -1894,6 +1895,15 @@ export function validBiteFlow(flow, { rules, tick }) {
         paid <= row.embeddedGain) || row.coatedLast || row.footprint)) return false;
     if (row.embeddedGain !== undefined && (!(rules >= BITE_PRESSURE_RULES) ||
         !Number.isFinite(row.embeddedGain) || !(row.embeddedGain > 0 && row.embeddedGain <= gain))) return false;
+    if (row.link !== undefined) {
+      const link = row.link;
+      if (!(rules >= PURSUIT_RULES && link && paid > 0) ||
+          row.embeddedLast || row.footprint || row.coatedLast) return false;
+      if (link.edge === -1) {
+        if (!Number.isFinite(link.x) || !Number.isFinite(link.y) || link.fraction !== undefined) return false;
+      } else if (!count(link.edge) || !count(target) || !Number.isFinite(link.fraction) ||
+          link.fraction < 0 || link.fraction > 1 || link.x !== undefined || link.y !== undefined) return false;
+    }
     if (row.contact !== undefined && !validShellContact(row, flow.since, rules, tick)) return false;
     if (Object.hasOwn(row, 'coatedLast') && (row.coatedLast !== true || !row.contact ||
         row.contact.tick !== last || row.contact.paid !== paid)) return false;
@@ -1917,11 +1927,22 @@ export function validBiteFlow(flow, { rules, tick }) {
 function readBiteFlow(flow, living, rules) {
   if (flow === undefined) return null;
   if (!validDrains(flow, rules, living)) throw new Error('Invalid cell reserves in display frame.');
-  for (const { a, b, fang, target, footprint } of flow.rows) {
+  for (const { a, b, fang, target, footprint, link } of flow.rows) {
     const attacker = living.get(a), prey = living.get(b);
     if ((!attacker && !prey) || fang >= (attacker?.cellCount ?? attacker?.massPoints.length ?? 0) ||
         target >= (prey?.cellCount ?? prey?.massPoints.length ?? 0))
       throw new Error('Invalid bite endpoint in display frame.');
+    if (link?.edge >= 0) {
+      if (prey instanceof RecordedBody) {
+        const i = prey.linkOffset + 2*link.edge, { links } = prey.source;
+        if (link.edge >= prey.springCount || (links[i] !== target && links[i+1] !== target))
+          throw new Error('Invalid bitten link in recording.');
+      } else {
+        const s = prey.springs[link.edge], donor = prey.massPoints[target];
+        if (!s || (s.p1 !== donor && s.p2 !== donor))
+          throw new Error('Invalid bitten link in display frame.');
+      }
+    }
     if (footprint) {
       const ring = prey instanceof RecordedBody
         ? prey.source.rings?.get(prey.pointOffset / POINT + target)

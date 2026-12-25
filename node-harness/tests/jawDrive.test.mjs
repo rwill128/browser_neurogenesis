@@ -8,6 +8,8 @@ import { activateMuscles, debitMuscleWork } from '../../sim-server/public/full-s
 import { articulate, socketTouch, tactileExcitation } from '../../sim-server/public/full-sim/js/classes/jawDrive.mjs';
 import { ClaspPass } from '../../sim-server/public/full-sim/js/engine/clasps.mjs';
 import { FangPass } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
+import { applyGeneticMotion } from '../../sim-server/public/full-sim/js/classes/geneticMotion.mjs';
+import { seedMotion } from '../../sim-server/public/full-sim/js/classes/motionGene.mjs';
 
 const dt=1/60;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' vs '+b);
@@ -57,8 +59,8 @@ test('the linkage can swing either way and consumes a bounded local budget for a
 // A fixed support isolates the moving arm. No fluid, prey thrust, adhesion
 // on the tooth, external force or repositioning after the two cells meet.
 // Only the spring and the ordinary animal clasp can draw the victim closer.
-function pullTrial(gain, latch, excitation=0) {
-  const cfg={EVOLUTION_RULES:200, WORLD_WIDTH:100,WORLD_HEIGHT:100,GRID_CELL_SIZE:10,
+function pullTrial(gain, latch, excitation=0, draw, omit=false) {
+  const cfg={EVOLUTION_RULES:config.EVOLUTION_RULES, WORLD_WIDTH:100,WORLD_HEIGHT:100,GRID_CELL_SIZE:10,
     PREDATOR_RADIUS_GENE_MAX:10,ENERGY_SAPPED_PER_PREDATION_BASE:0,ENERGY_SAPPED_PER_PREDATION_MAX_BONUS:2};
   function cell(x,y,mass=1,radius=1){
     return Object.assign(new MassPoint(x,y,mass,radius),{localReserve:20,senescenceScale:1,
@@ -78,6 +80,20 @@ function pullTrial(gain, latch, excitation=0) {
   a.motionGene={};
   a.muscles=[muscle];
   const grips=new ClaspPass(), teeth=new FangPass(), grid=a.spatialGrid={surfaceTick:0};
+  let commands=0;
+  if (draw !== undefined) {
+    // Isolate the grip reflex from rhythmic contraction and tooth steering.
+    a.motionGene={...seedMotion(...Array(10).fill(()=>.5)),pulse:0,gripDraw:draw};
+    a.absoluteAgeTicks=0;
+    a.numPredatorNodes=1;
+    a._shouldEvaluatePointActuation=(p,channel)=>channel==='edge';
+    grid.omitGripDraw=body=>body===a && omit;
+    grid.observeGripDraw=(body,other,f,s,change)=>{
+      assert.ok(body===a && other===b && f===fang && s===muscle);
+      assert.ok(change>0 && change<=1);
+      commands++;
+    };
+  }
   const gap=()=>target.pos.sub(fang.pos).mag();
   const before=gap();
   grips.consider(a,hand,b,target);
@@ -86,6 +102,7 @@ function pullTrial(gain, latch, excitation=0) {
   let nearest=before;
   for(let i=0;i<30&&!a.energyGainedFromPredation;i++){
     grid.surfaceTick++;
+    if (draw !== undefined) applyGeneticMotion(a,dt);
     a.creatureEnergy-=activateMuscles(a,dt)*dt;
     muscle.applyForce(60);
     hand.update(dt);
@@ -98,7 +115,7 @@ function pullTrial(gain, latch, excitation=0) {
   close(a.energyGainedFromPredation,20-b.creatureEnergy);
   const work=a.energyCostFromMuscleWork+a.energyCostFromMuscleTension;
   close(a.creatureEnergy+b.creatureEnergy+work+a.energyCostFromPredatorNodes,100);
-  return {before,nearest,work,paid:a.energyGainedFromPredation,age:grips.rows[0]?.age};
+  return {before,nearest,work,paid:a.energyGainedFromPredation,age:grips.rows[0]?.age,commands};
 }
 
 test('a muscle can pull a held cell into an otherwise stationary fang',t=>{
@@ -110,6 +127,20 @@ test('a muscle can pull a held cell into an otherwise stationary fang',t=>{
   assert.ok(open.work>0 && !slack.work);
   for(const control of [open,slack]){
     close(control.nearest,pull.before);
+    close(control.paid,0);
+  }
+});
+
+test('signed draw closes a paid jaw through an actual grip with no background contraction',t=>{
+  const saved={EVOLUTION_RULES:config.EVOLUTION_RULES,CONTRACTILE_SPRINGS:config.CONTRACTILE_SPRINGS};
+  t.after(()=>Object.assign(config,saved));
+  Object.assign(config,{EVOLUTION_RULES:219,CONTRACTILE_SPRINGS:true});
+  const draw=pullTrial(0,true,0,1);
+  assert.ok(draw.commands>0 && draw.nearest<3.2 && draw.work>0 && draw.paid>0 && draw.age>1,JSON.stringify(draw));
+  for (const control of [pullTrial(0,false,0,1),pullTrial(0,true,0,1,true),pullTrial(0,true,0,.5),pullTrial(0,true,0,0)]) {
+    close(control.commands,0);
+    close(control.work,0);
+    close(control.nearest,draw.before);
     close(control.paid,0);
   }
 });

@@ -105,6 +105,7 @@ function sequence(seed, phase) {
     draw.motion.spacing = birthChannel(0x17000000);
     draw.motion.habitat = birthChannel(0x15000000);
     draw.motion.appetite = birthChannel(0x13000000);
+    draw.motion.pursuit = birthChannel(0x11000000);
     draw.modulation = birthChannel(0x3a000000);
   }
   return (bodyId, step) => {
@@ -166,6 +167,7 @@ function sequence(seed, phase) {
       draw.motion.spacing.reset();
       draw.motion.habitat.reset();
       draw.motion.appetite.reset();
+      draw.motion.pursuit.reset();
       draw.modulation.reset();
     }
     return draw;

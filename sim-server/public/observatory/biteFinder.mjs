@@ -49,7 +49,8 @@ export function showBiteWatch(button, w, shown, active) {
   action.textContent = !shown || !active ? 'Watch bite' : same(shown, active) ? 'Refocus' : 'Next bite';
   ids.textContent = shown ? '#' + Math.min(shown.a, shown.b) + ' & #' + Math.max(shown.a, shown.b) : '';
   when.textContent = !shown ? 'No recent pair to track' :
-    (shown.embeddedLast ? 'Feeding' : shown.paid ? 'Bite' : 'Blocked') + (age === 0 ? ' this tick' : ' · ' + age + (age === 1 ? ' tick ago' : ' ticks ago'));
+    (shown.link ? 'Link bite' : shown.embeddedLast ? 'Feeding' : shown.paid ? 'Bite' : 'Blocked') +
+    (age === 0 ? ' this tick' : ' · ' + age + (age === 1 ? ' tick ago' : ' ticks ago'));
 }
 
 export function biteFinder(button, { current, tracking, track, notify }) {

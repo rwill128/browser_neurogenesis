@@ -260,7 +260,7 @@ BASIN_TEST_WEBGPU=1 node --test node-harness/tests/appetite*.test.mjs node-harne
 
 ## Where did the prey attempts end?
 
-We replayed the same 1,815 observations in the three worlds above. A feeding fang reached a prey cell in 129 windows. Of those, 107 yielded energy within the original 60 ticks. The **5.9%** denominator includes animals steering away, animals too far apart to meet and animals already in contact. Each row below classifies each window by its furthest outcome with the original target. Several fangs, repeated hits and withdrawals through an embedded tooth still count as one success.
+Under rules 218 we replayed the same 1,815 observations in the three worlds above. A feeding fang reached a prey cell in 129 windows. Of those, 107 yielded energy within the original 60 ticks. The **5.9%** denominator includes animals steering away, animals too far apart to meet and animals already in contact. Each row below classifies each window by its furthest outcome with the original target. Several fangs, repeated hits and withdrawals through an embedded tooth still count as one success.
 
 | Seed | No contact | Contact without a feeding strike | Link or thorn guard only | Cell reached, no intake | Fed | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -272,7 +272,7 @@ We replayed the same 1,815 observations in the three worlds above. A feeding fan
 Contact includes swept cell and strut collisions, maintained grips and resolved weapon contact in either direction. A fang can reach tissue before the bodies collide. For each window we also checked every feeding fang against every target cell at each strike pose, across world seams.
 
 - **Out of position.** In 306 of the 475 contact windows without a feeding strike, even the maximum reach of any feeding fang fell short of every target cell. In 30 there was no usable support axis in range. In 131 the projected tooth missed even at full extension with its current bearing. Six fell short at the actual extension. In the remaining two, kin recognition withheld a strike. These geometric checks ignore obstructions. The solver still resolves the first physical obstruction.
-- **Structure in the way.** Seven windows reached only a connecting segment, which can be damaged but has no liquid reserve. Two hit a guarding thorn. In seed 1321, #97 took 35.00 energy from #159 at tick 1,717. The same fang pressed against a link from ticks 1,763 through 1,829 without drawing energy. It fed again at tick 1,861.
+- **Structure in the way.** Seven windows reached only a connecting segment. Those versions could damage the strand without drawing from either end. Two hit a guarding thorn. In seed 1321, #97 took 35.00 energy from #159 at tick 1,717. The same fang pressed against a link from ticks 1,763 through 1,829 without drawing energy. It fed again at tick 1,861.
 - **No room for a meal.** In 19 of the 22 unpaid cell windows, the fang penetrated but the attacker had no remaining intake capacity at any of the 148 penetrating strikes. The simultaneous feeding budget prevents the cost of pressing a fang from opening extra room in that pass. Fourteen of those windows came from just two pairs in seed 221.
 - **Other failures.** Coating stopped two otherwise viable transfers. In the last window, #173 touched #226 on tick 1,718 in seed 221 while the surfaces were separating faster than the socket could press. The same pair fed 114 ticks after the original decision.
 
@@ -290,4 +290,66 @@ Run from the repository root with Chrome and WebGPU. The observer checks first-t
 node scripts/appetite-survey.mjs --contacts 5400 1321 6101 221 > encounters.jsonl
 node scripts/report-prey-contacts.mjs encounters.jsonl
 node --test node-harness/tests/preyContacts.test.mjs
+```
+
+## Feeding through links and steering a fang
+
+Checkpoint 518 enables rules 219 for new worlds. The rules travel with the save. Only a feeding fang can draw a meal from an exposed link. The same first obstruction, kin protection, coating wear and physical recoil apply. An intact coating stops withdrawal. When the surface opens, the fang can keep drinking during stationary contact. A thorn can wound and inject venom.
+
+A link has no separate store. At fraction t along the strand, use (1 − t) of the first endpoint’s accessible reserves and t of the second’s. Each contribution reflects the pores at that end. Use the seated fang’s quarter-share rate scaled by the link’s ordinary conductance, remaining fibers before the strike, fang activity and dye-modified suction. Limit the result to local supply, the prey’s opening budget and the attacker’s opening intake room. Debit each end in proportion to its contribution. A severing stroke can take a final meal. Subsequent strikes cannot feed through that break. Watch bite identifies a **Link bite** and the coral arcs follow the actual point of contact.
+
+For a direct comparison, replay 4× Tidelands seed 1321 with rules 218 through tick 1,762. In a private run, change only the FangPass rules from tick 1,763 onward. Through tick 1,829 the original #97 took zero energy from #159 in 67 ticks of link contact. With the change, the same fang took 2.47 on its first hit and 77.31 across 62 paid link hits. The world's trajectory changes after the first transfer. A fresh 219 world also yielded a link meal from that pair, on a different schedule.
+
+### Four inherited responses
+
+Adaptive and genetic rhythms draw four independent traits. Each can mutate or come from either parent. Only the preference for retaining a target passes to offspring. An animal’s last sighting stays with that individual through save and load.
+
+- **Interception** blends the previous fixed lead with the lateral drift of the sensed cell relative to the hunter. The estimate looks ahead up to 90 ticks, fading as the tooth comes within reach. Approach, sidestep and retreat retain their inherited signs.
+- **Turning** spends part of the prey component of the stroke on rotation about the body center. The mounting angle and the sensed direction set the error. Current spin damps the response. Opposing motors can push in different directions. Swimmers, jets and feet still need a usable lever, power and the right medium. The closer-range socket bends separately.
+- **Target fidelity** can favor a previously sensed animal up to twice as far away as the nearest eligible alternative. The animal must remain detectable within 96 units. Any working fang can sample it again.
+- **Grip response** can tighten or relax actual muscles according to their direction along the connected path from an adhesive grip to a working fang. The grip must be holding another animal. A folded limb can reverse the response. Muscle work, grip failure and ordinary collisions still decide the result. Other habitats now allow the same initial muscle variation as Tidelands.
+
+### Three worlds and individual replays
+
+4× Tidelands, adaptive rhythms, 5,400 ticks per seed, population floors off, WebGPU water and three workers. The same survey follows the first selected prey for 60 ticks after a mixed decision that strongly favors prey. Repeated hits count once per window. The numbers include decisions made during existing contact. Different rules change the animals present in later windows.
+
+| Seed | Prey windows | Fed | Final population |
+| --- | ---: | ---: | ---: |
+| 1321 | 402 | 9 | 227 |
+| 6101 | 536 | 68 | 421 |
+| 221 | 528 | 100 | 466 |
+
+Of 1,466 windows, 177 yielded energy (12.1%, previously 5.9%). Cells alone supplied 141, links alone 7, and both supplied 29. Of 968 approaches without opening contact, 62 paid within 60 ticks. Only two of the 384 starting at least 24 units away paid that quickly. Of the 897 directed starts with a full 300 ticks of follow-up, 133 yielded a meal. The longer windows overlap, with only 73 distinct first payments by pair and tick. The spread across seeds and 115 successes with opening contact limit what the pooled rate tells us about hunting.
+
+In the broader pursuit survey, seed 6101’s generation-two #230 first sensed #273 at tick 2,507, 95.75 units away. By tick 2,745 the hunter’s center had moved 43.22 units along that initial bearing. The angle from the fang’s neutral mount to the selected cell fell from 146° to 12°. That same fang took 93.48 energy from that same cell. The target also moved.
+
+Each comparison starts from tick 2,506 and changes one signal on #230 only. The 320 ticks of intake include later hits on #273.
+
+| Replay | First payment tick | Energy from #273 |
+| --- | ---: | ---: |
+| Normal | 2,745 | 173.08 |
+| No prey steering at the motors | None | 0 |
+| No body turning response | 2,752 | 194.26 |
+| Previous fixed lead only | 2,739 | 195.57 |
+| No preference for the last target | 2,745 | 173.08 |
+
+This animal needed directional pursuit to catch up in that interval. Turning advanced its first bite by seven ticks but lowered total intake. The same seed’s #71 took 136.97 from #18 over 240 ticks after tick 175. Suppressing turning still let #71 approach closer by body center, yet yielded zero energy. A separate 600-tick CPU comparison in seed 1467904446 saw 11 target switches with fidelity versus 33 without. A controlled grip in the jaw test pulled the target into reach. Wild grip effects varied, including an encounter where both versions missed. None of these observations establishes sustained selection for hunting.
+
+Following the family through tick 5,400, #230 had inherited all four pursuit traits unchanged from #184 and #120. Founder #120 received no predation energy. Of #184’s 572.21 energy taken from live prey, 194.47 came through links. For #230 it was 195.17 out of 450.86. Both had three direct offspring observed. This count uses the reproducing parent's ID and does not include pollen-only parentage. Other diets can still contribute to reproduction.
+
+In a private replay, a fang contact observer marked #230’s link hits. The existing meal-forfeit control discarded those receipts alone, leaving recoil and prey withdrawals in place. The first loss occurred at tick 2,877, after the chase above. By tick 5,400 the replayed #230 had taken 360.15 from cells and produced four offspring. Removing link income changed subsequent encounters, including those of its parent. The extra gross income in the original run did not produce more offspring in this comparison.
+
+In two alternating pairs of fresh 4× adaptive WebGPU runs of seed 6101, with three workers and drawing off, the 900 ticks after a 300-tick warmup ran at 104.8 and 105.6 ticks/s under 218 and 111.7 and 116.6 under 219. Both averaged about 180 animals. All four recorded zero removals due to unstable physics. The populations diverge and the sample is too small to infer a speedup.
+
+### Reproduce the new measurements
+
+Use the repository root and hardware WebGPU. For the full cohort, repeat the pursuit survey with seeds 1321 and 221. The angle samples in individual replays give tick, sensed animal, fang index, signed mount error in radians and signed turning response.
+
+```sh
+node scripts/appetite-survey.mjs --contacts --rules=219 5400 1321 6101 221 > encounters219.jsonl
+node scripts/report-prey-contacts.mjs encounters219.jsonl
+node scripts/prey-course.mjs --rules 219 --no-floors --seed 6101 --ticks 5400
+for mode in normal no-thrust no-turn no-intercept no-memory; do
+  node scripts/prey-course.mjs --rules 219 --no-floors --seed 6101 --id 230 --target 273 --at 2506 --ticks 320 --mode "$mode" > "230-$mode.json"
+done
 ```

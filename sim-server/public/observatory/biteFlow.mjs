@@ -5,6 +5,7 @@ import { measureDrains } from './drainView.mjs';
 import { FANG_REACH_RULES, MAX_TOOTH_REACH, TOOTH_REACH, layerWork } from '../full-sim/js/classes/livingSurface.mjs';
 import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
 import { RING_RULES } from '../full-sim/js/classes/shellRing.mjs';
+import { PURSUIT_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { SURFACE_RULES } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { BITE_PRESSURE_RULES, FRICTION, LOAD_RULES } from '../full-sim/js/engine/toothLoad.mjs';
 import { collectCommand } from './biteCommands.mjs';
@@ -52,12 +53,15 @@ function observer(session) {
     if (id === undefined) tags.set(p, id = ++serial);
     return id;
   }
+  function bucket(tick) {
+    const index = tick % span;
+    if (slots[index]?.tick !== tick) slots[index] = { tick, events: [] };
+    return slots[index];
+  }
   const observe = (attacker, prey, fang, target, paid, before, after, tip, normal, lateral, slide, stationary, tooth, signed, load, embedded) => {
     const tick = clock.deref()?.tick;
     if (!(tick > since)) return;
-    const index = tick % span;
-    let slot = slots[index];
-    if (slot?.tick !== tick) slots[index] = slot = { tick, events: [] };
+    const slot = bucket(tick);
     if (embedded) (slot.draws ??= new Set()).add(slot.events.length);
     // Only store data that participated in actual wear. In particular we
     // cannot infer the past contact angle from a later (possibly bent) limb.
@@ -107,6 +111,18 @@ function observer(session) {
       ring ? tag(ring) : 0, patch?.start ?? 0, patch?.count ?? 0);
   };
   observe.embedded = (a,b,p,q,paid) => observe(a,b,p,q,paid,0,0,0,0,0,0,0,null,0,null,true);
+  // The larger donor supplies the membrane flash. Keep the point of
+  // withdrawal on the strand itself, even when the two cells pay equally.
+  if (clock.deref().rules >= PURSUIT_RULES) observe.link = (a,b,fang,edge,paid,fraction,donor) => {
+    const tick = clock.deref()?.tick;
+    if (!(tick > since && paid > 0)) return;
+    const slot = bucket(tick), p = edge.p1.pos, q = edge.p2.pos;
+    (slot.links ??= new Map()).set(slot.events.length, {
+      edge:tag(edge), start:tag(edge.p1), end:tag(edge.p2), fraction,
+      x:p.x+(q.x-p.x)*fraction, y:p.y+(q.y-p.y)*fraction,
+    });
+    slot.events.push(a.id,b.id,paid,tag(fang),tag(donor),0,0,0);
+  };
   return observe;
 }
 
@@ -181,6 +197,8 @@ export function snapshotBiteFlow(world) {
         row.embeddedGain = (row.embeddedGain ?? 0) + paid;
         row.embeddedLast = true;
       } else if (row.embeddedLast) delete row.embeddedLast;
+      if (slot.links?.has(i)) row.link = slot.links.get(i);
+      else if (row.link) delete row.link;
       row.gain += paid;
       row.hits++;
       if (paid === 0) row.blocked++;
@@ -248,6 +266,14 @@ export function snapshotBiteFlow(world) {
   for (const row of rows) {
     row.fang = index(living.get(row.a), tags, row.fang);
     row.target = index(living.get(row.b), tags, row.target);
+    if (row.link) {
+      // A cut can sever the very spring that supplied the meal. Never
+      // move the wound to a new spring occupying its former slot.
+      const hit = row.link;
+      const edge = living.get(row.b)?.springs.findIndex(s => !s.detached &&
+        tags.get(s) === hit.edge && tags.get(s.p1) === hit.start && tags.get(s.p2) === hit.end) ?? -1;
+      row.link = edge < 0 || row.target < 0 ? {edge:-1, x:hit.x, y:hit.y} : {edge, fraction:hit.fraction};
+    }
     if (row.footprint) {
       const ring = living.get(row.b)?.massPoints[row.target]?.ring;
       if (!ring || tags.get(ring) !== row.footprint.pop()) delete row.footprint;

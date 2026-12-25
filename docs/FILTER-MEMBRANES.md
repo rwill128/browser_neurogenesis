@@ -1,6 +1,8 @@
 # When does a second mouth pay for itself?
 
-In new worlds from rules 152, choose **Ecosystem → Find an organism → Feeding → Filter holding food**. Zoom in on the gold mouths. The turquoise mesh between them bows in the current. The gold marks show stored food and move as the mouths absorb it. Their count is a display convention. **Fed through a filter** also finds animals that have since lost the structure. **Torn filter** and **Fouled fang** help find the other side of an encounter.
+This study covers the filters used in rules 152–213. The screenshots show the original viewer. The current viewer omits the mesh. Older saves still simulate it and report its effects under **Organism → Filter membrane**.
+
+From rules 214, a creature can collect particles with a mouth cell or the tissue on a physical joint. To find one of those joints, choose **Ecosystem → Find an organism → Living links → Link ate a particle**.
 
 ![A living filter between the widely separated mouths of animal 156, shown in the actual simulation](images/filter-live-156.jpg)
 

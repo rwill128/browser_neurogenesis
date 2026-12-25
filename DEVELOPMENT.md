@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Feeding along joints
+
+Checkpoint 511 retires the [separate net between mouths](docs/FILTER-MEMBRANES.md). New worlds from rules 214 skip its construction, upkeep, drag, capture and contact tests. A joint can still feed, carry armor, photosynthesize or grow barbs. Keep mucus and tip fouling independent of net formation. Worlds saved under rules 152–213 retain the dynamics and inspector readings. Neither renderer draws the mesh.
+
+In 4× Tidelands 1321, 53 organisms started nets by tick 128 under rules 213 and zero did under 214. Both runs had 129 organisms with feeding links on tick one. At tick 128, #134 retained all 13 cells and 15 springs in both. Over 1,200 ticks with WebGPU and workers, 68 distinct organisms fed through joints. The finder matched the live population at all 50 samples. All 178 living organisms reloaded with no nets. Check the longer-term food balance separately.
+
 ## Hunting on land
 
 [Checkpoint 510](docs/TIDELANDS.md#can-feet-steer-toward-a-meal) checks two dry pursuits in unmodified 4× worlds. A forager reached a grain using its feet. A fang hunter needed both prey steering and jaw aiming to feed. Meal observations now include foot commands and the census separates foot-only, water-only and mixed motor anatomy. The existing movement rules stay in force. Test how often this pays across unrelated descendants before drawing conclusions about specialization.

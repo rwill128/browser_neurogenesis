@@ -90,7 +90,7 @@ Select an animal to see **Body motion**. A swimmer pushes the body and a jet rec
 
 ## Try this first
 
-[Watch a filter catch food or get cut](docs/FILTER-MEMBRANES.md). In a new world, open **Ecosystem → Find an organism → Feeding → Filter holding food**. Follow the turquoise strand between two gold mouths. Moving gold beads show food passing into the mouths. Check the animal’s filter readings to see how much it has delivered, spent or lost. Look for **Fouled fang** to inspect a tooth after contact.
+Choose **Ecosystem → Find an organism → Living links → Link ate a particle**. Look for the dark openings on a gold joint. A bright ring marks where food entered the joint. Neither end needs a mouth. Older saves can also report meals from [filters between mouths](docs/FILTER-MEMBRANES.md).
 
 [Did learning help this animal catch food?](docs/CUE-LEARNING.md) In **Ecosystem → Find an organism → Learning**, choose **Food trace & propulsion**. Open **Run an experiment → Two futures** to compare its current response with the one its original connections would give. In [this recording of #25](docs/learning-25.html), the blue ring follows one morsel. Watch which mouth catches it at +185, then compare how much each animal ate by +300. In [its great-grandchild #952](docs/learning-952.html), one copy misses by just 0.22 units at +19.
 

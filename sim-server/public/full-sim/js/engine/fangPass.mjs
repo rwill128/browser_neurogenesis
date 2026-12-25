@@ -18,7 +18,7 @@ import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
 import { turnShell } from './turnShell.mjs';
 import { addPressure, BEARING_RULES } from '../classes/pressureBearing.mjs';
 import { tissueActivity } from '../classes/dyeChemistry.mjs';
-import { FILTER_RULES } from '../classes/filterGenes.mjs';
+import { FILTER_RULES, usesFilterWeb } from '../classes/filterGenes.mjs';
 import { filterSpan, considerFilter, cutFilter } from './filterCuts.mjs';
 
 import { FANG_MECHANICS_RULES, FANG_REACH_RULES, applyExtension, socketAngle, rootSupport, stressFang } from './fangMechanics.mjs';
@@ -198,7 +198,8 @@ export class FangPass {
     const localIncome = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES;
     const local = config.EVOLUTION_RULES >= RING_RULES;
     const mechanics = config.EVOLUTION_RULES >= FANG_MECHANICS_RULES;
-    const strands = config.EVOLUTION_RULES >= FILTER_RULES;
+    const canFoul = config.EVOLUTION_RULES >= FILTER_RULES;
+    const strands = usesFilterWeb(config.EVOLUTION_RULES);
     let any = false, filters;
     for (let i = 0; i < population.length; i++) {
       armed[i] = envelope(population[i], boxes, i * 4, circulation, local && origins, localIncome, config.EVOLUTION_RULES);
@@ -412,7 +413,7 @@ export class FangPass {
       const paid = strike(tooth, body, fang, grid, intake, self || tooth.thorn ? source.stock : Math.min(receiver.room, source.stock), load) ?? 0;
       // Only material actually removed from this footprint abrades the
       // edge. A stationary touch, a missed tip or an open wound cannot.
-      if (strands && before > 0 && load) {
+      if (canFoul && before > 0 && load) {
         const lost = before - (load.patch?.after ?? target.shell);
         if (lost > 0 && prey.surfaceGenes.hardness > 0)
           fang.fouling = Math.min(1,(fang.fouling ?? 0) + .65*lost*prey.surfaceGenes.hardness);

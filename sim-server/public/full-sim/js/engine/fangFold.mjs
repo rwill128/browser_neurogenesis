@@ -2,6 +2,7 @@ import { NodeType } from '../classes/constants.js';
 import { toothAxis, considerSurface } from '../classes/livingSurface.mjs';
 import { FANG_REACH_RULES, applyExtension, socketAngle } from './fangMechanics.mjs';
 import { considerLinks } from './linkCuts.mjs';
+import { usesFilterWeb } from '../classes/filterGenes.mjs';
 import { filterSpan, considerFilter } from './filterCuts.mjs';
 
 // Fraction of the possible stroke obstructed by the animal's own tissue.
@@ -29,7 +30,7 @@ export function foldSignal(body, fang, config) {
     considerSurface(tooth, {bodyRef:body, pointRef:p, originalIndex:i}, dx, dy, d2, p.radius);
     if (tooth.first <= rim) return 1;
   }
-  const span = filterSpan(body);
+  const span = usesFilterWeb(rules) && filterSpan(body);
   if (span) considerFilter(tooth, span, x, y);
   // A folded link may cross the stroke with both ends outside its reach.
   // The contact routine excludes struts attached to the socket itself.

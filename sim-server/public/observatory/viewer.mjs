@@ -41,8 +41,7 @@ import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
 import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
-import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
-import { filterChoices } from './filterView.mjs';
+import { filterAvailable, filterChoices } from './filterView.mjs';
 import { linkKeys, linkAvailable } from './linkView.mjs';
 import { LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
 import { defenseKeys, kinChoices } from './defenseView.mjs';
@@ -2331,7 +2330,7 @@ export function mountViewer(source) {
         ['dimSight', dimSight],
         ['mixedEyes', mixedEyes],
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
-        ...filterChoices.map(([key]) => [key, next.rules >= FILTER_RULES]),
+        ...filterChoices.map(([key]) => [key, filterAvailable(next.rules, key)]),
         ...Array.from(claspKeys,key=>[key,key==='birthTurn' ? next.hasBirthTurns : next.rules >= claspRulesFor(key)]),
         ...Array.from(fieldKeys,key=>[key,next.rules >= FIELD_VIEW_RULES]),
         ...Array.from(affinityKeys.keys(),key=>[key,affinity]),

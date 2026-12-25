@@ -1,7 +1,7 @@
 import { MEAL_HISTORY_RULES, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, ATE, SECOND, YOUTH }
   from '../full-sim/js/classes/firstMeals.mjs';
 import { MOUTH_LINK_RULES } from '../full-sim/js/engine/linkTissue.mjs';
-import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { usesFilterWeb } from '../full-sim/js/classes/filterGenes.mjs';
 import { motionCharge, otherCharge } from './energyTrail.mjs';
 export { MEAL_HISTORY_RULES, SAMPLED, SIGNAL, OVERLAP, WAKE, TOUCH, ATE, SECOND, YOUTH };
 
@@ -109,10 +109,10 @@ export function validMeals(log, rules, tick, age, parent, donor, display=false, 
   if (!(rules >= MEAL_HISTORY_RULES)) return log===undefined;
   if (!log || !natural(age) || !natural(tick-age)) return false;
   const ticks=Math.min(YOUTH,age);
-  // A mouth can digest stored plankton long after the particle was caught.
+  // In older worlds, a mouth could digest plankton stored in a filter long after capture.
   // A living body has a cumulative filter receipt. Ancestor excerpts and
   // display histories carry only the six event flags and energy totals.
-  const allowed = rules >= FILTER_RULES ? filterBits : directBits;
+  const allowed = usesFilterWeb(rules) ? filterBits : directBits;
   if (log.current!==(display ? undefined : ticks===YOUTH ? null : 0) ||
       !valid(log.own,display ? ticks-ticks%SECOND : ticks,path,filtered ? allowed : directBits) ||
       log.own.born!==tick-age) return false;

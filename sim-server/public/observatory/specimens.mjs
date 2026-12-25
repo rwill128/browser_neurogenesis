@@ -11,7 +11,7 @@ import { FRACTURE_RULES } from '../full-sim/js/engine/fracture.mjs';
 import { validRegeneration } from '../full-sim/js/engine/regeneration.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES, validRenewal } from '../full-sim/js/classes/renewal.mjs';
 import { FRINGE_RULES } from '../full-sim/js/classes/mouthFringe.mjs';
-import { FILTER_RULES, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
+import { FILTER_RULES, usesFilterWeb, validFilterWeb, validFouling, validMucus } from '../full-sim/js/classes/filterGenes.mjs';
 import { validFangBias, validWeaponGenes } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FANG_BIAS_RULES } from '../full-sim/js/classes/fangControl.mjs';
 import { MOTOR_GAIN_FIELDS, MOTOR_GAIN_RULES, validMotorGains, sameMotorGains } from '../full-sim/js/classes/motorGains.mjs';
@@ -820,7 +820,7 @@ function decode(bytes, state, kind, rules) {
       const reacted = fields.includes('reactionArmor');
       if (reacted) check(clasp && proto === MassPoint.prototype);
       const web = fields.includes('filterWeb'), fouling = fields.includes('fouling');
-      if (web) check(kind === BODY && !(rules < FILTER_RULES) &&
+      if (web) check(kind === BODY && (rules === undefined || usesFilterWeb(rules)) &&
         (proto === SoftBody.prototype || proto === Founder.prototype));
       if (fouling) check(kind === BODY && !(rules < FILTER_RULES) && proto === MassPoint.prototype);
       const renewalBill = fields.includes('energyCostFromRenewal');

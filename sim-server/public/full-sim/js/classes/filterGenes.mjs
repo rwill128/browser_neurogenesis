@@ -2,6 +2,9 @@ import { isSurfaceThorn } from './weaponGenes.mjs';
 import { NodeType } from './constants.js';
 
 export const FILTER_RULES = 152;
+// Later worlds still use mucus and tip fouling, but only these older
+// worlds grow a separate net between mouths, independent of the springs.
+export const usesFilterWeb = rules => rules >= FILTER_RULES && rules < 214;
 export const MIN_MUCUS = .25;
 
 const fraction = v => Number.isFinite(v) && v >= 0 && v <= 1;

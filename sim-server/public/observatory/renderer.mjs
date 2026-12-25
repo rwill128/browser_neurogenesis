@@ -10,7 +10,7 @@ import { reservoirsFor } from './reservoirView.mjs';
 import { canvasNectar, nectarOpacity } from './nectarDraw.mjs';
 import { nectarFor } from './nectarView.mjs';
 import { displayedPower, canvasPower } from './powerView.mjs';
-import { filterGeometry, beadOffset, canvasFilter, canvasFouling } from './filterView.mjs';
+import { canvasFouling } from './filterView.mjs';
 import { showTeeth, canvasTooth, canvasSocket, canvasVenom, thornCharge } from './toothView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { thornColor } from './tissues.mjs';
@@ -654,14 +654,6 @@ export function makeRenderer(canvas, fallbackSurface) {
           pose ? pose.alpha * pose.amount : 0,
         );
       }
-      if (layer === 0 && z >= .48 && b.filterWeb) {
-        const shift = [beadOffset(b.filterWeb),0,0];
-        filterGeometry(b.filterWeb,massPoints,(ax,ay,bx,by,integrity,load,miter) => {
-          shift[1] = miter;
-          quad(22, (ax+bx)*.5, (ay+by)*.5, Math.hypot(bx-ax,by-ay)*.5+2, 1.25 + 1/z,
-            shift, background ? .47 : 1, Math.atan2(by-ay,bx-ax), integrity, load);
-        });
-      }
       const power = surface && z >= .84 && displayedPower(world,b);
       const glands = layer === 0 && z >= .84 && reservoirsFor(world, b);
       const nectar = layer === 0 && z >= .84 && nectarFor(world,b);
@@ -1205,7 +1197,6 @@ function simpleRenderer(canvas) {
       }
       ctx.stroke();
       ctx.strokeStyle = tint;
-      if (layer === 0 && z >= .48 && b.filterWeb) canvasFilter(ctx,b.filterWeb,massPoints,z);
       const power = surface && z >= .84 && displayedPower(world,b);
       const stained = showBoundDye(world,b,z,layer);
       const glands = layer === 0 && z >= .84 && reservoirsFor(world, b);

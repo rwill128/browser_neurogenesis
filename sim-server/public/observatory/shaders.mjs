@@ -1,5 +1,4 @@
 import { affinityShader } from './affinityDraw.mjs';
-import { DEPLOYED } from '../full-sim/js/engine/filterShape.mjs';
 import { DEFENSE, LOSS, lightColors } from './biteLight.mjs';
 import { contactShader } from './contactSkin.mjs';
 import { linkShader } from './linkDraw.mjs';
@@ -599,28 +598,6 @@ void main() {
     float plate=band(d-(1.15-.10*gain)*r,max(.049*r,.40/camera.z),aa*.68);
     vec3 copper=mix(vec3(.93,.44,.19),vec3(1.,.89,.55),smoothstep(-.38,.17,turn));
     frag=vec4(copper,color.a*plate*arc*(.35+.65*gain));
-    return;
-  }
-  if(kind==22) {
-    // Two strands joined by fine fibers. The retained food is a single
-    // energy pool, so the beads encode load along both halves of the web.
-    float t=local.x+bounds.x-2., y=local.y, r=.54+.28*props.z;
-    if(t<0. || local.x>bounds.x-2.+y*color.g) discard;
-    float cloth=band(y,r,aa);
-    float rail=band(abs(y)-r,.075,aa);
-    vec2 uv=fract(vec2(t+y,t-y)/1.6)-.5;
-    float weave=band(min(abs(uv.x),abs(uv.y))*1.6,.049,aa*.84);
-    float lace=max(rail,cloth*weave*smoothstep(1.,4.,camera.w));
-    vec3 edge=props.z<${DEPLOYED} ? vec3(1.,.68,.58) : vec3(.67,1.,.93);
-    vec3 ink=mix(vec3(.04,.43,.48),edge,lace);
-    float cover=max(.65*cloth,lace);
-    if(props.w>0.) {
-      float q=length(vec2(mod(t+color.r,3.2)-1.6,y));
-      float bead=disk(q,max(.36+.54*props.w,.55/camera.z),aa*.68);
-      ink=mix(ink,vec3(1.,.64,.08)+vec3(.0,.33,.54)*disk(q,.23,aa),bead);
-      cover=max(cover,bead);
-    }
-    frag=vec4(ink,color.a*cover);
     return;
   }
   if(kind==23) {

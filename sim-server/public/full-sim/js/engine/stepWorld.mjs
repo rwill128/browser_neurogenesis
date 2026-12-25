@@ -18,7 +18,7 @@ import { circulate } from './circulation.mjs';
 import { DYE_CHEMISTRY_RULES, sampleChemistry } from '../classes/dyeChemistry.mjs';
 import { FANG_PASS_RULES, FangPass } from './fangPass.mjs';
 import { FANG_REACH_RULES } from './fangMechanics.mjs';
-import { FILTER_RULES } from '../classes/filterGenes.mjs';
+import { usesFilterWeb } from '../classes/filterGenes.mjs';
 import { FilterPass, reindexFilter } from './filterPass.mjs';
 import { CollisionPass } from './collisions.mjs';
 import { prepareCanopy, updateCanopy } from './canopy.mjs';
@@ -1609,7 +1609,7 @@ export function stepWorld(state, dt, options = {}) {
   // supply motion even if chemistry sampled the field directly.
   samples ??= cellPool?.collect();
   const impacts = contacts?.impacts;
-  const filters = runtimeConfig.EVOLUTION_RULES >= FILTER_RULES && state.spatialGrid
+  const filters = usesFilterWeb(runtimeConfig.EVOLUTION_RULES) && state.spatialGrid
     ? new FilterPass(state,runtimeConfig,dt,scatter) : null;
   const { order, reverse } = creatureExecutionPlan;
   const prepared = reverse && samples?.prepareMotion?.(

@@ -3,30 +3,56 @@ import test from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { startChrome } from '../../scripts/webgpu-world.mjs';
 import { openReviewWriter } from '../../scripts/review-writer.mjs';
 import { observeLife } from '../../sim-server/public/observatory/activity.mjs';
 import { makeShapeReader } from '../../sim-server/public/observatory/displayGeometry.mjs';
 import { visibleFang } from '../../sim-server/public/observatory/fangGeometry.mjs';
 import { inspectFangs, fangPanel } from '../../sim-server/public/observatory/fangView.mjs';
-import { filterGeometry, filterMatch, filterPanel } from '../../sim-server/public/observatory/filterView.mjs';
+import { filterAvailable, filterChoices, filterMatch, filterPanel } from '../../sim-server/public/observatory/filterView.mjs';
 import { openReview } from '../../sim-server/public/observatory/reviewFile.mjs';
 import { packView, unpackDisplay, unpackRecording } from '../../sim-server/public/observatory/viewPacket.mjs';
+import { decodeBody, encodeBody } from '../../sim-server/public/observatory/specimens.mjs';
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const reading = (key,value) => key+' '+value+'\n';
 const span = { a:1,b:9,bow:2,rest:12,integrity:.75,load:6,caught:3,meals:7,cost:.2,tears:1,spilled:1,tornAt:0 };
 
-test('both halves follow the physical bow and stop short of one another during repair', () => {
-  const cells = [{pos:{x:0,y:1}},{pos:{x:8,y:1}}];
-  const halves = (integrity,bow=2) => {
-    const pieces = [];
-    filterGeometry({...span, a:0,b:1,bow,integrity},cells,(...line)=>pieces.push(line));
-    return pieces;
-  };
-  assert.deepEqual(halves(.25), [[0,1,4,3,.25,.5,.5],[8,1,4,3,.25,.5,-.5]]);
-  assert.equal(halves(1,-2)[1][3],-1);
-  assert.ok(halves(.24)[0][2] < halves(.24)[1][2]);
-  filterGeometry({...span,a:-1,b:-1},cells,()=>assert.fail('detached'));
+test('new worlds retain the feeding links and fouled tips but never grow an extra net', async t => {
+  const options = { seed:1321, scale:4, habitat:'tidelands', controller:'adaptive', gpu:false };
+  const old = await createBasin({ ...options, rules:213 });
+  t.after(() => old.dispose());
+  const world = await createBasin({ ...options, rules:214 });
+  t.after(() => world.dispose());
+  old.step();
+  world.step();
+  const previous = old.living.get(134), body = world.living.get(134);
+  assert.ok(previous.filterWeb.cost > 0);
+  assert.ok(!world.population.some(b => b.filterWeb));
+  assert.equal(body.surfaceGenes.mucus, previous.surfaceGenes.mucus);
+  const links = w => w.population.flatMap(b => b.springs.filter(s => s.mouth > 0).map(s => [b.id,s.mouth]));
+  assert.ok(links(old).length > 0);
+  assert.deepEqual(links(world),links(old));
+  for (const [key] of filterChoices) {
+    assert.ok(filterAvailable(213,key));
+    assert.equal(filterAvailable(214,key),key === 'fouled');
+  }
+  const bytes = encodeBody(previous);
+  assert.deepEqual(decodeBody(bytes,old.state,213).filterWeb,previous.filterWeb);
+  assert.throws(() => decodeBody(bytes,world.state,214),/Invalid/);
+
+  const armed = world.population.find(b => b.massPoints.some(p => p.nodeType === 0 && !p.thorn));
+  const tooth = armed.massPoints.find(p => p.nodeType === 0 && !p.thorn);
+  tooth.fouling = .45;
+  const {packet} = packView(world,armed.id);
+  assert.ok(packet.filterRows.every(row => row[1] === null && row[2] === null));
+  const display = unpackDisplay(packet);
+  const tip = display.living.get(armed.id);
+  assert.ok(filterMatch(display,tip,'fouled'));
+  assert.match(filterPanel(display,tip,reading).html,/45% fouled/);
+  const slot = world.population.indexOf(body);
+  const filterRows = [[slot,previous.filterWeb,body.surfaceGenes.mucus]];
+  assert.throws(() => unpackRecording({...packet,filterRows}),/filter membrane/);
 });
 
 async function example(t) {
@@ -108,4 +134,34 @@ test('worker display and recorded seeks retain the span, reject malformed record
   await writer.finish();
   const movie = await openReview(new Blob([await readFile(file)]));
   for (const i of [0,1,0]) check((await movie.frame(i)).view,i===0,true);
+});
+
+test('a legacy net does not add pixels to either Natural renderer', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with hardware Chrome.',
+}, async t => {
+  const host = await startChrome({ seed:1321, scale:1, habitat:'archipelago', rules:152, controller:'adaptive' }, {
+    async intervene(world, web) {
+      const { makeRenderer } = await import('./observatory/renderer.mjs');
+      const body = world.living.get(4);
+      const view = { ...body.getAveragePosition(), w:512, h:512, z:6 };
+      const same = {};
+      for (const fallback of [false,true]) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = view.w;
+        if (fallback) canvas.getContext('2d');
+        const renderer = makeRenderer(canvas);
+        function frame() {
+          renderer.draw(world,view,0);
+          return canvas.toDataURL();
+        }
+        const plain = frame();
+        body.filterWeb = web;
+        same[renderer.backend] = frame() === plain;
+        delete body.filterWeb;
+      }
+      return same;
+    },
+  });
+  t.after(() => host.dispose());
+  assert.deepEqual(await host.intervene(span), { WebGL2:true, 'Canvas 2D':true });
 });

@@ -47,7 +47,7 @@ import { NECTAR_RULES } from '../full-sim/js/engine/nectar.mjs';
 import { nectarMark, readNectar } from './nectarView.mjs';
 import { POWER_RULES, inspectPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { packPower, readPower } from './powerView.mjs';
-import { FILTER_RULES } from '../full-sim/js/classes/filterGenes.mjs';
+import { FILTER_RULES, usesFilterWeb } from '../full-sim/js/classes/filterGenes.mjs';
 import { readFilter } from './filterView.mjs';
 import { validDrains } from './drainView.mjs';
 import { TOUCH_RULES, oppositeMotors } from '../full-sim/js/classes/touchResponse.mjs';
@@ -469,7 +469,8 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   const { population, ancestralRegions: census, regions, founders, bankArrival, tick } = world;
   const tagged = world.rules >= FRAME_RULES;
   let slot = 0, motorStep = false, rings, powerRows, filterRows, fangRows, weaponRows, armorRows;
-  const filters = world.rules >= FILTER_RULES;
+  const canFoul = world.rules >= FILTER_RULES;
+  const webs = usesFilterWeb(world.rules);
   const defenses = world.rules >= FANG_CONTROL_RULES;
   const weapons = world.rules >= WEAPON_RULES;
   const clasps = world.rules >= CLASP_RULES;
@@ -645,7 +646,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (power) (powerRows ??= []).push(packPower(slot, power));
     let fangRow, weaponRow, armorRow;
     let nectarRow = nectar && b.nectarEaten > 0 ? [slot, b.nectarEaten] : undefined;
-    let filter = filters && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
+    let filter = webs && b.filterWeb ? [slot, { ...b.filterWeb }, b.surfaceGenes.mucus] : null;
     const paidRenewal = renewalCounts && b.energyCostFromRenewal > 0;
     let cx = 0, cy = 0, beyond = 0, exceeds = false, advanced = false, hasFork = false, eyes = 0;
     for (let i = 0; i < nodes.length; i++) {
@@ -666,7 +667,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
         const mark = nectarMark(b, p, tick);
         if (mark) (nectarRow ??= [slot, 0]).push(i, mark);
       }
-      if (filters && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
+      if (canFoul && p.fouling > 0) (filter ??= [slot, null, null]).push(i,p.fouling);
       if (world.fluid.land && plantedFoot(world.fluid,p)) (plantedSlots ??= []).push(k / POINT);
       if (surface) writeShell(surface, 2 * (k / POINT), p, tick);
       if (dyeLoad) dyeLoad[k / POINT] = dyeByte(p.dyeLoad);
@@ -1476,7 +1477,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     if (b.filterWeb) b.filterWeb = b.mucus = undefined;
     if (b.fouledFangs) b.fouledFangs = undefined;
     if (filterRows?.[filterIndex]?.[0] === i)
-      readFilter(filterRows[filterIndex++], b, view.tick, cellCount, n => points[k+n*POINT+3] >> 2);
+      readFilter(filterRows[filterIndex++], b, view.rules, view.tick, cellCount, n => points[k+n*POINT+3] >> 2);
     b.oppositeTouch = oppositeTouch?.[touchIndex] === i;
     if (b.oppositeTouch) touchIndex++;
     b.extraRenewal = extraRenewals?.[extraIndex] === i;

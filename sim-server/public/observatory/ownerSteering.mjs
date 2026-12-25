@@ -1,6 +1,7 @@
 // Motor decisions share the same lifetime and publication fence as the
 // metabolic and physics proposal. Nothing touches live clock state, sensory
 // memory or the viewer until the coordinator accepts the entire proposal.
+import { supportsWorkerSteering } from './ownerRules.mjs';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 import config from '../full-sim/js/config.js';
 import { commandPlan, seedCommands, packCommands, initCommands, readCommands,
@@ -32,7 +33,7 @@ function loadPreference(d,k) {
 export function steeringPlan(b,start) {
   // The adaptive controller can sample and learn during its turn. Only
   // inherited rhythms without optical or recurrent state travel here.
-  if ((config.EVOLUTION_RULES!==221 && config.EVOLUTION_RULES!==222) || !b.motionGene || b.modulation || b.numEyeNodes ||
+  if (!supportsWorkerSteering(config.EVOLUTION_RULES) || !b.motionGene || b.modulation || b.numEyeNodes ||
       !b.brain || !b.blueprintPoints || b.restAxis===undefined) return;
   const plan=commandPlan(b);
   if (!plan) return;

@@ -11,6 +11,21 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Mutation strength and body plan continuity at 10%
+
+Checkpoint 525 starts every new habitat at **10% mutation strength** under rules 223, including Fast Channel. The slider scales mutation probabilities and the size of changes to quantitative traits. It leaves two-parent recombination, growth and lifetime learning alone. Saves keep the stored setting. Restore habitat settings uses the preset for the world's own rules.
+
+Run `node scripts/compare-mutation-defaults.mjs --low-mutation` to repeat the paired comparison across 32 seeds of 4× Tidelands with Genetic rhythms and three body plans. Eyes, dyes and field organs were disabled. Each pair started from matching founder anatomy. Among 1,740 parents with a direct first offspring at both settings, 534 offspring matched their parent's blueprint at 75% (30.7%) and 1,482 at 10% (85.2%). The number of matches increased in all 32 pairs. A match here requires exact cell roles, relative positions, radii and joint endpoints. The test provides favorable conditions and makes parents ready to reproduce. It excludes pollen crosses. It does not measure behavior, the mature body after growth, or survival over many generations.
+
+A second comparison ran seed 1467904446 in 4× Tidelands under rules 222 and 223 with the same features and the population floor off. Each started with 176 organisms. Here parents had to reproduce on their own. At each tick, store the inherited plan for each new ID and compare it with the stored parent's plan for single-parent births. Count all living copies of each distinct plan at tick 2,400, including two-parent offspring.
+
+| Mutation strength | Single-parent births matching the parent | Largest group sharing a plan | Distinct living plans | Population |
+|---|---:|---:|---:|---:|
+| 75% | 51 of 139 | 4 | 219 | 271 |
+| 10% | 130 of 146 | 13 | 154 | 288 |
+
+The longest uninterrupted chain of copies spanned two births at 75% and three at 10%. Both worlds reached generation three. This is early evidence for greater continuity in one environment. Check longer runs for loss of functional diversity and for lineages that still acquire useful innovations.
+
 ## Attractors and repulsors
 
 [Checkpoint 524](docs/OPTIONAL-FIELD-ORGANS.md) makes these organs opt-in for new worlds. Use **Attractors & repulsors**, `fieldOrgans=1` or `--field-organs` to allow them. Saved worlds keep their original settings. New worlds with the organs enabled apply both ends of a force together using the opening positions.

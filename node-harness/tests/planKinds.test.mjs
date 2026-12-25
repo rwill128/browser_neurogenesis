@@ -91,10 +91,10 @@ test('pollen recombination and dormancy preserve the selected plan with dyes off
 test('a class-changing mutation keeps the original template while changes within a plan still occur', async t => {
   // Two real mutation draws break a spinal link and recruit a new spine,
   // respectively. Compare each draw with the identical unrestricted birth.
-  // Keep the original tissue pool that produced those two seeded draws.
+  // Keep the original tissue pool and 75% mutation setting for those seeded draws.
   const child = (parent,seed) => withRandomSource(mulberry32(seed),()=>new SoftBody(-1,150,150,parent));
   for (const [kind,index,seed,other] of [['segmented',9,108,'free'],['free',0,33,'segmented']]) {
-    const w = await createBasin({...options, planKinds:[kind], fieldOrgans:true});
+    const w = await createBasin({...options, planKinds:[kind], rules:222, fieldOrgans:true});
     t.after(()=>w.dispose());
     const parent = w.population[index];
     const restricted = child(parent,seed);

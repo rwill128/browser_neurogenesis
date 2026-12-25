@@ -15,11 +15,11 @@ const spawn = (parent, id, rng = mulberry32(id)) =>
   withRandomSource(rng, () => new SoftBody(id, 300, 220, parent));
 const genes = (b) => ({ ...b.exportBlueprint(), shapeType: b.shapeType, dispersalGenes: b.dispersalGenes });
 
-test('rules 185 lower each habitat preset five points while preserving historical launches', async () => {
+test('all new habitats start at 10% mutation strength and historical launches keep their own presets', async () => {
   for (const habitat of ['basin', 'tidelands', 'archipelago', 'twilight', 'rapids']) {
     const previous = habitat === 'rapids' ? 125 : 80;
-    for (const rules of [184, 185]) {
-      const expected = rules === 184 ? previous : previous - 5;
+    for (const rules of [184, 185, 222, 223, undefined]) {
+      const expected = rules === 184 ? previous : rules < 223 ? previous - 5 : 10;
       const w = await createBasin({ habitat, rules, gpu: false });
       try {
         assert.equal(w.controls.mutation, expected);
@@ -34,7 +34,7 @@ test('rules 185 lower each habitat preset five points while preserving historica
 });
 
 test('a saved mutation setting including zero overrides the preset on load and the next step', async () => {
-  for (const [rules, mutation] of [[184, 80], [184, 0], [185, 91]]) {
+  for (const [rules, mutation] of [[184, 80], [184, 0], [185, 91], [222, 75], [223, 0], [223, 10], [223, 75]]) {
     const w = await createBasin({ habitat: 'tidelands', controller: 'adaptive', rules, gpu: false });
     let restored;
     try {

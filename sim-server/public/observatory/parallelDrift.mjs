@@ -9,7 +9,7 @@ import { Vec2 } from '../full-sim/js/utils.js';
 import { FluidField } from '../full-sim/js/classes/FluidField.js';
 import { PARALLEL_WATER_RULES } from '../full-sim/js/classes/waterContact.mjs';
 import { cellPool } from './cellSampling.mjs';
-import { supportsOwnerRules } from './ownerBudget.mjs';
+import { supportsOwnerRules, supportsWorkerSteering } from './ownerRules.mjs';
 
 const STRIDE = 8;
 
@@ -136,7 +136,7 @@ export function driftPool(field, workers, minimum = 1, retainBuffers = false) {
     // Drift overwrites its velocities while a creature is deciding. The
     // sight lease keeps these opening readings immutable through that job.
     let signals;
-    if (xy && (rules === 221 || rules === 222)) {
+    if (xy && supportsWorkerSteering(rules)) {
       if (!sight.foodSignals || sight.foodSignals.length < 3*n)
         sight.foodSignals = new Float64Array(new SharedArrayBuffer(24 * rows.length));
       signals = sight.foodSignals;
@@ -303,7 +303,7 @@ export function bodyWorkerCount(world, cores = globalThis.navigator?.hardwareCon
       cells += b.massPoints.length;
       // In the default controller these lanes own sensing through
       // integration. Leave room for the viewer and the water solver.
-      if (cells >= 2048) return cores >= 16 && (world.rules === 221 || world.rules === 222) &&
+      if (cells >= 2048) return cores >= 16 && supportsWorkerSteering(world.rules) &&
         world.controller === 'genetic' && world.spawnEyes === false ? 6 : 4;
     }
   }

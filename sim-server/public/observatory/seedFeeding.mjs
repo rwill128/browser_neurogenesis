@@ -1,3 +1,4 @@
+import { supportsWorkerSteering } from './ownerRules.mjs';
 import { PROVISION_RULES, packMeal } from '../full-sim/js/classes/provisions.mjs';
 import { receiveMeal, startLateContact } from '../full-sim/js/classes/uptake.mjs';
 import { APPETITE_RULES } from '../full-sim/js/classes/motionGene.mjs';
@@ -180,7 +181,7 @@ export function seedMeals(motes, stats, config) {
   // This snapshot belongs to the motion batch, not to the seed index.
   // A late reader may outlive finish(), compaction and the next reset().
   // Copy opening signals only. Never hand a worker the dormant body.
-  if (config.EVOLUTION_RULES === 221 || config.EVOLUTION_RULES === 222) course.snapshot = prior => {
+  if (supportsWorkerSteering(config.EVOLUTION_RULES)) course.snapshot = prior => {
     let frame=prior;
     if (!frame || frame.heads.length!==heads.length || frame.values.length<indexed*8) {
       const capacity=Math.max(64,indexed*2);

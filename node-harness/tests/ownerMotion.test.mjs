@@ -144,7 +144,7 @@ function balances(body) {
   };
 }
 
-for (const rules of [204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222])
+for (const rules of [204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223])
 for (const controller of rules >= 221 ? ['genetic','adaptive'] : ['adaptive'])
 for (const spawnEyes of rules>=220 ? [false,true] : [true])
 for (const dyes of rules>=221 && controller==='genetic' && !spawnEyes ? [true,false] : [true])
@@ -294,7 +294,7 @@ test('turning body ownership back on reallocates plans built without a budget', 
 
 test('reserve extra workers for large worlds with resident genetic control and spare cores', () => {
   const world = { controller:'adaptive', rules:204, population:[{massPoints:{length:2618}}] };
-  for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222]) for (const controller of ['adaptive','genetic'])
+  for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223]) for (const controller of ['adaptive','genetic'])
     assert.equal(bodyWorkerCount({...world, rules, controller}, 18), 4);
   const resident = {...world, rules:221, controller:'genetic', spawnEyes:false};
   assert.equal(bodyWorkerCount(resident, 18), 6);

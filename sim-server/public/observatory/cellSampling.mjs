@@ -3,7 +3,7 @@ import { CourseBatch, searchCourses } from './courseSampling.mjs';
 import { CellDispatch, readOpening, readLight } from './cellDispatch.mjs';
 import { SweepSamples, searchSweeps } from './sweepSampling.mjs';
 import { lightFrame } from './bodyOwners.mjs';
-import { supportsOwnerRules } from './ownerBudget.mjs';
+import { supportsOwnerRules } from './ownerRules.mjs';
 import { groundAt } from '../full-sim/js/engine/land.mjs';
 import { readsGeometryOnly } from './geometryObservers.mjs';
 import { transportFor, MeshBatch, commitMesh, sampleMeshes, restoreWater, stageMotion, settleTurn, metabolicRates } from './meshSampling.mjs';

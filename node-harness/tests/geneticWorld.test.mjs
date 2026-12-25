@@ -131,7 +131,9 @@ test('genetic motion mutates on an independent reproducible channel, with cyclic
   const { reproduce, fertilize } = organismDraws(w.seed);
   const differences = new Set();
   for (const channel of [reproduce, fertilize]) {
-    for (let tick = 1; tick <= 96; tick++) {
+    // At 10% strength each motion parameter has a 1% chance per draw.
+    // Exercise the full range of keys without raising the simulated rate.
+    for (let tick = 1; tick <= 1024; tick++) {
       const draw = channel(a.id, tick);
       const donor = channel === fertilize ? b : null;
       const child = {};

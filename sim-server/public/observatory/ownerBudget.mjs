@@ -1,5 +1,6 @@
 // Run SoftBody's normal metabolism on its resident mesh. Neither a worker
 // retry nor a rejected result may debit a world tile or a live observer.
+import { supportsOwnerRules } from './ownerRules.mjs';
 import { runSteering } from './ownerSteering.mjs';
 import config from '../full-sim/js/config.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
@@ -15,10 +16,6 @@ export const budgetKeys = [
   'PHOTOSYNTHETIC_NODE_ENERGY_COST', 'GRABBING_NODE_ENERGY_COST', 'EYE_NODE_ENERGY_COST',
   'JET_NODE_ENERGY_COST', 'ATTRACTOR_NODE_ENERGY_COST', 'REPULSOR_NODE_ENERGY_COST',
 ];
-
-// Only enable the resident metabolic draft for rules tested against the
-// serial turn. New rules may require additional inputs or settlement.
-export const supportsOwnerRules = rules => Number.isInteger(rules) && rules >= 204 && rules <= 222;
 
 // Legacy poison, body-center dye responses and private experiments stay local.
 export function eligibleBudget(body) {

@@ -72,23 +72,25 @@ import { Founder, seedFounderTraits } from './founders.mjs';
 import { maintainPlanFloor } from './introduceBody.mjs';
 import { initialPlanFloor, setPlanFloor, PLAN_KINDS, validPlanKinds, FEATURE_RULES } from './planFloor.mjs';
 
-import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, EYE_SPAWN_RULES, allowsNeurons, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
+import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, LOW_MUTATION_RULES, EYE_SPAWN_RULES, allowsNeurons, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
 
+const DEFAULT_MUTATION = 10;
 export const habitats = {
-  basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: 75 },
-  archipelago: { name: 'Archipelago', light: 100, food: 100, current: 65, mutation: 75 },
-  tidelands: { name: 'Tidelands', light: 100, food: 100, current: 65, mutation: 75 },
-  twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: 75 },
-  rapids: { name: 'Fast Channel', light: 85, food: 85, current: 175, mutation: 120 },
+  basin: { name: 'Tidal Basin', light: 100, food: 100, current: 65, mutation: DEFAULT_MUTATION },
+  archipelago: { name: 'Archipelago', light: 100, food: 100, current: 65, mutation: DEFAULT_MUTATION },
+  tidelands: { name: 'Tidelands', light: 100, food: 100, current: 65, mutation: DEFAULT_MUTATION },
+  twilight: { name: 'Twilight Reef', light: 24, food: 165, current: 35, mutation: DEFAULT_MUTATION },
+  rapids: { name: 'Fast Channel', light: 85, food: 85, current: 175, mutation: DEFAULT_MUTATION },
 };
 
 // Historical launches and the environment reset button share the same preset.
 export function habitatDefaults(habitat, rules = CURRENT_RULES) {
   const controls = { ...habitats[habitat] };
   if (rules < 185) controls.mutation = habitat === 'rapids' ? 125 : 80;
+  else if (rules < LOW_MUTATION_RULES) controls.mutation = habitat === 'rapids' ? 120 : 75;
   return controls;
 }
 

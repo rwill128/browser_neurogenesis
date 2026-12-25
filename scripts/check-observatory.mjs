@@ -204,11 +204,16 @@ try {
   await click('#pinRange');
   assert.equal(await page.getAttribute('#clock', 'data-tick'), paused);
   await click('#environment');
+  const mutation = page.getByRole('slider', { name: 'Mutation strength' });
+  assert.equal(await mutation.inputValue(), '10');
+  await mutation.press('End');
+  assert.equal(await text('#mutationValue'), '200%');
   const slider = page.getByRole('slider', { name: 'Sunlight' });
   await slider.press('Home');
   assert.equal(await text('#lightValue'), '0%');
   await click('#resetSettings');
   assert.equal(await text('#lightValue'), '100%');
+  assert.equal(await text('#mutationValue'), '10%');
   await click('#environment');
   const map = async (name) => {
     await click('#viewMode');

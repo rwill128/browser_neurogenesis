@@ -37,7 +37,7 @@ export function articulate(body, p, sampled, power, dt, price, budget) {
   const paid = sampled ? moveFang(p, power * Math.min(1, stroke / travel),
     price * travel / stroke, budget) : 0;
   const turn = p.touchTurn ? p.touchTurn * socketTouch(body, p) : 0;
-  const motor = (sampled ? jawSample(body, p) : undefined) ??
+  const motor = (sampled ? jawSample(body, p) : p.jawCommand) ??
     (p.fangSwing ?? 0) * (2 * p.currentExertionLevel - 1);
   const target = Math.max(-MAX_BEND, Math.min(MAX_BEND, motor + turn));
   const from = p.fangBend ?? 0;

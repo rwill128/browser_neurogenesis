@@ -64,7 +64,7 @@ test('fast-forward coalesces paints, preserves ticks and publishes on inspection
   assert.equal(frames.length, 5);
   t.mock.restoreAll();
   const actual = await send('save');
-  const w = await createBasin(options);
+  const w = await createBasin({ ...options, planFloorEnabled: true });
   try {
     for (let i = 0; i < 9; i++) w.step();
     assert.equal(await digest(actual), await digest(await new Response(saveStream(w)).blob()));

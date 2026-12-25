@@ -16,6 +16,7 @@ import { bodyHeading } from './organSenses.mjs';
 
 import { motorDepth, memoryTicks, senseDepth, sideDepth } from './depthSense.mjs';
 import { aimJaw } from './preyJaw.mjs';
+import { HELD_JAW_RULES } from './jawGenes.mjs';
 import { preyCourse, shareCourses } from './preyCourse.mjs';
 import { foodCourse } from './foodCourse.mjs';
 export { motorDepth };
@@ -249,6 +250,9 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       const command = motor + g.sight * radial;
       p.currentExertionLevel = local ? localFangTarget(body, p, config, command, localSight(scan,p))
         : fangTarget(body.surfaceGenes.retraction, command);
+      // Only this socket's decision can replace its aim. A fresh decision
+      // without a usable target returns it to its ordinary linkage.
+      if (config.EVOLUTION_RULES >= HELD_JAW_RULES) p.jawCommand = undefined;
       if (g.preySense) {
         if (prey === undefined) prey = preyCourse(body, g, config);
         if (prey?.fang === p && !prey.omitJaw)

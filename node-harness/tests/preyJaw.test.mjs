@@ -2,18 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
-import { aimJaw, jawSample } from '../../sim-server/public/full-sim/js/classes/preyJaw.mjs';
+import { aimJaw, jawSample, setJawSample } from '../../sim-server/public/full-sim/js/classes/preyJaw.mjs';
 import { articulate } from '../../sim-server/public/full-sim/js/classes/jawDrive.mjs';
+import { createBasin } from '../../sim-server/public/observatory/world.mjs';
+import { checkpointFrames, loadFrames } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { FangPass } from '../../sim-server/public/full-sim/js/engine/fangPass.mjs';
 import { tissuePlan, packTissues, readTissues, writeTissues, commitTissues } from '../../sim-server/public/observatory/ownerTissues.mjs';
 
 const close = (a,b) => assert.ok(Math.abs(a-b)<1e-9, a+' vs '+b);
 const dt = 1/60;
 
-function rules(t) {
+function rules(t, version=210) {
   const stored = config.EVOLUTION_RULES;
   t.after(() => { config.EVOLUTION_RULES = stored; });
-  config.EVOLUTION_RULES = 210;
+  config.EVOLUTION_RULES = version;
 }
 function cell(x,y) {
   return { pos:{x,y}, prevPos:{x,y}, radius:1, mass:1, invMass:1, localReserve:20, localPower:1,
@@ -61,12 +63,12 @@ test('the sampled bearing respects insertion angle, reach, support, retraction a
 
 // Hold the two bodies in place while the socket moves. Only the ordinary
 // contact pass can pay, and the first real strike ends the trial.
-function strike(gain, {rock=false,kin=false,reach=1,budget=2,command=0}={}) {
+function strike(gain, {rock=false,kin=false,reach=1,budget=2,command=0,interval=1}={}) {
   const {body,fang} = jaw();
   const dx = 2.75*Math.cos(.95), dy = 2.75*Math.sin(.95);
   const target = cell(20+dx,40+dy), victim = animal(2,[target],[]);
   const pass = new FangPass(), grid = {surfaceTick:0};
-  const cfg = {EVOLUTION_RULES:210, WORLD_WIDTH:100, WORLD_HEIGHT:100, GRID_CELL_SIZE:10,
+  const cfg = {EVOLUTION_RULES:config.EVOLUTION_RULES, WORLD_WIDTH:100, WORLD_HEIGHT:100, GRID_CELL_SIZE:10,
     PREDATOR_RADIUS_GENE_MAX:config.PREDATOR_RADIUS_GENE_MAX, ENERGY_SAPPED_PER_PREDATION_BASE:0,
     ENERGY_SAPPED_PER_PREDATION_MAX_BONUS:2};
   const reefs = rock ? {rocks:[{x:20+dx/2,y:40+dy/2,radius:.35}]} : undefined;
@@ -76,8 +78,9 @@ function strike(gain, {rock=false,kin=false,reach=1,budget=2,command=0}={}) {
   for (let i=0;i<18 && !body.energyGainedFromPredation;i++) {
     grid.surfaceTick++;
     body.absoluteAgeTicks++;
-    fang.currentExertionLevel = aimJaw(body,fang,dx,dy,gain,command);
-    const paid = articulate(body,fang,true,1,dt,.05,budget);
+    const sampled = i%interval === 0;
+    if (sampled) fang.currentExertionLevel = aimJaw(body,fang,dx,dy,gain,command);
+    const paid = articulate(body,fang,sampled,1,dt,.05,budget);
     work += paid;
     body.creatureEnergy -= paid;
     fang.localReserve -= paid;
@@ -116,5 +119,81 @@ test('a worker receives the same motor once per sampled turn, including a reside
     close(worker.fang.fangExtension,fang.fangExtension);
     assert.equal(writeTissues(worker.body,data,0,draft),data.length);
     assert.equal(commitTissues(body,data,0,plan),data.length);
+  }
+});
+
+
+test('a slow socket can complete the same paid turn as a fast one between decisions',t=>{
+  rules(t,212);
+  const fast=strike(1);
+  assert.ok(fast.meal>0);
+  assert.equal(fast.tick,5);
+  for (const interval of [2,3,5,6]) {
+    config.EVOLUTION_RULES=211;
+    const lost=strike(1,{interval});
+    assert.equal(lost.meal,0);
+    config.EVOLUTION_RULES=212;
+    const hit=strike(1,{interval});
+    assert.deepEqual(hit,fast);
+    assert.ok(hit.work<lost.work);
+    for (const control of [{rock:true},{kin:true},{reach:.7},{budget:0}])
+      assert.equal(strike(1,{interval,...control}).meal,0);
+    assert.equal(strike(0,{interval,command:1}).meal,0);
+  }
+});
+
+test('resident sockets retain independent angles and release a stale command individually',t=>{
+  rules(t,212);
+  function pair(){
+    const {body,fang}=jaw(), second=jaw().fang;
+    body.massPoints.push(second);
+    body.springs.push({...body.springs[0],p2:second});
+    return {body,fang,second,plan:tissuePlan(body)};
+  }
+  const a=pair(), b=pair(), data=new Float64Array(a.plan.size);
+  setJawSample(a.body,a.fang,.8);
+  setJawSample(a.body,a.second,-.7);
+  for (let age=0; age<4;age++){
+    a.body.absoluteAgeTicks=age;
+    if (age===2) setJawSample(a.body,a.second);
+    if (age===3) setJawSample(a.body,a.fang,0);
+    assert.equal(packTissues(a.body,data,0,age>0,a.plan),data.length);
+    assert.equal(readTissues(b.body,data,0,b.plan),data.length);
+    for (const {body,fang,second} of [a,b]){
+      assert.equal(jawSample(body,fang),age===3?0:.8);
+      assert.equal(jawSample(body,second),age>=2?undefined:-.7);
+    }
+    for (const key of ['fang','second']){
+      const cost=articulate(a.body,a[key],!age,1,dt,.05,1);
+      close(articulate(b.body,b[key],!age,1,dt,.05,1),cost);
+      close(a[key].fangBend,b[key].fangBend);
+    }
+    writeTissues(b.body,data,0,b.plan);
+    commitTissues(a.body,data,0,a.plan);
+  }
+});
+
+test('only living fangs in new saves can carry an outstanding turn',async t=>{
+  for (const version of [212,211]){
+    const w=await createBasin({rules:version,seed:1321,controller:'adaptive',gpu:false});
+    t.after(()=>w.dispose());
+    const i=w.population.findIndex(b=>b.massPoints.some(p=>p.nodeType===N.PREDATOR&&!p.thorn));
+    assert.ok(i>=0);
+    const b=w.population[i], j=b.massPoints.findIndex(p=>p.nodeType===N.PREDATOR&&!p.thorn);
+    const fang=b.massPoints[j];
+    fang.jawCommand=.63;
+    const restore=()=>loadFrames(checkpointFrames(w),undefined,{gpu:false});
+    if (version===212){
+      const loaded=await restore();
+      t.after(()=>loaded.dispose());
+      const copy=loaded.population[i];
+      close(copy.massPoints[j].jawCommand,.63);
+      assert.equal(copy.blueprintPoints[j].jawCommand,undefined);
+      fang.jawCommand=1.3;
+      await assert.rejects(restore(),/Invalid/);
+      fang.jawCommand=undefined;
+      b.massPoints.find(p=>p.nodeType!==N.PREDATOR).jawCommand=.3;
+    }
+    await assert.rejects(restore(),/Invalid/);
   }
 });

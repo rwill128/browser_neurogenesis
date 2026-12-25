@@ -137,3 +137,36 @@ test('replay interventions affect just one animal after the requested boundary a
     assert.equal(trial.paid.length,2);
   }
 });
+
+
+test('each fang forgets its aim at its own next decision without a suitable observation',t=>{
+  const old=Object.fromEntries(Object.keys(cfg).map(k=>[k,config[k]]));
+  Object.assign(config,cfg,{EVOLUTION_RULES:212});
+  t.after(()=>Object.assign(config,old));
+  const {grid,b,fang,add}=scene();
+  const support={nodeType:N.PHOTOSYNTHETIC,pos:{x:114,y:120},radius:2};
+  b.massPoints.push(support);
+  b.springs=[{p1:support,p2:fang,stiffness:220,restLength:6}];
+  b.surfaceGenes={retraction:.2};
+  b._sanitizePredatorRadiusGene=()=>config.PREDATOR_RADIUS_GENE_MAX/2;
+  const target=add(1,123,124);
+  const decide=(issue=true)=>{
+    b.absoluteAgeTicks++;
+    fang.__actuationEvaluatedThisTick=Number(issue);
+    applyGeneticMotion(b,1/60,null,{fresh:true});
+    return fang.jawCommand;
+  };
+  const aim=decide();
+  assert.ok(aim>0);
+  target.preyVX=undefined;
+  assert.equal(decide(false),aim);
+  assert.equal(decide(),undefined);
+  target.preyVX=0;
+  assert.equal(decide(),aim);
+  grid.observePrey={course(_,cue){cue.omitJaw=true}};
+  assert.equal(decide(),undefined);
+  delete grid.observePrey;
+  assert.equal(decide(),aim);
+  b.motionGene.preySense=0;
+  assert.equal(decide(),undefined);
+});

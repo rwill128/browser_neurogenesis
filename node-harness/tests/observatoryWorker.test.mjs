@@ -58,7 +58,7 @@ test('a stalled viewer drops only display frames, preserves every step and drain
   assert.equal(packets[1].packet.detail.id, 0);
   enqueue('save');
   const saved = await drained();
-  const w = await createBasin(options);
+  const w = await createBasin({ ...options, planFloorEnabled: true });
   try {
     for (let i = 0; i < 18; i++) w.step();
     const expected = await new Response(saveStream(w)).blob();

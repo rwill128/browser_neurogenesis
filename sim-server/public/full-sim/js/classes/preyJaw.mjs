@@ -2,23 +2,27 @@
 // pays for all movement, then the contact pass resolves the actual tip.
 import config from '../config.js';
 import { NodeType as N } from './constants.js';
-import { MAX_BEND } from './jawGenes.mjs';
+import { MAX_BEND, HELD_JAW_RULES } from './jawGenes.mjs';
 import { toothAxis, toothReach } from './livingSurface.mjs';
 
 export const PREY_JAW_RULES = 210;
 
-// One focal fang per body. Only its signed motor request crosses to the
-// metabolic worker, never a target, an interaction or a pending payment.
-// A proposal can be retried locally in the same turn. A new age, body,
-// socket or worker refresh cannot pick up an old request.
+// Rules 210–211 used one transient sample per body. From 212 each socket
+// keeps its own last motor command between decisions. The worker receives
+// just the signed command, never a target or a pending energy payment.
 const samples = new WeakMap();
 
 export function jawSample(body, p) {
+  if (config.EVOLUTION_RULES >= HELD_JAW_RULES) return p.jawCommand;
   const sample = samples.get(body);
   if (sample?.point === p && sample.age === body.absoluteAgeTicks) return sample.motor;
 }
 
 export function setJawSample(body, p, motor) {
+  if (config.EVOLUTION_RULES >= HELD_JAW_RULES) {
+    p.jawCommand = Number.isFinite(motor) ? motor : undefined;
+    return;
+  }
   const sample = samples.get(body);
   if (!Number.isFinite(motor)) {
     if (sample?.point === p) sample.point = null;

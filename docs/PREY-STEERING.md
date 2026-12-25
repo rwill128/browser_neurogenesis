@@ -79,6 +79,47 @@ The last column requires over half of all intake from live prey outside immediat
 
 Gross prey energy per thousand ticks of living fang tissue rose from 12.85 to 23.54. Total fang exposure fell from 3.97 million to 2.63 million cell ticks. Fewer owners broke even in absolute terms, although the fraction rose from 20.2% to 24.1%. Both 211 runs reconciled all recorded prey transfers and had zero removals for physics instability. These results show that hunting can support reproduction in a particular family. It remains rare, and the poorer outcome in seed 1321 merits a longer comparison across more seeds.
 
+## Holding a turn between decisions
+
+Rules 212 fix a mismatch between movement and sampling. A fang may issue a new command only every two to six ticks. In 210 and 211 it kept the extension command but lost its aiming angle after one tick. A slow socket could spend energy starting a turn, then spend more undoing it. Each fang now retains its own requested angle until its next decision, even when another fang is sampled in between. A decision without usable prey returns it to its inherited motion. Contact reflexes still act each tick. The angle costs local work to reach, obeys the original speed and bend limits, and survives a save. Offspring inherit the control genes only.
+
+In a stationary test with a target 0.95 radians off axis, every tested founder interval (2, 3, 5 and 6 ticks) missed for 18 ticks under 211. Under 212 all four fed on tick five, matching a fang that decided every tick. Blocking the path with rock, protecting the relative, shortening the tooth or exhausting its work budget still prevented the bite.
+
+### A strike across a save
+
+In 4× adaptive Tidelands, seed 1321, #146 turned a fang into the lowest cell on #158’s outer ring. The three payments at ticks 274, 275 and 277 totaled 65.99 energy. The same founder took zero from #158 through tick 360 under 211. In two separate replays under 212, removing only #146’s prey-directed thrust or only its prey-directed jaw aim also yielded zero. This encounter shows that both actions mattered here. It does not demonstrate learning.
+
+A separate 212 run with the default floor on and zero introductions saved at tick 273. A fresh WebGPU process reproduced all six pending angles, their actual bends and #146’s receipts through tick 291.
+
+### Four paired Tidelands worlds
+
+All comparisons used full 4× adaptive WebGPU worlds with introductions off. The two 9,000-tick tests used the pilot motor change. The two additional seeds ran through tick 6,000 with the save support included. No bodies were removed for numerical instability. After the trajectories diverge, compare totals by world. IDs in the two populations can refer to different animals.
+
+* Prey share includes all live prey energy, including family meals, divided by total intake.
+* Owners paid for at least one feeding fang. Outside excludes parents, children and siblings. Contact counts owners that made outside contact, fed counts those that received energy, and 3+ counts owners that fed on at least three distinct outside animals. These include partial lifetimes. Contact alone tells us nothing about pursuit.
+* Covered counts owners whose outside receipts paid all fang operating costs and self-wounds. Majority parents reproduced and obtained over half their total intake from outside prey.
+* Self and net are energy per 1,000 ticks of living fang tissue. Net subtracts operating costs and self-wounds from outside receipts. It excludes costs elsewhere in the body, such as locomotion.
+
+| Seed | Ticks | Rules | Prey share | Owners | Contact | Fed | 3+ | Covered | Majority parents | Self | Net |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1321 | 9000 | 211 | 0.656% | 212 | 63 | 58 | 5 | 33 | 0 | 8.74 | -10.34 |
+| 1321 | 9000 | 212 | 2.894% | 318 | 156 | 153 | 33 | 91 | 2 | 18.63 | -1.33 |
+| 502223776 | 9000 | 211 | 1.479% | 212 | 94 | 93 | 26 | 69 | 2 | 3.59 | +12.59 |
+| 502223776 | 9000 | 212 | 1.989% | 265 | 138 | 134 | 30 | 100 | 7 | 6.21 | +17.19 |
+| 17 | 6000 | 211 | 1.084% | 162 | 62 | 59 | 10 | 40 | 1 | 4.51 | +0.51 |
+| 17 | 6000 | 212 | 1.499% | 156 | 56 | 56 | 6 | 33 | 0 | 8.48 | +0.91 |
+| 1467904446 | 6000 | 211 | 1.028% | 277 | 69 | 66 | 10 | 38 | 1 | 14.79 | -15.37 |
+| 1467904446 | 6000 | 212 | 1.561% | 305 | 96 | 93 | 18 | 58 | 1 | 17.64 | -12.76 |
+
+All four worlds gained prey share and improved net energy per fang tick. Self-wounds rose in all four too. In 17, fewer owners covered their costs and the count feeding on at least three victims fell. In 502223776, counting only lives that ended before tick 9,000 reverses the net comparison (+15.84 to +9.85). Survival and reproductive success over many generations remain open questions.
+
+To reproduce the individual comparison, use the commands below and repeat the 212 run with `--mode no-thrust` and `--mode no-jaw`. For the table use the audit commands below with rules 211 and 212, saving each time horizon in separate directories. Run `node scripts/fang-encounters.mjs DIR` for costs and unique victims, then `node scripts/compare-fang-economy.mjs DIR_211 DIR_212` for diet and reproduction.
+
+```sh
+node scripts/prey-course.mjs --rules 211 --seed 1321 --ticks 360 --id 146 --target 158 --mode normal
+node scripts/prey-course.mjs --rules 212 --seed 1321 --ticks 360 --id 146 --target 158 --mode normal
+```
+
 ## Reproduction commands
 
 Run from the project root with Chrome WebGPU. The default trial uses rules 210. Use each of the modes `normal`, `off`, `no-thrust`, `no-jaw` for individual comparisons. The survey records the first positive payment per pair only if there were at least two recent motor samples directed at that animal. Approaches can switch target cells. Keep the selective survey separate from the whole-world ledger.

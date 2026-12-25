@@ -2,6 +2,7 @@ import { reflected, rowOf } from '../engine/organPattern.mjs';
 import { mulberry32 } from '../engine/random.mjs';
 
 export const JAW_RULES = 200;
+export const HELD_JAW_RULES = 212;
 export const MAX_BEND = 1.2;
 export const JAW_FIELDS = Object.freeze(['fangReach', 'fangSwing', 'touchTurn', 'touchGain']);
 export const validReach = x => Number.isFinite(x) && x >= .7 && x <= 2;

@@ -1,4 +1,4 @@
-import { JAW_RULES, JAW_FIELDS, validJawGenes, validBend, sameJawGenes } from '../full-sim/js/classes/jawGenes.mjs';
+import { JAW_RULES, HELD_JAW_RULES, JAW_FIELDS, validJawGenes, validBend, sameJawGenes } from '../full-sim/js/classes/jawGenes.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { bodyCellLimit } from './dimensions.mjs';
 import { FANG_MECHANICS_RULES } from '../full-sim/js/engine/fangMechanics.mjs';
@@ -787,7 +787,8 @@ function decode(bytes, state, kind, rules) {
       if (kin) check(motorGains);
       const jaws = JAW_FIELDS.some(k => fields.includes(k));
       if (jaws) check(kin && JAW_FIELDS.every(k => fields.includes(k)));
-      if (fields.includes('fangBend')) check(jaws && kind === BODY && proto === MassPoint.prototype);
+      if (fields.includes('jawCommand')) check(rules === undefined || rules >= HELD_JAW_RULES);
+      if (fields.includes('fangBend') || fields.includes('jawCommand')) check(jaws && kind === BODY && proto === MassPoint.prototype);
       if (weapon) {
         hasClaspGenes ??= clasp;
         check(hasClaspGenes === clasp);
@@ -926,6 +927,7 @@ function decode(bytes, state, kind, rules) {
       if (hasMotorGains) check(validMotorGains(v));
       if (hasJaws) {
         check(validJawGenes(v));
+        if (fields.includes('jawCommand')) check(v.nodeType === NodeType.PREDATOR && !v.thorn && validBend(v.jawCommand));
         if (fields.includes('fangBend')) check(v.nodeType === NodeType.PREDATOR && !v.thorn && validBend(v.fangBend));
       }
       if (hasKin) check(typeof v.spareKin === 'boolean');

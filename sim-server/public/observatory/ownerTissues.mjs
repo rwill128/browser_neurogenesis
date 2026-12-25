@@ -1,13 +1,14 @@
 import { NodeType as N } from '../full-sim/js/classes/constants.js';
 import { reservedWork } from '../full-sim/js/classes/muscles.mjs';
 import { setLocalPower } from '../full-sim/js/classes/tissuePower.mjs';
+import { jawSample, setJawSample } from '../full-sim/js/classes/preyJaw.mjs';
 import { sampledTouch, touchSignal } from '../full-sim/js/engine/touch.mjs';
 
 // Three dense columns carry liquid reserves, recycled stock and power.
 // The remaining space fits a shell, flags, a command, four impairment
 // values and three clocks per cell. Only active cells need flags after an
 // accepted turn. The worker reuses that stream for sparse corrections.
-const HEADER = 8, CELL = 3, EXTRA = 10;
+const HEADER = 8, CELL = 3, EXTRA = 10, FANG = 6;
 const GRAB = 256, ROCK = 512, COMMAND = 1024, EFFECTS = 2048, INDEX = 4096;
 const POWER = 1, RECLAIM = 2, RENEW = 4;
 const RESIDENT = 1, ALL_SHELLS = 2;
@@ -50,7 +51,7 @@ export function tissuePlan(body) {
   const roles = HEADER + (CELL + EXTRA) * points.length;
   const outputs = roles + contact.size + 2 * (swimmers.length + jets.length);
   const size = outputs + 2 * feet.length +
-    5 * fangs.length + leaves.length + venom.length + 3 * (muscles.length + flexors.length);
+    FANG * fangs.length + leaves.length + venom.length + 3 * (muscles.length + flexors.length);
   return { points, edges, joints, n:points.length, m:edges.length, l:joints?.length ?? 0,
     muscles, nMuscles:muscles.length, roles, outputs, size, leaves, strips, fangs, feet, jets, swimmers,
     emitters, venom, flexors, touch:[...contact], active:[], impaired:[], acceptedAge:-1 };
@@ -214,7 +215,8 @@ export function packTissues(body, d, start, resident = false, plan = tissuePlan(
     d[at+2] = p.edgeWear ?? NaN;
     d[at+3] = p.rootStrain ?? NaN;
     d[at+4] = p.toxinLoad ?? NaN;
-    at += 5;
+    d[at+5] = jawSample(body,p) ?? NaN;
+    at += FANG;
   }
   for (const p of plan.leaves) d[at++] = p.nectar ?? NaN;
   for (const s of plan.venom) d[at++] = s.venomStock ?? NaN;
@@ -313,7 +315,8 @@ export function readTissues(body, d, start, plan = body[installed] ?? tissuePlan
     p.edgeWear = optional(d[at+2]);
     p.rootStrain = optional(d[at+3]);
     p.toxinLoad = optional(d[at+4]);
-    at += 5;
+    setJawSample(body,p,d[at+5]);
+    at += FANG;
   }
   for (const p of plan.leaves) p.nectar = optional(d[at++]);
   for (const s of plan.venom) s.venomStock = optional(d[at++]);
@@ -370,7 +373,7 @@ export function writeTissues(body, d, start, plan = body[installed] ?? tissuePla
   for (const p of plan.fangs) {
     d[at] = p.fangExtension ?? NaN;
     d[at+1] = p.fangBend ?? NaN;
-    at += 5;
+    at += FANG;
   }
   for (const p of plan.leaves) d[at++] = p.nectar ?? NaN;
   for (const s of plan.venom) d[at++] = s.venomStock ?? NaN;
@@ -417,7 +420,7 @@ export function commitTissues(body, d, start, plan = tissuePlan(body), shell = f
   for (const p of plan.fangs) {
     if (!Number.isNaN(d[at])) p.fangExtension = d[at];
     if (!Number.isNaN(d[at+1])) p.fangBend = d[at+1];
-    at += 5;
+    at += FANG;
   }
   for (const p of plan.leaves) {
     if (!Number.isNaN(d[at])) p.nectar = d[at];

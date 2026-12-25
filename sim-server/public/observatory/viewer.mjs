@@ -875,13 +875,15 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
-      if (b.id === 'watchPursuit') {
+      if (b.id === 'watchPursuit' || b.id === 'watchChase') {
+        const chase = b.id === 'watchChase';
         if (!target) return notify('This organism has died.');
         pair.stop();
         sightToggle.checked = true;
         if (layer !== 0) showLayer(0);
         select(target, true);
-        camera.focus(target, 'pursuit', Number(b.dataset.distance));
+        if (chase) biteToggle.checked = true;
+        camera.focus(target, chase ? 'chase' : 'pursuit', Number(b.dataset.distance));
         if (narrow.matches) togglePanel(false);
         return;
       }
@@ -1325,7 +1327,7 @@ export function mountViewer(source) {
   [...$('layers').children].forEach((button, i) => (button.onclick = () => showLayer(i)));
   $('layers').insertAdjacentHTML('beforeend',
     '<label id="biteOption" class="bite-option" hidden><input id="biteToggle" type="checkbox" checked> Bite feedback</label>' +
-    '<label id="sightOption" class="bite-option" hidden><input id="sightToggle" type="checkbox" checked> Eye bearings and food target</label>');
+    '<label id="sightOption" class="bite-option" hidden><input id="sightToggle" type="checkbox" checked> Eye bearings and steering targets</label>');
   const sightToggle = $('sightToggle');
   sightToggle.onchange = () => { dirty = true; };
   const biteToggle = $('biteToggle');

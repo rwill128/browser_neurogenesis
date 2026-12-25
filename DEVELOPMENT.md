@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Pursuit by feeding fangs
+
+[Checkpoint 504](docs/PREY-STEERING.md) adds inherited prey sensing, paid jaw aiming and Watch chase. In separate replays, swimmer #40 and jet #81 both missed a meal when their prey steering was silenced. Only #81 needed the new jaw response. The 3,600-tick advantage in gross prey share disappeared by 9,000 ticks in both longer runs. Check the cost and recoverable energy of a wound before claiming stable predation.
+
 ## Half-size creatures
 
 [Checkpoint 503](docs/CREATURE-SIZE.md) adds **Creature size → Half size** when starting a world. Normal remains the default. Both use the same solver. The smaller cells and joints let a 4× Tidelands world span twice as many body lengths in each direction. All three pairs had fewer births and more deaths at half size by tick 3,600. In seed 1321 the half-size population recovered from 138 to 476 by tick 12,000. Early throughput with rendering on was similar at both sizes.

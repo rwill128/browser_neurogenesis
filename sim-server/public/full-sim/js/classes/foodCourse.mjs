@@ -9,7 +9,7 @@ import { binRuns, wrapDelta } from '../engine/topology.mjs';
 export const FOOD_RANGE = 96;
 const runs = [];
 
-export function foodCourse(body, g, dt, config) {
+export function foodCourse(body, g, dt, config, prey) {
   const grid = body.spatialGrid;
   if (!g.foodSense || !grid || !body.numEaterNodes || !(g.foodApproach || g.foodCross)) {
     grid?.observeFood?.noCourse?.(body);
@@ -63,7 +63,10 @@ export function foodCourse(body, g, dt, config) {
     grid.watchCourse?.(body);
     return;
   }
-  grid.watchCourse?.(body, mouth, grain, vector);
+  if (grid.watchCourse) {
+    const weight = prey ? 2 - vector.keep - prey.keep : 1;
+    grid.watchCourse(body, mouth, grain, weight > 1 ? {x:vector.x/weight,y:vector.y/weight} : vector);
+  }
   return vector;
 }
 

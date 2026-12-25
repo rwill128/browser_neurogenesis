@@ -6,6 +6,8 @@ import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { FOOD_RANGE } from '../full-sim/js/classes/foodCourse.mjs';
+import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
+import { showChase } from './chaseWatch.mjs';
 import { showPursuit } from './courseWatch.mjs';
 import { modulationPanel, usesRhythm } from './adaptiveView.mjs';
 import { mealButton } from './firstMealsView.mjs';
@@ -158,35 +160,39 @@ function depthCues({ rhythm, depthSense, flexion, muscles }, age, steering) {
 
 // Use a stationary target to isolate the inherited steering vector. The
 // moving animal's heading and the next particle position are not known here.
-function foodCues({ foodSense, foodApproach, foodCross, foodLead }, counts) {
-  if (typeof foodSense !== 'boolean') return '';
-  if (!foodSense) return reading('Food steering', 'Off');
-  if (![foodApproach, foodCross, foodLead].every(Number.isFinite) ||
-      Math.abs(foodApproach) > 1 || Math.abs(foodCross) > 1 || Math.abs(foodLead) > 30) return '';
-  if (!counts.has(NodeType.EATER)) return reading('Food steering', 'Needs a mouth cell');
+function steeringCue(rhythm, counts, cue) {
+  const prey = cue === 'prey', label = prey ? 'Prey steering' : 'Food steering';
+  const sense = rhythm[cue+'Sense'], approach = rhythm[cue+'Approach'];
+  const cross = rhythm[cue+'Cross'], leadTicks = rhythm[cue+'Lead'];
+  if (typeof sense !== 'boolean') return '';
+  if (!sense) return reading(label, 'Off');
+  if (![approach, cross, leadTicks].every(Number.isFinite) ||
+      Math.abs(approach) > 1 || Math.abs(cross) > 1 || Math.abs(leadTicks) > 30) return '';
+  if (!counts.has(prey ? NodeType.PREDATOR : NodeType.EATER)) return reading(label, prey ? 'Needs a fang' : 'Needs a mouth cell');
   if (![NodeType.JET, NodeType.SWIMMER, NodeType.FOOT].some(t => counts.has(t)))
-    return reading('Food steering', 'Needs propulsion');
+    return reading(label, 'Needs propulsion');
   const magnitude = n => Math.abs(n) > 0 && Math.abs(n) < .01 ? '&lt;0.01' : Number(Math.abs(n).toFixed(2));
-  const lead = magnitude(foodLead);
+  const lead = magnitude(leadTicks);
   const rows = [
-    [foodApproach < 0 ? 'Away from food' : 'Toward food', magnitude(foodApproach)],
-    [foodCross < 0 ? 'Counterclockwise' : 'Clockwise', magnitude(foodCross)],
-    [foodLead < 0 ? 'Aim behind' : 'Aim ahead', lead + (lead === 1 ? ' tick' : ' ticks')],
+    [(approach < 0 ? 'Away from ' : 'Toward ') + cue, magnitude(approach)],
+    [cross < 0 ? 'Counterclockwise' : 'Clockwise', magnitude(cross)],
+    [leadTicks < 0 ? 'Aim behind' : 'Aim ahead', lead + (lead === 1 ? ' tick' : ' ticks')],
   ];
-  const angle = Math.atan2(foodCross, foodApproach) * 180 / Math.PI;
-  const arrow = foodApproach || foodCross ? `<path transform="rotate(${angle} 214 36)" d="M214 36h24m-7-6 7 6-7 6"
-    fill="none" stroke="var(--mint)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : '';
-  return `<h3>Food steering</h3>
+  const angle = Math.atan2(cross, approach) * 180 / Math.PI;
+  const arrow = approach || cross ? `<path transform="rotate(${angle} 214 36)" d="M214 36h24m-7-6 7 6-7 6"
+    fill="none" stroke="${prey ? '#ff8e80' : 'var(--mint)'}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+  return `<h3>${label}</h3>
     <svg viewBox="0 0 264 72" role="img" aria-label="${rows.map(row => row.join(' ')).join(', ')}">
       ${rows.map(([label, value], i) => `<g font-size="12" transform="translate(10 ${18 + 22 * i})">
         <text fill="#b5c3d4">${label}</text><text fill="#e6edf7" text-anchor="end" x="161">${value}</text></g>`).join('')}
       <circle cx="214" cy="36" r="28" fill="#102634" stroke="#35526b"/>
       <path d="M186 36H250M214 8V64" stroke="#48637a"/>${arrow}
       <circle cx="214" cy="36" r="3" fill="#d7fff4"/>
-      <circle cx="251" cy="36" r="5" fill="#ffd376"/>
+      <circle cx="251" cy="36" r="5" fill="${prey ? '#ff8e80' : '#ffd376'}"/>
     </svg>
-    <small>A mouth can sense the nearest loose particle within ${FOOD_RANGE} units without eyes or a brain.
-      ${arrow ? 'The arrow shows the inherited push if the gold particle is still.' : 'Both steering strengths are zero.'}</small>`;
+    <small>${prey ? 'A fang can sense prey within ' + PREY_RANGE + ' units.' :
+      'A mouth can sense the nearest loose particle within ' + FOOD_RANGE + ' units without eyes or a brain.'}
+      ${arrow ? 'The arrow shows the inherited push if the ' + (prey ? 'coral target' : 'gold particle') + ' is still.' : 'Both steering strengths are zero.'}</small>`;
 }
 
 function rhythmPanel(development, age, counts, pin) {
@@ -231,7 +237,8 @@ function rhythmPanel(development, age, counts, pin) {
     ${depthReadings(rhythm.depthDrive, selected, label)}
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
-    ${foodCues(rhythm, counts)}
+    ${steeringCue(rhythm, counts, 'prey')}
+    ${steeringCue(rhythm, counts, 'food')}
     ${steeringReadings(rhythm, outlets)}
     ${depthCues(development, age, outlets.length)}
   </section>`;
@@ -304,6 +311,7 @@ export function overview(w, view, advance = false) {
   showSeedMeals(el('seedMeals'), w);
   showClaspWatch(el('watchClasp'), w);
   showPursuit(el('watchPursuit'), w);
+  showChase(el('watchChase'), w);
   showSplitWatch(el('watchSplit'), w);
   const mixes = new Set();
   for (const body of w.population) mixes.add(body.observation.cellMix);

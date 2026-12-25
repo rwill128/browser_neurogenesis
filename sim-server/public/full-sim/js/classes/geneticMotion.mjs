@@ -15,6 +15,8 @@ import { measureSelfMotion } from './selfMotion.mjs';
 import { bodyHeading } from './organSenses.mjs';
 
 import { motorDepth, memoryTicks, senseDepth, sideDepth } from './depthSense.mjs';
+import { aimJaw } from './preyJaw.mjs';
+import { preyCourse, shareCourses } from './preyCourse.mjs';
 import { foodCourse } from './foodCourse.mjs';
 export { motorDepth };
 
@@ -51,6 +53,12 @@ export function motionPhenotype(gene) {
       foodApproach: signed(gene.foodApproach),
       foodCross: signed(gene.foodCross),
       foodLead: 30 * signed(gene.foodLead),
+    }),
+    ...(gene.preySense !== undefined && {
+      preySense: !!gene.preySense,
+      preyApproach: signed(gene.preyApproach),
+      preyCross: signed(gene.preyCross),
+      preyLead: 30 * signed(gene.preyLead),
     }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
@@ -199,7 +207,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
   }
   const change = body.modulation && correction(body, phase, signal, direction, tick, scan, fluidField, plan, cells);
   const baseline = g.drive + (scan ? scan.drive : signal * g.sight) + (change?.drive ?? 0);
-  let course, heading, center, sense, count = 0, biasX = 0, biasY = 0, sweep = g.sweep;
+  let prey, course, heading, center, sense, count = 0, biasX = 0, biasY = 0, sweep = g.sweep;
   for (let i = 0; i < body.massPoints.length; i++) {
     const p = body.massPoints[i];
     const type = p.nodeType;
@@ -241,9 +249,18 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
       const command = motor + g.sight * radial;
       p.currentExertionLevel = local ? localFangTarget(body, p, config, command, localSight(scan,p))
         : fangTarget(body.surfaceGenes.retraction, command);
+      if (g.preySense) {
+        if (prey === undefined) prey = preyCourse(body, g, config);
+        if (prey?.fang === p && !prey.omitJaw)
+          p.currentExertionLevel = aimJaw(body,p,prey.dx,prey.dy,g.preyApproach,p.currentExertionLevel);
+      }
     } else if (thrust) {
       if (heading === undefined) {
-        if (g.foodSense) course = foodCourse(body, g, dt, config);
+        const seeking = g.preySense && body.numPredatorNodes;
+        if (seeking && prey === undefined) prey = preyCourse(body, g, config);
+        const thrustCue = prey?.omitThrust ? null : prey;
+        if (g.foodSense) course = foodCourse(body, g, dt, config, thrustCue);
+        if (seeking) course = shareCourses(body, course, thrustCue);
         heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
         if (g.motionGain) {
           if (!cells?.translation?.(body.massPoints, velocity)) measureSelfMotion(body, velocity);
@@ -288,7 +305,7 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         effort = request.effort;
       }
       if (course) {
-        // Share one bounded stroke between the ongoing rhythm and food
+        // Share one bounded stroke between the ongoing rhythm and target
         // tracking. The learned turn and physical nozzle offset still apply.
         const request = mixThrust(command, effort * course.keep, course.x, course.y);
         command = request.angle;

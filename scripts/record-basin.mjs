@@ -7,6 +7,7 @@
  * At 30 fps with two ticks per frame the film runs at 1× simulation speed.
  * At 60 fps choose one tick per frame. One tick at 30 fps is half speed.
  */
+import { preyModes } from '../sim-server/public/observatory/preyTrial.mjs';
 import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
 import { supervisedChrome } from './supervise-chrome.mjs';
 import { TOUCH_RULES } from '../sim-server/public/full-sim/js/classes/touchResponse.mjs';
@@ -32,6 +33,7 @@ const { values, tokens } = parseArgs({
   tokens: true,
   options: {
     habitat: { type: 'string' },
+    'prey-pair': { type:'string' }, 'prey-mode': { type:'string' },
     'sight-pair': { type: 'string' }, 'mute-body-input': { type: 'boolean' }, bearing: {type:'string'},
     'kin-pair': { type: 'string' }, 'kin-cell': { type: 'string' }, 'flip-kin': { type: 'boolean' },
     ...Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { type: 'string', default: value }])),
@@ -93,6 +95,8 @@ if (values.help) {
   --bearing normal|silent|reverse   R204 save with --sight-pair. Isolate the direct thrust response
                     of the first animal to sightings of the second. Keep all other responses.
   --bearing mask    Withhold the second animal's entire tissue image from the first.
+  --prey-pair HUNTER,TARGET --prey-mode normal|off|no-thrust|no-jaw
+                    Private fixed camera. Begin the control before warm-up. Save bite receipts in metadata.
   --kin-pair ID,ID --kin-cell N    Fixed view of a fang and a relative. Cell number starts at 1 in the first frame.
   --flip-kin            Reverse only this fang's recognition after the first frame in a private recording.
 One simulation tick is 1/60 s. Standalone recordings default to real time.`);
@@ -158,6 +162,16 @@ const options = {
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
 if (values.tip) Object.assign(options, {tip:values.tip, mature:integer('mature')});
+if (values['prey-pair'] !== undefined || values['prey-mode'] !== undefined) {
+  const raw=values['prey-pair']??'', ids=raw.split(',').map(Number);
+  const mode=values['prey-mode']??'normal';
+  if (!/^\d+,\d+$/.test(raw) || !ids.every(Number.isSafeInteger) || ids[0]===ids[1] ||
+      !preyModes.includes(mode) || values.watch || values.cpu || values.camera!=='fixed' ||
+      ['follow','kin-pair','sight-pair','partner'].some(k=>values[k]!==undefined))
+    throw Error('--prey-pair needs two distinct IDs, a private WebGPU world, fixed camera and a prey mode.');
+  options.preyPair=ids;
+  options.preyMode=mode;
+}
 if (values['kin-pair'] !== undefined || values['kin-cell'] !== undefined || values['flip-kin']) {
   const raw=values['kin-pair']??'';
   const ids=raw.split(',').map(Number);
@@ -270,7 +284,7 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (values.watch && url.pathname === '/live' && route.request().method() === 'POST') return route.continue();
-    const headers=options.bearing ? {
+    const headers=options.bearing || options.preyPair ? {
       'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp'
     } : {};
     if (url.pathname === '/') return route.fulfill({ headers,contentType: 'text/html', body: '<input type="file" hidden><canvas></canvas>' });
@@ -314,12 +328,16 @@ try {
         )
       : await createBasin({ seed, habitat, scale, bodyScale: opts.bodyScale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
-    if (opts.bearing) {
+    if (opts.bearing || opts.preyPair) {
       const {enableParallelFlow}=await import('/observatory/parallelFlow.mjs');
       const {enableParallelDrift}=await import('/observatory/parallelDrift.mjs');
       if (!await enableParallelFlow(world)||!await enableParallelDrift(world,2))
-        throw Error('Bearing replay needs WebGPU and three workers');
+        throw Error('Steering replay needs WebGPU and three workers');
     }
+    if (opts.preyPair && !opts.preyPair.every(id=>world.living.has(id)))
+      throw Error('Both animals must be alive at the start of the prey replay.');
+    const prey=opts.preyPair && (await import('/observatory/preyTrial.mjs'))
+      .preyTrial(world,...opts.preyPair,opts.preyMode);
     const sight=opts.sightPair ? (await import('/observatory/sightFilm.mjs'))
       .sightFilm(canvas,world,opts.sightPair,opts.muteBodyInput,opts.bearing) : null;
     let kin;
@@ -508,8 +526,8 @@ try {
       if (drawBites && !remote && i === opts.frames - 1) biteLog.stopBiteFlow(world);
       const image = surface.toDataURL('image/png').split(',')[1];
       if (!image) throw new Error('Frame capture failed');
-      const sample = remote || overlay || pair || drawBites || encounter || i % opts.fps === 0 || i === opts.frames - 1 ? {
-        encounter,
+      const sample = prey || remote || overlay || pair || drawBites || encounter || i % opts.fps === 0 || i === opts.frames - 1 ? {
+        encounter, prey:prey && {...prey,paid:prey.paid.splice(0)},
         growth, command, joint, shell, brace, tip, touch, biteFlow, thornHits, interceptions, selfHits, exchange, counts: remote?.counts, published: world.fluid.published, changed: world.changed,
         frame: i, tick: target, view, subject: subject?.id ?? null, population: world.population.length,
         births: world.births, deaths: world.deaths, maxGeneration: world.maxGeneration,

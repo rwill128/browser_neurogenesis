@@ -126,6 +126,7 @@ import { inspectExpectation } from './expectationView.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { startFoodHistory, foodActivityReader, foodDetail } from './foodHistory.mjs';
+import { chaseDetail, chasePicker, readChase } from './chaseWatch.mjs';
 import { courseDetail, coursePicker } from './courseWatch.mjs';
 
 /**
@@ -826,6 +827,7 @@ export function inspectView(world, id, includeGrip = true) {
   const exchanges = exchangeDetail(world, id);
   const history = typeof world.step === 'function' && foodDetail(world, b);
   const course = courseDetail(world,b);
+  const preyCourse = chaseDetail(world,b);
   const bankSites = world.bankArrival?.(b)?.sites;
   const development = inspectDevelopment(b, world.rules, world.fluid, world.living, world.dispersal);
   // An eye can be present before its first scan. Offer tests from the
@@ -871,6 +873,7 @@ export function inspectView(world, id, includeGrip = true) {
     ...(exchanges && { exchanges }),
     ...(history && { foodHistory: history }),
     ...(course && { course }),
+    ...(preyCourse && { preyCourse }),
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
       ...(b.observation.opening && { opening: { ...b.observation.opening } }),
@@ -984,8 +987,10 @@ function buildView(world, selectedId = null, reusableBuffers, {
   // the existing packing pass even on a survey with zero qualifying pairs.
   if (world.descent?.rangePairs) counts.ranges = population.length;
   const pursuit = coursePicker(world);
+  const chase = chasePicker(world);
   for (const b of population) {
     pursuit?.consider(b);
+    chase?.consider(b);
     counts.points += b.massPoints.length;
     counts.springs += b.springs.length;
   }
@@ -1076,6 +1081,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(fieldForces && { fieldForces }),
     ...(branchLosses && { branchLosses }),
     ...(pursuit?.pick && { pursuit:pursuit.pick }),
+    ...(chase?.pick && { chase:chase.pick }),
     ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true, biteCommands:true } : {}),
     ...(sites && { nutrientSites: sites }),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
@@ -1689,6 +1695,7 @@ export function applyViewDetail(view, detail) {
   view.exchanges = detail?.exchanges ?? null;
   view.foodHistory = detail?.foodHistory ?? null;
   view.course = detail?.course ?? null;
+  view.preyCourse = detail?.preyCourse ?? null;
   view.development = detail?.development ?? null;
   view.anchors = detail?.anchors ?? null;
   view.censusDetail = detail?.census ?? null;
@@ -1920,6 +1927,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   const arrays = geometry(packet.buffers, packet.counts);
   view.hasCoatingPlane = recording || !!arrays.surface;
   readBodies(view, packet, arrays, recording);
+  view.chase = readChase(view,packet.chase);
   const p = packet.pursuit;
   view.pursuit = p && Number.isSafeInteger(p.id) && view.living.has(p.id) &&
     Number.isFinite(p.closed) && p.closed>0 && Number.isFinite(p.distance) && p.distance>0 ? p : null;

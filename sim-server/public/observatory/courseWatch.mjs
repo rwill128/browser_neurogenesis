@@ -110,7 +110,7 @@ export function courseMark(w,v,b) {
   const x = v.w/2 + v.z*wrapDelta(m.pos.x-v.x,w.width);
   const y = v.h/2 + v.z*wrapDelta(m.pos.y-v.y,w.height);
   const dx = v.z*wrapDelta(row.x-m.pos.x,w.width), dy = v.z*wrapDelta(row.y-m.pos.y,w.height);
-  return {x,y,dx,dy, mouth:m.radius*v.z, grain:row.radius*v.z, ax:row.ax, ay:row.ay};
+  return {x,y,dx,dy, origin:m.radius*v.z, target:row.radius*v.z, ax:row.ax, ay:row.ay};
 }
 
 export function drawCourse(ctx,p) {
@@ -121,7 +121,7 @@ export function drawCourse(ctx,p) {
   ctx.moveTo(0,0);
   ctx.lineTo(p.dx,p.dy);
   ctx.setLineDash([1,6]);
-  ctx.strokeStyle='#ffe4aeac';
+  ctx.strokeStyle=p.prey ? '#ffa193d9' : '#ffe4aeac';
   ctx.lineWidth=1.6;
   ctx.stroke();
   ctx.setLineDash([]);
@@ -135,25 +135,25 @@ export function drawCourse(ctx,p) {
   }
   ctx.beginPath();
   // The thin complete circles are optical sightings. Brackets belong to
-  // the mouth's target even when several eyes see different particles.
+  // a steering target even when the eyes see something else.
   for (let i=0;i<4;i++) {
     const a=i*Math.PI/2;
-    const radius=p.grain+7;
+    const radius=p.target+7;
     ctx.moveTo(p.dx+radius*Math.cos(a+.22),p.dy+radius*Math.sin(a+.22));
     ctx.arc(p.dx,p.dy,radius,a+.22,a+Math.PI/2-.22);
   }
-  outline('#ffcb71');
+  outline(p.prey ? '#ff8e80' : '#ffcb71');
   const strength = Math.hypot(p.ax,p.ay);
   if (strength>0) {
     ctx.rotate(Math.atan2(p.ay,p.ax));
-    const tip=p.mouth+11+strength*18;
+    const tip=p.origin+11+strength*18;
     ctx.beginPath();
-    ctx.moveTo(p.mouth+2,0);
+    ctx.moveTo(p.origin+2,0);
     ctx.lineTo(tip,0);
     ctx.moveTo(tip-5,-4);
     ctx.lineTo(tip,0);
     ctx.lineTo(tip-5,4);
-    outline('#78f0d2');
+    outline(p.prey ? '#ff8e80' : '#78f0d2');
   }
   ctx.restore();
 }

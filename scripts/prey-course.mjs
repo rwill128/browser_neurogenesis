@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// Find and replay approaches in ordinary WebGPU worlds. Only the named
+// animal's new signal changes in a control. All tissues can still bite.
+import { parseArgs } from 'node:util';
+import { startChrome } from './webgpu-world.mjs';
+import { preyModes } from '../sim-server/public/observatory/preyTrial.mjs';
+import { PREY_SENSE_RULES } from '../sim-server/public/full-sim/js/classes/motionGene.mjs';
+const {values:v} = parseArgs({options:Object.fromEntries(
+  ['seed','resume','ticks','id','target','at','mode'].map(k=>[k,{type:'string'}]))});
+const mode = v.mode ?? 'survey';
+const ticks = Number(v.ticks ?? 600), id = Number(v.id), target = Number(v.target), seed = Number(v.seed ?? 1321);
+if (!['survey',...preyModes].includes(mode) || !Number.isSafeInteger(ticks) || ticks<1 ||
+    (v.resume && v.seed) || !Number.isSafeInteger(seed) || seed<0 ||
+    (mode!=='survey' && (![id,target].every(i=>Number.isSafeInteger(i)&&i>=0) || id===target)) ||
+    (mode==='survey' && (v.at || v.id || v.target)))
+  throw Error('Use --seed N or --resume FILE [--ticks N] [--mode normal|off|no-jaw|no-thrust --id N --target N --at TICK]');
+
+const host = await startChrome({resume:v.resume,seed,controller:'adaptive',scale:4,habitat:'tidelands',rules:PREY_SENSE_RULES},{
+  async intervene(w,{mode,id,target,at,end}) {
+    const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
+    const { enableParallelDrift } = await import('./observatory/parallelDrift.mjs');
+    const { wrapDelta } = await import('./full-sim/js/engine/topology.mjs');
+    const { kinReason } = await import('./full-sim/js/engine/kinRecognition.mjs');
+    if (!await enableParallelFlow(w) || !await enableParallelDrift(w,2)) throw Error('Workers unavailable');
+    const grid=w.state.spatialGrid, survey=mode==='survey', tracks=new WeakMap(), events=[];
+    const dx=x=>wrapDelta(x,w.width), dy=y=>wrapDelta(y,w.height);
+    const spend=b=>b.energyCostFromSwimmerNodes+b.energyCostFromJetNodes+(b.energyCostFromFootNodes??0);
+    const first=w.tick;
+    const trial=survey ? null : (await import('./observatory/preyTrial.mjs')).preyTrial(w,id,target,mode,at);
+    const record=grid.observeExchange;
+    grid.watchPrey=(b,f,v,q,vector)=>{
+      if (!v) { tracks.delete(b); return; }
+      if (!survey && b.id!==id) return;
+      const c=b.getAveragePosition();
+      let r=tracks.get(b);
+      if (!r || v!==r.v || w.tick-r.last>12 || r.cells!==b.massPoints.length) {
+        r={v,first:w.tick,cells:b.massPoints.length,x:c.x,y:c.y,fx:f.pos.x,fy:f.pos.y,
+          dx:vector.dx,dy:vector.dy,range:Math.hypot(vector.dx,vector.dy),spent:spend(b),
+          firstFang:f,firstCell:q,commands:0,toward:0};
+        tracks.set(b,r);
+      }
+      r.last=w.tick;
+      r.commands++;
+      if (vector.x*vector.dx+vector.y*vector.dy>0) r.toward++;
+    };
+    const seen=new Set();
+    grid.observeExchange=(b,v,n,f,q)=>{
+      if (!(n>0) || b===v || w.tick<=at || (!survey && b.id!==id)) return;
+      const key=b.id+'-'+v.id;
+      record?.(b,v,n);
+      const r=tracks.get(b);
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (!r || r.v!==v || w.tick-r.last>12 || r.commands<2 || !(r.range>0)) return;
+      const c=b.getAveragePosition();
+      const moved=(dx(c.x-r.x)*r.dx+dy(c.y-r.y)*r.dy)/r.range;
+      events.push({id:b.id,target:v.id,kin:kinReason(b,v)??null,generation:b.generation,
+        start:r.first,tick:w.tick,x:r.x,y:r.y,range:r.range,moved,energy:n,
+        motorCost:spend(b)-r.spent,commands:r.commands,toward:r.toward,
+        sameFang:r.firstFang===f,sameCell:r.firstCell===q});
+    };
+    const path=[];
+    while(w.tick<end) {
+      if(!survey && w.tick>=at && (w.tick-at)%10===0) {
+        const b=w.living.get(id),v=w.living.get(target);
+        if (w.tick===at && !(b && v)) throw Error('Both subjects must be alive when the control starts');
+        const p=b?.getAveragePosition(),q=v?.getAveragePosition();
+        path.push([w.tick,p?.x,p?.y,q?.x,q?.y,b && spend(b)]);
+      }
+      w.step();
+      await w.fluid.settled();
+      if (!w.fluid.solver) throw Error('Lost WebGPU');
+    }
+    return {seed:w.seed,rules:w.rules,first,end,mode,physics:w.state.instabilityTelemetry.totalPhysicsRemoved,
+      ...(survey ? {} : {id,target,at,path,...trial}),events};
+  },
+});
+try {
+  const at=Number(v.at??host.tick);
+  if (!Number.isSafeInteger(at)||at<host.tick||host.rules<PREY_SENSE_RULES) throw Error('Invalid prey trial start');
+  const result=await host.intervene({mode,id,target,at,end:at+ticks});
+  console.log(JSON.stringify(result));
+} finally { await host.dispose(); }

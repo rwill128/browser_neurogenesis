@@ -1,3 +1,4 @@
+import { PREY_SENSE_RULES } from '../classes/motionGene.mjs';
 import { addStripLight, LINK_RULES } from './linkTissue.mjs';
 import { SHARED_SIGHT_RULES, visualTick } from './visionTick.mjs';
 import { SOLAR_RULES } from './solarBudget.mjs';
@@ -670,6 +671,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   // With live bounds, expandContactBounds refreshes every indexed
   // coordinate and radius. They hold until impact resolution begins.
   if (impacts) impacts.begin(softBodyPopulation, scratch, !!bounds);
+  const preySnapshot = beforeIntegration && config.EVOLUTION_RULES >= PREY_SENSE_RULES;
   const trackSockets = impacts && config.EVOLUTION_RULES >= FANG_REACH_RULES;
   const refresh = bounds || impacts || (beforeIntegration && factor);
   let maxRadius = 0;
@@ -710,11 +712,19 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         const slot = split[index]++;
         const entry = points[nPoints] ??= {
           type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0,
-          extension0: undefined, bend0: undefined,
+          extension0: undefined, bend0: undefined, preyVX: undefined, preyVY: undefined,
         };
         if (entry.pointRef !== point) entry.pointRef = point;
         if (entry.bodyRef !== body) entry.bodyRef = body;
         entry.originalIndex = i;
+        if (preySnapshot) {
+          // Reuse the collision origin. Motor samples run on both sides of
+          // other bodies' integration, which overwrites pos and prevPos.
+          entry.x0 = x;
+          entry.y0 = y;
+          entry.preyVX = point.detached ? undefined : x - point.prevPos.x;
+          entry.preyVY = y - point.prevPos.y;
+        }
         // Record only this tick's starting actuator pose. Both the staged
         // and ordinary energy updates move the socket after grid indexing.
         if (trackSockets && point.nodeType === NodeType.PREDATOR && !point.thorn) {

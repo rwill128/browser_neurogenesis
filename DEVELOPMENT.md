@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Food returns after steering
+
+[Checkpoint 502](docs/MOUTH-RETURNS.md#steering-with-three-grains) sets fresh Tidelands food to three grains under rules 208. Old saves keep their original stock and motor rules. In three 4× Tidelands worlds over ticks 12,000–24,000, mouth cells earned 1.20 times the gross income per chloroplast cell. The median world was at 1.28. Of 10,683 births, 3,442 had primary parents earning most of their income through mouths and 4,040 through chloroplasts. Descendants made 3,228 paid approaches under the stricter definition. [The census](docs/FOOD-STEERING.md#which-descendants-have-the-equipment) distinguishes inheritance from use. Check returns on unseen seeds and over longer windows before tuning further.
+
+The Node suite passed 4,626 tests with 50 skipped. The separate Chrome WebGPU group passed 55 with one native backend skip. The 4× Archipelago benchmark used seed 1467904446, a tick-1,800 save, 120 warm ticks and 420 measured ticks, rendering at device pixel ratio 2 with five workers. Three runs took the same 207 animals to 219 with matching final save hashes and no physics removals. Throughput was 77.58, 84.01 and 72.63 ticks/s. The new world differs from checkpoint 499, so this is a new baseline. Measure search time and movement command preparation against a matched replay before attributing any slowdown.
+
 ## Inherited steering toward moving food
 
 [Checkpoint 501](docs/FOOD-STEERING.md) gives mouth-bearing bodies a separate food signal. The inherited response can lead a moving grain, back away or cross its path. An animal still needs propulsion or footing. Follow a live approach with **Ecosystem → Watch pursuit**. The gold brackets mark the food, the mint arrow the mouth's command. Opening genes favor approach, so successful swimming alone cannot establish selection or learning.

@@ -61,14 +61,22 @@ The first chase cost much more than the first bite returned. Motor expense inclu
 
 The [short comparison](food-steering-cohort.jsonl) uses six fresh CPU worlds with adaptive rhythms, each run twice for 360 ticks. In one run all steering signals from mouths were omitted. In the other they were applied normally. The same sensory searches ran in both. The comparison includes every animal with a positive approach gene that produced a food vector before tick 60. It records payments for its first target, including partial bites, and separately all loose food it ate after that first sample. Distance is between centers at first detection. Enabling a whole population can change currents, competitors and even which particle is noticed first.
 
-| Steering | First target paid | First target at least 24 units away, paid | Loose food income | Swimmer and jet expense |
+| Tidelands steering | First target paid | First target at least 24 units away, paid | Loose food income | Swimmer and jet expense |
 | --- | ---: | ---: | ---: | ---: |
-| Disabled | 51 of 195 | 4 of 99 | 27,476 | 537 |
-| Normal | 70 of 195 | 13 of 99 | 40,582 | 2,492 |
+| Four grains, disabled | 51 of 195 | 4 of 99 | 27,476 | 537 |
+| Four grains, normal | 70 of 195 | 13 of 99 | 40,582 | 2,492 |
+| Three grains, disabled | 51 of 195 | 4 of 99 | 25,026 | 533 |
+| Three grains, normal | 69 of 195 | 12 of 99 | 37,428 | 2,492 |
 
 Steering increased total food income in all six short runs. Motor expenditure also rose. The expense columns include the costs recorded against jets and swimmers. Feet, other upkeep and construction costs are outside that comparison. The six worlds are the replicates. Treating every mouth as an independent experiment would overstate confidence. Two pilot variants subtracting a projection of the animal’s own motion over 12 or 32 ticks collected less total food than the simpler response, so neither was carried forward.
 
-The short runs used the first rules 207 build, which allowed a serial command to see depletion by an earlier animal during the tick. A subsequent fix lets workers and serial commands sense the same opening food while retaining live settlement. The replay of animal 51 from tick 418 gave the same first payment and all four misses after the change. Exact populations can diverge. The long trials and stricter post-fix observations are described in [Mouth returns](MOUTH-RETURNS.md).
+The four-grain short runs used the first rules 207 build, which allowed a serial command to see depletion by an earlier animal during the tick. A subsequent fix lets workers and serial commands sense the same opening food while retaining live settlement. The replay of animal 51 from tick 418 gave the same first payment and all four misses after the change. The three-grain short runs used this fix and rules 208. The long trials and stricter observations are described in [Mouth returns](MOUTH-RETURNS.md).
+
+## Which descendants have the equipment?
+
+In the [three current Tidelands worlds](food-steering-census.jsonl), 125 of 528 founders had at least one mouth and one swimmer or jet. Of those, 94 had the sense switched on and 85 had both the switch and a positive approach weight (68%). At tick 24,000, 1,617 of 3,816 living animals had the anatomy. Of those, 1,218 had the switch on and 1,172 had both switch and positive weight (72.5%). All 1,172 were descendants. Of them, 393 had neither eyes nor neurons.
+
+The share with positive steering varied across worlds. Among animals with the anatomy, 432 of 540 in seed 1322 had positive steering enabled, against 473 of 660 in seed 4093 and 267 of 417 in seed 6101. Presence of a cell does not establish that it was working at that instant. The census includes animals with depleted reserves or poor motor alignment and excludes those relying entirely on feet. Many descendants are close relatives. The modest shift from 68% to 72.5% cannot establish an evolutionary advantage.
 
 ## Reproducing the replays
 
@@ -76,6 +84,8 @@ Use the Chrome setup in [Mouth returns](MOUTH-RETURNS.md). On a different machin
 
 ```sh
 node scripts/compare-food-steering.mjs 207
+node scripts/compare-food-steering.mjs 208
+node scripts/food-course.mjs --webgpu --rules 208 --seed 1322 --census
 node scripts/food-course.mjs --webgpu --seed 1321 --rules 207 --ticks 560 > survey.json
 node scripts/audit-mouth-returns.mjs 1321 tidelands 207 418 4 before.ngz > opening.jsonl
 node scripts/food-course.mjs --webgpu --resume before.ngz --id 51 --at 419 --ticks 126 --film > swimmer.json

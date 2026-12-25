@@ -1,6 +1,8 @@
 # What does a mouth earn compared with a chloroplast?
 
-Checkpoint 500 compares fresh 4× worlds with adaptive rhythms and no feeding by hand. In the previous Tidelands rules, a mouth earned **0.23 times** the energy of a chloroplast between ticks 12,000 and 18,000. A creature could look busy eating while falling far short of its maintenance cost. One separate Archipelago replay had 30 payments to the same animal, 28 from scraps. It received just 88 usable energy through its mouths against 971 in basic upkeep.
+For the current rules see [Steering with three grains](#steering-with-three-grains). The studies below use fresh 4× worlds with adaptive rhythms and no feeding by hand.
+
+Before checkpoint 500, a mouth in Tidelands earned **0.23 times** the energy of a chloroplast between ticks 12,000 and 18,000. A creature could look busy eating while falling far short of its maintenance cost. One separate Archipelago replay had 30 payments to the same animal, 28 from scraps. It received just 88 usable energy through its mouths against 971 in basic upkeep.
 
 ## The change
 
@@ -57,6 +59,31 @@ The extra reach alone helped little late in these runs. Over ticks 18,000–24,0
 
 Over ticks 12,000–24,000 the four-grain steering pilot averaged 1.35, with a median of 1.37. Of 20,409 births, 8,785 had a parent relying on mouths for a majority of recorded income and 6,112 had one relying on chloroplasts. The ratio fell within the intended range in the last window, but this obscures the early overshoot and the variation between worlds. Seed 17 ended at 2.01 and seed 1322 at 0.82.
 
+## Steering with three grains
+
+Rules 208 change the reference stock of each new Tidelands particle from 248 to 186 before the local nutrient multiplier. This leaves the steering response, energy per grain, light budget, scraps, seed value and actual competition intact. Saves retain their version. Other habitats still supply a single grain per new particle.
+
+In the [trial data](food-course-trials.jsonl), `course-three-pilot` used seeds 17, 1321 and 502223776 before the command timing fix. Over ticks 12,000–24,000 the pooled ratio was 1.13 and the median was 1.16. The last 6,000 ticks alone gave 1.06, with a range of 0.70 to 1.55. The `course-three` worlds use the current timing and stricter pursuit counter. The same seeds informed earlier tuning. Independent validation would need new seeds.
+
+### Rules 208 in three 4× Tidelands worlds
+
+The columns below cover ticks 12,000–24,000. Both birth columns require the primary parent to have earned more than half its total recorded feeding, predation and solar income through the specified cells.
+
+| Seed | Mouth / chloroplast per cell | Mouth majority births | Chloroplast majority births | All births | Paid long approaches | Living at 24,000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1322 | 1.03 | 1,123 | 1,152 | 3,473 | 1,264 | 1,127 |
+| 4093 | 1.35 | 1,418 | 1,267 | 3,537 | 929 | 1,389 |
+| 6101 | 1.28 | 901 | 1,621 | 3,673 | 1,035 | 1,300 |
+| Pooled | 1.20 | 3,442 | 4,040 | 10,683 | 3,228 | 3,816 |
+
+Mouth cells took 13.33 energy per 100 cell-ticks, including 25.7% from scraps. Chloroplast cells took 11.07. The pooled ratio meets the 0.80–1.25 target. The median world (1.28) and the ratio after estimated solar overflow (1.27) are just above it. Restricting the comparison to ticks 18,000–24,000 gives 1.15 pooled and 1.11 median. These results support similar gross returns over the measured interval. They leave open whether more complex swimmers pay their costs over many generations.
+
+Of those 3,442 births to parents relying on mouth cells, 2,632 also had a grandparent that qualified at the preceding birth. The longest consecutive chain was 18. For chloroplast cells the corresponding figures were 3,185 and 14. The same families may contribute many times.
+
+The stricter counter starts when a command points toward food at least 16 units beyond eating reach. It requires the same mouth and particle, at least three positive commands no more than eight ticks apart and at least 12 units of progress by both the mouth and body center along the opening direction. The mouth must actually get paid by that particle. The count excludes short approaches, changes of target and payments to other mouths or links. All 3,228 qualifying catches in this interval came from descendants. There were 345,959 starts, which can include repeated attempts and cross-window sequences. Most starts never meet the full criteria. Currents can help with a qualifying catch. [Individual counterfactuals](FOOD-STEERING.md) test what changes when only one animal's steering is modified.
+
+Seed 1467904446 in 4× Archipelago yielded 1.33 at ticks 12,000–18,000 with steering against 1.07 for the reach-only prototype. That is one example with a different food supply, outside the Tidelands comparison.
+
 ## A paired replay
 
 I selected #1917 after observing it feed and reproduce in Tidelands seed 502223776. This generation-eight animal started the replay with 17 cells, eight mouths and no chloroplast cells. It could still harvest sunlight through its joints. Between ticks 18,000 and 18,450, 15 payments of fresh food to mouth cells supplied 677.44 energy. Children #2082 and #2083 appeared at tick 18,366.
@@ -89,6 +116,12 @@ node scripts/summarize-mouth-returns.mjs 12000 18000 mouth-{17,1321,502223776,13
 # Print the corresponding comparison from the committed records.
 grep '"trial":"four"' docs/mouth-returns.jsonl > four.jsonl
 node scripts/summarize-mouth-returns.mjs 12000 18000 four.jsonl
+
+# Inspect the three current runs or make another with the same settings.
+grep '"trial":"course-three"' docs/food-course-trials.jsonl > course.jsonl
+node scripts/summarize-mouth-returns.mjs 12000 24000 course.jsonl
+node scripts/audit-mouth-returns.mjs 1322 tidelands 208 24000 4 current.ngz > current.jsonl
+node scripts/food-course.mjs --webgpu --census --resume current.ngz
 ```
 
 An optional last argument to the audit writes a new compressed save. To continue, use `node scripts/audit-mouth-returns.mjs --resume WORLD.ngz END_TICK [SAVE.ngz]`. For restored creatures the audit tracks income only from the restart tick. It labels births to those parents unknown because the save lacks separate lifetime cell and link income. The receipt observers move metabolism and parts of geometry onto the coordinator. Water still runs on WebGPU with parallel drift. In a 600-tick check on seed 17, the ordinary worker path and the instrumented path produced the same 15,362,607-byte uncompressed save by SHA-256. The ordinary pass accepted 60,742 worker budgets and ran 54,339 worker meal searches. This check covers one endpoint. Audit speed is unsuitable as a viewer benchmark.

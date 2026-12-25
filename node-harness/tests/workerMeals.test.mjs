@@ -206,4 +206,8 @@ test('a mouth digests fresh Tidelands grains separately, with no multiplier on d
   assert.equal(clump.stock,0);
   assert.equal(bite({...options,scrap:true}).gain,single);
   assert.deepEqual(bite({distance:3,stockIn:4*62,energy:310}),{gain:10,stock:238,contact:true});
+  const lean=await fringeFixture(t,208,'tidelands',320);
+  assert.ok(Math.abs(lean({...options,stockIn:3*62}).gain-3*single)<1e-10);
+  assert.equal(lean({...options,scrap:true}).gain,single);
+  assert.deepEqual(lean({distance:3,stockIn:3*62,energy:310}),{gain:10,stock:176,contact:true});
 });

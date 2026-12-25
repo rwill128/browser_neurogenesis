@@ -20,6 +20,22 @@ export async function observeCourse(w, { base = './', mode, id, at, ticks, film,
   const { foodVector } = await import(base + 'full-sim/js/classes/foodCourse.mjs');
   const { motionPhenotype } = await import(base + 'full-sim/js/classes/geneticMotion.mjs');
   if (w.rules < 207) throw Error('Food courses require rules 207 or later.');
+  if (mode === 'census') {
+    const row = {seed:w.seed, rules:w.rules, habitat:w.habitat, scale:w.scale, tick:w.tick,
+      living:w.population.length, equipped:0, enabled:0, approach:0, descendants:0, withoutEyesOrNeurons:0};
+    for (const b of w.population) {
+      const has = type => b.massPoints.some(p=>!p.detached && p.nodeType===type);
+      if (!has(N.EATER) || !(has(N.SWIMMER) || has(N.JET))) continue;
+      row.equipped++;
+      if (!b.motionGene?.foodSense) continue;
+      row.enabled++;
+      if (!(motionPhenotype(b.motionGene).foodApproach>0)) continue;
+      row.approach++;
+      if (b.generation>0) row.descendants++;
+      if (!has(N.EYE) && !has(N.NEURON)) row.withoutEyesOrNeurons++;
+    }
+    return row;
+  }
   if (webgpu) {
     const { enableParallelFlow } = await import(base + 'observatory/parallelFlow.mjs');
     const { enableParallelDrift } = await import(base + 'observatory/parallelDrift.mjs');
@@ -247,6 +263,7 @@ async function run(options, args) {
 }
 
 const usage = `node scripts/food-course.mjs [--seed 17 --rules 207 | --resume SAVE.ngz] [--ticks 300] [--webgpu]
+Use --census alone with a seed or save for a snapshot of mouth and water motor combinations.
 Add --id N [--at TICK] [--film] to replay the first qualifying command or one absolute command tick.
 Ticks count from world opening, including the pre-command prefix. Film adds per-tick cells and links.
 Survey candidates are ordered by opening tick. A retrospective selection cannot estimate prevalence.`;
@@ -254,18 +271,19 @@ Survey candidates are ordered by opening tick. A retrospective selection cannot 
 async function main() {
   const string = {type:'string'}, boolean = {type:'boolean'};
   const {values:v} = parseArgs({ options:{ seed:string,rules:string,resume:string,id:string,at:string,ticks:string,
-    webgpu:boolean,film:boolean,help:boolean } });
+    webgpu:boolean,film:boolean,help:boolean,census:boolean } });
   if (v.help) return console.log(usage);
   const seed = Number(v.seed ?? 17), rules = Number(v.rules ?? CURRENT_RULES), ticks = Number(v.ticks ?? 300),
     id = v.id===undefined ? undefined : Number(v.id), at = v.at===undefined ? undefined : Number(v.at);
   if (((v.seed!==undefined || v.rules!==undefined) && v.resume!==undefined) ||
+      (v.census && (v.id!==undefined || v.ticks!==undefined)) ||
       !Number.isSafeInteger(rules) || rules<207 || rules>CURRENT_RULES ||
       (id===undefined && (at!==undefined || v.film)) ||
       ![seed,ticks,id??0,at??0].every(x=>Number.isSafeInteger(x) && x>=0) || seed>0xffffffff || !ticks)
     throw Error(usage);
   const options = v.resume ? {resume:v.resume} : {seed,rules,scale:4,habitat:'tidelands',controller:'adaptive'};
   const args = { id, at, ticks, film:!!v.film, webgpu:!!v.webgpu };
-  if (id===undefined) return console.log(JSON.stringify(await run(options,{...args,mode:'survey'})));
+  if (id===undefined) return console.log(JSON.stringify(await run(options,{...args,mode:v.census?'census':'survey'})));
   const arms = [];
   for (const mode of modes) {
     const a = await run(options,{...args,mode});

@@ -123,7 +123,8 @@ test('restore and review reject missing, dual, out-of-range and wrong-version st
   await reject(old);
 });
 
-for (const [habitat, rules, mass] of [['tidelands',204,1], ['tidelands',205,4], ['archipelago',205,1]]) {
+for (const [habitat, rules, mass] of [['tidelands',204,1], ['tidelands',205,4], ['archipelago',205,1],
+  ['tidelands',207,4], ['tidelands',208,3], ['archipelago',208,1]]) {
   test(`fresh food stock follows its source in ${habitat} under rules ${rules}`, async t => {
     const w = await basin(t, habitat, rules);
     const { particles, nutrientField } = w.state, f = w.fluid;

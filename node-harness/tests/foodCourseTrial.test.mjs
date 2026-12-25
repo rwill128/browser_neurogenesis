@@ -6,6 +6,23 @@ import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/const
 
 const base = new URL('../../sim-server/public/',import.meta.url).href;
 
+test('census separates inherited approach from anatomy, silence and physical loss', async ()=>{
+  const animal = (on, approach, generation, ...types) => ({
+    motionGene:{foodSense:on,foodApproach:approach},
+    generation, massPoints:[N.EATER,...types].map(nodeType=>({nodeType})),
+  });
+  const population = [
+    animal(1,.9,1,N.SWIMMER), animal(1,1,0,N.JET,N.EYE),
+    animal(0,1,0,N.SWIMMER), animal(1,.3,1,N.JET),
+    animal(1,1,1,N.FOOT), animal(1,1,1,N.JET),
+  ];
+  population.at(-1).massPoints[0].detached=true;
+  const w={population, rules:208, tick:9, scale:4, habitat:'tidelands', seed:1};
+  const row=await observeCourse(w,{base,mode:'census'});
+  assert.deepEqual(row,{seed:1,rules:208,habitat:'tidelands',scale:4,tick:9,
+    living:6,equipped:4,enabled:3,approach:2,descendants:1,withoutEyesOrNeurons:1});
+});
+
 // A recorder fixture independent of founder genes, fluid solver or worker
 // timing. The tracked mouth crosses the x seam to reach the grain.
 async function replay(mode) {

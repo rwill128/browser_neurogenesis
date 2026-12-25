@@ -10,3 +10,15 @@
 {"seed":4093,"rules":207,"on":true,"animals":28,"caught":12,"far":12,"farCaught":2,"firstFood":2108.7223221242207,"intake":7270.595123579355,"waterMotors":393.5194717578371}
 {"seed":6101,"rules":207,"on":false,"animals":40,"caught":14,"far":15,"farCaught":1,"firstFood":2611.2312412169667,"intake":6274.445872399001,"waterMotors":88.40324589146456}
 {"seed":6101,"rules":207,"on":true,"animals":40,"caught":15,"far":15,"farCaught":2,"firstFood":2512.5096857873855,"intake":8658.158140305475,"waterMotors":516.2752498212436}
+{"seed":17,"rules":208,"on":false,"animals":31,"caught":5,"far":21,"farCaught":1,"firstFood":753.7567009325544,"intake":5161.130885071311,"waterMotors":113.86450681108953}
+{"seed":17,"rules":208,"on":true,"animals":31,"caught":7,"far":21,"farCaught":2,"firstFood":958.0374762880348,"intake":5970.5176392381745,"waterMotors":510.14021400909843}
+{"seed":1321,"rules":208,"on":false,"animals":34,"caught":9,"far":18,"farCaught":1,"firstFood":933.2330792139901,"intake":3676.5653996647834,"waterMotors":128.4616986383753}
+{"seed":1321,"rules":208,"on":true,"animals":34,"caught":13,"far":18,"farCaught":3,"firstFood":1841.9195918555624,"intake":7466.94416699626,"waterMotors":395.0774558649912}
+{"seed":502223776,"rules":208,"on":false,"animals":36,"caught":9,"far":20,"farCaught":1,"firstFood":1490.966430698466,"intake":3587.674345280061,"waterMotors":56.586690913894685}
+{"seed":502223776,"rules":208,"on":true,"animals":36,"caught":11,"far":20,"farCaught":3,"firstFood":2036.0846150139175,"intake":4956.463263942478,"waterMotors":407.3571224173909}
+{"seed":1322,"rules":208,"on":false,"animals":26,"caught":8,"far":13,"farCaught":0,"firstFood":1385.0804145710385,"intake":3021.1099752655155,"waterMotors":67.99890740354356}
+{"seed":1322,"rules":208,"on":true,"animals":26,"caught":10,"far":13,"farCaught":0,"firstFood":1759.6563643354748,"intake":4160.710296497596,"waterMotors":255.9426730661275}
+{"seed":4093,"rules":208,"on":false,"animals":28,"caught":6,"far":12,"farCaught":0,"firstFood":488.7652534503439,"intake":3543.3061006146077,"waterMotors":77.20036249991352}
+{"seed":4093,"rules":208,"on":true,"animals":28,"caught":13,"far":12,"farCaught":2,"firstFood":1667.9019198938456,"intake":6785.759357848364,"waterMotors":393.653442671209}
+{"seed":6101,"rules":208,"on":false,"animals":40,"caught":14,"far":15,"farCaught":1,"firstFood":2222.0600336051402,"intake":6036.692646278005,"waterMotors":88.44292614083021}
+{"seed":6101,"rules":208,"on":true,"animals":40,"caught":15,"far":15,"farCaught":2,"firstFood":2094.982478999899,"intake":8087.257145490312,"waterMotors":529.3258037229895}

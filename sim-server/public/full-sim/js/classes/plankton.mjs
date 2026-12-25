@@ -6,7 +6,10 @@ export const TIDAL_FOOD_RULES = 205;
 // In Tidelands a fresh dot is a clump of several grains at the same
 // nutrient concentration. The setting belongs to the source habitat,
 // never the consumer's current position or its energy deficit.
-export const grainMass = (rules, tidal) => rules >= TIDAL_FOOD_RULES && tidal ? 4 : 1;
+export function grainMass(rules, tidal) {
+  if (!tidal || !(rules >= TIDAL_FOOD_RULES)) return 1;
+  return rules >= 208 ? 3 : 4;
+}
 
 export function freshStock(rules, tidal, nutrients) {
   return grainMass(rules, tidal) * FOOD_YIELD * Math.max(.1, Math.min(2, nutrients));

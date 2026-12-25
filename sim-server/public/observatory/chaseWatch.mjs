@@ -1,3 +1,4 @@
+import { rankedApproaches, approachChoices } from './approachChoices.mjs';
 import { PREY_SENSE_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
 import { tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
@@ -55,30 +56,28 @@ export function chasePicker(w) {
   if (!grid || typeof w.step !== 'function' || !enabled(w)) return;
   const rows = sessions.get(grid) ?? (!grid.watchPrey && observe(grid));
   if (!rows) return;
-  let best = 0;
-  return {
-    consider(b) {
-      const r = rows.get(b);
-      if (!r || r.tick === r.start || r.count !== b.massPoints.length) return;
-      const cells = targetCells(w,b,r);
-      if (!cells) return;
-      const { x,y,distance,fang,point } = cells;
-      const toward = x*r.ax + y*r.ay;
-      if (!(toward > 0 && distance > fang.radius + point.radius)) return;
-      const { dx,dy } = r;
-      const start = Math.hypot(dx,dy), closed = start-distance;
-      if (!(closed > .25)) return;
-      const center = b.getAveragePosition();
-      const progress = (p,u,v) => (dx*wrapDelta(p.x-u,w.width) + dy*wrapDelta(p.y-v,w.height))/start;
-      const moved = Math.min(progress(center,r.cx,r.cy),progress(fang.pos,r.x,r.y));
-      const score = Math.min(moved,closed) * toward / distance;
-      if (moved > .25 && score > best) {
-        best = score;
-        this.pick = {id:b.id, target:r.target, closed, distance};
-      }
+  return rankedApproaches((b,add) => {
+    const r = rows.get(b);
+    if (!r || r.tick === r.start || r.count !== b.massPoints.length) return;
+    const cells = targetCells(w,b,r);
+    if (!cells) return;
+    const { x,y,distance,fang,point } = cells;
+    const toward = x*r.ax + y*r.ay;
+    if (!(toward > 0 && distance > fang.radius + point.radius)) return;
+    const { dx,dy } = r;
+    const start = Math.hypot(dx,dy), closed = start-distance;
+    if (!(closed > .25)) return;
+    const center = b.getAveragePosition();
+    const progress = (p,u,v) => (dx*wrapDelta(p.x-u,w.width) + dy*wrapDelta(p.y-v,w.height))/start;
+    const moved = Math.min(progress(center,r.cx,r.cy),progress(fang.pos,r.x,r.y));
+    const score = Math.min(moved,closed) * toward / distance;
+    if (moved > .25 && score > 0) {
+      add(score,{id:b.id, target:r.target, closed, distance});
     }
-  };
+  });
 }
+
+export const chaseChoices = approachChoices('chase', chasePicker);
 
 export function chaseDetail(w,b) {
   const r = sessions.get(w.state?.spatialGrid)?.get(b);
@@ -93,10 +92,10 @@ export function readChase(w,p) {
     p.closed+p.distance <= PREY_RANGE + 1e-8 ? p : null;
 }
 
-export function showChase(button,w) {
+export function showChase(button,w,choice) {
   if (!button) return;
   button.hidden = !enabled(w);
-  const p = !button.hidden && w.chase;
+  const p = !button.hidden && (choice === undefined ? chaseChoices(w)[0] : choice);
   button.disabled = !p;
   if (p) {
     button.dataset.body = p.id;

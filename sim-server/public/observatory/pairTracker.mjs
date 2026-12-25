@@ -34,7 +34,7 @@ function place(view, boxes, [w, h], x, y) {
 
 // Lock onto the individuals that were neighbors at the moment of selection.
 // A later, closer pair must never silently replace them.
-export function pairTracker(inspect) {
+export function pairTracker(inspect, onStart) {
   const root = document.getElementById('pairFocus');
   const markers = [...root.querySelectorAll('.neighbor')];
   let target;
@@ -281,6 +281,7 @@ export function pairTracker(inspect) {
       }
     },
     start(a, b, feeding = null, roles = null, grip = false) {
+      onStart?.();
       target = { a, b, feeding, roles, grip, first: true };
       if (markers[2]) markers[2].hidden = true;
       root.classList?.toggle('trio',false);

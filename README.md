@@ -12,6 +12,8 @@ On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its T
 
 The Observatory opens in **8× [Tidelands](docs/TIDELANDS.md)** with **Adaptive rhythms**. Choose **Sea**, **Shore** or **Land** in the Ecosystem tab to follow a resident. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
 
+Under **Ecosystem → Population**, pause and choose **Watch chase**. Use the arrows beside the count or press `[` and `]` to compare the chases at that tick. Click the same Watch button again to move forward. The arrows above the world tools stay available when you open an example. Press Escape to stop watching.
+
 To see where an animal gets the energy to move, select it and open **Organism → Cell reserves**. Watch the fill inside each cell as it works, feeds or shares energy through the joints. [See how moving the light from one arm to the other changed which jet could keep firing](docs/LOCAL-ENERGY.md).
 
 In a new world, choose **Ecosystem → Watch grip**. Follow a pulse between two animals, select either label and open **Living grips** to see the two directions of flow. Try **Find an organism → Living grips → Cleaned a partner that sent energy**. [One animal used a repulsor to clean a neighbor’s fang while energy crossed from a thorn into a neuron](docs/LIVING-GRIPS.md). The study replays each connection with the pores closed to see who benefited.

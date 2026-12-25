@@ -215,23 +215,13 @@ export function gripInjuries(world,a,b) {
 
 // Prefer a wounded cleaner, then other wounded pairs, then active
 // opposing transfers, then historical reversals on an individual grip.
-export function showClaspWatch(button,world) {
-  if (!button) return;
-  button.hidden = !(world.rules >= CLASP_RULES);
-  if (button.hidden) return;
-  const rows = world.clasps;
-  button.disabled = !rows?.length;
-  const label = button.querySelector('small');
-  if (button.disabled) {
-    delete button.dataset.body;
-    delete button.dataset.partner;
-    label.textContent = 'No active grip';
-    return;
-  }
+function rankClasps(world,living) {
+  if (!(world.rules >= CLASP_RULES) || !world.clasps?.length) return [];
   // Count every link of a pair before ranking it. An individual link
   // can never reveal simultaneous transfers in opposite directions.
   const pairs=new Map();
-  for (const row of rows) {
+  for (const row of world.clasps) {
+    if (row.a===row.b || (living && (!living.has(row.a) || !living.has(row.b)))) continue;
     const key=row.a<row.b ? row.a+'/'+row.b : row.b+'/'+row.a;
     let pair=pairs.get(key);
     if (!pair) pairs.set(key,pair={out:0,back:0,links:0,score:-1});
@@ -246,15 +236,37 @@ export function showClaspWatch(button,world) {
       pair.cleaner=hit?.cleaner;
     }
   }
-  let best;
+  const choices=[];
   for (const pair of pairs.values()) {
     if (pair.score<4 && pair.out && pair.back) pair.score=4;
-    pair.rank=pair.score===4 ? Math.min(pair.out,pair.back) : pair.row.age;
-    if (!best || pair.score>best.score || (pair.score===best.score && pair.rank>best.rank)) best=pair;
+    const {row,cleaner,links,score}=pair;
+    const rank=score===4 ? Math.min(pair.out,pair.back) : row.age;
+    choices.push({a:cleaner ?? row.a,b:cleaner===row.b ? row.a : row.b,links,score,rank});
   }
-  const {row:pick,cleaner,links,score}=best;
-  button.dataset.body = cleaner ?? pick.a;
-  button.dataset.partner = cleaner===pick.b ? pick.a : pick.b;
+  return choices.sort((a,b)=>b.score-a.score || b.rank-a.rank);
+}
+
+export function claspWatchChoices(world) {
+  return rankClasps(world, world.living);
+}
+
+export function showClaspWatch(button,world,choice) {
+  if (!button) return;
+  // A standalone grip summary can be rendered from link records alone.
+  if (arguments.length<3) choice=rankClasps(world)[0];
+  button.hidden = !(world.rules >= CLASP_RULES);
+  button.disabled = button.hidden || !choice;
+  const label = button.querySelector('small');
+  if (button.disabled) {
+    delete button.dataset.body;
+    delete button.dataset.partner;
+    button.querySelector('span').textContent = '';
+    label.textContent = 'No active grip';
+    return;
+  }
+  const {a,b,links,score}=choice;
+  button.dataset.body = a;
+  button.dataset.partner = b;
   button.querySelector('span').textContent = '#'+button.dataset.body+' & #'+button.dataset.partner;
   label.textContent = countLabel(links,'grip')+' · '+
     ['Attached','Cleaned','Energy moved','Flow reversed','Both sending','Partner hit','Cleaned attacker'][score];

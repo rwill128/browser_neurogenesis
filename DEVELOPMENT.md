@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Browsing encounters
+
+Checkpoint 515 adds previous and next controls for food pursuits, prey chases, bites, grips, splits and chemical contacts under Population. The camera controls also cycle through Sea, Shore, Land, foot pushes and ground grips. Each list starts with its existing first choice. After selection, surviving matches keep their relative order. The viewer appends arrivals and leaves the camera alone when a match ends. Pause to compare examples without advancing time.
+
+The existing population scan now retains all qualifying approaches. A live frame or a new recording carries four numbers per additional pursuit or chase. Old recordings contain only their original top approach in each category. Pairs count once even with reciprocal attacks or several grips. For splits the inspector can show only the latest event per surviving animal. The simulation rules and world saves are unchanged.
+
+In a private Chrome session with WebGPU, 4× Tidelands seed 1321 had 11 pursuits, 10 chases, five biting pairs and five gripping pairs at tick 1,178. The camera labels matched the selections through a complete cycle in each list. Separate samples had two chemical contacts at tick 1,005 and three split survivors at tick 4,704. A three-frame CPU recording of the same seed opened in Chrome with 13 pursuits and 11 chases at tick 70. Going backward from the first match selected the last without advancing the recording.
+
 ## Habitat preferences
 
 [Checkpoint 514](docs/TIDELANDS.md#what-keeps-an-animal-in-a-habitat) adds independent preferences for sunlight, ground and water depth in new rhythm worlds under rules 217. Each has its own switch, target and weight. The combined correction uses part of one stroke. Other steering keeps the rest. The older depth reflexes and neural correction still operate.

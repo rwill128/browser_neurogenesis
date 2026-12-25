@@ -18,19 +18,32 @@ function bounds(cells) {
   return {left, top, right, bottom};
 }
 
-// Pick the most recent event for each animal. The button advances past the
-// previous selection while it is still listed, including in a paused world.
-export function showSplitWatch(button, w) {
+// The split history is newest first. Only the most recent event on each
+// surviving animal can be shown in its inspector.
+export function splitChoices(w) {
+  const seen = new Set(), rows = [];
+  for (const r of w.branchLosses ?? []) {
+    if (seen.has(r.id) || !w.living.has(r.id)) continue;
+    seen.add(r.id);
+    rows.push(r);
+  }
+  return rows;
+}
+
+export function showSplitWatch(button, w, row) {
   if (!button) return;
-  const rows = w.branchLosses?.filter((r,i,a) => w.living.has(r.id) && a.findIndex(t=>t.id===r.id)===i);
-  button.hidden = button.disabled = !rows?.length;
+  if (arguments.length<3) {
+    const rows=splitChoices(w);
+    const last=rows.findIndex(r => r.id === Number(button.dataset.lastSplit) && r.tick === Number(button.dataset.lastTick));
+    row=rows[last+1] ?? rows[0];
+  }
+  button.hidden = button.disabled = !row;
   if (button.hidden) {
     delete button.dataset.body;
     delete button.dataset.splitTick;
+    button.title = '';
     return;
   }
-  const last = rows.findIndex(r => r.id === Number(button.dataset.lastSplit) && r.tick === Number(button.dataset.lastTick));
-  const row = rows[(last + 1) % rows.length];
   const shed = kind(row,'shed').length;
   button.dataset.body = row.id;
   button.dataset.splitTick = row.tick;

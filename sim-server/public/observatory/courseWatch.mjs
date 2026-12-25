@@ -1,3 +1,4 @@
+import { rankedApproaches, approachChoices } from './approachChoices.mjs';
 import { FOOD_SENSE_RULES } from '../full-sim/js/classes/motionGene.mjs';
 import { FOOD_RANGE, SEED_COURSE_RULES } from '../full-sim/js/classes/foodCourse.mjs';
 import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
@@ -56,33 +57,31 @@ export function coursePicker(w) {
   if (!grid || typeof w.step !== 'function' || !enabled(w)) return;
   const rows = sessions.get(grid) ?? (!grid.watchCourse && observe(grid));
   if (!rows) return;
-  let best = 0;
-  return {
-    consider(b) {
-      const r = rows.get(b);
-      if (!r || r.tick === r.start || w.tick-r.tick > fresh) return;
-      const q = r.target.deref(), m = r.mouth.deref();
-      if (!live(w,b,r,q,m)) return;
-      const pos = r.seed ? q : q.pos;
-      const x = wrapDelta(pos.x-m.pos.x,w.width), y = wrapDelta(pos.y-m.pos.y,w.height);
-      const toward = x*r.ax + y*r.ay;
-      if (!(toward > 0)) return;
-      const d = Math.hypot(x,y);
-      // Mouth fringes capture grains, but seed bites require direct contact.
-      const reach = r.seed ? m.radius + SEED_RADIUS : feedingRadius(m.radius,b.surfaceGenes?.fringe,w.rules) + q.radius;
-      if (d >= FOOD_RANGE || d <= reach) return;
-      const dx = wrapDelta(r.gx-r.x,w.width), dy = wrapDelta(r.gy-r.y,w.height);
-      const start = Math.hypot(dx,dy), closed = start-d;
-      if (!(closed > .25)) return;
-      const moved = (dx*wrapDelta(m.pos.x-r.x,w.width) + dy*wrapDelta(m.pos.y-r.y,w.height))/start;
-      const score = Math.min(closed,moved) * toward/d;
-      if (score > best && moved > .25 && b.massPoints.includes(m)) {
-        best = score;
-        this.pick = {id:b.id, closed, distance:d, ...(r.seed && {seed:true})};
-      }
-    },
-  };
+  return rankedApproaches((b,add) => {
+    const r = rows.get(b);
+    if (!r || r.tick === r.start || w.tick-r.tick > fresh) return;
+    const q = r.target.deref(), m = r.mouth.deref();
+    if (!live(w,b,r,q,m)) return;
+    const pos = r.seed ? q : q.pos;
+    const x = wrapDelta(pos.x-m.pos.x,w.width), y = wrapDelta(pos.y-m.pos.y,w.height);
+    const toward = x*r.ax + y*r.ay;
+    if (!(toward > 0)) return;
+    const d = Math.hypot(x,y);
+    // Mouth fringes capture grains, but seed bites require direct contact.
+    const reach = r.seed ? m.radius + SEED_RADIUS : feedingRadius(m.radius,b.surfaceGenes?.fringe,w.rules) + q.radius;
+    if (d >= FOOD_RANGE || d <= reach) return;
+    const dx = wrapDelta(r.gx-r.x,w.width), dy = wrapDelta(r.gy-r.y,w.height);
+    const start = Math.hypot(dx,dy), closed = start-d;
+    if (!(closed > .25)) return;
+    const moved = (dx*wrapDelta(m.pos.x-r.x,w.width) + dy*wrapDelta(m.pos.y-r.y,w.height))/start;
+    const score = Math.min(closed,moved) * toward/d;
+    if (score > 0 && moved > .25 && b.massPoints.includes(m)) {
+      add(score,{id:b.id, closed, distance:d, ...(r.seed && {seed:true})});
+    }
+  });
 }
+
+export const pursuitChoices = approachChoices('pursuit', coursePicker);
 
 // Record only the selected animal's live target and its last requested
 // steering contribution. No extra search or particle identity in saves.
@@ -105,11 +104,11 @@ export function readPursuit(w,p) {
     p.closed + p.distance <= FOOD_RANGE + 1e-8 ? p : null;
 }
 
-export function showPursuit(button,w) {
+export function showPursuit(button,w,choice) {
   if (!button) return;
   button.hidden = !enabled(w);
   if (button.hidden) return;
-  const p = w.pursuit;
+  const p = choice === undefined ? pursuitChoices(w)[0] : choice;
   button.disabled = !p;
   if (p) {
     button.dataset.body = p.id;

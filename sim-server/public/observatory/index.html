@@ -169,6 +169,15 @@
             <i data-icon="moon"></i>Shade
           </button>
         </div>
+        <div id="watchNav" class="float" role="group" aria-label="Browse encounters" hidden>
+          <div><b id="watchKind"></b><span id="watchSubject"></span></div>
+          <div class="watch-steps">
+            <button type="button" data-step="-1"><i data-icon="right"></i></button>
+            <output aria-label="Match"></output>
+            <button type="button" data-step="1"><i data-icon="right"></i></button>
+          </div>
+          <button type="button" id="closeWatch" aria-label="Stop watching" title="Stop watching (Esc)"><i data-icon="close"></i></button>
+        </div>
         <div id="reviewControls" class="float" role="group" aria-label="Recording playback" hidden>
           <div class="sampleLabel"><b id="reviewTime"></b><small id="reviewCount"></small></div>
           <button class="icon" id="reviewBack" title="Previous sample (←)" aria-label="Previous sample"><i data-icon="step"></i></button>
@@ -1377,10 +1386,19 @@
       <button class="wash-link" type="button" id="guideAngle" aria-haspopup="dialog"><i data-icon="play"></i>Turn a fang away from its own eye</button>
       <h3>Following a body</h3>
       <p>
-        Under Population, Watch bite jumps from the whole ecosystem to two living animals
-        involved in a recent strike. The button shows when it happened and whether
-        energy changed hands. Next bite cycles through the available pairs. Pause to keep the list
-        still. Refocus returns to the only pair. Select either tag to inspect that animal.
+        Under Population, choose a Watch button to follow an encounter. The arrows
+        beside the count take you through the matches in either direction. Click the
+        same button again to advance. Pause to compare examples at a single tick.
+      </p>
+      <p>
+        Once you’re following an example, use the arrows above the world tools or
+        press <kbd>[</kbd> and <kbd>]</kbd>. This also works for Sea, Shore, Land,
+        foot pushes and ground grips. Press Escape to stop watching.
+      </p>
+      <p>
+        Watch bite follows two living animals involved in a recent strike. The
+        button shows when it happened and whether energy changed hands.
+        Select either tag to inspect that animal.
       </p>
       <p>
         Use Find an organism to follow a living example anywhere in the world. Check the region box to
@@ -2273,8 +2291,9 @@
       </p>
       <p>
         The viewer remembers the last 16 splits for up to 240 ticks. Loading a saved world
-        starts a fresh list. While paused, return to Ecosystem and choose See split again
-        to cycle through survivors. A recording shows only the events captured in each frame.
+        starts a fresh list. Use the arrows to cycle through survivors. Each animal
+        appears once for its most recent split. A recording shows only the events
+        captured in each frame.
       </p>
       <p>
         Choose Cell support in the organism panel. Tap a cell to see what would happen if just

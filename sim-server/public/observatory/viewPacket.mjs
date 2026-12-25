@@ -129,8 +129,9 @@ import { inspectExpectation } from './expectationView.mjs';
 import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { startFoodHistory, foodActivityReader, foodDetail } from './foodHistory.mjs';
-import { chaseDetail, chasePicker, readChase } from './chaseWatch.mjs';
-import { courseDetail, coursePicker, readPursuit } from './courseWatch.mjs';
+import { packAlternates, readApproaches } from './approachChoices.mjs';
+import { chaseDetail, chasePicker, chaseChoices, readChase } from './chaseWatch.mjs';
+import { courseDetail, coursePicker, pursuitChoices, readPursuit } from './courseWatch.mjs';
 import { startSpacingWatch, spacingDetail, readSpacing, spacingActivity, supportsSpacing } from './spacingWatch.mjs';
 import { startHabitatWatch, habitatActivity, habitatDetail, readHabitat, validHabitatBits, supportsHabitat } from './habitatWatch.mjs';
 
@@ -1047,6 +1048,8 @@ function buildView(world, selectedId = null, reusableBuffers, {
   // Small immutable histories and reports are cloned by postMessage. Include
   // no body references, genomes, experience buffers or motes' payloads.
   const { examples, turns, changes } = traceSelections(world) ?? {};
+  const pursuits = pursuit && pursuitChoices(world,pursuit);
+  const chases = chase && chaseChoices(world,chase);
   const packet = {
     buffers,
     ...(examples?.length && { traceBodies: examples }),
@@ -1103,8 +1106,10 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(branchLosses && { branchLosses }),
     ...(spacingResponses && { spacingResponses }),
     ...(habitatResponses && { habitatResponses }),
-    ...(pursuit?.pick && { pursuit:pursuit.pick }),
-    ...(chase?.pick && { chase:chase.pick }),
+    ...(pursuits?.length && { pursuit:pursuits[0] }),
+    ...(pursuits?.length > 1 && { morePursuits:packAlternates(pursuits) }),
+    ...(chases?.length && { chase:chases[0] }),
+    ...(chases?.length > 1 && { moreChases:packAlternates(chases) }),
     ...(world.rules >= BEARING_RULES && world.state.spatialGrid?.observeBiteFlow?.inputs ? { biteInputs:true, biteCommands:true } : {}),
     ...(sites && { nutrientSites: sites }),
     ...(world.terrain ? { relief: world.terrain.relief } : {}),
@@ -1993,6 +1998,8 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   readBodies(view, packet, arrays, recording);
   view.chase = readChase(view,packet.chase);
   view.pursuit = readPursuit(view, packet.pursuit);
+  view.chases = readApproaches(view,view.chase,packet.moreChases,readChase,'chase');
+  view.pursuits = readApproaches(view,view.pursuit,packet.morePursuits,readPursuit,'pursuit');
   view.embeddedTeeth = readEmbeddings(packet.embeddedTeeth, view, packet.counts.points);
   view.reservoirs = readReservoirs(packet.reservoirs, view, packet.counts.points);
   if (packet.birthTurns !== undefined && (packet.birthTurns !== true || !(view.rules >= RESPONSE_RULES)))

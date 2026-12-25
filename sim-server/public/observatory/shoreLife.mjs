@@ -86,10 +86,14 @@ export function shoreGroups(w) {
 // resistance from a grip, a rock or another animal. Cycle in population
 // order thereafter so an opposing pair can also be inspected.
 export function watchShore(w, zone, previous) {
-  const group = shoreGroups(w)[zone];
-  if (!group?.length) return;
-  const i = group.findIndex(b => b.id === previous);
-  if (i >= 0 || zone !== 'pushing') return group[(i + 1) % group.length];
+  const group = shoreChoices(w,zone);
+  return group[group.findIndex(b => b.id === previous) + 1] ?? group[0];
+}
+
+export function shoreChoices(w,zone) {
+  if (!w.fluid.land) return [];
+  const group = shoreGroups(w)[zone] ?? [];
+  if (group.length < 2 || zone !== 'pushing') return group;
   const read = makeShapeReader();
   let best = -1, choice;
   for (const b of group) {
@@ -106,7 +110,8 @@ export function watchShore(w, zone, previous) {
     const score = Math.hypot(x,y) * ground / (points.length * points.length);
     if (score > best) { best = score; choice = b; }
   }
-  return choice;
+  const first = group.indexOf(choice);
+  return group.slice(first).concat(group.slice(0,first));
 }
 
 export function showShore(element, w) {

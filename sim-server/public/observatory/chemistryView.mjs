@@ -85,8 +85,58 @@ export function chemistryLabels(w,pair) {
   return {tags:source ? tags.reverse() : tags,source,slots,tone};
 }
 
-export function chemistryFinder(button,{current,tracking,track,notify}) {
+// Each unordered pair gets one stop. Keep the direction and exact
+// contact surfaces of the highest-ranked interaction within that pair.
+export function chemistryChoices(w) {
+  const seen=new Map();
+  for (const r of recentContacts(w)) {
+    const key=pairKey(r.a,r.b);
+    if (!seen.has(key)) seen.set(key,r);
+  }
+  return [...seen.values()];
+}
+
+// An update during pointer-down must never redirect a click to another
+// pair, a reversed interaction, or an earlier sample after a seek.
+export function chemistryStillLive(w,shown) {
+  const live=shown && recentContacts(w,shown).find(r=>r.a===shown.a);
+  return !!live && (!shown.bite || shown.biteSite.bite.thorn===live.biteSite?.bite.thorn) &&
+    ['sting','clean','venom','lift','bite','mutual'].every(k=>!shown[k] || live[k]>=shown[k]);
+}
+
+export function showChemistryWatch(button,w,shown,active) {
   const action=button.querySelector('b'), ids=button.querySelector('span'), label=button.querySelector('small');
+  // Avoid moving the controls below this row whenever a mark fades.
+  // Recordings without surface events keep their original layout.
+  if (!(w.rules>=158)) button.hidden=true;
+  else if (shown) button.hidden=false;
+  button.disabled=button.hidden || !shown;
+  const sting=!!shown?.sting && !shown.lift && !shown.bite && !shown.mutual;
+  button.dataset.effect=sting?'sting':'wash';
+  action.textContent=!shown?'Watch contact':(active?'Next ':'Watch ')+(sting?'sting':'cleaning');
+  ids.textContent=shown?'#'+shown.a+' → #'+shown.b:'';
+  if (!shown) {label.textContent='No recent sting or wash';return}
+  if (shown===active) action.textContent='Refocus';
+  if(shown.bite || shown.mutual){
+    const age=w.tick-(shown.bite||shown.mutual);
+    const thorn=shown.biteSite?.bite.thorn;
+    label.textContent=(thorn?'Thorn pierced its cleaner':shown.bite?'Fang bit its cleaner':'Washed each other')+
+      (age?' · '+age+(age===1?' tick ago':' ticks ago'):' this tick');
+    ids.textContent=shown.bite?'#'+shown.b+(thorn?' pierced #':' bit #')+shown.a:'#'+shown.a+' ↔ #'+shown.b;
+    return;
+  }
+  if (sting && shown.clean && shown.sting!==shown.clean) {
+    label.textContent='Stung and cleaned · last '+PULSE_TICKS+' ticks';
+    return;
+  }
+  const age=w.tick-(shown.lift || shown.sting || shown.venom || shown.clean);
+  const material=shown.wash && washedMaterials(shown.wash)[0];
+  label.textContent=(shown.lift?'Dye block lifted':sting && shown.clean?'Stung and cleaned':
+    shown.venom?'Removed venom':sting?'Venom bound':material?'Removed '+material:'Cleaned')+
+    (age?' · '+age+(age===1?' tick ago':' ticks ago'):' this tick');
+}
+
+export function chemistryFinder(button,{current,tracking,track,notify}) {
   let shown,painted,watching;
   function reset(){
     shown=painted=watching=null;
@@ -98,49 +148,14 @@ export function chemistryFinder(button,{current,tracking,track,notify}) {
     if (button.matches(':active') || (w.version!=null && painted===w.version && pair===watching)) return;
     painted=w.version;
     watching=pair;
-    // Each unordered pair gets one stop when cycling a paused sample.
-    const seen=new Map();
-    for (const r of recentContacts(w)) {
-      const key=pairKey(r.a,r.b);
-      if (!seen.has(key)) seen.set(key,r);
-    }
-    const list=[...seen.values()],active=pair && seen.get(pairKey(pair.a,pair.b));
+    const list=chemistryChoices(w);
+    const active=pair && list.find(r=>pairKey(pair.a,pair.b)===pairKey(r.a,r.b));
     shown=active ? list[(list.indexOf(active)+1)%list.length] : list[0];
-    // Avoid moving the controls below this row whenever a mark fades.
-    // Recordings without surface events keep their original layout.
-    if (shown) button.hidden=false;
-    button.disabled=!shown;
-    const sting=!!shown?.sting && !shown.lift && !shown.bite && !shown.mutual;
-    button.dataset.effect=sting?'sting':'wash';
-    action.textContent=!shown?'Watch contact':(active?'Next ':'Watch ')+(sting?'sting':'cleaning');
-    ids.textContent=shown?'#'+shown.a+' → #'+shown.b:'';
-    if (!shown) {label.textContent='No recent sting or wash';return}
-    if (shown===active) action.textContent='Refocus';
-    if(shown.bite || shown.mutual){
-      const age=w.tick-(shown.bite||shown.mutual);
-      const thorn=shown.biteSite?.bite.thorn;
-      label.textContent=(thorn?'Thorn pierced its cleaner':shown.bite?'Fang bit its cleaner':'Washed each other')+
-        (age?' · '+age+(age===1?' tick ago':' ticks ago'):' this tick');
-      ids.textContent=shown.bite?'#'+shown.b+(thorn?' pierced #':' bit #')+shown.a:'#'+shown.a+' ↔ #'+shown.b;
-      return;
-    }
-    if (sting && shown.clean && shown.sting!==shown.clean) {
-      label.textContent='Stung and cleaned · last '+PULSE_TICKS+' ticks';
-      return;
-    }
-    const age=w.tick-(shown.lift || shown.sting || shown.venom || shown.clean);
-    const material=shown.wash && washedMaterials(shown.wash)[0];
-    label.textContent=(shown.lift?'Dye block lifted':sting && shown.clean?'Stung and cleaned':
-      shown.venom?'Removed venom':sting?'Venom bound':material?'Removed '+material:'Cleaned')+
-      (age?' · '+age+(age===1?' tick ago':' ticks ago'):' this tick');
+    showChemistryWatch(button,w,shown,active);
   }
   button.onclick=()=>{
     const w=current();
-    // An update during pointer-down must never redirect a click to another
-    // pair, a reversed interaction, or an earlier sample after a seek.
-    const live=shown && recentContacts(w,shown).find(r=>r.a===shown.a);
-    if (!live || (shown.bite && shown.biteSite.bite.thorn!==live.biteSite?.bite.thorn) ||
-        ['sting','clean','venom','lift','bite','mutual'].some(k=>shown[k] && !(live[k]>=shown[k]))) {
+    if (!chemistryStillLive(w,shown)) {
       notify('That contact is no longer visible.');
     } else track(shown.a,shown.b);
     painted=null;

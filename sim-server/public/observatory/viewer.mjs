@@ -6,7 +6,7 @@ import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
 import { FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
 import { refreshFlexion } from './flexionView.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
-import { watchShore, placeName, supportsFeet } from './shoreLife.mjs';
+import { placeName, supportsFeet } from './shoreLife.mjs';
 import { hasShelves } from './dimensions.mjs';
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
 import { currentPartnerPair, receivesFromLinkedSuppliers } from './gripNetwork.mjs';
@@ -65,8 +65,7 @@ import { abundanceKey } from './abundanceKey.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { LIGHT_FOOD_LAYER } from './lightFoodLayer.mjs';
 import { bitePanel } from './bitePanel.mjs';
-import { biteFinder } from './biteFinder.mjs';
-import { chemistryFinder } from './chemistryView.mjs';
+import { watchCycle } from './watchCycle.mjs';
 import { visionLayer } from './receptorView.mjs';
 import { biteLayer } from './biteMarks.mjs';
 import { regionalGallery } from './regionalGallery.mjs';
@@ -99,7 +98,7 @@ import { backgroundRun } from './backgroundRun.mjs';
 import { openRemoteSession, watchToken } from './remote-session.mjs';
 import { hingePlot } from './hingeTrace.mjs';
 import { SUPPORT_PIN, markSupport, matchesSupport } from './structuralView.mjs';
-import { plotSplits, splitTarget } from './branchLossView.mjs';
+import { plotSplits } from './branchLossView.mjs';
 import { setupThornReplay } from './thornReplay.mjs';
 import { setupWashContrast } from './washContrast.mjs';
 import { setupExchangeReplay } from './exchangeReplay.mjs';
@@ -173,7 +172,7 @@ export function mountViewer(source) {
       pendingSignal={id:body.id,panel:sharedChild(contact.a,contact.b)?'gripFamily':'livingGrips'};
       revealSignal();
     }
-  });
+  }, () => watches.dismiss());
   $('stopPair').addEventListener('click',()=>{dirty=pendingPanel=true});
   function watchField(body,other){
     if(!body || !world.living.has(other))return notify('This pair is no longer alive.');
@@ -346,6 +345,7 @@ export function mountViewer(source) {
         return abundance.survey(world, camera, pt, visit);
       },
       unfollow: () => {
+        watches.dismiss();
         pair.stop();
         following = false;
       },
@@ -447,6 +447,7 @@ export function mountViewer(source) {
   }
   function setPage(name) {
     if (review && name === 'tune') return;
+    watches.dismiss();
     if (name !== 'details' && pinnedPart === SUPPORT_PIN) pinnedPart = null;
     pair.stop();
     if (name === 'overview' && page === 'details' && following) camera.reset();
@@ -899,27 +900,6 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
-      if (b.id === 'watchPursuit' || b.id === 'watchChase') {
-        const chase = b.id === 'watchChase';
-        if (!target) return notify('This organism has died.');
-        pair.stop();
-        sightToggle.checked = true;
-        if (layer !== 0) showLayer(0);
-        select(target, true);
-        if (chase) biteToggle.checked = true;
-        camera.focus(target, chase ? 'chase' : 'pursuit', Number(b.dataset.distance));
-        if (narrow.matches) togglePanel(false);
-        return;
-      }
-      if (b.id === 'watchSplit') {
-        const survivor = splitTarget(b, world);
-        if (!survivor) return notify('This split is no longer in view.');
-        if (layer !== 0) showLayer(0);
-        select(survivor, true);
-        pendingSignal = {id:survivor.id, panel:'recentSplit'};
-        return revealSignal();
-      }
-      if (b.id === 'watchClasp') return watchGrip(target, Number(b.dataset.partner));
       if (b.id==='specimen') {
         if (selectors.some(s=>s.value==='birthTurn')) {
           const partners=target && birthPartners(world,target.id);
@@ -1364,40 +1344,44 @@ export function mountViewer(source) {
   sightToggle.onchange = () => { dirty = true; };
   const biteToggle = $('biteToggle');
   biteToggle.onchange = () => { dirty = true; };
-  const lastSeen = {};
-  for (const button of $('shoreLife').querySelectorAll('[data-zone]')) {
-    const { zone } = button.dataset;
-    button.onclick = () => {
-      if (!world?.fluid.land) return;
-      const next = watchShore(world,zone,lastSeen[zone]);
-      if (!next) return;
-      lastSeen[zone] = next.id;
-      showLayer(0);
-      select(next, true);
-      if (zone === 'pushing') camera.focus(next, 'part');
-    };
-  }
-  const encounters = biteFinder($('watchBite'), {
-    current: () => world, tracking: () => pair.bitePair, notify,
-    track(a, b) {
-      pinnedPart = null;
-      following = false;
-      biteToggle.checked = true;
-      showLayer(0);
-      pair.start(a, b);
+  const watches = watchCycle({
+    current: () => world, notify,
+    follow(id, row) {
+      if (layer !== 0) showLayer(0);
+      if (id === 'watchPursuit' || id === 'watchChase') {
+        const chase = id === 'watchChase';
+        const target = world.living.get(row.id);
+        sightToggle.checked = true;
+        if (chase) biteToggle.checked = true;
+        select(target, true);
+        camera.focus(target, chase ? 'chase' : 'pursuit', row.distance);
+      } else if (id === 'watchClasp') {
+        watchGrip(world.living.get(row.a), row.b);
+      } else if (id === 'watchSplit') {
+        select(world.living.get(row.id), true);
+        pendingSignal = {id:row.id, panel:'recentSplit'};
+        revealSignal();
+      } else if (id === 'watchBite' || id === 'watchChemistry') {
+        pinnedPart = null;
+        following = false;
+        if (id === 'watchBite') {
+          biteToggle.checked = true;
+          pair.start(row.a, row.b);
+        } else pair.startChemistry(row.a, row.b);
+      } else {
+        const target = world.living.get(row.id);
+        select(target, true);
+        if (id === 'pushing') camera.focus(target, 'part');
+      }
       if (narrow.matches) togglePanel(false);
       dirty = true;
     },
-  });
-  const contactWatch = chemistryFinder($('watchChemistry'), {
-    current: () => world, tracking: () => pair.chemistryPair, notify,
-    track(a,b) {
-      pinnedPart = null;
+    stop() {
+      pair.stop();
       following = false;
-      showLayer(0);
-      pair.startChemistry(a,b);
-      if (narrow.matches) togglePanel(false);
-      dirty = true;
+      if (page !== 'overview') setPage('overview');
+      if (narrow.matches) togglePanel(true);
+      dirty = pendingPanel = true;
     },
   });
   $('layers').children[CENSUS_LAYER].hidden = true;
@@ -1670,7 +1654,13 @@ export function mountViewer(source) {
       e.altKey
     )
       return;
+    if (watches.active && (e.key === '[' || e.key === ']')) {
+      e.preventDefault();
+      if (!e.repeat) watches.step(e.key === ']' ? 1 : -1);
+      return;
+    }
     if (e.key === ' ') {
+      if (e.target.closest('.watch-row, #watchNav, #shoreLife')) return;
       e.preventDefault();
       if (!e.repeat) $('play').click();
     }
@@ -1681,6 +1671,7 @@ export function mountViewer(source) {
         showLayers(false);
         $('viewMode').focus({ preventScroll: true });
       } else if (dye.measuring) { dye.clear(); dirty = true; }
+      else if (watches.active) watches.close();
       else select(null);
     }
     if (review && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -1966,14 +1957,11 @@ export function mountViewer(source) {
             : rate !== undefined
               ? rate.toFixed(1) + ' ticks/s' + (token ? '' : ' · target ' + Math.round(speed / DT))
               : 'Running');
-      if (page === 'overview' && !document.body.classList.contains('hide-panel')) {
-        encounters.refresh();
-        contactWatch.refresh();
-      }
+      watches.refresh(page === 'overview' && !document.body.classList.contains('hide-panel'));
       if (
         !document.body.classList.contains('hide-panel') &&
         (dirty || pendingPanel) &&
-        !document.querySelector('aside :active, .scroll button:focus-visible:not(#censusPanel button, #ranges button, #places button, #islets button, #epochReturns button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal], [data-grip-trio], [data-segment])')
+        !document.querySelector('aside :active, .scroll button:focus-visible:not(.watch-row button, #censusPanel button, #ranges button, #places button, #islets button, #epochReturns button, #membraneSignals button, #cellSupport button, #energyTrail button, #watchGrain, [data-seed-meal], [data-grip-trio], [data-segment])')
       ) {
         pendingPanel = false;
         if (page === 'overview') {
@@ -2412,15 +2400,12 @@ export function mountViewer(source) {
       frame.drawn = undefined;
       lastSplit = undefined;
       meal = undefined;
-      delete $('watchSplit').dataset.lastSplit;
-      delete $('watchSplit').dataset.lastTick;
       dye.clear();
       if (layer === NUTRIENT_LAYER || layer === CURRENT_LAYER) nutrients.open(keys[layer], layer);
       pair.stop();
       ranges.reset();
       bites.reset();
-      encounters.reset();
-      contactWatch.reset();
+      watches.reset();
       places.reset();
       paintEpoch.reset();
       forms.reset();

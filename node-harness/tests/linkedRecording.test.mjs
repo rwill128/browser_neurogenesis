@@ -211,6 +211,7 @@ test('the CLI rejects invalid links and incompatible options without printing th
   for (const [link, args, reason] of [
     [url.replace('127.0.0.1', 'example.org'), [], /loopback/],
     [url, ['--resume', 'file.ngz'], /running world/],
+    [url, ['--controller', 'genetic'], /keeps its controller/],
     [url, ['--ticks-per-frame', '2'], /one frame per tick/],
     [url, ['--camera', 'fixed', '--x', '0'], /fixed camera/],
     [url, ['--camera', 'fixed', '--x', '1', '--y', 'Infinity'], /fixed camera/],
@@ -236,6 +237,27 @@ test('the CLI rejects invalid links and incompatible options without printing th
         return true;
       },
     );
+  }
+});
+
+test('Chrome films use the genetic default, preserve explicit choices and reproduce historical launches', {
+  skip: !(process.env.BASIN_TEST_WEBGPU === '1' && process.env.FFMPEG_PATH) &&
+    'Set BASIN_TEST_WEBGPU=1 and FFMPEG_PATH with Chrome available.',
+  timeout: 90000,
+}, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'basin-controller-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const metadata = join(dir, 'film.json');
+  for (const [expected,args] of [
+    ['genetic', []],
+    ['adaptive', ['--controller','adaptive']],
+    ['neural', ['--rules','220']],
+  ]) {
+    await run(process.execPath, [record, '--out', join(dir, 'film.mp4'), '--metadata', metadata,
+      '--scale', '4', '--camera', 'fit', '--seconds', '0.1', '--width', '320', '--height', '240', ...args]);
+    const result = JSON.parse(await readFile(metadata, 'utf8'));
+    assert.equal(result.controller, expected);
+    assert.equal(result.spawnEyes, false);
   }
 });
 
@@ -302,6 +324,7 @@ for (const camera of ['reveal', 'fixed', 'growth']) {
       const text = await readFile(metadata, 'utf8');
       for (const content of [stdout, stderr, text]) assert.ok(!content.includes(token));
       const results = JSON.parse(text);
+      assert.equal(results.controller, w.controller ?? 'neural');
       assert.deepEqual(
         results.samples.map((sample) => sample.tick),
         [1, 2, 3],

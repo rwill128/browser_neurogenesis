@@ -10,7 +10,9 @@ See [a jet and an eye grow back after an attack](docs/FRACTURES.md) in four fram
 
 On macOS with Python 3, double-click **Start Neurogenesis.command**. Leave its Terminal window open while you play. Press Control-C there to stop the server.
 
-The Observatory opens in **8× [Tidelands](docs/TIDELANDS.md)** with **Adaptive rhythms**. Choose **Sea**, **Shore** or **Land** in the Ecosystem tab to follow a resident. Each animal inherits a movement pattern. Whether it grows neurons, uses them and lets them change its movements can all evolve. Under **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its movements actually change.
+The Observatory opens in **8× [Tidelands](docs/TIDELANDS.md)** with **[Genetic rhythms](docs/GENETIC-RHYTHMS.md)**. Creatures can steer toward food and prey, react to touch and seek favorable conditions. Those responses evolve across generations. The default world grows no neurons and runs no neural learning. Choose **Sea**, **Shore** or **Land** in the Ecosystem tab to follow a resident.
+
+To let neural control evolve, choose **Start a world → Behavior → Adaptive rhythms**. In **Ecosystem → Find an organism → Adaptive rhythms**, compare **Active brain** with **No neural cells**. Select an animal and look for **Brain influence** to see how much its brain adjusts the inherited commands.
 
 Under **Ecosystem → Population**, pause and choose **Watch chase**. Use the arrows beside the count or press `[` and `]` to compare the chases at that tick. Click the same Watch button again to move forward. The arrows above the world tools stay available when you open an example. Press Escape to stop watching.
 
@@ -50,7 +52,7 @@ Eye cells are optional. For a new world, check **Allow eyes** beside **Behavior*
 
 To watch two eyes influence the same stroke, choose **Find an organism → Feeding → Food and body eyes** and add **Active brain**. The [Eye responses table](docs/EYE-RESPONSES.md) shows each eye’s inherited reflexes and changes learned since birth.
 
-[Parallel WebGPU](docs/SINGLE-WORLD.md) starts automatically in supported browsers. Look for **WebGPU · +3 workers** near the tick rate. In **Start a world**, you can turn off the extra workers to save memory, choose **Genetic rhythms** to skip learning or select the original **Neural network**. Saved worlds keep their behavior settings.
+[Parallel WebGPU](docs/SINGLE-WORLD.md) starts automatically in supported browsers. Look for **WebGPU · +3 workers** near the tick rate. In **Start a world**, you can turn off the extra workers to save memory, enable **Adaptive rhythms** or select the original **Neural network**. Saved worlds keep their behavior settings.
 
 [See how adaptive rhythms work and what happened in 12 matched experiments](docs/ADAPTIVE-RHYTHMS.md). To inspect an individual, try **Organism → Two futures → Freeze new learning**.
 

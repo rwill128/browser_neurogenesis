@@ -3,25 +3,44 @@ import { NodeType } from './constants.js';
 
 // Both growth and functional mutation draw from this pool. Do not let
 // additions to the role enum alter the probabilities or old random stream.
-const marine = Object.freeze(Array.from({length: NodeType.REPULSOR + 1}, (_,i)=>i));
-const tidal = Object.freeze([...marine, NodeType.FOOT]);
-const marineWithoutEyes = Object.freeze(marine.filter(t=>t!==NodeType.EYE));
-const tidalWithoutEyes = Object.freeze([...marineWithoutEyes, NodeType.FOOT]);
+const FEET = 1, NO_EYES = 2, NO_NEURONS = 4;
+const pools = Array.from({length:8}, (_, flags) => {
+  const types = [];
+  for (let i = 0; i <= NodeType.REPULSOR; i++) {
+    if (i === NodeType.EYE && (flags & NO_EYES)) continue;
+    if (i === NodeType.NEURON && (flags & NO_NEURONS)) continue;
+    types.push(i);
+  }
+  if (flags & FEET) types.push(NodeType.FOOT);
+  return Object.freeze(types);
+});
 export function growthNodeTypes(config) {
-  const feet = config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES;
-  if (config.SPAWN_EYES === false) return feet ? tidalWithoutEyes : marineWithoutEyes;
-  return feet ? tidal : marine;
+  let flags = config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES ? FEET : 0;
+  if (config.SPAWN_EYES === false) flags |= NO_EYES;
+  if (config.SPAWN_NEURONS === false) flags |= NO_NEURONS;
+  return pools[flags];
 }
 
 // Keep one number per unordered pair. Infer the schema from the profile
 // itself, since detached seeds or saved bodies can outlive their world.
 const field = 'anchorEdgeNodePairWeights';
 const data = new WeakMap();
-const orders = [];
-for (const pool of [marine, tidal, marineWithoutEyes, tidalWithoutEyes]) {
+const orders = pools.map(pool => {
   const pairs = [];
   for (const a of pool) for (const b of pool) if (a <= b) pairs.push({ nodeTypeA: a, nodeTypeB: b });
-  orders.push(pairs);
+  return pairs;
+});
+
+// Removing either eyes or neurons leaves the same length and final role.
+// The first group of pairs lists every available role as its second endpoint.
+function pairOrder(entries) {
+  for (let i = 0; i < orders.length; i++) {
+    if (orders[i].length !== entries.length) continue;
+    const pool = pools[i];
+    let k = 0;
+    while (k < pool.length && entries[k]?.nodeTypeB === pool[k]) k++;
+    if (k === pool.length) return orders[i];
+  }
 }
 
 function expand({ order, values }) {
@@ -94,10 +113,7 @@ function pack(profile, shared) {
     return profile;
   const entries = profile[field];
   if (!Array.isArray(entries) || shared?.has(entries)) return profile;
-  // Marine with eyes and tidal without eyes both have 55 pairs. Their
-  // final roles differ. Check every row below before accepting the order.
-  const last = entries.at(-1)?.nodeTypeB;
-  const order = orders.find(rows => rows.length === entries.length && rows.at(-1).nodeTypeB === last);
+  const order = pairOrder(entries);
   if (!order) return profile;
   const values = new Array(order.length);
   for (let k = 0; k < order.length; k++) {

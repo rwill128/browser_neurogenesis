@@ -71,7 +71,7 @@ import { Founder, seedFounderTraits } from './founders.mjs';
 import { maintainPlanFloor } from './introduceBody.mjs';
 import { initialPlanFloor, setPlanFloor } from './planFloor.mjs';
 
-import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, EYE_SPAWN_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
+import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, EYE_SPAWN_RULES, allowsNeurons, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
@@ -321,6 +321,9 @@ export async function createBasin({
     EVOLUTION_RULES: rules,
     BODY_LENGTH_SCALE: bodyScale,
     SPAWN_EYES: spawnEyes,
+    // Older Genetic rhythms runs deliberately kept neural anatomy for
+    // matched comparisons. New ones can invest those cells in other organs.
+    SPAWN_NEURONS: allowsNeurons(rules, controller),
     OFFSPRING_PLACEMENT_CLEARANCE_RADIUS: profile.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS * bodyScale,
     REEF_DRAG: coastal,
     DRY_LAND: habitat === 'tidelands',

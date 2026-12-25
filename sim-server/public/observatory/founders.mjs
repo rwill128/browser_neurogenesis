@@ -213,12 +213,12 @@ export class Founder extends SoftBody {
     // and tip sites. No site, birthplace, muscle or rhythm is required.
     const tidal = config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES;
     if (tidal) organs.push(N.FOOT, N.FOOT);
-    // Adaptive bodies have no reserved neural site. Neurons draw with
-    // the same weight as emitters in the spare tissue pool, including
-    // the axial site on a repeated frame. Older controllers keep their
-    // original single neuron and consume no extra random draws.
+    // Only the neural controller and older genetic worlds reserve a
+    // neuron. Adaptive bodies can draw neurons like other organs. The
+    // current genetic controller gives every site a functional role.
+    const freeSite = config.ADAPTIVE_RHYTHMS || config.SPAWN_NEURONS === false;
     if (config.ADAPTIVE_RHYTHMS) organs.push(N.NEURON, N.NEURON);
-    const first = config.ADAPTIVE_RHYTHMS ? pick(organs) : N.NEURON;
+    const first = freeSite ? pick(organs) : N.NEURON;
     const motors = tidal ? [N.SWIMMER, N.JET, N.FOOT, N.FOOT] : [N.SWIMMER, N.JET];
     // An unpatterned founder used to reserve one eye. Release the site
     // to the ordinary organ draw when eyes are excluded in this world.
@@ -226,7 +226,7 @@ export class Founder extends SoftBody {
     while (roles && roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
     const sites = mesh.sites;
-    const tissues = mesh.sections ? segmentTissues(mesh.sections, first, organs, rand, pick, config.ADAPTIVE_RHYTHMS, config.EVOLUTION_RULES)
+    const tissues = mesh.sections ? segmentTissues(mesh.sections, first, organs, rand, pick, freeSite, config.EVOLUTION_RULES)
       : patterned ? patternedTissues(sites, first, organs, rand, pick)
       : sites ? repeatedTissues(sites, roles, rand) : null;
     for (const [i, [u, v]] of points.entries()) {

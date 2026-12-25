@@ -866,8 +866,8 @@
         <div class="world-setup">
           <label>Behavior
             <select id="controller" aria-describedby="controllerHint">
-              <option value="adaptive">Adaptive rhythms</option>
               <option value="genetic">Genetic rhythms</option>
+              <option value="adaptive">Adaptive rhythms</option>
               <option value="neural">Neural network</option>
             </select>
           </label>
@@ -1373,9 +1373,10 @@
         A motor can still stay idle if total drive is too low.
       </p>
       <p id="geneticGuide" hidden>
-        This world uses genetic rhythms. Inherited traits control the timing and strength of movement.
-        Neural tissue can still grow, but stays inactive. The learning tools described below are available
-        in worlds started with a neural network.
+        In Genetic rhythms, inherited traits control how each creature responds to food, prey,
+        touch and its surroundings. These responses evolve across generations. There is no lifetime
+        learning. From rules 221, creatures in this mode grow no neurons. For a brain that can learn
+        to adjust an inherited rhythm, start a world with Adaptive rhythms.
       </p>
       <p>
         Each connected body is one organism. Its cells work together to gather energy, move and reproduce. An

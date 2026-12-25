@@ -74,7 +74,7 @@ try {
   assert.ok(Number(await text('#births')) > 0, 'Expected a birth by tick ' + tick);
   assert.equal(page.url(), prefix + 'observatory/');
   assert.equal(await text('#habitatName'), 'Tidelands');
-  assert.equal(await text('#controllerLabel'), 'Adaptive rhythms');
+  assert.equal(await text('#controllerLabel'), 'Genetic rhythms');
   for (const zone of ['water', 'shore', 'land']) {
     assert.match(await text('[data-zone="' + zone + '"] b'), /^[1-9]/);
   }
@@ -131,7 +131,9 @@ try {
   assert.match(await motion.innerText(), /Thrust shared across body/);
   assert.doesNotMatch(await motion.innerText(), /NaN|Infinity/);
   assert.ok(await motion.locator('svg').getAttribute('aria-label'));
-  assert.match(await text('#details .brain-influence'), /Retention for offspring/);
+  assert.equal(await page.locator('#details .brain-influence').count(), 0);
+  assert.match(await text('#details'), /Genetic rhythms/);
+  assert.match(await text('#details'), /Inherited rhythm/);
   assert.doesNotMatch(await text('#details'), /a quarter of a parent/);
   assert.equal(await page.locator('#details .anatomy-pair svg').count(), 2);
   assert.match(await text('#details .development'), /Energy spent growing/);
@@ -410,6 +412,7 @@ try {
   await click('#habitat');
   assert.equal(await page.inputValue('#worldSize'), '8');
   assert.equal(await page.isChecked('#spawnEyes'), false);
+  assert.equal(await page.inputValue('#controller'), 'genetic');
   assert.equal(await page.inputValue('#bodyScale'), '1');
   assert.equal(await page.isVisible('#bodyScaleLabel'), false);
   assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24', '32']);
@@ -489,15 +492,21 @@ try {
   await click('#panel');
   await click('#habitat');
   await page.locator('#bodyScale').selectOption('0.5');
+  await page.locator('#controller').selectOption('adaptive');
   await page.locator('#preset').selectOption('tidelands');
   await click('#newForm .primary');
   await page.waitForURL(url => url.searchParams.get('bodyScale') === '0.5');
   await page.locator('#bodyScaleLabel').waitFor({ state:'visible' });
+  assert.equal(new URL(page.url()).searchParams.get('controller'), 'adaptive');
   assert.equal(await text('#worldScale'), '4×');
   await click('#habitat');
   assert.equal(await page.inputValue('#bodyScale'), '0.5');
+  assert.equal(await page.inputValue('#controller'), 'adaptive');
   assert.equal(await page.inputValue('#seed'), '77');
   await click('#newWorld .close');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await click('#specimen');
+  assert.match(await text('#details .brain-influence'), /Retention for offspring/);
   assert.deepEqual(errors, []);
   console.log('Seeded CPU restart and mobile inspection passed.');
 

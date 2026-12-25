@@ -2,13 +2,13 @@
 
 From rules 149, each eye can also express a [chemical receptor](DYE-CHEMISTRY.md) with its own inherited sensitivity, drive and steering.
 
-Choose **Start a world → Behavior → Genetic rhythms**. The Observatory now starts with [Adaptive rhythms](ADAPTIVE-RHYTHMS.md). Choose **Neural network** to reproduce the original comparison below. A world keeps its controller for life, including after a checkpoint or recovery. Existing saves continue to use their original neural rules. To compare, start the same habitat, seed, size and water backend twice. Use the same tick count even if one finishes much earlier.
+Genetic rhythms is the default in the browser and headless runner. In **Start a world → Behavior**, choose [Adaptive rhythms](ADAPTIVE-RHYTHMS.md) to let neurons evolve and adjust the inherited behavior. Choose **Neural network** for the original neural controller. Saved worlds retain their original rules and controller.
 
-For an example, try a 4× Archipelago with seed 1321. Pause near the start and follow #110. Select a jet or swimmer in **Organism → Inherited rhythm**. Mint shows the animal's reference drive. Gold shows the offset for that organ. The percentages are actual motor effort. A cue can change the drive and a cooldown can hold the previous command. The arrow and **Water impulses** show the physical result. **Two futures** can block propulsion or a mouth on a disposable copy.
+Follow an animal with a jet, foot or swimmer. Select a motor under **Organism → Inherited rhythm**. Mint shows the animal's reference drive. Gold shows the offset for that organ. The percentages are actual motor effort. A cue can change the drive and a cooldown can hold the previous command. **Two futures** can block propulsion or a mouth on a disposable copy.
 
 ## What can evolve
 
-Each body has one repeating signal and eleven inherited values, plus separate genes for each eye. There are no predefined behaviors or goals.
+Each body inherits a rhythm. Separate genes shape direct responses to nearby food, prey, other animals, light, ground and water depth. A creature can combine those signals with the rhythm. For additional visual cues, check **Allow eyes** when creating a world.
 
 - Pace sets a period of 16–256 ticks. Phase, baseline drive, pulse amplitude and the lag between organs shape the rhythm. The clock runs on lifetime age, including after reproduction.
 - Each organ gets a stable position in the cycle from its inherited address. Losing a neighbor leaves that position unchanged. A muscle uses both endpoints. Mutating one shared timing gene can change the coordination of a whole body.
@@ -17,7 +17,9 @@ Each body has one repeating signal and eleven inherited values, plus separate ge
 
 In Archipelago, each locus has an 8% chance to vary at conception under the default mutation setting. A direct child at zero mutation copies the program exactly. At fertilization, each locus can come from either parent even at zero mutation. Pollen retains the donor's values after its death. A seed freezes the result through dormancy.
 
-The engine builds the same starting bodies, then releases the neural controller arrays in genetic worlds. There is no neural inference, exploration, weight training or transfer of learned weights. Neural cells still exist, age and incur base maintenance. They no longer pay active processing costs. Animals without a working neural core can still move. This compares two different ways of controlling a body. It changes both behavior and energy expenditure.
+From rules 221, Genetic rhythms excludes neurons from founding, growth and mutation. No neural controller runs, and there are no learned weights to transfer. The same tissue sites can form other organs. Changing the controller can change the starting bodies even when the world seed stays the same.
+
+In the historical comparison below, the engine built matching bodies and released the neural controller arrays in genetic worlds. Neural cells still aged and incurred base maintenance. Reopening those saves preserves that behavior.
 
 ## Simulation speed
 

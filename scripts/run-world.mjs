@@ -14,6 +14,7 @@ import { parseArgs, promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { constants, crc32, deflateRaw } from 'node:zlib';
 import { createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, DT, habitats, headlessScales, browserScales } from '../sim-server/public/observatory/world.mjs';
+import { DEFAULT_CONTROLLER } from '../sim-server/public/observatory/dimensions.mjs';
 import { checkpointBlocks, loadFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { publishSeries } from './publish-series.mjs';
 import { watchRunnerMemory } from './runner-memory.mjs';
@@ -33,7 +34,8 @@ to retain every save. SIGINT and SIGTERM save at a completed tick.
 Use --stop-at-bodies N to save and exit at the first boundary with N or more living bodies.
 Set --gzip-level 0..9 for parallel compression (default 6), or browser for serial.
 Use --parallel-water to overlap CPU water and spatial indexing on two cores.
-New runs default to ${DEFAULT_SCALE}× ${habitats[DEFAULT_HABITAT].name}.
+New runs default to ${DEFAULT_SCALE}× ${habitats[DEFAULT_HABITAT].name} with --controller ${DEFAULT_CONTROLLER}.
+Choose --controller adaptive to allow neural learning or --controller neural for neural control.
 Use --webgpu for hardware fluid simulation in headless Chrome up to scale 16 (32 in Tidelands and Archipelago).
 Use --native-gpu for hardware water in Node with optional Dawn bindings, up to scale ${headlessScales.at(-1)}.
 For large worlds, see docs/HEADLESS.md for Node heap and memory guidance.
@@ -90,7 +92,7 @@ export function parseOptions(args) {
   return {
     parallelWater: Boolean(v['parallel-water']), auditContacts: Boolean(v['audit-contacts']),
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
-    ...(!v.resume && { controller: v.controller ?? 'adaptive', planFloorEnabled: !v['no-floor'] }),
+    ...(!v.resume && { controller: v.controller ?? DEFAULT_CONTROLLER, planFloorEnabled: !v['no-floor'] }),
     ...(bodyScale === .5 && { bodyScale }),
     ...(v.eyes && { spawnEyes:true }),
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),

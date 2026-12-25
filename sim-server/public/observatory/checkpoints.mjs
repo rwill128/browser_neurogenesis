@@ -607,14 +607,16 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
         }
       }
     }
+    const neurons = fluid.config.SPAWN_NEURONS;
+    const excluded = point => (!neurons && point?.nodeType === NodeType.NEURON) ||
+      (!w.spawnEyes && point?.nodeType === NodeType.EYE);
     function germline(body) {
       check(genetic ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
-      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands', w.spawnEyes));
-      if (!w.spawnEyes) {
-        check(!body.blueprintPoints.some(p => p.nodeType === NodeType.EYE));
-        check(!body.massPoints?.some(p => p.nodeType === NodeType.EYE));
-        check(!body.maturation?.pending?.some(job => job.point.nodeType === NodeType.EYE));
-        check(!body.regeneration?.jobs?.some(job => job.bud?.recipe?.nodeType === NodeType.EYE));
+      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands', w.spawnEyes, neurons));
+      if (!w.spawnEyes || !neurons) {
+        check(!body.blueprintPoints.some(excluded) && !body.massPoints?.some(excluded));
+        check(!body.maturation?.pending?.some(job => excluded(job.point)));
+        check(!body.regeneration?.jobs?.some(job => excluded(job.bud?.recipe)));
       }
       if (h.rules >= 62) {
         check(validCoupling(body.waterCoupling));

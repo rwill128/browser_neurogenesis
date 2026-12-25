@@ -8,7 +8,7 @@ import { LINK_BYTES, validLinkPlane, writeLink, writeLinkMouth, readLinkMarks } 
 import { startMaps } from './mapCompute.mjs';
 import { FOOT_RULES, plantedFoot } from '../full-sim/js/engine/land.mjs';
 import { viewLand } from './tidelands.mjs';
-import { bodyCellLimit, hasShelves, validBodyScale, EYE_SPAWN_RULES, validEyeSetting } from './dimensions.mjs';
+import { bodyCellLimit, hasShelves, validBodyScale, EYE_SPAWN_RULES, validEyeSetting, allowsNeurons } from './dimensions.mjs';
 import { checkWearDetail } from './renewalView.mjs';
 import { activeFlexion, FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
 import { checkFlexionDetail } from './flexionView.mjs';
@@ -358,11 +358,13 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta, fra
     edges+=m;
   }
   if(cells!==counts.points || edges!==counts.springs) throw new Error('Invalid recording geometry.');
+  const neurons = allowsNeurons(meta?.rules, meta?.controller);
   const types = 1 + (meta?.rules >= FOOT_RULES ? NodeType.FOOT : NodeType.REPULSOR);
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
        !validCellFlags(points[i+3], types, meta?.rules, meta?.frameSites === true) ||
        (meta?.spawnEyes === false && (points[i+3] >> 2) === NodeType.EYE) ||
+       (!neurons && (points[i+3] >> 2) === NodeType.NEURON) ||
        ((points[i+3] >> 2) === NodeType.FOOT && !validFoot(points[i+4], points[i+5])) ||
        (dyeLoad?.[i / POINT] && !dyeTarget(points[i+3] >> 2)) ||
        ((points[i+3] >> 2) === NodeType.PREDATOR && !validFangScalar(points[i+5], meta?.rules)))

@@ -26,7 +26,10 @@ export const OFFSPRING_SHARE = 0.39;
 // rules it was born with, independently of the checkpoint container format.
 export const BODY_SIZE_RULES = 209;
 export const EYE_SPAWN_RULES = 220;
-export const CURRENT_RULES = 220;
+export const GENETIC_TISSUE_RULES = 221;
+export const CURRENT_RULES = GENETIC_TISSUE_RULES;
+export const DEFAULT_CONTROLLER = 'genetic';
+export const allowsNeurons = (rules, controller) => controller !== 'genetic' || rules < GENETIC_TISSUE_RULES;
 // Earlier saves and recordings did not store a choice. Their tissue pool
 // always included eyes. New data must state the choice in both directions.
 export function validEyeSetting(value, rules) {

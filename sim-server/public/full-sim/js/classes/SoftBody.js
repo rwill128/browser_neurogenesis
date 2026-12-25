@@ -739,7 +739,7 @@ export class SoftBody {
             }
         }
         this.brain = new Brain(this, !isBlueprint && config.TRANSMIT_LEARNING ? parentPolicy : null,
-            config.ADAPTIVE_RHYTHMS || !!creationData?.motionGene);
+            config.SPAWN_NEURONS === false || config.ADAPTIVE_RHYTHMS || !!creationData?.motionGene);
         if (hasGene) this.temporalGene ??= initialGene(Math.random, config.EVOLUTION_RULES);
 
         // Temporary vectors for calculations to reduce allocations
@@ -4002,7 +4002,7 @@ export class SoftBody {
             // Populate blueprintPoints from initialTempMassPoints, making coordinates relative to their own centroid
             initialTempMassPoints.forEach(p_temp => {
                 let chosenNodeType;
-                if (Math.random() < config.NEURON_CHANCE) {
+                if (config.SPAWN_NEURONS !== false && Math.random() < config.NEURON_CHANCE) {
                     chosenNodeType = NodeType.NEURON;
                 } else {
                     const otherNodeTypes = availableFunctionalNodeTypes.filter(t => t !== NodeType.NEURON);

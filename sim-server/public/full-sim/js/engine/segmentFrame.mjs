@@ -103,12 +103,12 @@ function assignRows(sections, draw, choose, independent) {
 
 // Each distinct organ instruction gets one chance to supply intake,
 // regardless of how many sections or mirrored cells express it.
-export function segmentTissues(sections, first, organs, draw, pick, adaptive, rules = SEGMENT_PLACEMENT_RULES) {
+export function segmentTissues(sections, first, organs, draw, pick, freeSite, rules = SEGMENT_PLACEMENT_RULES) {
   if (rules < SEGMENT_PLACEMENT_RULES)
-    return legacyTissues(sections, first, organs, draw, pick, adaptive);
-  // Nonadaptive controllers start with one neuron. Give it an independent
-  // spinal site so picking a repeated section cannot multiply the neuron.
-  const neuron = adaptive ? null : pick(sections.filter(p => !depthOf(p)));
+    return legacyTissues(sections, first, organs, draw, pick, freeSite);
+  // A required neural core gets an independent spinal site so a
+  // repeated section cannot multiply it.
+  const neuron = freeSite ? null : pick(sections.filter(p => !depthOf(p)));
   const candidates = new Set(sections.filter(p => p !== neuron).map(rowOf));
   const intake = pick([...candidates]);
   return assignRows(sections, draw, p => p === neuron ? first

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { digest } from '../../scripts/replay-world.mjs';
 import { parseOptions } from '../../scripts/run-world.mjs';
+import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
+import { browserLaunch } from '../../sim-server/public/observatory/browserLaunch.mjs';
 import { Brain } from '../../sim-server/public/full-sim/js/classes/Brain.js';
 import { activateMuscles } from '../../sim-server/public/full-sim/js/classes/muscles.mjs';
 import { inheritMotion, validMotion } from '../../sim-server/public/full-sim/js/classes/motionGene.mjs';
@@ -10,14 +12,14 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 import { checkpointFrames, loadFrames, loadStream, saveStream } from '../../sim-server/public/observatory/checkpoints.mjs';
 import { runArm } from '../../sim-server/public/observatory/pairedTrial.mjs';
 
-async function world(t, controller = 'genetic') {
-  const w = await createBasin({ seed: 1321, gpu: false, controller });
+async function world(t, controller = 'genetic', rules) {
+  const w = await createBasin({ seed: 1321, gpu: false, controller, rules });
   t.after(() => w.dispose());
   return w;
 }
 
-test('the controller choice preserves stocking and bypasses inference, learning and policy reconstruction', async t => {
-  const w = await world(t), neural = await world(t, 'neural');
+test('legacy controller choice preserves stocking and bypasses inference, learning and policy reconstruction', async t => {
+  const w = await world(t, 'genetic', 220), neural = await world(t, 'neural', 220);
   assert.equal(w.checkpoint.rng.getState(), neural.checkpoint.rng.getState());
   assert.deepEqual(w.state.nutrientField, neural.state.nutrientField);
   assert.deepEqual(w.state.lightField, neural.state.lightField);
@@ -59,6 +61,68 @@ test('the controller choice preserves stocking and bypasses inference, learning 
   assert.ok(w.population.some(b => b.observation.experience.choices > 0));
   assert.ok(w.population.every(b => b.observation.experience.updates === 0 && !b.brain.brainNode));
   await assert.rejects(runArm(w, w.population[0].id, 10, 'learning'), /neural controller/);
+});
+
+for (const spawnEyes of [false,true]) {
+  test('fresh Genetic rhythms allocate no neural tissue or learning work, eyes=' + spawnEyes, async t => {
+    const launch = browserLaunch(new URLSearchParams(spawnEyes ? 'eyes=1' : ''));
+    assert.equal(launch.controller,'genetic');
+    assert.equal(launch.spawnEyes,spawnEyes);
+    t.mock.method(Brain.prototype, 'process', () => assert.fail('Unexpected inference'));
+    t.mock.method(Brain.prototype, '_initializeBrainWeightsAndBiases', () => assert.fail('Unexpected neural policy'));
+    const w = await createBasin({...launch, habitat:'tidelands', seed:1321, scale:1, gpu:false});
+    t.after(()=>w.dispose());
+    const check = world => {
+      assert.equal(world.controller,'genetic');
+      assert.equal(world.fluid.config.SPAWN_NEURONS,false);
+      assert.equal(world.spawnEyes,spawnEyes);
+      for (const b of world.population) {
+        assert.ok(b.motionGene && !b.modulation && !b.brain.brainNode);
+        assert.equal(b.energyCostFromNeuronNodes,0);
+        assert.equal(b.observation.experience.updates,0);
+        for (const p of [...b.blueprintPoints,...b.massPoints]) {
+          assert.notEqual(p.nodeType,N.NEURON);
+          if (!spawnEyes) assert.notEqual(p.nodeType,N.EYE);
+        }
+      }
+    };
+    check(w);
+    assert.equal(w.population.some(b => b.numEyeNodes > 0),spawnEyes);
+    w.setPlanFloor(true,50);
+    w.controls.mutation = 1;
+    w.state.lightField.fill(1);
+    w.state.nutrientField.fill(1);
+    w.state.depthField.fill(0);
+    for (const b of w.population) {
+      b.ticksSinceBirth = b.effectiveReproductionCooldown + 1;
+      b.creatureEnergy = b.currentMaxEnergy;
+      b.canReproduce = true;
+    }
+    let growth = false;
+    while (w.tick < 180) {
+      w.step();
+      if (w.tick === 13) w.setPlanFloor(false,10);
+      if (w.population.some(b=>b.maturation?.active)) growth = true;
+      check(w);
+    }
+    assert.ok(growth && w.births && w.planFloor.introduced);
+    const copy = await loadFrames(checkpointFrames(w),undefined,{gpu:false});
+    t.after(()=>copy.dispose());
+    copy.step();
+    check(copy);
+    copy.population[0].blueprintPoints[0].nodeType = N.NEURON;
+    await assert.rejects(loadFrames(checkpointFrames(copy)),/Invalid/);
+  });
+}
+
+test('a pre-switch genetic save keeps its inactive neurons on reopening', async t => {
+  const w = await world(t,'genetic',220);
+  const copy = await loadFrames(checkpointFrames(w),undefined,{gpu:false});
+  t.after(()=>copy.dispose());
+  assert.ok(copy.fluid.config.SPAWN_NEURONS);
+  assert.equal(copy.controller,'genetic');
+  copy.step();
+  assert.ok(copy.population.some(b=>b.energyCostFromNeuronNodes > 0 && !b.brain.brainNode));
 });
 
 test('genetic motion mutates on an independent reproducible channel, with cyclic phase and bounded drive', async t => {

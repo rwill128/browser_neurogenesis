@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { browserLaunch, parallelAvailable, writeBrowserLaunch } from '../../sim-server/public/observatory/browserLaunch.mjs';
 
-test('a bare tab chooses adaptive rhythms, no eyes and parallel WebGPU, including after a restart', () => {
+test('a bare tab chooses genetic rhythms, no eyes and parallel WebGPU, including after a restart', () => {
   const initial = browserLaunch(new URLSearchParams());
-  assert.deepEqual(initial, { controller: 'adaptive', spawnEyes: false, gpu: true, parallel: true });
+  assert.deepEqual(initial, { controller: 'genetic', spawnEyes: false, gpu: true, parallel: true });
   const params = new URLSearchParams('seed=718&controller=neural&flow=cpu&compute=single&eyes=1');
   writeBrowserLaunch(params, initial);
   assert.equal(params.toString(), 'seed=718');
@@ -20,6 +20,7 @@ test('explicit controller and worker choices survive relaunch independently', ()
       writeBrowserLaunch(params, selected);
       assert.deepEqual(browserLaunch(params), selected);
       assert.equal(params.get('size'), '12');
+      assert.equal(params.get('controller'), controller === 'genetic' ? null : controller);
       assert.equal(params.get('compute'), parallel ? null : 'single');
     }
   }
@@ -28,7 +29,7 @@ test('explicit controller and worker choices survive relaunch independently', ()
   assert.equal(params.has('compute'), false);
   assert.equal(browserLaunch(params).gpu, false);
   assert.equal(browserLaunch(params).controller, 'genetic');
-  assert.equal(browserLaunch(new URLSearchParams('controller=toString')).controller, 'adaptive');
+  assert.equal(browserLaunch(new URLSearchParams('controller=toString')).controller, 'genetic');
 });
 
 test('eye cells require an explicit launch choice that survives a new seed and can be cleared', () => {
@@ -60,7 +61,7 @@ test('the standalone bundle and browsers without worker support keep their origi
 test('half-size creatures use a numeric launch option independent of habitat, seed and world size', () => {
   const params = new URLSearchParams('habitat=tidelands&size=4&seed=1321&bodyScale=0.5');
   const selected = browserLaunch(params);
-  assert.deepEqual(selected, { controller:'adaptive', spawnEyes:false, gpu:true, parallel:true, bodyScale:.5 });
+  assert.deepEqual(selected, { controller:'genetic', spawnEyes:false, gpu:true, parallel:true, bodyScale:.5 });
   params.delete('bodyScale');
   writeBrowserLaunch(params, selected);
   assert.equal(params.get('bodyScale'), '0.5');

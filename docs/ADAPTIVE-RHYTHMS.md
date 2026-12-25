@@ -2,13 +2,13 @@
 
 From rules 149, eyes can also develop [chemical receptors](DYE-CHEMISTRY.md) with their own inherited and learned responses to the water.
 
-Open the Observatory with no options. The 8× Tidelands world starts with **Adaptive rhythms** and, on a supported local browser, **Parallel WebGPU**. In an earlier 8× Archipelago run with 704 animals on seed 1321, 333 had no neural cells, 96 had neural tissue with no active circuit and 275 could use their brains to change movement.
+Select **Start a world → Behavior → Adaptive rhythms** or open the Observatory with `?controller=adaptive`. This mode lets neurons evolve alongside the inherited steering responses. In an earlier 8× Archipelago run with 704 animals on seed 1321, 333 had no neural cells, 96 had neural tissue with no active circuit and 275 could use their brains to change movement.
 
 Choose **Ecosystem → Find an organism → Adaptive rhythms**. Follow an animal with an **Active brain**, then one with **No neural cells**. Both can move if they have working motors. The first can adjust its inherited movements as it gains experience. **Rhythm alone** also finds animals with unused neural tissue. **Updated through learning** and **Inherited learned changes** describe an animal's history and can remain true after it loses its brain.
 
 ## Read one decision
 
-**Organism → Brain influence** separates the inherited limit from measured changes to motor commands. For example, in the default run, offspring #706 inherited a limit of 91.4%. Across its first 290 neural decisions its mean adjustment was 24.9%. One neuron was alive and the animal had received learned changes from a parent.
+**Organism → Brain influence** separates the inherited limit from measured changes to motor commands. For example, in an earlier adaptive run, offspring #706 inherited a limit of 91.4%. Across its first 290 neural decisions its mean adjustment was 24.9%. One neuron was alive and the animal had received learned changes from a parent.
 
 A 100% limit allows a change of up to one drive unit and half a turn in either direction. The mean uses absolute changes as a fraction of those full ranges. It averages drive and steering when a new steering command is available and measures drive alone otherwise. This includes exploration. The motor can still saturate, rest between strokes or push against a rock. Check the actual motion in the water before drawing conclusions about the value of a decision.
 
@@ -64,4 +64,4 @@ A paired 8× opening run on Apple Metal 3 in Chrome measured 94.34 ticks/s with 
 node scripts/bench-single-world.mjs --controller adaptive --scale 8 --seed 1321 --warmup 120 --ticks 480 --block 6 --modes w2
 ```
 
-The standalone bundle and browsers without shared memory use the regular solver. **Start a world** also offers **Genetic rhythms** and **Neural network**. A loaded file keeps the controller it was saved with. The command-line runner defaults to adaptive behavior for new worlds and retains its explicit choice of water backend. The low-level engine keeps its historical neural fallback for unmarked saves and existing experiments.
+The standalone bundle and browsers without shared memory use the regular solver. **Start a world** also offers **Genetic rhythms** and **Neural network**. A loaded file keeps the controller it was saved with. The browser and command-line runner default to Genetic rhythms. Pass `--controller adaptive` for a new adaptive run. The low-level engine keeps its historical neural fallback for unmarked saves and existing experiments.

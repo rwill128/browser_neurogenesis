@@ -33,7 +33,9 @@ async function fixture(t) {
 test('headless options require an explicit output and duration, and enforce backend-specific scales', () => {
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
-  assert.equal(parseOptions(args).controller, 'adaptive');
+  assert.equal(parseOptions(args).controller, 'genetic');
+  assert.equal(parseOptions([...args, '--eyes']).controller, 'genetic');
+  assert.equal(parseOptions([...args, '--controller', 'adaptive']).controller, 'adaptive');
   assert.equal(parseOptions(args).planFloorEnabled, true);
   assert.equal(parseOptions([...args, '--no-floor']).planFloorEnabled, false);
   assert.equal(parseOptions([...args, '--resume', 'old.ngz']).planFloorEnabled, undefined);
@@ -86,16 +88,19 @@ test('parallel CPU water on the CLI records a full frame and resumes on a single
   const parallel = await launch(...start, '--ticks', '13', '--parallel-water',
     '--review-every', '13', '--checkpoint-every', '7');
   assert.equal(parallel[0].parallelWater, true);
+  assert.equal(parallel[0].controller, 'genetic');
   const review = await openReview(new Blob([await readFile(parallel.find(e => e.event === 'recording').file)]));
   assert.deepEqual(review.ticks, [0, 13]);
   const frame = await review.frame(1);
   assert.equal(frame.view.fluid.backend, 'CPU');
+  assert.equal(frame.view.controller, 'genetic');
   assert.equal((await frame.detail(0)).id, 0);
   const checkpoint = rows => rows.findLast(e => e.event === 'checkpoint').file;
   const prior = parallel.find(e => e.event === 'checkpoint');
   assert.equal(prior.tick, 7);
   const resumed = await launch('--ticks', '6', '--resume', prior.file);
   assert.equal(resumed[0].parallelWater, undefined);
+  assert.equal(resumed[0].controller, 'genetic');
   const serial = await launch(...start, '--ticks', '13');
   const expected = await digest(checkpoint(serial));
   assert.equal(await digest(checkpoint(parallel)), expected);

@@ -13,6 +13,7 @@ import { supervisedChrome } from './supervise-chrome.mjs';
 import { TOUCH_RULES } from '../sim-server/public/full-sim/js/classes/touchResponse.mjs';
 import { createHash } from 'node:crypto';
 import { browserScales, DEFAULT_HABITAT, defaultHabitatForRules } from '../sim-server/public/observatory/world.mjs';
+import { DEFAULT_CONTROLLER, GENETIC_TISSUE_RULES } from '../sim-server/public/observatory/dimensions.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -52,7 +53,8 @@ if (values.help) {
   --eyes            Allow eye cells in a new world. Earlier rules always allow eyes.
   --scale 8         --habitat ${DEFAULT_HABITAT}    --seed 1321      --cpu (fluid)
   --rules N                      Use historical simulation rules for a new world.
-  --controller adaptive|genetic|neural    For new recordings. Use adaptive to match the browser. Default neural.
+  --controller genetic|adaptive|neural    New recordings default to ${DEFAULT_CONTROLLER}, as in the browser.
+                    Earlier --rules keep the original recording defaults.
   --watch           Read BASIN_WATCH_URL for a paused --viewer --forever runner.
                     Capture every tick and leave it paused. Use --fps 60 for real time.
   --resume FILE.ngz   Open a saved world instead of specifying --seed, --scale, --body-scale, --habitat or --cpu.
@@ -65,7 +67,7 @@ if (values.help) {
                     Sensory history label (for example "Swimmer 1"). Keep the same motor after growth.
   --touch N         Compare a swimmer or jet's contact effort with the shared response on the same
                     sample. Use cell N (1-based after --start), --camera follow and --follow ID.
-                    Local R168+ adaptive or genetic worlds only. New worlds default to adaptive here.
+                    Local R168+ adaptive or genetic worlds only.
   --growth-site N   With --camera follow --follow ID, mark the latest build of a cyclic site
                     or the site's living cells. Include a synchronized label and per-frame metadata.
   --shell LOCUS     Follow an R104 cell by the exact locus from audit-surfaces. Use --camera follow
@@ -162,6 +164,11 @@ const options = {
   gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), bodyScale, span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
+if (!values.resume && !values.watch && options.controller === undefined) {
+  // Preserve historical film commands, including the contact overlay's old default.
+  options.controller = rules === undefined || rules >= GENETIC_TISSUE_RULES
+    ? DEFAULT_CONTROLLER : values.touch !== undefined ? 'adaptive' : 'neural';
+}
 if (values.tip) Object.assign(options, {tip:values.tip, mature:integer('mature')});
 if (values['prey-pair'] !== undefined || values['prey-mode'] !== undefined) {
   const raw=values['prey-pair']??'', ids=raw.split(',').map(Number);
@@ -197,10 +204,7 @@ if (values['sight-pair'] !== undefined || values['mute-body-input'] || values.be
     options.bearing=values.bearing;
   }
 }
-if (values.touch !== undefined) {
-  options.touch = integer('touch');
-  if (!values.resume) options.controller ??= 'adaptive';
-}
+if (values.touch !== undefined) options.touch = integer('touch');
 if (values['growth-site'] != null) {
   if (values.camera !== 'follow' || options.follow === null)
     throw new Error('--growth-site requires --camera follow and --follow ID.');

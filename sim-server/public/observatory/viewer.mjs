@@ -1535,7 +1535,7 @@ export function mountViewer(source) {
   function updateControllerHint() {
     const hints = {
       adaptive: 'Movement follows an inherited rhythm. Whether a brain develops and how strongly it steers can both evolve.',
-      genetic: 'Movement and reactions evolve across generations. Creatures skip neural processing and lifetime learning.',
+      genetic: 'Creatures steer by inherited responses to their surroundings. They evolve across generations without neurons or lifetime learning.',
       neural: 'A neural network learns from experience and controls movement. Losing the brain stops active propulsion.',
     };
     $('controllerHint').textContent = hints[$('controller').value];

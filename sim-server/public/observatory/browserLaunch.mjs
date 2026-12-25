@@ -1,5 +1,6 @@
-// A plain browser tab starts with inherited motion and optional neural
-// influence. A loaded checkpoint always supplies its own controller.
+import { DEFAULT_CONTROLLER } from './dimensions.mjs';
+
+// A loaded checkpoint always supplies its own controller.
 export const controllerNames = {
   adaptive: 'Adaptive rhythms',
   genetic: 'Genetic rhythms',
@@ -10,7 +11,7 @@ export function browserLaunch(params) {
   const controller = params.get('controller');
   const compute = params.get('compute');
   return {
-    controller: Object.hasOwn(controllerNames, controller) ? controller : 'adaptive',
+    controller: Object.hasOwn(controllerNames, controller) ? controller : DEFAULT_CONTROLLER,
     spawnEyes: params.get('eyes') === '1',
     ...(Number(params.get('bodyScale')) === .5 && { bodyScale: .5 }),
     gpu: params.get('flow') !== 'cpu',
@@ -26,7 +27,7 @@ export function parallelAvailable(source, host = globalThis) {
 }
 
 export function writeBrowserLaunch(params, { controller, bodyScale, spawnEyes, gpu, parallel }) {
-  if (controller === 'adaptive') params.delete('controller');
+  if (controller === DEFAULT_CONTROLLER) params.delete('controller');
   else params.set('controller', controller);
   if (bodyScale === .5) params.set('bodyScale', '0.5');
   else params.delete('bodyScale');

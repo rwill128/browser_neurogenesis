@@ -106,21 +106,22 @@ export function editProgram(program, i, insert = null) {
 
 // Check both the inherited program (also carried in pollen and seeds)
 // and progress within a visit. A consumed counter may persist at zero.
-export function validGrowthTiming(body, rules, dryLand, spawnEyes = true) {
+export function validGrowthTiming(body, rules, dryLand, spawnEyes = true, spawnNeurons = true) {
   const genome = body.growthGenome;
   const program = genome?.growthProgram ?? [];
   if (!Array.isArray(program)) return false;
-  if (!spawnEyes && genome) {
+  const permitted = type => (spawnEyes || type !== NodeType.EYE) && (spawnNeurons || type !== NodeType.NEURON);
+  if ((!spawnEyes || !spawnNeurons) && genome) {
     const allowed = profile => Array.isArray(profile?.newNodeTypeWeights) &&
-      profile.newNodeTypeWeights.every(e => Number.isInteger(e?.nodeType) && e.nodeType !== NodeType.EYE);
+      profile.newNodeTypeWeights.every(e => Number.isInteger(e?.nodeType) && permitted(e.nodeType));
     if (!allowed(genome) || !Array.isArray(genome.growthStages) ||
         !genome.growthStages.every(stage => allowed(stage?.profile))) return false;
   }
   for (const op of program) {
     if (!validShape(op, rules)) return false;
-    if (!spawnEyes && op?.newNodeType === NodeType.EYE) return false;
+    if (!permitted(op?.newNodeType)) return false;
     if (op?.site?.sequence !== undefined && (rules < SEQUENCE_RULES ||
-        op.op !== 'GROW' || !validSequence(op.site.sequence, dryLand, spawnEyes))) return false;
+        op.op !== 'GROW' || !validSequence(op.site.sequence, dryLand, spawnEyes, spawnNeurons))) return false;
     const target = op?.site?.resumeAt;
     if (target !== undefined && (rules < RETURN_RULES || op.op !== 'GROW' || !validAddress(target)))
       return false;

@@ -1,6 +1,6 @@
 # Long runs without a display
 
-Fresh runs use [Adaptive rhythms](ADAPTIVE-RHYTHMS.md). To repeat older experiments, pass `--controller neural` or `--controller genetic` at creation. Resuming a checkpoint restores its original controller.
+New runs and recordings use [Genetic rhythms](GENETIC-RHYTHMS.md) by default. Inherited responses still guide movement and feeding. Neural processing and lifetime learning are off. Pass `--controller adaptive` to let [neural influence evolve](ADAPTIVE-RHYTHMS.md) or `--controller neural` for neural control. A resumed or linked world keeps its original controller. Recordings with `--rules` below 221 retain the historical recording defaults.
 
 New worlds use an eye-free tissue pool by default. Add `--eyes` to `scripts/run-world.mjs` or `scripts/record-basin.mjs` when creating a world to include eyes in founding, growth and mutation. A saved world keeps its setting. Worlds created before rules 220 always allow eyes.
 

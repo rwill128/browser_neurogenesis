@@ -11,6 +11,28 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Genetic rhythms by default
+
+Checkpoint 520 introduces rules 221. A fresh browser tab, headless run or recording now starts with **Genetic rhythms**. Choose **Adaptive rhythms** to allow an evolving neural adjustment to inherited motion, or **Neural network** for the original controller. Eyes remain independently selectable. Old saves keep both the controller and the tissues possible under their own rules. Explicit historical film commands and the low-level engine fallback for unmarked archives and experiments retain their prior defaults.
+
+Earlier genetic worlds reserved a neuron in every founder to match the original neural experiments. They spent energy maintaining that cell even though they never ran its neural controller. New genetic worlds use those sites for other tissue. Mutation, development, population floor arrivals, embryos and pollen use the same pool. Validate the pool as well as the living cells on load. Eye-free and neuron-free profiles can have the same number of growth weights, so the packed representation checks the actual tissue order.
+
+### How much does inherited steering override the brain?
+
+In Adaptive rhythms, a brain can add to drive before each motor applies its local rhythm and touch response. On a fresh propulsive command, food and prey steering combine with spacing and habitat preferences. The resulting `course.keep` multiplies the ordinary stroke, including its neural drive contribution. A value of zero removes that whole vector. A neural turn still rotates the combined request afterward. Grips and muscles have their own command paths.
+
+Observed 600 ticks per world in 4× Tidelands on CPU with population floors on, eyes off and rules 221. Count one decision per animal per tick when its first thrust organ samples a fresh command. For the table below, require both a nonzero food or prey steering vector before spacing and habitat mixing, and an active brain output. Read `course.keep` after both preference mixes and the magnitude of `change.turn` in `applyGeneticMotion`.
+
+| Seed | Qualifying commands | Less than half the stroke retained | None retained | Neural turn over 5° |
+| --- | ---: | ---: | ---: | ---: |
+| 1321 | 10,924 | 10,152 | 1,026 | 9,159 |
+| 1322 | 9,853 | 9,281 | 948 | 7,513 |
+| 1323 | 6,703 | 6,521 | 138 | 5,969 |
+
+Across 27,480 such commands the mean multiplier was 0.139. The neural turn exceeded 5° on 82.4% of them. These are command adjustments, including exploration. A requested turn can fail to move the body. These counts cannot tell whether learning improved fitness.
+
+Three Genetic rhythms worlds with the same settings recorded 74,204 commands with a food or prey vector, zero neural corrections, zero learning updates and zero neural maintenance. The tissue pools produce different founders. Avoid comparing raw catches as a measure of learning.
+
 ## Optional eyes
 
 Checkpoint 519 introduces rules 220. New worlds exclude eye cells by default. Check **Allow eyes** beside **Behavior**, use `?eyes=1` or pass `--eyes` to the headless runner or recorder. The choice follows a world through saves, recovery, local process handoff and recordings. Earlier worlds retain their eye pool. The switch covers founders, population floor arrivals, mutation and later growth, including staged and repeated structures. With eyes off, the workers still index food for mouths while skipping the optical search and the copy of tissue positions it needs.

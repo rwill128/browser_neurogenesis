@@ -45,7 +45,8 @@ class ParallelFlow {
     this.serial = source.serial;
     // Each plane has its own stable identity, including when another
     // helper has registered the velocity banks for particle transport.
-    this.banks = [0, 1].map(() => channels.map(() => shared(this.cells)));
+    const live = field.dyes === false ? channels.slice(0, 2) : channels;
+    this.banks = [0, 1].map(() => live.map(() => shared(this.cells)));
     this.banks[0].forEach((plane, i) => plane.set(field[channels[i]]));
     this.deposits = shared(this.inputs.data.length);
     if (field.config.EVOLUTION_RULES >= SOLUTE_RULES) this.stock = shared(this.cells);
@@ -72,7 +73,7 @@ class ParallelFlow {
     const { vendor, architecture, device, description } = f.solver.device.adapterInfo;
     return this.request('open', {
       adapter: { vendor, architecture, device, description },
-      field: { size, scaleX, scaleY, referenceSize, periodic, useWrapping, maxVelComponent,
+      field: { dyes: f.dyes, size, scaleX, scaleY, referenceSize, periodic, useWrapping, maxVelComponent,
         viscosity, diffusion, viscosityField, reefDrag, land, config: { EVOLUTION_RULES, REEF_DRAG, DRY_LAND, MIN_VISCOSITY_MULTIPLIER,
           MAX_VISCOSITY_MULTIPLIER, FLUID_FADE_RATE, FLUID_SOLVER_ITERATIONS_PRESSURE } },
       banks: this.banks, deposits: this.deposits, stock: this.stock, trace: this.trace,
@@ -82,10 +83,11 @@ class ParallelFlow {
   publish(bank) {
     this.front = bank;
     this.planes = this.banks[bank];
-    for (let i = 0; i < channels.length; i++) this.field[channels[i]] = this.planes[i];
+    for (let i = 0; i < this.planes.length; i++) this.field[channels[i]] = this.planes[i];
   }
 
   prepareDye(population, tick) {
+    if (this.field.dyes === false) return;
     this.dyeJob = (this.dye ??= new DyeBatch()).pack(population, tick);
   }
 
@@ -99,7 +101,7 @@ class ParallelFlow {
     // next tick's deposits immediately, in its usual traversal order.
     let deposits;
     if (data.length > this.deposits.length) deposits = this.deposits = shared(data.length);
-    this.deposits.set(data.subarray(0, count * 8));
+    this.deposits.set(data.subarray(0, count * this.inputs.stride));
     this.inputs.reset();
     const dye = this.dyeJob;
     this.dyeJob = undefined;

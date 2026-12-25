@@ -79,7 +79,7 @@ export function packRate(d, j, p, land, rules) {
 // The same worker plan survives for the life of its mesh. Refresh the
 // derived resistance only when the particular cell's band code changes.
 // A mesh migrating to another lane can initialize from the shared inputs.
-export function sampleRates(state, d, at, n, field, rows, first, stride, dt) {
+export function sampleRates(state, d, at, n, field, rows, first, stride, dt, dyes = true) {
   const tuned = d[at];
   if (!Number.isFinite(tuned)) return;
   const g = state.membrane ??= {};
@@ -98,17 +98,17 @@ export function sampleRates(state, d, at, n, field, rows, first, stride, dt) {
   g.affinity = d[at+2];
   const floor = d[at+5], scale = d[at+6];
   const base = d[at+7], rules = d[at+8];
-  const chemistry = state.chemistry ??= {};
-  const changed = chemistry.Cyan !== d[at+9] || chemistry.Amber !== d[at+10] ||
-    chemistry.Violet !== d[at+11] || chemistry.Red !== d[at+12];
+  const chemistry = dyes && (state.chemistry ??= {});
+  const changed = dyes && (chemistry.Cyan !== d[at+9] || chemistry.Amber !== d[at+10] ||
+    chemistry.Violet !== d[at+11] || chemistry.Red !== d[at+12]);
   if (changed) {
     chemistry.Cyan = d[at+9];
     chemistry.Amber = d[at+10];
     chemistry.Violet = d[at+11];
     chemistry.Red = d[at+12];
   }
-  const bands = state.bands ??= new Float64Array(n).fill(-1);
-  const costs = state.costs ??= new Float64Array(n);
+  const bands = dyes && (state.bands ??= new Float64Array(n).fill(-1));
+  const costs = dyes && (state.costs ??= new Float64Array(n));
   let hits = 0;
   for (let i=0, j=at+RATE_HEADER, k=first; i<n; i++, j+=RATE_STRIDE, k+=stride) {
     // Read each shared value once. A concurrent nutrient debit is safe
@@ -126,6 +126,10 @@ export function sampleRates(state, d, at, n, field, rows, first, stride, dt) {
     d[j+PRICE] = price;
     d[j+REUSED] = reused;
     d[j+UPKEEP] = basalRate(rate, materialPrice(price, reused, g.overhead), g.pores);
+    if (!dyes) {
+      d[j+RESISTANCE] = 0;
+      continue;
+    }
     if (changed || bands[i] !== d[j+5]) {
       bands[i] = d[j+5];
       costs[i] = affinityUpkeep(bands[i]) + .25 * chemicalUnits(state.body,state.body.massPoints[i],chemistry);

@@ -2,6 +2,8 @@
 
 New runs and recordings use [Genetic rhythms](GENETIC-RHYTHMS.md) by default. Inherited responses still guide movement and feeding. Neural processing and lifetime learning are off. Pass `--controller adaptive` to let [neural influence evolve](ADAPTIVE-RHYTHMS.md) or `--controller neural` for neural control. A resumed or linked world keeps its original controller. Recordings with `--rules` below 221 retain the historical recording defaults.
 
+The browser, `run-world.mjs` and `record-basin.mjs` start new worlds with worms, radial and bilateral plans. Use `--plans segmented` for worms alone, `--plans radial,bilateral` for that mix, or `--plans segmented,radial,bilateral,free` for unrestricted anatomy. The floor counts only enabled plans. Dyes start off. Use `--dyes` to enable the dye simulation, emitter tissue, affinity and chemical sensing. Saves supply their own settings. Preexisting worlds still allow every plan and dyes. For low-level experiments pass `...launchFeatures()` from `observatory/worldFeatures.mjs` explicitly to reproduce the new selection. Omitting the settings there keeps older experiments reproducible.
+
 New worlds use an eye-free tissue pool by default. Add `--eyes` to `scripts/run-world.mjs` or `scripts/record-basin.mjs` when creating a world to include eyes in founding, growth and mutation. A saved world keeps its setting. Worlds created before rules 220 always allow eyes.
 
 Run from the repository root with Node 22.12 or newer. The command uses the app’s continuous physical world with CPU water by default or WebGPU water in Node or headless Chrome. Every body, spring, brain, particle, rock and reproductive carrier runs at every tick. There are 60 ticks per simulated second. Large runs can take much longer than simulated time.
@@ -248,7 +250,7 @@ node --max-old-space-size=8192 --expose-gc scripts/bench-checkpoint.mjs FILE.ngz
 
 Send one JSON object per line on standard input. An optional `at` specifies the **absolute completed tick** when the command runs, before the next step. Unscheduled commands run at the next available boundary. Commands at the same tick run in input order. Closing stdin lets the simulation continue.
 
-For worlds using rules 186 or later, `{"op":"planFloor","enabled":true,"minimum":10}` enables a minimum population for each inherited body plan. Fresh runs start at 10 per plan. Use `--no-floor` for a new unassisted run. Resuming a save keeps its setting, including off for older saves without a floor. Direct `createBasin` and `startChrome` experiments remain closed unless they pass `planFloorEnabled: true`. Use an integer from 1 to 50 and set `enabled` to `false` to stop introducing organisms. The runner reports introductions separately from births in `planFloor.introduced`. Checkpoints preserve both the setting and the cumulative count.
+For worlds using rules 186 or later, `{"op":"planFloor","enabled":true,"minimum":10}` enables a minimum population for each inherited body plan. Fresh runs start at 10 per enabled plan. Use `--no-floor` for a new unassisted run. Resuming a save keeps its setting, including off for older saves without a floor. Direct `createBasin` and `startChrome` experiments remain closed unless they pass `planFloorEnabled: true`. Use an integer from 1 to 50 and set `enabled` to `false` to stop introducing organisms. The runner reports introductions separately from births in `planFloor.introduced`. Checkpoints preserve both the setting and the cumulative count.
 
 ```sh
 node scripts/run-world.mjs --out ./runs --ticks 3600 <<'JSON'

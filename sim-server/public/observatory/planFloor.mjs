@@ -1,9 +1,28 @@
 import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
+import { PLAN_KINDS } from '../full-sim/js/engine/planKind.mjs';
 import { planClass } from './planClass.mjs';
 
+export const FEATURE_RULES = 221;
 export const FLOOR_INTERVAL = 12;
 export const DEFAULT_MINIMUM = 10;
-export const PLAN_KINDS = Object.freeze(['segmented','radial','bilateral','free']);
+export { PLAN_KINDS };
+
+export function defaultPlanKinds(rules) {
+  return rules >= FEATURE_RULES ? PLAN_KINDS.filter(k=>k!=='free') : [...PLAN_KINDS];
+}
+
+// One canonical order keeps the same seed reproducible regardless of
+// the order in which the user clicked the options.
+export function validPlanKinds(value) {
+  if (!Array.isArray(value) || !value.length || value.length > PLAN_KINDS.length) return false;
+  let previous = -1;
+  for (const kind of value) {
+    const index = PLAN_KINDS.indexOf(kind);
+    if (index <= previous) return false;
+    previous = index;
+  }
+  return true;
+}
 
 export function validFloorSettings(value) {
   return typeof value?.enabled === 'boolean' && Number.isInteger(value.minimum) &&

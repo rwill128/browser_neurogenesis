@@ -106,7 +106,7 @@ export function startMaps(world, buffers) {
   }
 }
 
-const kernel = /* wgsl */ `
+const kernel = dyes => /* wgsl */ `
 @group(0) @binding(0) var<storage,read> flow: array<f32>;
 @group(0) @binding(1) var<storage,read> inputs: array<f32>;
 @group(0) @binding(2) var<storage,read> terrain: array<u32>;
@@ -135,7 +135,7 @@ fn packMaps(@builtin(global_invocation_id) id: vec3u) {
                 255. * sqrt(sqrt(max(0., inputs[2u*n+i]))), speed * 430.);
   maps[i] = rgba(v);
   // Dye values are already f32 and only need round-to-nearest-even.
-  maps[n+i] = rgba(vec4f(flow[2u*n+i], flow[3u*n+i], flow[4u*n+i], 0.)) |
+  maps[n+i] = ${dyes ? 'rgba(vec4f(flow[2u*n+i], flow[3u*n+i], flow[4u*n+i], 0.)) |' : ''}
               (terrain[i] & 0xff000000u);
   // Near a byte boundary, f32 products or roots could round differently
   // from the double-precision CPU. The guard exceeds 30 ulps at 255.
@@ -179,7 +179,7 @@ export async function createMapPass(solver) {
     const maps = buffer(8*n, STORAGE | COPY_SRC);
     const fixes = buffer(4*(capacity(n)+1), STORAGE | COPY_SRC | COPY_DST);
     const readback = buffer(length(n)*4, MAP_READ | COPY_DST);
-    const module = device.createShaderModule({code:kernel});
+    const module = device.createShaderModule({code:kernel(solver.field.dyes !== false)});
     const pipeline = await device.createComputePipelineAsync({layout:'auto', compute:{module,entryPoint:'packMaps'}});
     const group = device.createBindGroup({
       layout:pipeline.getBindGroupLayout(0),

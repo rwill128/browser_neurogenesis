@@ -676,6 +676,7 @@
                 <div><dt>Freeform</dt><dd id="floorFree"></dd></div>
                 <div><dt>Introduced since start</dt><dd id="floorIntroduced"></dd></div>
               </dl>
+              <button class="secondary" id="choosePlans" type="button">Choose plans for a new world</button>
             </section>
             <p id="epochIntro">Change the conditions for every living lineage. The effects accumulate over time.</p>
             <section id="epoch" aria-labelledby="epochTitle" hidden>
@@ -863,6 +864,41 @@
             </select>
           </label>
         </div>
+        <fieldset id="bodyPlans" aria-describedby="planHint">
+          <legend>Body plans</legend>
+          <div class="plan-choices">
+            <label>
+              <input type="checkbox" name="plan" value="segmented" checked />
+              <svg viewBox="0 -3 40 32" aria-hidden="true">
+                <path d="M5,21 12,20 18,15 21,8 28,5 35,6M11,14 12,20 14,26M13,10 18,15 23,19M26,11 28,5 29,0" /><circle cx="5" cy="21" r="2.5"/><circle cx="12" cy="20" r="2.5"/><circle cx="18" cy="15" r="2.5"/><circle cx="21" cy="8" r="2.5"/><circle cx="28" cy="5" r="2.5"/><circle cx="35" cy="6" r="2.5"/><circle cx="11" cy="14" r="2.5"/><circle cx="14" cy="26" r="2.5"/><circle cx="13" cy="10" r="2.5"/><circle cx="23" cy="19" r="2.5"/><circle cx="26" cy="11" r="2.5"/><circle cx="29" cy="0" r="2.5"/>
+              </svg>
+              Worms
+            </label>
+            <label>
+              <input type="checkbox" name="plan" value="radial" checked />
+              <svg viewBox="0 -3 40 32" aria-hidden="true">
+                <path d="M20,14 20,2M20,14 31,10M20,14 27,24M20,14 13,24M20,14 9,10" /><circle cx="20" cy="14" r="2.5"/><circle cx="20" cy="2" r="2.5"/><circle cx="31" cy="10" r="2.5"/><circle cx="27" cy="24" r="2.5"/><circle cx="13" cy="24" r="2.5"/><circle cx="9" cy="10" r="2.5"/>
+              </svg>
+              Radial
+            </label>
+            <label>
+              <input type="checkbox" name="plan" value="bilateral" checked />
+              <svg viewBox="0 -3 40 32" aria-hidden="true">
+                <path d="M20,5 20,14 20,23M5,5 11,9 20,14 29,9 35,5M10,21 20,23 30,21" /><circle cx="20" cy="5" r="2.5"/><circle cx="20" cy="14" r="2.5"/><circle cx="20" cy="23" r="2.5"/><circle cx="11" cy="9" r="2.5"/><circle cx="5" cy="5" r="2.5"/><circle cx="29" cy="9" r="2.5"/><circle cx="35" cy="5" r="2.5"/><circle cx="10" cy="21" r="2.5"/><circle cx="30" cy="21" r="2.5"/>
+              </svg>
+              Bilateral
+            </label>
+            <label>
+              <input type="checkbox" name="plan" value="free" />
+              <svg viewBox="0 -3 40 32" aria-hidden="true">
+                <path d="M6,12 15,8 26,5 26,15 17,19 6,12M15,8 17,19M15,8 26,15 32,23" /><circle cx="6" cy="12" r="2.5"/><circle cx="15" cy="8" r="2.5"/><circle cx="26" cy="5" r="2.5"/><circle cx="17" cy="19" r="2.5"/><circle cx="26" cy="15" r="2.5"/><circle cx="32" cy="23" r="2.5"/>
+              </svg>
+              Freeform
+            </label>
+          </div>
+          <p id="planHint">Choose one or more. These plans apply to founders, offspring and new arrivals.</p>
+          <label class="check"><input type="checkbox" id="startFloor" checked /> Maintain a population floor of 10 per plan</label>
+        </fieldset>
         <div class="world-setup">
           <label>Behavior
             <select id="controller" aria-describedby="controllerHint">
@@ -872,8 +908,8 @@
             </select>
           </label>
           <div class="eye-option">
-            <label class="check"><input type="checkbox" id="spawnEyes" aria-describedby="spawnEyesHint" /> Allow eyes</label>
-            <p id="spawnEyesHint">At birth and during growth.</p>
+            <label class="check"><input type="checkbox" id="spawnEyes" /> Allow eyes</label>
+            <label class="check"><input type="checkbox" id="allowDyes" /> Allow dyes</label>
           </div>
         </div>
         <p id="controllerHint"></p>
@@ -2377,9 +2413,16 @@
         loose food. If no intact particle starts within 48 units and clear of every mouth, this
         close-up is unavailable.
       </p>
+      <h3>Optional senses and dyes</h3>
+      <p>Allow eyes and Allow dyes are separate choices when starting a world.
+        With dyes off, creatures cannot grow dye glands, sense or move dye, or be affected
+        by it. Currents still carry particles, pollen and seeds. Saved worlds keep their settings.</p>
       <h3>Population floor</h3>
       <p>
-        New worlds start with a population floor of 10 per inherited body plan.
+        Choose which inherited plans can appear when you start a world. By default,
+        segmented worms, radial and bilateral plans are allowed. Freeform is optional.
+        Bodies can lose parts or grow unevenly even when their plans are symmetrical.
+        The population floor starts at 10 per enabled plan by default.
         You can adjust it in Environment.
         When a count drops below the minimum, fresh organisms with that plan arrive as
         space allows. Each has a new set of genes. An extinct family stays extinct.

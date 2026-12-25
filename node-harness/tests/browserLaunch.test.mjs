@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { browserLaunch, parallelAvailable, writeBrowserLaunch } from '../../sim-server/public/observatory/browserLaunch.mjs';
 
+const defaults = { dyes:false, planKinds:['segmented', 'radial', 'bilateral'] };
+
 test('a bare tab chooses genetic rhythms, no eyes and parallel WebGPU, including after a restart', () => {
   const initial = browserLaunch(new URLSearchParams());
-  assert.deepEqual(initial, { controller: 'genetic', spawnEyes: false, gpu: true, parallel: true });
+  assert.deepEqual(initial, { controller: 'genetic', ...defaults, spawnEyes: false, gpu: true, parallel: true });
   const params = new URLSearchParams('seed=718&controller=neural&flow=cpu&compute=single&eyes=1');
   writeBrowserLaunch(params, initial);
   assert.equal(params.toString(), 'seed=718');
@@ -16,7 +18,7 @@ test('explicit controller and worker choices survive relaunch independently', ()
   assert.equal(browserLaunch(params).parallel, true);
   for (const controller of ['neural', 'genetic', 'adaptive']) {
     for (const parallel of [false, true]) {
-      const selected = { controller, spawnEyes: false, gpu: true, parallel };
+      const selected = { controller, ...defaults, spawnEyes: false, gpu: true, parallel };
       writeBrowserLaunch(params, selected);
       assert.deepEqual(browserLaunch(params), selected);
       assert.equal(params.get('size'), '12');
@@ -61,7 +63,7 @@ test('the standalone bundle and browsers without worker support keep their origi
 test('half-size creatures use a numeric launch option independent of habitat, seed and world size', () => {
   const params = new URLSearchParams('habitat=tidelands&size=4&seed=1321&bodyScale=0.5');
   const selected = browserLaunch(params);
-  assert.deepEqual(selected, { controller:'genetic', spawnEyes:false, gpu:true, parallel:true, bodyScale:.5 });
+  assert.deepEqual(selected, { controller:'genetic', ...defaults, spawnEyes:false, gpu:true, parallel:true, bodyScale:.5 });
   params.delete('bodyScale');
   writeBrowserLaunch(params, selected);
   assert.equal(params.get('bodyScale'), '0.5');

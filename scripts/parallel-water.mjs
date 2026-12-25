@@ -4,19 +4,22 @@
 import { Worker, workerData, parentPort } from 'node:worker_threads';
 import { FluidField } from '../sim-server/public/full-sim/js/classes/FluidField.js';
 
-const planes = [
+const waterPlanes = [
   'Vx',
   'Vy',
   'Vx0',
   'Vy0',
+  '_linSolveEffectiveA',
+  '_linSolveEffectiveCRecip',
+];
+const allPlanes = [
+  ...waterPlanes,
   'densityR',
   'densityG',
   'densityB',
   'densityR0',
   'densityG0',
   'densityB0',
-  '_linSolveEffectiveA',
-  '_linSolveEffectiveCRecip',
 ];
 const settings = [
   'REEF_DRAG',
@@ -28,6 +31,7 @@ const settings = [
   'FLUID_SOLVER_ITERATIONS_VELOCITY',
 ];
 const params = [
+  'dyes',
   'size',
   'diffusion',
   'viscosity',
@@ -56,6 +60,7 @@ function shared(array) {
 
 export async function enableParallelWater(world) {
   const field = world.fluid;
+  const planes = field.dyes === false ? waterPlanes : allPlanes;
   if (
     field.backend !== 'CPU' ||
     !field.config.FLUID_FORCE_FULL_DOMAIN ||

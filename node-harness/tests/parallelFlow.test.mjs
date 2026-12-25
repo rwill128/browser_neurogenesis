@@ -67,7 +67,14 @@ test('startup rejection preserves the original solver and worker loss stops both
 
 // This runs in Chrome. Compare the complete archive, including delayed
 // deposits, biology and the nutrient and trace planes, across a reload.
-async function compare(reference) {
+async function compare(reference, withoutDye) {
+  if (withoutDye) {
+    const { createBasin } = await import('./observatory/world.mjs');
+    reference = await createBasin({ seed:17, habitat:'tidelands', controller:'genetic', dyes:false });
+    const { cells, planes, state, free, temp } = reference.fluid.solver;
+    if (planes.length !== 2 || state.size !== 8*cells || free[0].size !== 8*cells || temp.size !== 16*cells)
+      throw Error('Unnecessary RGB allocation or incomplete velocity/trace scratch.');
+  }
   const { checkpointFrames, saveStream, loadStream } = await import('./observatory/checkpoints.mjs');
   const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
   const step = async w => { w.step(); await w.fluid.settled(); };
@@ -86,7 +93,9 @@ async function compare(reference) {
     if (!copy.fluid.pendingInputs().length) throw Error('Expected pending flow deposits.');
     if (!await enableParallelFlow(copy)) throw Error('Expected an isolated hardware worker.');
     const f = copy.fluid, front = f.Vx;
-    if (new Set(f.solver.banks.flat().map(p => p.buffer)).size !== 10 ||
+    if (f.dyes !== !withoutDye || f.solver.inputs.stride !== (withoutDye ? 3 : 8))
+      throw Error('Dye setting lost on resume or handoff.');
+    if (new Set(f.solver.banks.flat().map(p => p.buffer)).size !== (withoutDye ? 4 : 10) ||
         !f.solver.banks.flat().every(p => p.buffer instanceof SharedArrayBuffer))
       throw Error('Missing independent shared water planes.');
     await verify();
@@ -106,6 +115,22 @@ async function compare(reference) {
         throw Error('Incorrect water publication.');
       if (i === 0 || i === 3 || i === 8) await verify();
     }
+    if (withoutDye) {
+      if (f.solver.dye || f.densityR.some(Boolean) || f.densityG.some(Boolean) || f.densityB.some(Boolean))
+        throw Error('Unexpected dye state.');
+      const { packLiveView, packView } = await import('./observatory/viewPacket.mjs');
+      const expected = new Uint8Array(packView(copy).transfer[0]);
+      let dispatched = false;
+      const maps = f.solver.mapFields.bind(f.solver);
+      f.solver.mapFields = async data => {
+        const output = await maps(data);
+        dispatched = !!output;
+        return output;
+      };
+      const actual = new Uint8Array((await packLiveView(copy)).transfer[0]);
+      if (!dispatched || expected.length !== actual.length || !expected.every((v,i) => v === actual[i]))
+        throw Error('Dye-free GPU map does not match CPU.');
+    }
     const resumed = await loadStream(saveStream(copy));
     copy.dispose();
     copy = resumed;
@@ -115,6 +140,7 @@ async function compare(reference) {
     return checked;
   } finally {
     copy.dispose();
+    if (withoutDye) reference.dispose();
   }
 }
 
@@ -123,5 +149,6 @@ test('parallel water preserves every checkpoint byte across dispatch, scalar tra
 }, async t => {
   const w = await startChrome({ seed: 17, scale: 1, habitat: 'archipelago' }, { intervene: compare });
   t.after(() => w.dispose());
-  assert.deepEqual(await w.intervene(), [3, 4, 7, 12, 13]);
+  assert.deepEqual(await w.intervene(false), [3, 4, 7, 12, 13]);
+  assert.deepEqual(await w.intervene(true), [3, 4, 7, 12, 13]);
 });

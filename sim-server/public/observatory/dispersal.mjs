@@ -26,7 +26,7 @@ import { AFFINITY_RULES, mutateAffinities } from '../full-sim/js/classes/dyeAffi
 import { LOCAL_COAT_RULES, mutateCoatTargets, SURFACE_RULES, seedSurface, inheritSurface, inheritAllele } from '../full-sim/js/classes/surfaceGenes.mjs';
 import { seedMeals } from './seedFeeding.mjs';
 import { seedModulation, inheritModulation, transmitModulation } from '../full-sim/js/classes/modulation.mjs';
-import { DYE_CHEMISTRY_RULES, seedChemistry, inheritChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
+import { DYE_CHEMISTRY_RULES, neutralChemistry, seedChemistry, inheritChemistry } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES, BEARING_RULES, seedEyeResponses, inheritEyes, eyePlan, releaseEyes } from '../full-sim/js/classes/eyeResponses.mjs';
 import { seedMotion, inheritMotion, THRUST_RULES, DEPTH_DRIVE_RULES, DEPTH_SENSE_RULES,
   FOOD_SENSE_RULES, PREY_SENSE_RULES, SPACING_RULES, HABITAT_RULES, APPETITE_RULES,
@@ -214,7 +214,7 @@ function founderStreams(config, genetic, adaptive, pollenSeed) {
     sensitivity, directionality, trace, polarity, memory, fringe, mucus,
     defenses, renewal, recycling, modulation, motion, steering, depthDrive,
     depthSense, depthResponses, foodResponses, preyResponses, spacingResponses, habitatResponses,
-    appetiteResponses, pursuitResponses, chemistry, receptors, eyes, bearing, founders,
+    appetiteResponses, pursuitResponses, chemistry, receptors, eyes, bearing, founders, dyes: config.DYES_ENABLED !== false,
   };
 }
 
@@ -223,7 +223,7 @@ function initializeFounder(body, rng, {
     sensitivity, directionality, trace, polarity, memory, fringe, mucus,
     defenses, renewal, recycling, modulation, motion, steering, depthDrive,
     depthSense, depthResponses, foodResponses, preyResponses, spacingResponses, habitatResponses,
-    appetiteResponses, pursuitResponses, chemistry, receptors, eyes, bearing, founders,
+    appetiteResponses, pursuitResponses, chemistry, receptors, eyes, bearing, founders, dyes,
   }) {
   if (motion) {
     body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses, foodResponses,
@@ -233,7 +233,7 @@ function initializeFounder(body, rng, {
     if (receptors) seedEyeResponses(body, receptors, true);
     body.brain.initialize();
   }
-  if (chemistry) body.chemistry = seedChemistry(chemistry);
+  if (chemistry) body.chemistry = dyes ? seedChemistry(chemistry) : neutralChemistry();
   if (surface) body.surfaceGenes ??= seedSurface(surface);
   if (membrane && body.surfaceGenes.optimum === undefined) seedMembrane(body, membrane);
   if (packing && body.surfaceGenes.packing === undefined) seedProvisions(body, packing);
@@ -353,7 +353,7 @@ export function createDispersal({
       const coat = draw.coatTarget ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x434d5553);
       mutateCoatTargets(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, coat);
     }
-    if (config.EVOLUTION_RULES >= AFFINITY_RULES) {
+    if (config.DYES_ENABLED !== false && config.EVOLUTION_RULES >= AFFINITY_RULES) {
       const affinity = draw.dyeAffinity ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x44414646);
       mutateAffinities(child, config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, affinity);
     }
@@ -372,7 +372,7 @@ export function createDispersal({
     if (eyes) inheritEyes(child, parent, donor,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.eyes ?? draw, false,
       bearing && (draw.bearing ?? mulberry32(config.EXPLORATION_SEED ^ parent.id ^ state.simulationStep ^ 0x42454152)));
-    if (chemistry) child.chemistry = inheritChemistry(parent.chemistry, donor?.chemistry,
+    if (chemistry) child.chemistry = config.DYES_ENABLED === false ? neutralChemistry() : inheritChemistry(parent.chemistry, donor?.chemistry,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.chemistry ?? draw);
     if (receptors) inheritEyes(child, parent, donor,
       config.MUTATION_RATE_PERCENT * config.GLOBAL_MUTATION_RATE_MODIFIER, draw.receptors ?? draw, true);

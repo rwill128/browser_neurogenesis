@@ -13,6 +13,7 @@ import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
 import { LINK_RULES, seedLinks } from '../full-sim/js/engine/linkGenes.mjs';
 import { SEGMENT_RULES, segmentLinkKey } from '../full-sim/js/engine/segmentPlan.mjs';
+import { PLAN_KINDS } from '../full-sim/js/engine/planKind.mjs';
 import { segmentFrame, segmentTissues } from '../full-sim/js/engine/segmentFrame.mjs';
 import { symmetricFrame } from '../full-sim/js/engine/symmetricFrame.mjs';
 import { ORGAN_PATTERN_RULES, expressOrgan, rowOf } from '../full-sim/js/engine/organPattern.mjs';
@@ -179,15 +180,22 @@ export class Founder extends SoftBody {
     const count = 7 + Math.floor(rand() * 6);
     let mesh;
     const patterns = config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES;
-    // A population-floor request selects only the kind of frame. Random
-    // starts retain their original draw order and geometry fallbacks.
+    // A restricted start draws the frame, just as a floor request names it.
+    // Leave unrestricted worlds on their historical random stream.
+    const restricted = config.PLAN_KINDS?.length < PLAN_KINDS.length;
+    if (restricted && !plan) plan = pick(config.PLAN_KINDS);
     const layout = patterns && !plan ? rand() : 1;
+    // A run of rejected meshes must not introduce an excluded freeform
+    // founder. The midpoint dimensions give a valid frame for every count.
+    const midpoint = () => .5;
     if (config.EVOLUTION_RULES >= SEGMENT_RULES && (layout < .26 || plan === 'segmented')) {
       for (let trial = 0; trial < 5 && !mesh; trial++) mesh = segmentFrame(rand, canAttach, config.EVOLUTION_RULES);
+      if (restricted && !mesh) mesh = segmentFrame(midpoint, canAttach, config.EVOLUTION_RULES);
     }
     if (!mesh && (layout < .78 || plan === 'radial' || plan === 'bilateral')) {
       const reflect = plan ? plan === 'bilateral' : undefined;
       for (let trial = 0; trial < 5 && !mesh; trial++) mesh = symmetricFrame(count, rand, canAttach, reflect);
+      if (restricted && !mesh) mesh = symmetricFrame(count, midpoint, canAttach, reflect);
     }
     const patterned = !!mesh;
     if (!mesh && !plan && config.EVOLUTION_RULES >= FRAME_RULES && rand() < (patterns ? .22 : .64)) {
@@ -205,7 +213,9 @@ export class Founder extends SoftBody {
     const uptake = [N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER, N.PREDATOR];
     const primary = patterned ? null : pick(uptake);
     const eyes = config.SPAWN_EYES !== false;
-    const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET];
+    const organs = config.DYES_ENABLED === false
+      ? [N.SWIMMER, N.REPULSOR, N.ATTRACTOR, N.JET]
+      : [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET];
     if (eyes) organs.push(N.EYE);
     organs.push(...uptake);
     // On mixed land and water maps give a foot the same total weight

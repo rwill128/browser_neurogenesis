@@ -55,8 +55,10 @@ export function mountPlanFloor($, currentWorld) {
     $('floorWorm').disabled = !floor.counts.segmented;
     for (const key in counts) {
       const count = floor.counts[key];
-      write(counts[key], count.toLocaleString());
-      counts[key].classList.toggle('below', enabled && count < minimum);
+      const included = !world.planKinds || world.planKinds.includes(key);
+      write(counts[key], included ? count.toLocaleString() : 'Off');
+      counts[key].classList.toggle('excluded', !included);
+      counts[key].classList.toggle('below', included && enabled && count < minimum);
     }
   }
   return paint;

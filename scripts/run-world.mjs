@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** Full physical simulation. See docs/HEADLESS.md for the JSONL protocol. */
+import { launchFeatures } from '../sim-server/public/observatory/worldFeatures.mjs';
 import { randomUUID } from 'node:crypto';
 import { on, once } from 'node:events';
 import { createReadStream, writeFileSync } from 'node:fs';
@@ -23,7 +24,8 @@ import { SEGMENT_RULES } from '../sim-server/public/full-sim/js/engine/segmentPl
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale ${headlessScales.join('|')}] [--seed 1321] [--habitat ${Object.keys(habitats).join('|')}]
-         [--no-floor] [--eyes] [--body-scale 0.5|1] [--controller adaptive|neural|genetic] [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
+         [--no-floor] [--eyes] [--dyes] [--plans segmented,radial,bilateral,free]
+         [--body-scale 0.5|1] [--controller adaptive|neural|genetic] [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
          [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused] [--audit-contacts]
          [--review-every N [--review-samples 24] [--review-keep 3]]
@@ -57,7 +59,7 @@ export function parseOptions(args) {
     'review-every', 'review-samples', 'review-keep'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
-    'audit-contacts': { type: 'boolean' }, 'no-floor': { type: 'boolean' }, eyes: { type: 'boolean' },
+    'audit-contacts': { type: 'boolean' }, 'no-floor': { type: 'boolean' }, eyes: { type: 'boolean' }, dyes: { type: 'boolean' }, plans: { type: 'string' },
     forever: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-stdin': { type: 'boolean' },
     'parallel-water': { type: 'boolean' }, webgpu: { type: 'boolean' }, 'native-gpu': { type: 'boolean' }, viewer: { type: 'boolean' }, paused: { type: 'boolean' },
   } });
@@ -70,7 +72,7 @@ export function parseOptions(args) {
   if (!v.out) throw new Error('Supply --out DIR for the progress log and checkpoints.');
   if (Boolean(v.forever) === (v.ticks !== undefined)) throw new Error('Choose --ticks N or --forever.');
   if (v.resume && v['no-floor']) throw new Error('Resuming a world keeps its saved population floor.');
-  if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'body-scale', 'habitat', 'controller', 'eyes'].some(k => v[k] !== undefined))) {
+  if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'body-scale', 'habitat', 'controller', 'eyes', 'dyes', 'plans'].some(k => v[k] !== undefined))) {
     throw new Error('Use --resume FILE.ngz by itself for the seed, scale, habitat, controller and eye setting.');
   }
   function integer(key, fallback, min = 0) {
@@ -92,7 +94,7 @@ export function parseOptions(args) {
   return {
     parallelWater: Boolean(v['parallel-water']), auditContacts: Boolean(v['audit-contacts']),
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
-    ...(!v.resume && { controller: v.controller ?? DEFAULT_CONTROLLER, planFloorEnabled: !v['no-floor'] }),
+    ...(!v.resume && { ...launchFeatures(v.dyes,v.plans), controller: v.controller ?? DEFAULT_CONTROLLER, planFloorEnabled: !v['no-floor'] }),
     ...(bodyScale === .5 && { bodyScale }),
     ...(v.eyes && { spawnEyes:true }),
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
@@ -428,7 +430,7 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed, controller: w.controller ?? 'neural', stopAtBodies: options.stopAtBodies,
     parallelWater: w.fluid?.overlap ? true : undefined,
     ...(w.bodyScale === .5 && {bodyScale:w.bodyScale}),
-    spawnEyes:w.spawnEyes,
+    spawnEyes:w.spawnEyes, dyes:w.dyes, planKinds:w.planKinds,
     habitat: w.habitat, rules: w.rules, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   if (contact?.change) await log('contact-change', contact.change);
   while (true) {

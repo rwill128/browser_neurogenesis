@@ -7,6 +7,7 @@
  * At 30 fps with two ticks per frame the film runs at 1× simulation speed.
  * At 60 fps choose one tick per frame. One tick at 30 fps is half speed.
  */
+import { launchFeatures } from '../sim-server/public/observatory/worldFeatures.mjs';
 import { preyModes } from '../sim-server/public/observatory/preyTrial.mjs';
 import { watchToken } from '../sim-server/public/observatory/remote-session.mjs';
 import { supervisedChrome } from './supervise-chrome.mjs';
@@ -43,7 +44,7 @@ const { values, tokens } = parseArgs({
     x: { type: 'string' }, y: { type: 'string' }, 'grip-control': { type: 'string' },
     'partner-mouth': { type: 'string' }, 'family-child': { type: 'string' }, brace: { type: 'string' },
     tip: { type: 'string' }, mature: { type: 'string' }, touch: { type: 'string' },
-    partner: { type: 'string' }, watch: { type: 'boolean' }, eyes: { type: 'boolean' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
+    partner: { type: 'string' }, watch: { type: 'boolean' }, eyes: { type: 'boolean' }, dyes: { type: 'boolean' }, plans: { type: 'string' }, bites: { type: 'boolean' }, ffmpeg: { type: 'string' }, cpu: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean' },
   },
 });
 if (values.help) {
@@ -51,6 +52,8 @@ if (values.help) {
   --parallel         Use the browser worker count for a private WebGPU recording.
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
   --body-scale 1    Creature size, 1 or 0.5 (new worlds only)
+  --dyes            Enable dye emitters and dye chemistry.
+  --plans LIST      Comma-separated body plans (segmented,radial,bilateral,free). Freeform is opt-in.
   --eyes            Allow eye cells in a new world. Earlier rules always allow eyes.
   --scale 8         --habitat ${DEFAULT_HABITAT}    --seed 1321      --cpu (fluid)
   --rules N                      Use historical simulation rules for a new world.
@@ -137,10 +140,10 @@ if (values.watch) {
   if (!token || link.username || link.password || !link.port || link.pathname !== '/observatory/' || link.search)
     throw new Error('Expected a loopback Observatory watch link.');
   origin = link.origin;
-  if (tokens.some(t => ['resume', 'seed', 'habitat', 'scale', 'body-scale', 'eyes', 'cpu'].includes(t.name)))
+  if (tokens.some(t => ['resume', 'seed', 'habitat', 'scale', 'body-scale', 'eyes', 'dyes', 'plans', 'cpu'].includes(t.name)))
     throw new Error('The running world already defines the seed, habitat, size and solver.');
 }
-if (values.resume && tokens.some(t => ['seed','habitat','scale','body-scale','eyes','cpu'].includes(t.name)))
+if (values.resume && tokens.some(t => ['seed','habitat','scale','body-scale','eyes','dyes','plans','cpu'].includes(t.name)))
   throw new Error('A saved world already defines the seed, habitat, size and solver.');
 if (values.resume && [values.out,values.metadata].some(path=>path && resolve(path)===resolve(values.resume)))
   throw new Error('The input checkpoint must have a separate path.');
@@ -161,6 +164,7 @@ const frames = Math.round(Number(values.seconds) * fps);
 const rules = values.rules === undefined ? undefined : integer('rules');
 const options = {
   fps, frames, ticksPerFrame, linked: values.watch, resumed: values.watch ? undefined : Boolean(values.resume),
+  ...(!values.resume && !values.watch && launchFeatures(values.dyes,values.plans,rules)),
   rules, spawnEyes: values.eyes, brace: values.brace,
   camera: values.camera, controller: values.controller, seed: integer('seed', 0),
   habitat: values.habitat ?? defaultHabitatForRules(rules),
@@ -334,7 +338,7 @@ try {
       ? await (await import('/observatory/checkpoints.mjs')).loadStream(
           document.querySelector('input').files[0].stream(), undefined, { maxScale: maxBrowserScale },
         )
-      : await createBasin({ seed, habitat, scale, bodyScale: opts.bodyScale, spawnEyes: opts.spawnEyes, gpu, controller: opts.controller, rules: opts.rules });
+      : await createBasin({ seed, habitat, scale, bodyScale: opts.bodyScale, spawnEyes: opts.spawnEyes, dyes: opts.dyes, planKinds: opts.planKinds, planFloorEnabled: !!opts.planKinds, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
     let lanes;
     if (opts.parallel || opts.bearing || opts.preyPair) {
@@ -553,7 +557,7 @@ try {
     };
     return { hardware, backend, bodyWorkers:lanes, dt: DT, worldWidth: world.width, worldHeight: world.height, bracePlan: trial?.plan,
       grid: world.fluid.size, founders: world.founders, initialPopulation: world.population.length,
-      controller: world.controller ?? 'neural', rules: world.rules, seed: world.seed, habitat: world.habitat, scale: world.scale, bodyScale: world.bodyScale, spawnEyes: world.spawnEyes, gpu: backend === 'WebGPU', originTick };
+      controller: world.controller ?? 'neural', rules: world.rules, seed: world.seed, habitat: world.habitat, scale: world.scale, bodyScale: world.bodyScale, spawnEyes: world.spawnEyes, dyes: world.dyes, planKinds: world.planKinds, gpu: backend === 'WebGPU', originTick };
   }, { ...options, token });
 
   const log = (...args) => { if (!values.quiet) console.log(...args); };

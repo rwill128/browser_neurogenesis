@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Body plan and dye experiments
+
+[Checkpoint 523](docs/PLAN-AND-DYE-TRIALS.md) starts browser and runner worlds with segmented, radial and bilateral plans. Freeform and dyes are opt-in. Use the new-world choices in Environment, or start a closed trial with the population floor unchecked. Saves keep their original settings. Keep reporting tiny living bodies and tiny inherited plans separately.
+
+In 4× Archipelago with rendering, the young default averaged 106 ticks/s and the later instrumented run reached 53.56. Disabling dyes saved a median 0.153 ms in a matched water step. A GPU spring pass beat JavaScript when batched on the device but lost when crossing back each pass. Prioritize resident multi-step physics, shared contact resolution, packet cost and continuous validation of energy and stability. Keep the current full solver as a control.
+
+Two unassisted 6,000-tick runs retained all three plans. Only five of 1,028 survivors got a majority of lifetime intake from prey. Of 133 first qualifying chases, 14 paid from the selected target in 120 ticks and 105 had neither a recorded strike nor an observed cell overlap. Compare closing speed and body orientation with matched sensory interventions before changing the payoff. Run past climate changes across more seeds before making claims about long-term diversity.
+
 ## Worker steering and rendered performance
 
 [Checkpoint 522](docs/WORKER-STEERING.md) puts sensory decisions and motor commands on the same workers as metabolism and spring physics in the default Genetic rhythms world. At 4× Archipelago, seed 1467904446, workers issued commands for about 90% of sampled cells. All current and legacy benchmark runs matched the previous build's final saves for their windows. The median with rendering on rose from 71.93 to 74.63 ticks/s at ticks 2,170–2,770 and from 108.04 to 112.55 for the younger population. Individual timings overlap. Keep comparing alternating builds in the same session. [Checkpoint 521](docs/RENDERED-ARCHIPELAGO.md) reached 76.16 ticks/s in an earlier session under different load.

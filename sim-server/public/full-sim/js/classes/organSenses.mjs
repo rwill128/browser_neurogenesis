@@ -100,7 +100,7 @@ export function rayTransmittance(fluid, from, to, rocks = fluid?.reefs?.rocks) {
     const t = lengthSq ? clamp01((x * dx + y * dy) / lengthSq) : 0;
     if ((x - t * dx) ** 2 + (y - t * dy) ** 2 <= rock.radius ** 2) return 0;
   }
-  if (!lengthSq || !fluid?.IX || !fluid.densityR) return 1;
+  if (!lengthSq || !fluid?.IX || fluid.dyes === false || !fluid.densityR) return 1;
   const { scaleX: sx, scaleY: sy, densityR, densityG, densityB } = fluid;
   if (!(sx > 0 && sy > 0)) return 1;
   let col = Math.floor(from.x / sx), row = Math.floor(from.y / sy);
@@ -228,7 +228,8 @@ export function sampleBodySenses(body, fluid, lightField, out, offset, heading, 
   const previous = body.brain?.brainNode?.neuronData?.previousEnergyForReward ?? energy;
   const change = Math.tanh((energy - previous) / Math.max(1, (body.currentMaxEnergy || 0) * 0.01));
   const light = config.globalLightMultiplier ?? 1;
-  const red = fluid?.densityR, green = fluid?.densityG, blue = fluid?.densityB;
+  const pigments = fluid?.dyes === false ? undefined : fluid;
+  const red = pigments?.densityR, green = pigments?.densityG, blue = pigments?.densityB;
   const count = single ? 1 : body.massPoints.length;
   const directional = config.EVOLUTION_RULES >= BEARING_RULES;
   const density = config.EVOLUTION_RULES >= TRACE_RULES && fluid?.foodTrace && body.surfaceGenes?.chemoreception;

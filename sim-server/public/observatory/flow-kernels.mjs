@@ -1,13 +1,13 @@
-// Five contiguous planes match the CPU sensor arrays. This lets the browser
+// Two velocity planes and optional RGB match the CPU sensor arrays. This lets the browser
 // publish a complete readback using typed array copies, with no per-cell JS.
-export const flowKernels = (reefDrag, dryLand) => /* wgsl */ `
+export const flowKernels = (reefDrag, dryLand, dyes = true) => /* wgsl */ `
 struct Params {
   size: u32, count: u32, wrap: u32, limit: f32,
   travel: f32, viscosity: f32, diffusion: f32, fade: f32,
 }
 struct Splat {
-  index: f32, vx: f32, vy: f32, retain: f32,
-  r: f32, g: f32, b: f32, padding: f32,
+  index: f32, vx: f32, vy: f32,
+  ${dyes ? 'retain: f32, r: f32, g: f32, b: f32, padding: f32,' : ''}
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
 @group(0) @binding(1) var<storage, read_write> field: array<f32>;
@@ -52,9 +52,9 @@ fn inject(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) gro
   let m = cfg.size * cfg.size;
   field[i] = clamp(field[i] + s.vx, -cfg.limit, cfg.limit);
   field[m+i] = clamp(field[m+i] + s.vy, -cfg.limit, cfg.limit);
-  field[2*m+i] = field[2*m+i] * s.retain + s.r;
+  ${dyes ? `field[2*m+i] = field[2*m+i] * s.retain + s.r;
   field[3*m+i] = field[3*m+i] * s.retain + s.g;
-  field[4*m+i] = field[4*m+i] * s.retain + s.b;
+  field[4*m+i] = field[4*m+i] * s.retain + s.b;` : ''}
 }
 
 // One normalized Jacobi relaxation for velocity and RGB. Positive weights
@@ -66,8 +66,8 @@ fn diffuse(@builtin(global_invocation_id) id: vec3u) {
   let i = cell(p);
   let adj = neighbors(p);
   ${reefDrag || dryLand ? `let keep = ${reefDrag ? '(1.0 - viscosityMap[cfg.size * cfg.size + i])' : '1.0'}${dryLand ? ' * submerged(i)' : ''};` : ''}
-  for (var plane = 0u; plane < 5u; plane++) {
-    let a = select(cfg.diffusion, cfg.viscosity * viscosityMap[i], plane < 2u);
+  for (var plane = 0u; plane < ${dyes ? 5 : 2}u; plane++) {
+    let a = ${dyes ? 'select(cfg.diffusion, cfg.viscosity * viscosityMap[i], plane < 2u)' : 'cfg.viscosity * viscosityMap[i]'};
     let start = plane * cfg.size * cfg.size;
     let k = adj + start;
     let sum = field[k.x] + field[k.y] + field[k.z] + field[k.w];
@@ -93,10 +93,10 @@ fn advect(@builtin(global_invocation_id) id: vec3u) {
   } else {
     taps = vec4u(index(p), index(p + vec2i(1, 0)), index(p + vec2i(0, 1)), index(p + vec2i(1)));
   }
-  for (var plane = 0u; plane < 5u; plane++) {
+  for (var plane = 0u; plane < ${dyes ? 5 : 2}u; plane++) {
     let k = taps + plane*m;
     let v = mix(mix(temp[k.x], temp[k.y], f.x), mix(temp[k.z], temp[k.w], f.x), f.y);
-    field[plane*m+i] = select(v, clamp(v - cfg.fade, 0.0, 255.0), plane >= 2u);
+    field[plane*m+i] = ${dyes ? 'select(v, clamp(v - cfg.fade, 0.0, 255.0), plane >= 2u)' : 'v'};
   }
 }
 

@@ -1,3 +1,4 @@
+import { sameFeatures } from './worldFeatures.mjs';
 import { depthOf, hasIntactSpine, segmentEdit } from '../full-sim/js/engine/segmentPlan.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { transportDye } from './dyeTransport.mjs';
@@ -69,7 +70,7 @@ import { COAST_RULES, coastalSites, coastalCurrents, reefDrag } from './coast.mj
 import { createDispersal } from './dispersal.mjs';
 import { Founder, seedFounderTraits } from './founders.mjs';
 import { maintainPlanFloor } from './introduceBody.mjs';
-import { initialPlanFloor, setPlanFloor } from './planFloor.mjs';
+import { initialPlanFloor, setPlanFloor, PLAN_KINDS, validPlanKinds, FEATURE_RULES } from './planFloor.mjs';
 
 import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, EYE_SPAWN_RULES, allowsNeurons, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
 export * from './dimensions.mjs';
@@ -291,11 +292,18 @@ export async function createBasin({
   controller = resume?.controller ?? 'neural',
   // Low-level experiments stay closed unless the launcher requests introductions.
   planFloorEnabled = false,
+  dyes = resume?.dyes ?? true,
+  planKinds = resume?.planKinds ?? PLAN_KINDS,
   beforeBind,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
   spawnEyes = rules < EYE_SPAWN_RULES ? true : resume ? resume.spawnEyes : false,
 } = {}) {
   validateRules(rules);
+  if (typeof dyes !== 'boolean' || !validPlanKinds(planKinds) ||
+      (rules < FEATURE_RULES && (!dyes || planKinds.length !== PLAN_KINDS.length)) ||
+      (resume && !sameFeatures({ dyes, planKinds }, resume)))
+    throw new RangeError('Invalid dye or body plan setting for this world.');
+  planKinds = Object.freeze([...planKinds]);
   if (typeof spawnEyes !== 'boolean' || (rules < EYE_SPAWN_RULES && !spawnEyes) ||
       (resume && spawnEyes !== (resume.spawnEyes ?? true)))
     throw new RangeError('Invalid eye setting for this world.');
@@ -321,6 +329,8 @@ export async function createBasin({
     EVOLUTION_RULES: rules,
     BODY_LENGTH_SCALE: bodyScale,
     SPAWN_EYES: spawnEyes,
+    DYES_ENABLED: dyes,
+    PLAN_KINDS: planKinds,
     // Older Genetic rhythms runs deliberately kept neural anatomy for
     // matched comparisons. New ones can invest those cells in other organs.
     SPAWN_NEURONS: allowsNeurons(rules, controller),
@@ -512,6 +522,7 @@ export async function createBasin({
     ...size,
     bodyScale,
     spawnEyes,
+    dyes, planKinds,
     ...(state.claspPass && { clasps: state.claspPass.rows }),
     ...(genetic && { controller }),
     rules,
@@ -862,7 +873,7 @@ export async function createBasin({
     const isolatedWater = !opts.applyEmitters && !opts.applySelectedPointPush &&
       !config.LANDSCAPE_DYE_EMITTERS_ENABLED && !config.LANDSCAPE_VELOCITY_EMITTERS_ENABLED &&
       config.FLUID_STEP_EVERY_N_TICKS === 1;
-    if (rules >= AFFINITY_RULES) {
+    if (dyes && rules >= AFFINITY_RULES) {
       // Synchronous probes need the exact transferred mass before bodies
       // move. Ordinary displays only need each tissue's active colors.
       if (isolatedWater && fluid.solver?.prepareDye && !state.spatialGrid.observeDyeTransport)

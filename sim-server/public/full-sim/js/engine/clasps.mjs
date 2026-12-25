@@ -37,7 +37,7 @@ export function gripSignal(p) {
 export function recognition(p, q, water) {
   const d = Math.abs(p.preference - q.signature);
   let signal = Math.max(0, 1 - 2 * Math.min(d, 1-d));
-  if (water?.densityR && p.selectivity) {
+  if (water?.dyes !== false && water?.densityR && p.selectivity) {
     const k = water.IX(Math.floor(q.pos.x/water.scaleX), Math.floor(q.pos.y/water.scaleY));
     const r=water.densityR[k], g=water.densityG[k], b=water.densityB[k];
     const chroma = Math.max(r,g,b) - Math.min(r,g,b);

@@ -1,3 +1,4 @@
+import { launchFeatures } from './worldFeatures.mjs';
 import { DEFAULT_CONTROLLER } from './dimensions.mjs';
 
 // A loaded checkpoint always supplies its own controller.
@@ -10,7 +11,16 @@ export const controllerNames = {
 export function browserLaunch(params) {
   const controller = params.get('controller');
   const compute = params.get('compute');
+  const dyes = params.get('dyes') === '1';
+  let features;
+  try {
+    features = launchFeatures(dyes, params.get('plans') ?? undefined);
+  } catch {
+    features = launchFeatures(dyes);
+  }
   return {
+    ...features,
+    ...(params.get('floor') === '0' && { planFloorEnabled: false }),
     controller: Object.hasOwn(controllerNames, controller) ? controller : DEFAULT_CONTROLLER,
     spawnEyes: params.get('eyes') === '1',
     ...(Number(params.get('bodyScale')) === .5 && { bodyScale: .5 }),
@@ -26,7 +36,15 @@ export function parallelAvailable(source, host = globalThis) {
     typeof host.Worker === 'function' && typeof host.SharedArrayBuffer === 'function';
 }
 
-export function writeBrowserLaunch(params, { controller, bodyScale, spawnEyes, gpu, parallel }) {
+export function writeBrowserLaunch(params, { controller, bodyScale, spawnEyes, gpu, parallel,
+  dyes, planKinds, planFloorEnabled }) {
+  if (dyes) params.set('dyes', '1');
+  else params.delete('dyes');
+  if (planKinds && planKinds.join(',') !== launchFeatures().planKinds.join(','))
+    params.set('plans', planKinds.join(','));
+  else params.delete('plans');
+  if (planFloorEnabled === false) params.set('floor', '0');
+  else params.delete('floor');
   if (controller === DEFAULT_CONTROLLER) params.delete('controller');
   else params.set('controller', controller);
   if (bodyScale === .5) params.set('bodyScale', '0.5');

@@ -1517,7 +1517,7 @@ export function stepWorld(state, dt, options = {}) {
     maybeApplySelectedPointFluidPush(state, runtimeConfig);
   }
 
-  applyLandscapeDyeEmitters(state, runtimeConfig, dt, rng);
+  if (runtimeConfig.DYES_ENABLED !== false) applyLandscapeDyeEmitters(state, runtimeConfig, dt, rng);
   applyLandscapeVelocityEmitters(state, runtimeConfig, dt, rng);
 
   if (state.fluidField) {
@@ -1599,11 +1599,13 @@ export function stepWorld(state, dt, options = {}) {
   // All organs sample the settled water before any emitter deposits dye.
   // A CPU deposit can otherwise affect only later animals in loop order.
   if (runtimeConfig.EVOLUTION_RULES >= DYE_CHEMISTRY_RULES) {
+    // Reserve distribution and venom still matter in clear water.
+    const dyes = runtimeConfig.DYES_ENABLED !== false;
     for (let slot = 0; slot < population.length; slot++) {
       const body = population[slot];
       if (runtimeConfig.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) openLocal(body);
       if (runtimeConfig.EVOLUTION_RULES >= POWER_RULES) prepareTissuePower(body,runtimeConfig.EVOLUTION_RULES);
-      sampleChemistry(body, state.fluidField, dt, samples?.at(slot, body.massPoints));
+      if (dyes) sampleChemistry(body, state.fluidField, dt, samples?.at(slot, body.massPoints));
     }
   }
   // All visible targets are still in their indexed positions. Even when

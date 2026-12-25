@@ -40,6 +40,7 @@ function candidates(world, index, rng) {
 
 export function introduceBody(world, kind, rng, sites) {
   const { state, rules } = world;
+  if (world.planKinds && !world.planKinds.includes(kind)) return null;
   if (rules < SEGMENT_RULES || state.nextSoftBodyId >= Number.MAX_SAFE_INTEGER) return null;
   const { index, space } = sites ?? introductionSites(world);
   const body = withRandomSource(rng, () =>
@@ -93,7 +94,7 @@ export function maintainPlanFloor(world, observe) {
   let sites;
   for (let i=0; i<PLAN_KINDS.length; i++) {
     const kind = PLAN_KINDS[i];
-    if (counts[kind] >= floor.minimum) continue;
+    if (counts[kind] >= floor.minimum || (world.planKinds && !world.planKinds.includes(kind))) continue;
     // Independent of decisions, camera, save boundaries and failed placements
     // in other classes. At most one attempt per plan per census.
     const words = new Uint32Array(4);

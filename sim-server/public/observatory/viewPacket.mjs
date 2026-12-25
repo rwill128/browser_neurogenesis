@@ -1,3 +1,4 @@
+import { featureRecord, validFeatures } from './worldFeatures.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { dyeFlowAges } from '../full-sim/js/classes/dyeFlow.mjs';
 import { readAffinityRows, readAffinity } from './affinityPacket.mjs';
@@ -363,6 +364,7 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta, fra
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
        !validCellFlags(points[i+3], types, meta?.rules, meta?.frameSites === true) ||
+       (meta?.dyes === false && (points[i+3] >> 2) === NodeType.EMITTER) ||
        (meta?.spawnEyes === false && (points[i+3] >> 2) === NodeType.EYE) ||
        (!neurons && (points[i+3] >> 2) === NodeType.NEURON) ||
        ((points[i+3] >> 2) === NodeType.FOOT && !validFoot(points[i+4], points[i+5])) ||
@@ -738,7 +740,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (weaponRow) (weaponRows ??= []).push(weaponRow);
     if (fangRow) (fangRows ??= []).push(fangRow);
     if (filter) (filterRows ??= []).push(filter);
-    if (world.rules >= DYE_CHEMISTRY_RULES) {
+    if (world.dyes !== false && world.rules >= DYE_CHEMISTRY_RULES) {
       const dye = chemistryFlags(b);
       if (dye & 1) activities[dyeLoss + (slot >>> 3)] |= 1 << (slot & 7);
       if (dye & 2) activities[dyeSignal + (slot >>> 3)] |= 1 << (slot & 7);
@@ -1029,7 +1031,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
   if (world.rules >= SURFACE_RULES) counts.surface = counts.points;
   if (world.rules >= CURRENT_DRIFT_RULES) counts.foodMotion = counts.particles;
   if (world.rules >= PLANKTON_RULES) counts.foodStock = counts.particles;
-  if (world.rules >= DYE_CHEMISTRY_RULES) counts.dyeLoad = counts.points;
+  if (world.dyes !== false && world.rules >= DYE_CHEMISTRY_RULES) counts.dyeLoad = counts.points;
   if (world.rules >= LINK_RULES) counts.linkTissue = counts.springs;
   if (world.rules >= MOUTH_LINK_RULES) counts.linkMouth = counts.springs;
   const mapBytes = depthOnly ? counts.cells : omitWater ? 0 : counts.cells * 10;
@@ -1137,6 +1139,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
       scale: world.scale,
       ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}),
       ...(world.rules >= EYE_SPAWN_RULES && {spawnEyes:world.spawnEyes}),
+      ...featureRecord(world),
       area: world.area,
       seed: world.seed,
       ...(world.rules >= EPOCH_RULES && world.epochOrigin !== undefined && { epochOrigin: world.epochOrigin }),
@@ -1219,7 +1222,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const { frays } = packet;
   const linkMarks = readLinkMarks(packet.linkMarks, linkTissue, view.tick, linkMouth, packet.linkMeals);
   const affinities = readAffinityRows(packet.affinityRows, points.length / POINT, view.rules, view.tick);
-  view.hasAffinity = view.rules >= AFFINITY_RULES && !packet.affinitySkipped;
+  view.hasAffinity = view.dyes && view.rules >= AFFINITY_RULES && !packet.affinitySkipped;
   validateFrays(frays, links.length / 2, view.rules);
   let fray;
   if (frays) {
@@ -1368,7 +1371,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   let lateIndex = 0;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(packet.counts.bodies, view.rules);
   const step = Math.ceil(packet.counts.bodies / 8);
-  view.hasChemistry = view.rules >= DYE_CHEMISTRY_RULES && activities.length >= dyeSignal + step;
+  view.hasChemistry = view.dyes && view.rules >= DYE_CHEMISTRY_RULES && activities.length >= dyeSignal + step;
   view.hasKin = view.rules >= KIN_RULES && activities.length >= sparedRelative + step;
   view.hasFlexion = view.rules >= FLEXION_RULES && activities.length >= activeSpine + step;
   view.hasMixedEyes = view.rules >= EYE_RESPONSE_RULES && activities.length >= mixedEyes + step;
@@ -1977,11 +1980,12 @@ export function validRegionalReport({ meta, areas, recolonization, bankRecoloniz
 // each living body must belong to exactly one plan category.
 export function validFloorPacket({ planFloor, meta, counts }) {
   if (planFloor === undefined) return true;
-  if (!validFloorRecord(planFloor, meta.rules, meta.tick)) return false;
+  if (!validFeatures(meta) || !validFloorRecord(planFloor, meta.rules, meta.tick)) return false;
   const c = planFloor.counts;
   if (!c || Array.isArray(c) || Object.keys(c).length !== PLAN_KINDS.length) return false;
   const groups = PLAN_KINDS.map(kind => c[kind]);
-  return groups.every(n => Number.isSafeInteger(n) && n >= 0) &&
+  return groups.every((n,i) => Number.isSafeInteger(n) && n >= 0 &&
+    (!n || !meta.planKinds || meta.planKinds.includes(PLAN_KINDS[i]))) &&
     groups.reduce((sum,n) => sum+n,0) === counts.bodies;
 }
 
@@ -1990,6 +1994,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   if (!validRegionalReport(packet)) throw new Error('Invalid regional population record.');
   if (packet.meta.bodyScale !== undefined && !validBodyScale(packet.meta.bodyScale, packet.meta.rules))
     throw new Error('Invalid creature size in display frame.');
+  if (!validFeatures(packet.meta)) throw new Error('Invalid world features in display frame.');
   if (!validEyeSetting(packet.meta.spawnEyes,packet.meta.rules)) throw new Error('Invalid eye setting in display frame.');
   if (!validEpochData(packet.meta)) throw new Error('Invalid epoch origin in display frame.');
   if (!validLinkPlane(packet.counts, packet.meta.rules)) throw new Error('Invalid connection tissue.');
@@ -1998,6 +2003,8 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   view.planFloor = packet.planFloor;
   view.bodyScale = packet.meta.bodyScale ?? 1;
   view.spawnEyes = packet.meta.spawnEyes ?? true;
+  view.planKinds = packet.meta.planKinds ?? PLAN_KINDS;
+  view.dyes = packet.meta.dyes ?? true;
   if (packet.meta.regionalStart === undefined && view.regionalStart !== undefined) delete view.regionalStart;
   view.recolonization = packet.recolonization;
   view.bankRecolonization = packet.bankRecolonization;

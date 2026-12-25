@@ -1,3 +1,4 @@
+import { validFeatures } from './worldFeatures.mjs';
 import { validLinkPlane } from './linkPacket.mjs';
 import { checkForkDetail } from './shaftForkView.mjs';
 import { checkFootDetail } from './displayGeometry.mjs';
@@ -58,6 +59,8 @@ export function identity(meta, fluid) {
     meta.scale,
     ...(meta.bodyScale === .5 ? ['bodyScale', meta.bodyScale] : []),
     ...(meta.rules >= EYE_SPAWN_RULES ? ['spawnEyes', meta.spawnEyes] : []),
+    ...(meta.dyes === false ? ['dyes',false] : []),
+    ...(meta.planKinds ? ['plans',meta.planKinds.join(',')] : []),
     meta.width,
     meta.height,
     fluid.size,
@@ -95,7 +98,7 @@ const metaKeys = new Set([
   'height',
   'scale',
   'bodyScale',
-  'spawnEyes',
+  'spawnEyes', 'dyes', 'planKinds',
   'area',
   'seed',
   'habitat',
@@ -125,7 +128,7 @@ function validate(packet, frame) {
   check(validEpochData(meta) && validRegionalReport(packet) && validFloorPacket(packet));
   if (meta.controller !== undefined) check(usesRhythm(meta.controller) && meta.rules >= 147);
   if (meta.bodyScale !== undefined) check(validBodyScale(meta.bodyScale, meta.rules));
-  check(validEyeSetting(meta.spawnEyes,meta.rules));
+  check(validEyeSetting(meta.spawnEyes,meta.rules) && validFeatures(meta));
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));

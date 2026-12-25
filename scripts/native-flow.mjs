@@ -17,12 +17,12 @@ export async function nativeFlowProvider() {
 }
 
 // Keep all live state, sensors and checkpoint bytes in Node. Dawn shares the
-// browser's kernels and archive format. A step finishes only once its five
+// browser's kernels and archive format. A step finishes only once its active
 // sensor planes have been read back. A device failure must stop this run.
-export async function openNativeWorld({ seed, habitat, scale, resume, controller, planFloorEnabled }, readWorld, onProgress, observe) {
+export async function openNativeWorld({ seed, habitat, scale, resume, controller, bodyScale, spawnEyes, dyes, planKinds, planFloorEnabled }, readWorld, onProgress, observe) {
   const gpu = await nativeFlowProvider();
   const world = resume ? await readWorld(resume, onProgress, { gpu, maxScale: MAX_HEADLESS_SCALE }, observe) :
-    await createBasin({ seed, habitat, scale, controller, planFloorEnabled, gpu });
+    await createBasin({ seed, habitat, scale, controller, bodyScale, spawnEyes, dyes, planKinds, planFloorEnabled, gpu });
   if (!world.fluid.solver) {
     world.dispose();
     throw new Error('Native WebGPU requires a WebGPU checkpoint. Use CPU mode to open CPU saves.');

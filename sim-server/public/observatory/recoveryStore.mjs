@@ -1,3 +1,4 @@
+import { featureRecord, validFeatures } from './worldFeatures.mjs';
 import { loadStream, saveStream } from './checkpoints.mjs';
 import { maxBrowserScale, EYE_SPAWN_RULES, validEyeSetting } from './dimensions.mjs';
 
@@ -33,7 +34,7 @@ function validRun(row) {
         count(v.rules) &&
         count(v.scale) &&
         (v.bodyScale === undefined || v.bodyScale === .5) &&
-        validEyeSetting(v.spawnEyes,v.rules) &&
+        validEyeSetting(v.spawnEyes,v.rules) && validFeatures(v) &&
         ['CPU', 'WebGPU'].includes(v.backend) &&
         typeof v.habitat === 'string' &&
         /^[a-z0-9-]{1,64}$/.test(v.habitat) &&
@@ -48,13 +49,14 @@ function validRun(row) {
 
 function summary(row, selected = 0) {
   const generations = row.versions.map(
-    ({ sequence, seed, tick, scale, bodyScale, spawnEyes, rules, backend, habitat, updatedAt, size }) => ({
+    ({ sequence, seed, tick, scale, bodyScale, spawnEyes, dyes, planKinds, rules, backend, habitat, updatedAt, size }) => ({
       sequence,
       seed,
       tick,
       scale,
       ...(bodyScale === .5 && {bodyScale}),
       ...(rules >= EYE_SPAWN_RULES && {spawnEyes}),
+      ...featureRecord({dyes,planKinds}),
       rules,
       backend,
       habitat,
@@ -280,6 +282,7 @@ export async function openRecoveryStore() {
         scale: world.scale,
         ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}),
         ...(world.rules >= EYE_SPAWN_RULES && {spawnEyes:world.spawnEyes}),
+        ...featureRecord(world),
         tick: world.tick,
         rules: world.rules,
         habitat: world.habitat,

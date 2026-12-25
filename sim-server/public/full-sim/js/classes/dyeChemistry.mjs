@@ -21,6 +21,11 @@ export const dyeActivity = tissue => tissue.dyeLoad ? Math.max(0, 1 - tissue.dye
 export const tissueActivity = tissue => dyeActivity(tissue) * localPower(tissue) * (1 - (tissue.fouling ?? 0)) * fangEfficiency(tissue);
 export const feedingActivity = p => tissueActivity(p) * surfaceOpenness(p);
 
+// Keep the existing archive layout, without charging for inactive defences.
+export function neutralChemistry() {
+  return { Cyan: 0, Amber: 0, Violet: 0, Red: 0 };
+}
+
 // Four independent investments. Pay only for the living structures
 // protected by each trait. High resistance is expensive even in clear water.
 export function seedChemistry(draw) {
@@ -172,10 +177,14 @@ export function validChemistry(genes, live) {
     colors.every(k => unit(genes[k]) && (!live || genes[k] === live[k]));
 }
 
-export function validExposure(b, enabled) {
+export function validExposure(b, enabled, dyes = true) {
   if (enabled ? !validChemistry(b.chemistry) : b.chemistry !== undefined) return false;
+  // Without a chemistry pass a nonzero dose would never wash out.
+  if (!dyes && ((enabled && colors.some(k => b.chemistry[k] !== 0)) ||
+      b.dyeReceptors?.some(r => r.enabled) || b.springs.some(s => s.dyeLoad))) return false;
   const canSample = enabled && b.id >= 0 && b.absoluteAgeTicks > 0;
   for (const p of b.massPoints) {
+    if (!dyes && (p.dyeLoad || p.dyeSignal || p.dyeAffinity || p.dyeStock)) return false;
     if (p.dyeLoad !== undefined && !(canSample && roles[p.nodeType] && unit(p.dyeLoad))) return false;
     if (p.dyeSignal !== undefined || p.dyeX !== undefined || p.dyeY !== undefined) {
       if (!canSample || !unit(p.dyeSignal) || p.nodeType !== N.EYE || !b.dyeReceptors ||

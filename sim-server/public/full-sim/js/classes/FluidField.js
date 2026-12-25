@@ -9,6 +9,7 @@ function pressureCell(p, div, i, n) {
 export class FluidField {
     constructor(size, diffusion, viscosity, dt, scaleX, scaleY, settings = config) {
         this.config = settings;
+        this.dyes = settings.DYES_ENABLED !== false;
         this.size = Math.round(size);
         // A larger ocean may have more cells at the same physical spacing.
         // Only the reference grid determines transport coefficients. The array
@@ -417,6 +418,7 @@ export class FluidField {
     }
 
     addDensity(x, y, emitterR, emitterG, emitterB, emissionStrength) {
+        if (this.dyes === false) return;
         const idx = this.IX(x, y);
         this.markCarrierCell(x, y);
         const normalizedEmissionEffect = (emissionStrength / 50.0) * this.config.DYE_PULL_RATE;
@@ -1308,6 +1310,14 @@ export class FluidField {
         this.clampVelocityComponents(this.Vx);
         this.clampVelocityComponents(this.Vy);
 
+        if (this.dyes === false) {
+            this.lastStepPerf = {
+                totalMs: Date.now() - tStart,
+                seedMomentumMs, diffuseVelMs, projectMs, advectVelMs,
+                diffuseDensityMs: 0, advectDensityMs: 0, fadeMs: 0
+            };
+            return;
+        }
         t0 = Date.now();
         if (dense && !this.periodic) this._diffuseDyeFull();
         else {

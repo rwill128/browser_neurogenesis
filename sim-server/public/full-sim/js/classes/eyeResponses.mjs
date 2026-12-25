@@ -47,6 +47,12 @@ function bearingPair(draw, parent, chance) {
 }
 
 function response(id, draw, parent, chance, inherited = null, chemical = false, bearing) {
+  // The archive has a chemical row for each optical row, even with no
+  // pigments. Keep the address but express neither a receptor nor a reflex.
+  if (chemical && config.DYES_ENABLED === false) return {
+    ...id, enabled: false, hue: 0, drive: 0, steer: 0, inputs: Array(12).fill(0),
+    inherited: null, learned: null, trace: null,
+  };
   function allele(v) {
     if (!parent) return signed(draw);
     if (chance > 0 && draw() < chance) v += (draw() - draw()) * .36;

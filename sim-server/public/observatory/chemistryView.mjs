@@ -233,7 +233,7 @@ const validSensor = (points, r) => cell(points, r?.index) && points[r.index].nod
 // Worker details can arrive a frame after the user changes selection.
 // Never map positions, cell indices or sensor labels from a previous animal.
 export function showDyeEffects(world, focus, zoom, layer, pin, arc, line, dot) {
-  if (!(world.rules >= DYE_CHEMISTRY_RULES) || !focus || pin || zoom < 1.5 ||
+  if (world.dyes === false || !(world.rules >= DYE_CHEMISTRY_RULES) || !focus || pin || zoom < 1.5 ||
       (layer !== 0 && layer !== DYE_LAYER)) return;
   const state = world.buffers
     ? world.selectedId === focus.id && world.development?.chemistry

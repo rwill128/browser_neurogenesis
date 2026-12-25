@@ -1,3 +1,5 @@
+import { planClass } from './planClass.mjs';
+import { featureRecord, validFeatures } from './worldFeatures.mjs';
 import { JAW_RULES, JAW_FIELDS, sameJawGenes } from '../full-sim/js/classes/jawGenes.mjs';
 import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
 import { hasShelves, EYE_SPAWN_RULES, validEyeSetting } from './dimensions.mjs';
@@ -186,6 +188,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     scale: w.scale,
     ...(w.bodyScale === .5 && {bodyScale:w.bodyScale}),
     ...(w.rules >= EYE_SPAWN_RULES && {spawnEyes:w.spawnEyes}),
+    ...featureRecord(w),
     backend: fluid.backend,
     controls: w.controls,
     ...(w.planFloor.enabled || w.planFloor.introduced || w.planFloor.minimum !== DEFAULT_MINIMUM
@@ -430,7 +433,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     // so hybrid embryos, live bodies and the world use the same checks.
     if (!Object.hasOwn(h, 'rules')) h.rules = 1;
     validateRules(h.rules);
-    check(validEyeSetting(h.spawnEyes,h.rules));
+    check(validEyeSetting(h.spawnEyes,h.rules) && validFeatures(h));
     const eyes = genetic && h.rules >= EYE_RESPONSE_RULES;
     const chemistry = h.rules >= DYE_CHEMISTRY_RULES, receptors = genetic && chemistry;
     if (genetic) check(h.rules >= 147 && h.policyTemplates === 0);
@@ -547,7 +550,9 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       await input.frame(plane.byteLength, raw(plane));
       const supply = h.rules >= EXCHANGE_RULES && (plane === state.nutrientField || plane === checkpoint.baseNutrients);
       const limit = h.rules >= SOLUTE_RULES ? SOLUTE_LIMIT : Infinity;
-      if (plane === fluid.foodTrace) check(plane.every(n => n >= 0 && n <= 1));
+      if (!w.dyes && [fluid.densityR,fluid.densityG,fluid.densityB,fluid.densityR0,fluid.densityG0,fluid.densityB0].includes(plane))
+        check(plane.every(n => n === 0));
+      else if (plane === fluid.foodTrace) check(plane.every(n => n >= 0 && n <= 1));
       else check(plane.every(supply ? n => Number.isFinite(n) && n >= 0 && n <= limit : Number.isFinite));
     }
     // Restore targets from the original planes. Never overwrite the live
@@ -609,11 +614,12 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     const neurons = fluid.config.SPAWN_NEURONS;
     const excluded = point => (!neurons && point?.nodeType === NodeType.NEURON) ||
-      (!w.spawnEyes && point?.nodeType === NodeType.EYE);
+      (!w.spawnEyes && point?.nodeType === NodeType.EYE) || (!w.dyes && point?.nodeType === NodeType.EMITTER);
     function germline(body) {
+      if (h.planKinds) check(h.planKinds.includes(planClass(body)));
       check(genetic ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
-      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands', w.spawnEyes, neurons));
-      if (!w.spawnEyes || !neurons) {
+      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands', w.spawnEyes, neurons, w.dyes));
+      if (!w.spawnEyes || !neurons || !w.dyes) {
         check(!body.blueprintPoints.some(excluded) && !body.massPoints?.some(excluded));
         check(!body.maturation?.pending?.some(job => excluded(job.point)));
         check(!body.regeneration?.jobs?.some(job => excluded(job.bud?.recipe)));
@@ -647,7 +653,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       check(adaptive ? validModulation(b, h.rules) : b.modulation === undefined);
       check(eyes ? validEyeResponses(b, false, h.rules) : b.eyeResponses === undefined);
       check(receptors ? validEyeResponses(b, true, h.rules) : b.dyeReceptors === undefined);
-      check(validExposure(b, chemistry));
+      check(validExposure(b, chemistry, w.dyes));
       if (genetic) check(b.brain.brainNode === null && !b.latePolicy &&
         (adaptive || !b.observation?.experience?.updates) && b.massPoints.every(p => !p.neuronData?.isBrain));
       // Only a cold cache can supply the precomputed collector geometry.

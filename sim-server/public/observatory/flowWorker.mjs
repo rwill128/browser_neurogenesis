@@ -16,7 +16,7 @@ async function open(message) {
   // Deposits have already been composed by FlowInputs on the world thread.
   // Only a tissue transport job needs a writable queue with a cell index.
   deposits = message.deposits;
-  direct = { data: deposits, count: 0, reset() { this.count = 0; } };
+  direct = { data: deposits, stride: field.dyes === false ? 3 : 8, count: 0, reset() { this.count = 0; } };
   const provider = { api: navigator.gpu, globals: globalThis, onFailure: stop };
   await attachComputeFlow(field, provider, direct);
   solver = field.solver;
@@ -29,7 +29,7 @@ async function open(message) {
 }
 
 // Submit carry on the same device queue after projection. Its two output
-// planes are disjoint from the five water planes, so the previous readback
+// planes are disjoint from the water planes, so the previous readback
 // can finish concurrently. A new advance always waits for both responses.
 self.onmessage = async ({ data }) => {
   const { op } = data;

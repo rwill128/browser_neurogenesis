@@ -481,9 +481,10 @@ export class Brain {
             const brainGx = Math.floor(this.brainNode.pos.x / fluidFieldRef.scaleX);
             const brainGy = Math.floor(this.brainNode.pos.y / fluidFieldRef.scaleY);
             brainIdx = fluidFieldRef.IX(brainGx, brainGy);
-            const valR = (fluidFieldRef.densityR[brainIdx] || 0) / 255;
-            const valG = (fluidFieldRef.densityG[brainIdx] || 0) / 255;
-            const valB = (fluidFieldRef.densityB[brainIdx] || 0) / 255;
+            const dyes = fluidFieldRef.dyes !== false;
+            const valR = dyes ? (fluidFieldRef.densityR[brainIdx] || 0) / 255 : 0;
+            const valG = dyes ? (fluidFieldRef.densityG[brainIdx] || 0) / 255 : 0;
+            const valB = dyes ? (fluidFieldRef.densityB[brainIdx] || 0) / 255 : 0;
             inputVector[cursor++] = valR;
             inputVector[cursor++] = valG;
             inputVector[cursor++] = valB;

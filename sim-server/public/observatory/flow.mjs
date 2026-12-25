@@ -6,27 +6,28 @@ import { flowKernels } from './flow-kernels.mjs';
 // Layout matches Splat in flow-kernels.mjs. Each deposit is an affine
 // transform of the existing dye, so repeated pulls compose in emission order.
 export class FlowInputs {
-  constructor(cells) {
+  constructor(cells, dyes = true) {
     if (cells > 2 ** 24) throw new RangeError('WebGPU deposit locations exceed exact Float32 integer precision.');
     // Zero means unused. The dense index is cheap, while actual deposits
     // grow with occupied cells, not the full area of a large world.
+    this.stride = dyes ? 8 : 3;
     this.slots = new Int32Array(cells);
-    this.data = new Float32Array(8 * Math.min(cells, 2048));
+    this.data = new Float32Array(this.stride * Math.min(cells, 2048));
     this.count = 0;
   }
 
   offset(cell) {
     const slot = this.slots[cell];
     if (slot) return slot - 1;
-    if (this.count * 8 === this.data.length) {
-      const next = new Float32Array(Math.min(this.slots.length * 8, this.data.length * 2));
+    if (this.count * this.stride === this.data.length) {
+      const next = new Float32Array(Math.min(this.slots.length * this.stride, this.data.length * 2));
       next.set(this.data);
       this.data = next;
     }
-    const offset = 8 * this.count++;
+    const offset = this.stride * this.count++;
     this.slots[cell] = offset + 1;
     this.data[offset] = cell;
-    this.data[offset + 3] = 1;
+    if (this.stride === 8) this.data[offset + 3] = 1;
     return offset;
   }
 
@@ -37,6 +38,7 @@ export class FlowInputs {
   }
 
   dye(cell, r, g, b, alpha) {
+    if (this.stride !== 8) return;
     const offset = this.offset(cell);
     this.data[offset + 3] *= 1 - alpha;
     this.data[offset + 4] += alpha * (r - this.data[offset + 4]);
@@ -45,18 +47,18 @@ export class FlowInputs {
   }
 
   reset() {
-    const end = this.count * 8;
+    const end = this.count * this.stride;
     // A full ocean touches tens of thousands of scattered cells. Clear
     // dense batches linearly and keep the sparse path for isolated brushes.
     if (this.count * 64 >= this.slots.length) this.slots.fill(0);
-    else for (let i = 0; i < end; i += 8) this.slots[this.data[i]] = 0;
+    else for (let i = 0; i < end; i += this.stride) this.slots[this.data[i]] = 0;
     this.data.fill(0, 0, end);
     this.count = 0;
   }
 }
 
 // Reuse the original field layout, sampling, boundary convention and CPU solver.
-// Both organisms and the renderer read the last *complete* five-channel snapshot.
+// Both organisms and the renderer read the last *complete* water snapshot.
 class Flow extends FluidField {
   constructor(config) {
     const n = Math.round(config.FLUID_GRID_SIZE_CONTROL);
@@ -107,6 +109,7 @@ class Flow extends FluidField {
   }
 
   addDensity(x, y, r, g, b, strength) {
+    if (!this.dyes) return;
     if (!this.solver) return super.addDensity(x, y, r, g, b, strength);
     if (!Number.isFinite(x + y + r + g + b + strength) || strength <= 0) return;
     this.solver.inputs.dye(this.IX(x, y), r, g, b, Math.min(1, (strength / 50) * this.config.DYE_PULL_RATE));
@@ -174,7 +177,18 @@ class Flow extends FluidField {
   // deposited by the body pass are still waiting for the next fluid tick.
   pendingInputs() {
     const q = this.solver?.inputs;
-    return q ? q.data.slice(0, q.count * 8) : new Float32Array(0);
+    if (!q) return new Float32Array(0);
+    if (q.stride === 8) return q.data.slice(0, q.count * 8);
+    // Keep the on-disk format stable. Only saves expand velocity-only
+    // splats into eight-float rows with an identity dye transform.
+    const values = new Float32Array(q.count * 8);
+    for (let i = 0, j = 0; i < values.length; i += 8, j += q.stride) {
+      values[i] = q.data[j];
+      values[i + 1] = q.data[j + 1];
+      values[i + 2] = q.data[j + 2];
+      values[i + 3] = 1;
+    }
+    return values;
   }
 
   restoreInputs(values) {
@@ -187,8 +201,10 @@ class Flow extends FluidField {
     for (let i = 0; i < values.length; i += 8) {
       const k = values[i];
       if (!Number.isInteger(k) || k < 0 || k >= cells) throw new Error('Invalid fluid input location');
+      if (inputs.stride === 3 && (values[i+3] !== 1 || values[i+4] !== 0 || values[i+5] !== 0 || values[i+6] !== 0))
+        throw new Error('Unexpected dye in saved water inputs.');
       const index = inputs.offset(k);
-      inputs.data.set(values.subarray(i, i + 8), index);
+      inputs.data.set(values.subarray(i, i + inputs.stride), index);
     }
   }
 
@@ -200,7 +216,7 @@ class Flow extends FluidField {
     const solver = this.solver;
     this.solver = null;
     solver.close();
-    if (solver.provider.strict) return;
+    if (solver.provider.strict || !this.dyes) return;
     for (let i = 0; i < this.densityR.length; i++) {
       if (this.densityR[i] || this.densityG[i] || this.densityB[i]) {
         this.markCarrierCell(i % this.size, Math.floor(i / this.size));
@@ -218,10 +234,11 @@ class ComputeFlow {
     this.device = device;
     this.provider = provider;
     this.cells = field.size ** 2;
-    this.inputs = inputs ?? new FlowInputs(this.cells);
+    this.inputs = inputs ?? new FlowInputs(this.cells, field.dyes !== false);
     this.params = new Float32Array(8);
     this.header = new Uint32Array(this.params.buffer);
-    this.planes = [field.Vx, field.Vy, field.densityR, field.densityG, field.densityB];
+    this.planes = [field.Vx, field.Vy];
+    if (field.dyes !== false) this.planes.push(field.densityR, field.densityG, field.densityB);
     this.elapsed = 0;
     this.serial = 0;
     this.published = 0;
@@ -245,31 +262,38 @@ class ComputeFlow {
     const { STORAGE, UNIFORM, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage;
     const buffer = (label, size, usage) => device.createBuffer({ label, size, usage });
     const bytes = cells * 4;
+    const dyes = this.field.dyes !== false;
+    const trace = this.field.config.EVOLUTION_RULES >= TRACE_RULES;
+    const stateBytes = this.planes.length * bytes;
+    // Pressure needs three scratch planes even without dye. Carrying
+    // food trace alongside nutrients reuses scratch through plane four.
+    const scratchBytes = Math.max(this.planes.length, trace ? 4 : 3) * bytes;
     // Append only the static planes the world needs. Viscosity changes
     // write the first plane, leaving the rocks and shoreline intact.
     const { REEF_DRAG: reefDrag, DRY_LAND: dryLand } = this.field.config;
     const planes = 1 + (reefDrag ? 1 : 0) + (dryLand ? 1 : 0);
     const buffers = [
       (this.uniform = buffer('Flow parameters', 32, UNIFORM | COPY_DST)),
-      (this.state = buffer('Flow velocity + RGB', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
-      (this.temp = buffer('Diffusion scratch', 5 * bytes, STORAGE | COPY_SRC | COPY_DST)),
+      (this.state = buffer(dyes ? 'Flow velocity + RGB' : 'Flow velocity', stateBytes, STORAGE | COPY_SRC | COPY_DST)),
+      (this.temp = buffer('Diffusion scratch', scratchBytes, STORAGE | COPY_SRC | COPY_DST)),
       (this.injections = buffer('Splat batch', this.inputs.data.byteLength, STORAGE | COPY_DST)),
       (this.viscosityMap = buffer('Viscosity', planes * bytes, STORAGE | COPY_DST)),
     ];
     // Dawn counts the mapped range as external V8 memory until unmap().
     // A single 180 MiB range can trigger a major collection on every tick.
     // Give large native snapshots one buffer per plane. CPU solver scratch
-    // is idle here and lets us commit all five planes only on success.
-    if (this.provider.strict && 5 * bytes > 64 * 1024 ** 2) {
+    // is idle here and lets us commit all planes only on success.
+    if (this.provider.strict && stateBytes > 64 * 1024 ** 2) {
       const f = this.field;
-      this.staging = [f.Vx0, f.Vy0, f.densityR0, f.densityG0, f.densityB0];
+      this.staging = [f.Vx0, f.Vy0];
+      if (dyes) this.staging.push(f.densityR0, f.densityG0, f.densityB0);
     }
     // Each regular tick awaits its water before the next one begins.
     // Allocate a second snapshot only on an actual overlapping dispatch.
     // A single slot at 32x holds 180 MiB of device buffers.
     this.allocateReadback = () => this.staging
       ? this.staging.map(() => buffer('Flow readback plane', bytes, COPY_DST | MAP_READ))
-      : buffer('Flow readback', 5 * bytes, COPY_DST | MAP_READ);
+      : buffer('Flow readback', stateBytes, COPY_DST | MAP_READ);
     this.free = [this.allocateReadback()];
     this.setViscosity(this.field.viscosityField);
     if (reefDrag && this.field.reefDrag) this.setReefDrag(this.field.reefDrag);
@@ -298,15 +322,14 @@ class ComputeFlow {
     };
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const solute = this.field.config.EVOLUTION_RULES >= SOLUTE_RULES;
-    const trace = this.field.config.EVOLUTION_RULES >= TRACE_RULES;
-    const code = flowKernels(reefDrag, dryLand) + (solute ? soluteKernel : '') + (trace ? traceKernel(this.field) : '');
+    const code = flowKernels(reefDrag, dryLand, dyes) + (solute ? soluteKernel : '') + (trace ? traceKernel(this.field) : '');
     const module = device.createShaderModule({ label: 'Observatory flow', code });
     const names = ['inject', 'diffuse', 'advect', 'divergence', 'even', 'odd', 'project'];
     if (solute) {
       names.push('carry');
       if (trace) names.push('carryTrace');
       // One readback for both scalars, except for the same large native
-      // mapped-range limit as the five water channels above.
+      // mapped-range limit as the water channels above.
       const split = trace && this.provider.strict && 2 * bytes > 64 * 1024 ** 2;
       this.soluteReadback = buffer('Dissolved fields', trace && !split ? 2 * bytes : bytes, COPY_DST | MAP_READ);
       if (split) this.traceReadback = buffer('Food trace', bytes, COPY_DST | MAP_READ);
@@ -383,7 +406,7 @@ class ComputeFlow {
     this.elapsed = 0;
     device.queue.writeBuffer(this.uniform, 0, params);
     if (inputs.data.byteLength > this.injections.size) this.resizeInputs();
-    if (inputs.count) device.queue.writeBuffer(this.injections, 0, inputs.data, 0, 8 * inputs.count);
+    if (inputs.count) device.queue.writeBuffer(this.injections, 0, inputs.data, 0, inputs.stride * inputs.count);
 
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginComputePass();
@@ -527,10 +550,11 @@ class ComputeFlow {
 }
 
 // Storage buffers normally get 128 MiB per binding and 256 MiB total each.
-// The largest possible buffer is an eight-float splat for every field cell.
+// RGB needs room for eight-float splats. Without dyes the largest
+// allocation is the four-plane scratch buffer for scalar transport.
 // Request extra capacity only where needed. Actual input storage stays sparse.
-function deviceLimits(adapter, cells) {
-  const bytes = cells * 32;
+function deviceLimits(adapter, cells, dyes) {
+  const bytes = cells * (dyes === false ? 16 : 32);
   const requiredLimits = {};
   if (bytes > 128 * 1024 ** 2) requiredLimits.maxStorageBufferBindingSize = bytes;
   if (bytes > 256 * 1024 ** 2) requiredLimits.maxBufferSize = bytes;
@@ -560,7 +584,7 @@ export async function attachComputeFlow(field, provider, inputs) {
       if (provider.strict) throw new Error('A hardware WebGPU adapter is required.');
       return field;
     }
-    device = await adapter.requestDevice({ requiredLimits: deviceLimits(adapter, field.size ** 2) });
+    device = await adapter.requestDevice({ requiredLimits: deviceLimits(adapter, field.size ** 2, field.dyes) });
     const solver = new ComputeFlow(field, device, provider, inputs);
     device.pushErrorScope('validation');
     await solver.initialize();

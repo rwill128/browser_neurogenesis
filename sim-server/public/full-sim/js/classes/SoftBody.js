@@ -72,6 +72,7 @@ import { applyLinkDrag } from '../engine/linkDrag.mjs';
 import { FLEXION_RULES, developFlexors, activateFlexion, validFlexGene } from '../engine/flexion.mjs';
 import { varySegments } from '../engine/segmentMutation.mjs';
 import { SEGMENT_RULES, validSegmentSite } from '../engine/segmentPlan.mjs';
+import { PLAN_KINDS, classifyPlan } from '../engine/planKind.mjs';
 import { ORGAN_PATTERN_RULES, varyPattern } from '../engine/organPattern.mjs';
 import { forage, varyAnatomy } from '../engine/foraging.mjs';
 import {convexHull, Vec2} from '../utils.js';
@@ -217,6 +218,10 @@ function circularHueDistance(a, b) {
 // Internal dye samples belong to one body. Diagnostic calls always get
 // independent snapshots, even when the simulation advances again.
 const dyeSamples = new WeakMap();
+const clearWater = Object.freeze({
+    r: 0, g: 0, b: 0, intensity: 0, hue: 0, saturation: 0,
+    match: .5, preferredMatch: .5, response: 0, overexposure: 0, emitterInhibitionScale: 1,
+});
 const motorSchedules = new WeakMap();
 
 // Prepare the restored layout for each type on first use. Frequent counters
@@ -882,6 +887,16 @@ export class SoftBody {
     }
 
     _sanitizeDyeEcologyGenes() {
+        // These legacy fields still enter the inherited-form comparison.
+        // Keep their historical random draws independent of the other genes,
+        // but never count unused hue differences as biological divergence.
+        if (config.DYES_ENABLED === false) {
+            this.dyePreferredHue = this.dyeResponseGain = 0;
+            this.dyeHueTolerance = .2;
+            this.dyeResponseSign = 1;
+            this.dyeNodeTypeAffinity = this._sanitizeDyeAffinityMap();
+            return;
+        }
         const tolMin = Math.max(0.005, Number(config.DYE_RECEPTOR_HUE_TOLERANCE_MIN) || 0.04);
         const tolMax = Math.max(tolMin, Number(config.DYE_RECEPTOR_HUE_TOLERANCE_MAX) || 0.35);
         const gainMin = Math.max(0, Number(config.DYE_RECEPTOR_RESPONSE_GAIN_MIN) || 0.25);
@@ -969,6 +984,7 @@ export class SoftBody {
     }
 
     _computeDyeEcologyStateAt(worldX, worldY, out) {
+        if (config.DYES_ENABLED === false) return clearWater;
         if (!config.DYE_ECOLOGY_ENABLED) {
             const sample = this._sampleLocalDyeAt(worldX, worldY, out);
             sample.match = sample.preferredMatch = .5;
@@ -1017,7 +1033,7 @@ export class SoftBody {
     }
 
     _resolveDyeEffectScale(state, { weight = 1, affinityKey = null, includeEmitterInhibition = false } = {}) {
-        if (!config.DYE_ECOLOGY_ENABLED) return 1;
+        if (!config.DYE_ECOLOGY_ENABLED || config.DYES_ENABLED === false) return 1;
 
         const minScale = Math.max(0.05, Number(config.DYE_EFFECT_MIN_SCALE) || 0.35);
         const maxScale = Math.max(minScale, Number(config.DYE_EFFECT_MAX_SCALE) || 1.9);
@@ -1040,6 +1056,7 @@ export class SoftBody {
     }
 
     _getDyeEcologyStateAtBodyCenter(reuse = false, center) {
+        if (config.DYES_ENABLED === false) return clearWater;
         const c = center ?? this.getAveragePosition();
         const prior = reuse ? dyeSamples.get(this) : null;
         const state = this._computeDyeEcologyStateAt(c.x, c.y, prior);
@@ -2025,6 +2042,7 @@ export class SoftBody {
 
     _bumpMutationStat(key, amount = 1) {
         if (!runtimeState.mutationStats || typeof runtimeState.mutationStats !== 'object') return;
+        if (config.DYES_ENABLED === false && key.startsWith('dye')) return;
         runtimeState.mutationStats[key] = (runtimeState.mutationStats[key] || 0) + amount;
     }
 
@@ -3779,6 +3797,15 @@ export class SoftBody {
 
             if (config.EVOLUTION_RULES >= LINK_RULES && config.VARY_ANATOMY) varyLinks(this, config, Math.random);
 
+            // Both seeds and direct births can lose their inherited pattern
+            // through a mutation, including a broken spinal link. Keep the
+            // parent's template in that case, without rerolling the child.
+            if (config.PLAN_KINDS?.length < PLAN_KINDS.length && !config.PLAN_KINDS.includes(classifyPlan(this))) {
+                copyParentBlueprint();
+                this._sanitizeBlueprintDataInPlace();
+                this.planChange = null;
+            }
+
             // Step 5: Instantiate Phenotype from the finalized blueprint
             this._instantiatePhenotypeFromBlueprint(startX, startY, config.VARY_ANATOMY);
 
@@ -4148,7 +4175,11 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= LOCAL_COAT_RULES) {
             seedCoatTargets(this, config.EXPLORATION_SEED, config.EVOLUTION_RULES);
         }
-        if (config.EVOLUTION_RULES >= AFFINITY_RULES) seedAffinities(this, config.EXPLORATION_SEED);
+        if (config.EVOLUTION_RULES >= AFFINITY_RULES) {
+            if (config.DYES_ENABLED === false) {
+                for (const p of this.blueprintPoints) p.dyeAffinity = 0;
+            } else seedAffinities(this, config.EXPLORATION_SEED);
+        }
         if (config.EVOLUTION_RULES >= 11) setOrganLoci(this);
         this.massPoints = [];
         this.springs = [];
@@ -4639,10 +4670,11 @@ export class SoftBody {
         const rules = config.EVOLUTION_RULES;
         const nutrientScale = config.globalNutrientMultiplier;
         const nutrientFloor = config.MIN_NUTRIENT_VALUE;
-        const redPoison = config.RED_DYE_POISON_STRENGTH;
+        const dyes = config.DYES_ENABLED !== false;
+        const redPoison = dyes ? config.RED_DYE_POISON_STRENGTH : 0;
 
         const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
-        let photosynthesisDyeScale;
+        let photosynthesisDyeScale = dyes ? undefined : 1;
 
         const scaleX = hasFluidField ? fluidFieldRef.scaleX : 0;
         const scaleY = hasFluidField ? fluidFieldRef.scaleY : 0;
@@ -4651,7 +4683,7 @@ export class SoftBody {
         const activationMultiplier = Math.max(0, Number(config.ACTUATION_ACTIVATION_COST_MULTIPLIER) || 0);
         const local = config.EVOLUTION_RULES >= LOCAL_ENERGY_RULES;
         if (local) openLocal(this);
-        const chemistry = local && this.chemistry;
+        const chemistry = dyes && local && this.chemistry;
         const surface = this.surfaceGenes;
         const edgeProtection = chemistry ? .25 * chemistry.Violet ** 2 : 0;
         let protection = (this.muscles?.length ?? 0) * edgeProtection;
@@ -4810,7 +4842,7 @@ export class SoftBody {
                 audit?.spend(this,point,'point',pointCost * dt);
             }
             // Eye receptor expression can depend on the current organ layout.
-            const resistance = quoted && point.nodeType !== NodeType.EYE ? rates[row+RESISTANCE] :
+            const resistance = !dyes ? 0 : quoted && point.nodeType !== NodeType.EYE ? rates[row+RESISTANCE] :
                 local ? .25 * chemicalUnits(this, point, chemistry) +
                     (point.dyeAffinity && rules >= AFFINITY_RULES ? affinityUpkeep(point.dyeAffinity) : 0) : 0;
             row += RATE_STRIDE;
@@ -4842,6 +4874,7 @@ export class SoftBody {
             // NodeType specific costs
             switch (point.nodeType) {
                 case NodeType.EMITTER: {
+                    if (!dyes) break;
                     const emitterCostThisFrame = splitActuationCost(config.EMITTER_NODE_ENERGY_COST * exertionSq * costMultiplier, wasActuationEvaluated, point, workBudget);
                     currentFrameEnergyCost += emitterCostThisFrame;
                     this.energyCostFromEmitterNodes += emitterCostThisFrame * dt;
@@ -5024,7 +5057,7 @@ export class SoftBody {
             this.energyGainedFromPhotosynthesis += gain;
             this.energyGainedFromPhotosynthesisThisTick += gain;
         }
-        const protectionCost = local ? protection : chemistryMaintenance(this);
+        const protectionCost = !dyes ? 0 : local ? protection : chemistryMaintenance(this);
         currentFrameEnergyCost += protectionCost;
         this.energyCostFromBaseNodes += protectionCost * dt;
         if (config.CONTRACTILE_SPRINGS && this.muscles) currentFrameEnergyCost += activateMuscles(this, dt);
@@ -5037,7 +5070,7 @@ export class SoftBody {
             this.creatureEnergy -= poisonDamageThisFrame * dt * 60; // dt is in seconds, scale strength to be per-second
         }
 
-        if (config.DYE_ECOLOGY_ENABLED) {
+        if (dyes && config.DYE_ECOLOGY_ENABLED) {
             const overexposureDrain = (Number(config.DYE_OVEREXPOSURE_ENERGY_DRAIN) || 0)
                 * (Number(dyeState.overexposure) || 0)
                 * Math.max(0, Number(this.dyeResponseGain) || 0);
@@ -5080,6 +5113,7 @@ export class SoftBody {
     // Charge the live reservoir only when the motion is committed. A
     // fixed or dry emitter can still release dye into its grid cell.
     _emitDye(point, fluidFieldRef, gx, gy, dyeState, emitterDyeScale) {
+        if (config.DYES_ENABLED === false) return 1;
         const power = localPower(point);
         if (!(power > 0)) return emitterDyeScale;
         emitterDyeScale ??= this._resolveDyeEffectScale(dyeState, {

@@ -62,7 +62,7 @@ export function transportPackedDye(f, dt, batch) {
 }
 
 function solve(f, population, dt, tick, grid, batch) {
-  if (!(dt>0 && f?.densityR && f.size>=3)) return;
+  if (!(dt>0 && f?.dyes!==false && f?.densityR && f.size>=3)) return;
   const q=f.solver?.inputs;
   const rate=-Math.expm1(-9*dt), limit=-Math.expm1(-36*dt);
   let scratch=arenas.get(f);

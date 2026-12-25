@@ -79,3 +79,68 @@ test('a sparse tile can wake after the final active tile has expired', async () 
   field.markCarrierCell(4, 4);
   assert.equal(field.carrierTiles.count, 1);
 });
+
+test('turning off dye skips CPU RGB work while water, nutrients and food scent still move', async t => {
+  const { enableParallelWater } = await import('../../scripts/parallel-water.mjs');
+  const base = { ...config, EVOLUTION_RULES:221, FLUID_GRID_SIZE_CONTROL:32, FLUID_FORCE_FULL_DOMAIN:true };
+  const fields = await Promise.all([true, false, false].map(DYES_ENABLED =>
+    createFlow({ ...base, DYES_ENABLED }, { gpu:false })));
+  t.after(() => fields.forEach(f => f.dispose()));
+  const [on, off, worker] = fields;
+  for (const f of fields) {
+    f.setViscosityField(new Float32Array(32 * 32).fill(1));
+    f.stock = new Float32Array(32 * 32);
+    f.trace = new Float32Array(32 * 32);
+    f.stock[0] = f.trace[0] = 1;
+  }
+  const lane = await enableParallelWater({ fluid:worker });
+  assert.equal(worker.densityR.buffer instanceof SharedArrayBuffer, false);
+  off.advectDensityRGB = () => assert.fail('dye advection ran');
+  off.densityB0.fill(15);
+  for (let tick = 0; tick < 4; tick++) {
+    for (const f of fields) {
+      f.addDensity(0, 0, 240, 100, 60, 50);
+      f.addVelocity(0, 0, .06, -.05);
+      if (f === worker) {
+        lane.launch(f.dt);
+        assert.ok(lane.pending);
+      }
+      f.step(tick);
+      f.carry(f.stock, f.trace);
+    }
+    for (const f of [off, worker]) {
+      for (const key of ['Vx', 'Vy', 'stock', 'trace']) assert.deepEqual(f[key], on[key], key);
+      assert.equal(f.densityR.some(Boolean), false);
+      for (const ms of ['diffuseDensityMs', 'advectDensityMs', 'fadeMs']) assert.equal(f.lastStepPerf[ms], 0);
+    }
+  }
+  assert.ok(off.densityB0.every(v => v === 15));
+  assert.ok(on.densityR.some(v => v > 0));
+  assert.ok(off.Vx.some(v => v > 0) && off.stock[0] < 1 && off.trace[0] < 1);
+});
+
+test('velocity-only GPU deposits coalesce, grow and round-trip the existing save layout', async () => {
+  const f = await createFlow({ ...config, FLUID_GRID_SIZE_CONTROL:64, DYES_ENABLED:false }, { gpu:false });
+  const inputs = new FlowInputs(4096, false);
+  f.solver = { inputs, cells:4096, upload() {} };
+  f.addDensity(3, 3, 150, 220, 40, 50);
+  assert.equal(inputs.count, 0);
+  for (let i = 0; i < 3000; i++) {
+    inputs.push(i, 1, .25);
+    inputs.push(i, -.5, .25);
+    assert.equal(inputs.offset(i), 3 * i);
+  }
+  const values = f.pendingInputs();
+  assert.equal(values.length, 8 * inputs.count);
+  assert.deepEqual([...values.slice(-8)], [2999, .5, .5, 1, 0, 0, 0, 0]);
+  inputs.reset();
+  f.restoreInputs(values);
+  assert.deepEqual(f.pendingInputs(), values);
+  inputs.reset();
+  inputs.push(14, 1, 1);
+  inputs.push(17, 1, 1);
+  inputs.reset();
+  assert.ok(inputs.slots.every(v => v === 0));
+  values[4] = 1;
+  assert.throws(() => f.restoreInputs(values), /Unexpected dye/);
+});

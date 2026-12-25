@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Use the actual browser viewer, worker scheduler and file loader. Add timing
 // probes to a private loopback copy only. No edits to the running application.
+import { launchFeatures } from '../sim-server/public/observatory/worldFeatures.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -12,15 +13,33 @@ import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 const { chromium } = createRequire(new URL('../sim-server/package.json', import.meta.url))('playwright-core');
 const { values: options, positionals } = parseArgs({allowPositionals:true, options:{
+  fresh:{type:'boolean'}, dyes:{type:'boolean'}, plans:{type:'string'}, 'no-floor':{type:'boolean'},
+  seed:{type:'string'}, habitat:{type:'string'}, size:{type:'string'},
   phases:{type:'boolean',default:false},
   warm:{type:'string',default:'52'}, ticks:{type:'string',default:'180'},
   dpr:{type:'string',default:'1'},
   speed:{type:'string',default:'4'}, order:{type:'string',default:'on,off,off,on,off,on,on,off'},
 }});
-const [file, tick] = positionals;
+// --fresh starts a new world through the same URL path as the new-world form.
+// With a file, the checkpoint owns every ecological choice.
+const [file, tick = options.fresh ? '0' : undefined] = positionals;
+const params = new URLSearchParams({habitat:'archipelago',size:4,seed:1321,compute:'parallel',paused:1});
+if (options.fresh) {
+  assert(!positionals.length, 'Choose a fresh run or a checkpoint');
+  const features = launchFeatures(options.dyes, options.plans);
+  params.set('seed', options.seed ?? '1467904446');
+  if (options.size) params.set('size',options.size);
+  if (options.habitat) params.set('habitat',options.habitat);
+  if (options.plans) params.set('plans',features.planKinds.join(','));
+  if (features.dyes) params.set('dyes','1');
+  if (options['no-floor']) params.set('floor','0');
+} else {
+  assert(file && !['dyes','plans','no-floor','seed','size','habitat'].some(k=>k in options),
+    'Use --fresh for new world settings');
+}
 const [start, warm, ticks, speed] = [tick,options.warm,options.ticks,options.speed].map(Number);
 const order = options.order.split(',');
-assert(file && [start,warm,ticks].every(n=>Number.isSafeInteger(n)&&n>0) && [1,2,4].includes(speed));
+assert((options.fresh || start>0) && Number.isSafeInteger(start) && [warm,ticks].every(n=>Number.isSafeInteger(n)&&n>0) && [1,2,4].includes(speed));
 assert(order.every(mode=>['on','off','packets','hidden'].includes(mode)));
 assert(['1','2'].includes(options.dpr));
 const first = start + warm, end = first + ticks;
@@ -51,7 +70,8 @@ worker = replace(worker, 'await world.fluid.settled();', `
             bench.settleMs += performance.now()-startedWait;
           }
           if (world.tick === ${first})
-            bench = { controller:world.controller, eyes:world.spawnEyes, rules:world.rules, habitat:world.habitat,
+            bench = { dyes:world.dyes, plans:world.planKinds, openingIntake:totalIntake(world),
+              controller:world.controller, eyes:world.spawnEyes, rules:world.rules, habitat:world.habitat,
               openingCells:world.population.reduce((s,b)=>s+b.massPoints.length,0),
               openingSprings:world.population.reduce((s,b)=>s+b.springs.length,0),
               openingPredicted:world.state.drift.cells.stats.predicted,
@@ -68,7 +88,9 @@ worker = replace(worker, 'await world.fluid.settled();', `
             playing = false;
             const bytes = await new Response(checkpointFrames(world)).arrayBuffer();
             const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).toHex();
-            port.postMessage({ result:{...bench, ms, hash, final:world.population.length,
+            port.postMessage({ result:{...bench, ms, hash,
+              intake:totalIntake(world), floor:planFloorView(world), maxGen:world.maxGeneration,
+              tiny:world.population.filter(b=>b.massPoints.length<=3).length, final:world.population.length,
               finalCells:world.population.reduce((s,b)=>s+b.massPoints.length,0),
               finalSprings:world.population.reduce((s,b)=>s+b.springs.length,0),
               births:world.births-bench.births, deaths:world.deaths-bench.deaths,
@@ -78,7 +100,17 @@ worker = replace(worker, 'await world.fluid.settled();', `
               bytes:bytes.byteLength, speed, visible, tick:world.tick, scale:world.scale, seed:world.seed} });
             bench = undefined;
           }`);
-worker = "import { checkpointFrames } from './checkpoints.mjs';\n" + worker;
+worker = `function totalIntake(w) {
+  const {photosynthesis,eating,predation}=w.state.globalEnergyGains;
+  const total=[photosynthesis,eating,predation];
+  for (const b of w.population) {
+    total[0]+=b.energyGainedFromPhotosynthesis;
+    total[1]+=b.energyGainedFromEating;
+    total[2]+=b.energyGainedFromPredation;
+  }
+  return total;
+}\n` + worker;
+worker = "import { planFloorView } from './planFloor.mjs';\nimport { checkpointFrames } from './checkpoints.mjs';\n" + worker;
 const session = replace(await read('session.mjs'), 'if (data.recovery)',
   'if (data.result) { window.result = data.result; return; } if (data.recovery)');
 // The packets-only control still receives and unpacks every snapshot.
@@ -173,7 +205,7 @@ try {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('404')) console.error(m.text().slice(0,160))});
-  await page.goto(origin+'/observatory/?habitat=archipelago&size=4&seed=1321&compute=parallel&paused=1');
+  await page.goto(origin+'/observatory/?'+params);
   const paused = t=>page.waitForFunction(n=>document.querySelector('#engine').dataset.state==='paused' &&
     +document.querySelector('#clock').dataset.tick===n,t);
   await paused(0);
@@ -181,12 +213,19 @@ try {
   assert.equal(dpr,Number(options.dpr));
   let reference;
   for (const mode of order) {
-    // This Chrome process is local. Let its file input open the save
-    // directly, including overnight saves larger than the 50 MiB bridge.
-    const { root: documentNode } = await metrics.send('DOM.getDocument');
-    const { nodeId } = await metrics.send('DOM.querySelector', { nodeId:documentNode.nodeId, selector:'#loadFile' });
-    await metrics.send('DOM.setFileInputFiles', { nodeId, files:[resolve(file)] });
-    await paused(start);
+    if (options.fresh) {
+      if (reference) {
+        await page.reload();
+        await paused(0);
+      }
+    } else {
+      // This Chrome process is local. Let its file input open the save
+      // directly, including overnight saves larger than the 50 MiB bridge.
+      const { root: documentNode } = await metrics.send('DOM.getDocument');
+      const { nodeId } = await metrics.send('DOM.querySelector', { nodeId:documentNode.nodeId, selector:'#loadFile' });
+      await metrics.send('DOM.setFileInputFiles', { nodeId, files:[resolve(file)] });
+      await paused(start);
+    }
     const engine=await page.locator('#engine').textContent();
     assert.match(engine,/WebGPU.*\+[2357] workers/);
     await page.locator('#speed').getByRole('button',{name:speed+'×',exact:true}).click();
@@ -202,7 +241,7 @@ try {
         if(!document.getElementById('runningWorld').open) throw Error('Rendering control did not open');
       }
     },mode);
-    await page.waitForFunction(()=>window.result!==undefined,null,{polling:100,timeout:180000});
+    await page.waitForFunction(()=>window.result!==undefined,null,{polling:100,timeout:Math.max(180000, (warm+ticks)*100)});
     assert.equal(await page.evaluate(()=>document.hidden),hidden);
     if(hidden) await page.bringToFront();
     const r=await page.evaluate(()=>{

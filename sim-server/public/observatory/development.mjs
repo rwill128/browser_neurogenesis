@@ -172,7 +172,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
   const diet = inspectDiet(body, rules);
   const surface = inspectSurface(body, rules);
   const vision = inspectEyes(body, rules);
-  const chemistry = inspectChemistry(body);
+  const chemistry = fluid?.config?.DYES_ENABLED !== false && inspectChemistry(body);
   const eyeResponses = body.motionGene && inspectEyeResponses(body);
   const retinal = vision && retinalDetail(body,rules);
   if (retinal) vision.retinal = retinal;

@@ -31,7 +31,7 @@ const parameters = [
   'EDGE_LENGTH_HARD_CAP_ENABLED', 'EDGE_LENGTH_HARD_CAP_FACTOR',
   'BODY_REPULSION_RADIUS_FACTOR', 'MAX_SPRING_STRETCH_FACTOR',
   'MAX_SPAN_PER_POINT_FACTOR', 'SPRING_OVERSTRETCH_KILL_ENABLED',
-  'CONTRACTILE_SPRINGS', 'DYE_ECOLOGY_ENABLED', 'MAX_SWIMMER_OUTPUT_MAGNITUDE',
+  'CONTRACTILE_SPRINGS', 'DYES_ENABLED', 'DYE_ECOLOGY_ENABLED', 'MAX_SWIMMER_OUTPUT_MAGNITUDE',
   'MAX_JET_OUTPUT_MAGNITUDE', 'JET_NODE_ENERGY_COST', 'SWIMMER_NODE_ENERGY_COST',
   'SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP', 'JET_TO_FLUID_IMPULSE_COMPONENT_CAP',
 ];
@@ -678,7 +678,8 @@ export function sampleMeshes(field, job, stride, bodyStride) {
     const {body}=state;
     const points=body.massPoints;
     if (!job.motion) {
-      sampleRates(state,d,state.cursor + WAKE * body.springs.length,points.length,field,v,first,stride,settings.dt);
+      sampleRates(state,d,state.cursor + WAKE * body.springs.length,points.length,field,v,first,stride,
+        settings.dt,parametersForStep.DYES_ENABLED);
       if (mesh.status[slot] !== EARLY) continue;
     }
     if (d[start+BUD] >= 0) refreshGrowth(body,d,start,d[start+BUD]);

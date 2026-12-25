@@ -1,3 +1,4 @@
+import { featureRecord } from './worldFeatures.mjs';
 import { affinityKeys } from './affinityView.mjs';
 import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
 import { forkKeys } from './shaftForkView.mjs';
@@ -1298,6 +1299,7 @@ export function mountViewer(source) {
   });
   const canCensus = () => review ? world.ancestryTick != null : session?.supportsAncestry;
   function showLayer(i, fromPanel = false) {
+    if (i === DYE_LAYER && world?.dyes === false) return;
     if (i === TRACE_LAYER && !(world?.rules >= TRACE_RULES)) return;
     const ancestry = i === CENSUS_LAYER;
     if (ancestry && !canCensus()) return;
@@ -1515,12 +1517,28 @@ export function mountViewer(source) {
     }));
     showSizeHint();
   }
+  const planInputs = [...$('bodyPlans').querySelectorAll('input[name="plan"]')];
+  function selectedPlans() {
+    return planInputs.filter(box => box.checked).map(box => box.value);
+  }
+  $('bodyPlans').onchange = () => {
+    planInputs[0].setCustomValidity(selectedPlans().length ? '' : 'Choose at least one body plan.');
+  };
+  $('choosePlans').hidden = !!token;
+  $('choosePlans').onclick = () => {
+    newDialog(false);
+    if ($('newWorld').open) planInputs[0].focus();
+  };
   function newDialog(randomize) {
     if (review || token || !world) return;
     $('seed').value = world.seed;
     $('preset').value = world.habitat;
     $('bodyScale').value = String(world.bodyScale ?? 1);
     $('controller').value = world.controller ?? 'neural';
+    $('allowDyes').checked = world.dyes !== false;
+    $('startFloor').checked = world.planFloor?.enabled ?? true;
+    for (const input of planInputs) input.checked = world.planKinds?.includes(input.value) ?? true;
+    planInputs[0].setCustomValidity('');
     $('spawnEyes').checked = world.spawnEyes ?? world.rules < EYE_SPAWN_RULES;
     updateControllerHint();
     $('repeat').checked = world.fluid.backend === 'CPU';
@@ -1550,6 +1568,12 @@ export function mountViewer(source) {
   $('reseed').onclick = () => newDialog(true);
   $('newForm').onsubmit = async (e) => {
     e.preventDefault();
+    const planKinds = selectedPlans();
+    if (!planKinds.length) {
+      planInputs[0].setCustomValidity('Choose at least one body plan.');
+      planInputs[0].reportValidity();
+      return;
+    }
     const url = new URL(location.href);
     url.searchParams.delete('paused');
     url.searchParams.delete('follow');
@@ -1560,6 +1584,9 @@ export function mountViewer(source) {
       controller: $('controller').value,
       bodyScale: Number($('bodyScale').value),
       spawnEyes: $('spawnEyes').checked,
+      dyes: $('allowDyes').checked,
+      planKinds,
+      planFloorEnabled: $('startFloor').checked,
       gpu: !$('repeat').checked,
       parallel: $('parallelOption').hidden || $('parallel').checked,
     });
@@ -1724,6 +1751,7 @@ export function mountViewer(source) {
       recovery.event(saved);
       const meta = { ...state, speed, seed:world.seed, habitat:world.habitat, scale:world.scale,
         ...(world.rules >= EYE_SPAWN_RULES && {spawnEyes:world.spawnEyes}),
+        ...featureRecord(world),
         ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}), rules:world.rules, backend:world.fluid.backend, recovery:!!saved.active,
         selected:selected?.id, following };
       counters(meta);
@@ -2235,12 +2263,14 @@ export function mountViewer(source) {
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';
-    const dimSight = next.hasDimSight ?? next.rules >= RECEPTOR_RULES;
-    const affinity = next.hasAffinity ?? next.rules >= AFFINITY_RULES;
+    const dimSight = next.spawnEyes !== false && (next.hasDimSight ?? next.rules >= RECEPTOR_RULES);
+    const affinity = next.dyes !== false && (next.hasAffinity ?? next.rules >= AFFINITY_RULES);
     const links = next.hasLinkTissue ?? next.rules >= LINK_RULES;
-    const chemistry = next.hasChemistry ?? next.rules >= DYE_CHEMISTRY_RULES;
-    const mixedEyes = next.hasMixedEyes ?? next.rules >= EYE_RESPONSE_RULES;
-    const splitSight = next.hasSplitSight ?? next.rules >= DIRECTIONAL_RULES;
+    const chemistry = next.dyes !== false && (next.hasChemistry ?? next.rules >= DYE_CHEMISTRY_RULES);
+    $('layers').children[DYE_LAYER].hidden = next.dyes === false;
+    if (next.dyes === false && layer === DYE_LAYER) showLayer(0);
+    const mixedEyes = next.spawnEyes !== false && (next.hasMixedEyes ?? next.rules >= EYE_RESPONSE_RULES);
+    const splitSight = next.spawnEyes !== false && (next.hasSplitSight ?? next.rules >= DIRECTIONAL_RULES);
     const seenMeal = next.hasSeenMeal ?? next.rules >= RECEPTOR_RULES;
     const bearingShift = next.hasBearingShift === true;
     const pressureShift = next.hasPressureShift === true;
@@ -2345,12 +2375,13 @@ export function mountViewer(source) {
         ['waitingPolicy', late], ['lateController', late],
         ['armCarrier', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
         ['armRoles', next.hasArmOrigins ?? next.rules >= DUPLICATION_RULES],
-        ['seedSight', next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES],
+        ['seedSight', next.spawnEyes !== false && (next.hasSeedSight ?? next.rules >= SEED_SIGHT_RULES)],
         ['dimSight', dimSight],
         ['mixedEyes', mixedEyes],
         ['dyeLoss', chemistry], ['dyeSignal', chemistry && usesRhythm(controller)],
         ...filterChoices.map(([key]) => [key, filterAvailable(next.rules, key)]),
-        ...Array.from(claspKeys,key=>[key,key==='birthTurn' ? next.hasBirthTurns : next.rules >= claspRulesFor(key)]),
+        ...Array.from(claspKeys,key=>[key,key==='birthTurn' ? next.hasBirthTurns :
+          (key!=='claspWashDye' || chemistry) && next.rules >= claspRulesFor(key)]),
         ...Array.from(fieldKeys,key=>[key,next.rules >= FIELD_VIEW_RULES]),
         ...Array.from(affinityKeys.keys(),key=>[key,affinity]),
         ...Array.from(linkKeys,key=>[key,linkAvailable(next,key)]),

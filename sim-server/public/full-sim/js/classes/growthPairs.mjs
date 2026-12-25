@@ -3,12 +3,13 @@ import { NodeType } from './constants.js';
 
 // Both growth and functional mutation draw from this pool. Do not let
 // additions to the role enum alter the probabilities or old random stream.
-const FEET = 1, NO_EYES = 2, NO_NEURONS = 4;
-const pools = Array.from({length:8}, (_, flags) => {
+const FEET = 1, NO_EYES = 2, NO_NEURONS = 4, NO_DYES = 8;
+const pools = Array.from({length:16}, (_, flags) => {
   const types = [];
   for (let i = 0; i <= NodeType.REPULSOR; i++) {
     if (i === NodeType.EYE && (flags & NO_EYES)) continue;
     if (i === NodeType.NEURON && (flags & NO_NEURONS)) continue;
+    if (i === NodeType.EMITTER && (flags & NO_DYES)) continue;
     types.push(i);
   }
   if (flags & FEET) types.push(NodeType.FOOT);
@@ -18,6 +19,7 @@ export function growthNodeTypes(config) {
   let flags = config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES ? FEET : 0;
   if (config.SPAWN_EYES === false) flags |= NO_EYES;
   if (config.SPAWN_NEURONS === false) flags |= NO_NEURONS;
+  if (config.DYES_ENABLED === false) flags |= NO_DYES;
   return pools[flags];
 }
 
@@ -31,7 +33,7 @@ const orders = pools.map(pool => {
   return pairs;
 });
 
-// Removing either eyes or neurons leaves the same length and final role.
+// Removing different organs can leave the same length and final role.
 // The first group of pairs lists every available role as its second endpoint.
 function pairOrder(entries) {
   for (let i = 0; i < orders.length; i++) {

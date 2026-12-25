@@ -147,9 +147,10 @@ function balances(body) {
 for (const rules of [204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221])
 for (const controller of rules === 221 ? ['genetic','adaptive'] : ['adaptive'])
 for (const spawnEyes of rules>=220 ? [false,true] : [true])
+for (const dyes of rules===221 && controller==='genetic' && !spawnEyes ? [true,false] : [true])
 for (const [habitat, lanes] of [['archipelago', 2], ['tidelands', 4]])
-test(`resident motion and metabolism pay once across late jobs and reordered ${habitat} bodies under rules ${rules} · ${controller}${spawnEyes ? '' : ' without eyes'}`, async t => {
-  const options = { seed:1467904446, scale:4, habitat, controller, rules, spawnEyes, bodyScale:rules === 209 ? .5 : 1, gpu:false };
+test(`resident motion and metabolism pay once across late jobs and reordered ${habitat} bodies under rules ${rules} · ${controller}${spawnEyes ? '' : ' without eyes'}${dyes ? '' : ' without dyes'}`, async t => {
+  const options = { seed:1467904446, scale:4, habitat, controller, rules, spawnEyes, dyes, bodyScale:rules === 209 ? .5 : 1, gpu:false };
   const serial = await createBasin(options);
   t.after(() => serial.dispose());
   const world = await createBasin(options);
@@ -199,6 +200,7 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   if (rules >= 219) assert.ok(targets > 0);
   else assert.equal(targets, 0);
   const [, normal, late, recovered, end] = history;
+  if (!dyes) assert.equal(end.cachedResistance ?? 0, 0);
   if (remote) {
     assert.ok(normal.commandBodies>0 && normal.commandPoints>normal.commandBodies);
     assert.ok(end.foodSearches > 0 && end.seedSearches <= end.foodSearches);

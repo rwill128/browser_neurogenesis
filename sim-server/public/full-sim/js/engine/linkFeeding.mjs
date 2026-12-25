@@ -106,7 +106,7 @@ function settle(body, field, config, dyeState, dyeScale, edge, grain, t) {
   const px=x+t*dx, py=y+t*dy;
   // Ambient amber acts at the pore, regardless of endpoint identity.
   const i=field.IX(Math.floor(px/field.scaleX),Math.floor(py/field.scaleY));
-  const amber=field.densityR ? reactionStrength('Amber',field.densityR[i],field.densityG[i],field.densityB[i]) : 0;
+  const amber=field.dyes !== false && field.densityR ? reactionStrength('Amber',field.densityR[i],field.densityG[i],field.densityB[i]) : 0;
   const supply=(1-t)*feedingActivity(a)+t*feedingActivity(b);
   const activity=pores*supply*(1-amber*(1-(body.chemistry?.Amber ?? 0))**2);
   if (!(activity>0)) return dyeScale;

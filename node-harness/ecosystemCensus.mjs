@@ -10,6 +10,7 @@
 // to the recipient. It is gross intake, not new energy entering the basin.
 // Adaptive noBrain counts bodies without an active modulator. Training
 // updates survive loss of the circuit. Pure genetic rhythms never learn.
+import { validFloorRecord } from '../sim-server/public/observatory/planFloor.mjs';
 import { dimensions, populationLimit, dispersalLimit, MAX_HEADLESS_SCALE, validBodyScale } from '../sim-server/public/observatory/dimensions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -327,6 +328,7 @@ export function createCensus(header) {
         births,
         deaths,
         seedBirths,
+        introduced,
         arrivals,
         departures,
       }) => {
@@ -350,6 +352,7 @@ export function createCensus(header) {
           births,
           deaths,
           seedBirths,
+          ...(introduced && {introduced}),
           arrivals,
           departures,
           privateMaternalResidents: privateCount,
@@ -374,6 +377,7 @@ export function createCensus(header) {
       rules: header.rules ?? 1,
       controls,
       ...world,
+      ...(header.planFloor && {planFloor:header.planFloor}),
       ...summary(all),
       totalIntake: intake(
         all.gains[0] + removed.photosynthesis,
@@ -443,7 +447,9 @@ async function inspect(chunks, visitBody) {
       bounded(h.motes, dispersalLimit(area, h.rules ?? 1)) &&
       bounded(h.donors, h.motes + h.bodies) &&
       h.state.simulationStep === h.world.tick &&
-      h.bodies === dimensions(h.scale, h.rules ?? 1, h.habitat).founders + h.world.births - h.world.deaths,
+      validFloorRecord(h.planFloor, h.rules, h.world.tick) &&
+      h.bodies === dimensions(h.scale, h.rules ?? 1, h.habitat).founders + (h.planFloor?.introduced ?? 0) +
+        h.world.births - h.world.deaths,
   );
   check(h.rules >= 3 ? bounded(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
   check(h.rules >= 58 ? bounded(h.dormantTemplates, h.policyTemplates) : h.dormantTemplates === undefined);

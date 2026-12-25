@@ -139,27 +139,13 @@ function cross(mother, father, rng, assortment) {
   return { hybrid, frame, program, loci };
 }
 
-/**
- * Optional basin life cycle. Call step after grid/flow updates and before the
- * normal reproduction loop. Its return value initializes the same admission
- * queue as direct offspring, so the engine alone assigns IDs and stabilizes
- * newborns. Call inherit once per direct offspring before admitting it.
- *
- * Motes are separate from edible particles and brushes. Velocities use the
- * Particle convention (one velocity unit = 100 world units/s). All clocks
- * use seconds. Only pollen and legacy seeds have a remaining lifetime.
- */
-export function createDispersal({
-  archipelago = false,
-  state, config, rng, regions, pollenSeed, organismDraws, genetic = false, adaptive = false, living, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
-}) {
-  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
-  const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
-  const runs = [];
+// Ordinary founders retain their original independent streams. A later
+// introduction creates its own streams, including after a checkpoint, so
+// it never consumes the next inheritance or pollen draw.
+function founderStreams(config, genetic, adaptive, pollenSeed) {
   const opening = config.EVOLUTION_RULES >= OPENING_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x524f4f54) : null;
   const persistent = config.EVOLUTION_RULES >= SEED_TRAVEL_RULES;
-  const exposed = config.EVOLUTION_RULES >= OCEAN_RULES && archipelago;
   const edible = config.EVOLUTION_RULES >= SEED_DIET_RULES;
   const dietFounders = edible ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x2a179504) : null;
   const surface = config.EVOLUTION_RULES >= SURFACE_RULES
@@ -213,6 +199,82 @@ export function createDispersal({
   const bearing = eyes && config.EVOLUTION_RULES >= BEARING_RULES
     ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x42454152) : null;
   const founders = persistent ? mulberry32((pollenSeed ?? config.EXPLORATION_SEED) ^ 0x5ab817e9) : null;
+  return {
+    opening, persistent, edible, dietFounders, surface, membrane, packing,
+    sensitivity, directionality, trace, polarity, memory, fringe, mucus,
+    defenses, renewal, recycling, modulation, motion, steering, depthDrive,
+    depthSense, depthResponses, foodResponses, preyResponses, chemistry, receptors, eyes,
+    bearing, founders,
+  };
+}
+
+function initializeFounder(body, rng, {
+    opening, persistent, edible, dietFounders, surface, membrane, packing,
+    sensitivity, directionality, trace, polarity, memory, fringe, mucus,
+    defenses, renewal, recycling, modulation, motion, steering, depthDrive,
+    depthSense, depthResponses, foodResponses, preyResponses, chemistry, receptors, eyes,
+    bearing, founders,
+  }) {
+  if (motion) {
+    body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses, foodResponses, preyResponses);
+    if (modulation) body.modulation = seedModulation(modulation, depthSense);
+    if (eyes) seedEyeResponses(body, eyes, false, bearing);
+    if (receptors) seedEyeResponses(body, receptors, true);
+    body.brain.initialize();
+  }
+  if (chemistry) body.chemistry = seedChemistry(chemistry);
+  if (surface) body.surfaceGenes ??= seedSurface(surface);
+  if (membrane && body.surfaceGenes.optimum === undefined) seedMembrane(body, membrane);
+  if (packing && body.surfaceGenes.packing === undefined) seedProvisions(body, packing);
+  if (sensitivity) body.surfaceGenes.sensitivity ??= sensitivity();
+  if (directionality) body.surfaceGenes.directionality ??= directionality();
+  if (recycling) body.surfaceGenes.recycling ??= recycling();
+  if (trace) body.surfaceGenes.chemoreception ??= trace();
+  if (polarity) body.surfaceGenes.tracePolarity ??= polarity();
+  if (memory) body.surfaceGenes.traceMemory ??= memory();
+  if (fringe) body.surfaceGenes.fringe ??= fringe();
+  if (mucus) body.surfaceGenes.mucus ??= mucus();
+  if (defenses) for (const key of FANG_GENES) body.surfaceGenes[key] ??= defenses[key]();
+  if (renewal) body.surfaceGenes.renewal ??= renewal();
+  body.dispersalGenes ??= {
+    allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
+    affinity: rng(),
+    tolerance: 0.13 + 0.3 * rng(),
+    dormancy: rng(),
+  };
+  if (persistent) {
+    if (opening) body.dispersalGenes.mobilization ??= opening() ** 2;
+    body.dispersalGenes.buoyancy ??= founders();
+    body.dispersalGenes.inertia ??= founders();
+    if (edible) seedDiet(body.dispersalGenes, dietFounders);
+  }
+}
+
+/**
+ * Optional basin life cycle. Call step after grid/flow updates and before the
+ * normal reproduction loop. Its return value initializes the same admission
+ * queue as direct offspring, so the engine alone assigns IDs and stabilizes
+ * newborns. Call inherit once per direct offspring before admitting it.
+ *
+ * Motes are separate from edible particles and brushes. Velocities use the
+ * Particle convention (one velocity unit = 100 world units/s). All clocks
+ * use seconds. Only pollen and legacy seeds have a remaining lifetime.
+ */
+export function createDispersal({
+  archipelago = false,
+  state, config, rng, regions, pollenSeed, organismDraws, genetic = false, adaptive = false, living, onPollination, onLanding, maxMotes = Math.max(1, 4 * config.CREATURE_POPULATION_CEILING),
+}) {
+  const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
+  const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
+  const runs = [];
+  const exposed = config.EVOLUTION_RULES >= OCEAN_RULES && archipelago;
+  const streams = founderStreams(config, genetic, adaptive, pollenSeed);
+  const {
+    opening, persistent, edible, surface, membrane, packing, sensitivity,
+    directionality, trace, polarity, memory, fringe, mucus, defenses,
+    renewal, recycling, modulation, motion, foodResponses, preyResponses, chemistry,
+    receptors, eyes, bearing,
+  } = streams;
   const releaseAt = pollenSeed === undefined ? null : pollenDraws(pollenSeed);
   const tractAt = config.EVOLUTION_RULES >= TRACTS && pollenSeed !== undefined ? tractDraws(pollenSeed) : null;
   const motes = [];
@@ -237,41 +299,7 @@ export function createDispersal({
   const fluid = state.fluidField;
   const index = (m) => fluid.IX(Math.floor(m.x / fluid.scaleX), Math.floor(m.y / fluid.scaleY));
   const offshore = p => inDeepWater(config.EVOLUTION_RULES, state.depthField?.[index(p.pos)]);
-  for (const body of state.softBodyPopulation) {
-    if (motion) {
-      body.motionGene = seedMotion(motion, steering, depthDrive, depthResponses, foodResponses, preyResponses);
-      if (modulation) body.modulation = seedModulation(modulation, depthSense);
-      if (eyes) seedEyeResponses(body, eyes, false, bearing);
-      if (receptors) seedEyeResponses(body, receptors, true);
-      body.brain.initialize();
-    }
-    if (chemistry) body.chemistry = seedChemistry(chemistry);
-    if (surface) body.surfaceGenes ??= seedSurface(surface);
-    if (membrane && body.surfaceGenes.optimum === undefined) seedMembrane(body, membrane);
-    if (packing && body.surfaceGenes.packing === undefined) seedProvisions(body, packing);
-    if (sensitivity) body.surfaceGenes.sensitivity ??= sensitivity();
-    if (directionality) body.surfaceGenes.directionality ??= directionality();
-    if (recycling) body.surfaceGenes.recycling ??= recycling();
-    if (trace) body.surfaceGenes.chemoreception ??= trace();
-    if (polarity) body.surfaceGenes.tracePolarity ??= polarity();
-    if (memory) body.surfaceGenes.traceMemory ??= memory();
-    if (fringe) body.surfaceGenes.fringe ??= fringe();
-    if (mucus) body.surfaceGenes.mucus ??= mucus();
-    if (defenses) for (const key of FANG_GENES) body.surfaceGenes[key] ??= defenses[key]();
-    if (renewal) body.surfaceGenes.renewal ??= renewal();
-    body.dispersalGenes ??= {
-      allocation: 0.12 + 0.76 * rng(), // pollen investment vs seed provisioning
-      affinity: rng(),
-      tolerance: 0.13 + 0.3 * rng(),
-      dormancy: rng(),
-    };
-    if (persistent) {
-      if (opening) body.dispersalGenes.mobilization ??= opening() ** 2;
-      body.dispersalGenes.buoyancy ??= founders();
-      body.dispersalGenes.inertia ??= founders();
-      if (edible) seedDiet(body.dispersalGenes, dietFounders);
-    }
-  }
+  for (const body of state.softBodyPopulation) initializeFounder(body, rng, streams);
 
   function inherit(child, parent, donor = null, draw = rng) {
     if (config.EVOLUTION_RULES >= WEAPON_RULES) {
@@ -878,6 +906,10 @@ export function createDispersal({
     step,
     hasReadySeed,
     prepareReceivers,
+    initializeArrival(body, draw) {
+      const streams = founderStreams(config, genetic, adaptive, Math.floor(draw() * 2**32));
+      withRandomSource(draw, () => initializeFounder(body, draw, streams));
+    },
     // A development preview can advance the body without advancing the world.
     inspectPollen: (body, life) => life.age <= state.simulationStep ? inspectPollen(body, life, config) : undefined,
     inherit,

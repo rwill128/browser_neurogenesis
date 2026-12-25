@@ -140,6 +140,8 @@ export function regionalPanel(getWorld, getCamera) {
                 'Entries − exits',
                 change.map((v) => number(v.arrivals) + ' − ' + number(v.departures)),
               ) +
+              (change.some(v => v.introduced)
+                ? row('Introduced', change.map(v => number(v.introduced ?? 0))) : '') +
               row(
                 'Net change',
                 change.map((v) => signed(v.net)),

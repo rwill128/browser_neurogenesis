@@ -246,6 +246,8 @@ node --max-old-space-size=8192 --expose-gc scripts/bench-checkpoint.mjs FILE.ngz
 
 Send one JSON object per line on standard input. An optional `at` specifies the **absolute completed tick** when the command runs, before the next step. Unscheduled commands run at the next available boundary. Commands at the same tick run in input order. Closing stdin lets the simulation continue.
 
+For worlds using rules 186 or later, `{"op":"planFloor","enabled":true,"minimum":10}` enables a minimum population for each inherited body plan. The default is off. Use an integer from 1 to 50 and set `enabled` to `false` to stop introducing organisms. The runner reports introductions separately from births in `planFloor.introduced`. Checkpoints preserve both the setting and the cumulative count.
+
 ```sh
 node scripts/run-world.mjs --out ./runs --ticks 3600 <<'JSON'
 {"op":"set","at":300,"light":35,"food":160}

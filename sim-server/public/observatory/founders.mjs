@@ -1,3 +1,11 @@
+import { ANTICIPATION_RULES, seedAnticipation } from '../full-sim/js/classes/expectation.mjs';
+import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
+import { MOUNT_RULES, seedMounts } from '../full-sim/js/engine/mountGene.mjs';
+import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
+import { CLOSING_REACH_RULES, seedClosingReach } from '../full-sim/js/engine/closingReach.mjs';
+import { seedCoupling } from '../full-sim/js/classes/propulsion.mjs';
+import { seedRetention } from '../full-sim/js/classes/retention.mjs';
+import { seedBranches } from '../full-sim/js/engine/branches.mjs';
 import { JAW_RULES, seedJaws } from '../full-sim/js/classes/jawGenes.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { FRAME_RULES, frameStroke } from '../full-sim/js/engine/embryonicStroke.mjs';
@@ -20,6 +28,19 @@ import {
   RLRewardStrategy,
 } from '../full-sim/js/classes/constants.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
+
+// A new arrival uses the same eight independent streams as a member
+// of the initial population, seeded without consuming the world's stream.
+export function seedFounderTraits(population, seed, rules) {
+  if (rules >= 12) seedBranches(population, mulberry32(seed ^ 0x54d7995d), rules);
+  if (rules >= STROKE_RULES) seedStrokes(population, mulberry32(seed ^ 0xf1973be3));
+  if (rules >= MOUNT_RULES) seedMounts(population, mulberry32(seed ^ 0x4d4f554e));
+  if (rules >= CLOSING_REACH_RULES) seedClosingReach(population, mulberry32(seed ^ 0x434c4f53));
+  if (rules >= ANTICIPATION_RULES) seedAnticipation(population, mulberry32(seed ^ 0x41544e43));
+  if (rules >= CREDIT_TIME_RULES) seedCreditTime(population, mulberry32(seed ^ 0x43524454));
+  if (rules >= 43) seedRetention(population, mulberry32(seed ^ 0x2dfca253));
+  if (rules >= 62) seedCoupling(population, mulberry32(seed ^ 0x464c4f57));
+}
 
 // Seed the population with connected, load-bearing triangles. An open edge can
 // sprout another triangle on either side of the axis. Persistence, spread and
@@ -146,7 +167,7 @@ function expressRows(body, rng) {
 }
 
 export class Founder extends SoftBody {
-  createShape(x, y) {
+  createShape(x, y, _parent, plan) {
     const rand = Math.random;
     const pick = (arr) => arr[Math.floor(rand() * arr.length)];
     this.rewardStrategy = RLRewardStrategy.ENERGY_CHANGE;
@@ -155,15 +176,18 @@ export class Founder extends SoftBody {
     const count = 7 + Math.floor(rand() * 6);
     let mesh;
     const patterns = config.EVOLUTION_RULES >= ORGAN_PATTERN_RULES;
-    const layout = patterns ? rand() : 1;
-    if (config.EVOLUTION_RULES >= SEGMENT_RULES && layout < .26) {
+    // A population-floor request selects only the kind of frame. Random
+    // starts retain their original draw order and geometry fallbacks.
+    const layout = patterns && !plan ? rand() : 1;
+    if (config.EVOLUTION_RULES >= SEGMENT_RULES && (layout < .26 || plan === 'segmented')) {
       for (let trial = 0; trial < 5 && !mesh; trial++) mesh = segmentFrame(rand, canAttach, config.EVOLUTION_RULES);
     }
-    if (!mesh && layout < .78) {
-      for (let trial = 0; trial < 5 && !mesh; trial++) mesh = symmetricFrame(count, rand, canAttach);
+    if (!mesh && (layout < .78 || plan === 'radial' || plan === 'bilateral')) {
+      const reflect = plan ? plan === 'bilateral' : undefined;
+      for (let trial = 0; trial < 5 && !mesh; trial++) mesh = symmetricFrame(count, rand, canAttach, reflect);
     }
     const patterned = !!mesh;
-    if (!mesh && config.EVOLUTION_RULES >= FRAME_RULES && rand() < (patterns ? .22 : .64)) {
+    if (!mesh && !plan && config.EVOLUTION_RULES >= FRAME_RULES && rand() < (patterns ? .22 : .64)) {
       for (let trial = 0; trial < 5 && !mesh; trial++) mesh = frameStroke(count, rand, canAttach);
     }
     mesh ??= scaffold(count, rand);

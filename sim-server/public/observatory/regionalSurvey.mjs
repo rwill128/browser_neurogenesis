@@ -18,6 +18,7 @@ export function regionalSurvey(world) {
     id: a.id,
     population: 0,
     births: a.births,
+    ...(a.introduced && {introduced:a.introduced}),
     deaths: a.deaths,
     arrivals: a.arrivals.bodies,
     departures: a.departures.bodies,
@@ -57,8 +58,11 @@ export function regionalChange(mark, current, id) {
     if (!Number.isSafeInteger(a[k]) || a[k] < 0 || !Number.isSafeInteger(b[k]) || b[k] < a[k]) return null;
     delta[k] = b[k] - a[k];
   }
+  const from = a.introduced ?? 0, to = b.introduced ?? 0;
+  if (!Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(to) || to < from) return null;
+  if (to > from) delta.introduced = to - from;
   delta.net = b.population - a.population;
   // Separate organism crossings from the traffic of seeds and pollen.
   // An old or incompatible recording must never imply unexplained migration.
-  return delta.net === delta.births - delta.deaths + delta.arrivals - delta.departures ? delta : null;
+  return delta.net === (delta.introduced ?? 0) + delta.births - delta.deaths + delta.arrivals - delta.departures ? delta : null;
 }

@@ -1,7 +1,7 @@
 import { LINK_BYTES, validLinkPlane } from './linkPacket.mjs';
 import { terrainEpoch } from './terrainEpoch.mjs';
 import { validFoodMotion, validFoodStock } from './foodMotion.mjs';
-import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay, validBiteFlow, validDyePlane } from './viewPacket.mjs';
+import { applyViewDetail, geometryBytes, geometryCapacity, unpackDisplay, validBiteFlow, validDyePlane, validFloorPacket } from './viewPacket.mjs';
 
 // A watch link is a capability for one loopback runner. Keep it in the URL
 // fragment, never put it in the request URL or follow redirects with it.
@@ -22,6 +22,7 @@ function readFrame(bytes, previous, validate, allowOmission = false) {
     (frame.ancestryRevision != null && (!Number.isSafeInteger(frame.ancestryRevision) || frame.ancestryRevision < 0)))
     throw new Error('Invalid runner frame.');
   const { counts, biteFlow, meta } = frame.packet;
+  if (!validFloorPacket(frame.packet)) throw new Error('Invalid runner body plan census.');
   if (biteFlow !== undefined && !validBiteFlow(biteFlow, meta)) throw new Error('Invalid runner bite history.');
   const used = geometryBytes(counts);
   if (
@@ -214,6 +215,8 @@ export function openRemoteSession(token, onFrame, onClock, onConnection, onError
           // Habitat presets also contain a display name. Send numeric controls only.
           view.setControls = ({ light, food, mutation, current }) =>
             command({ op: 'set', light, food, mutation, current }).catch(onError);
+          if (view.planFloor) view.setPlanFloor = (enabled, minimum) =>
+            command({ op: 'planFloor', enabled, minimum }).catch(onError);
         }
         version = frame.version;
         base = frame.base ?? null;

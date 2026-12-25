@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Optional population floor
+
+[Checkpoint 506](docs/POPULATION-FLOOR.md) adds a per-world switch under Environment for segmented, radial, bilateral and freeform plans. It defaults to off. The setting and total introductions survive saving and background handoff. Report introductions separately when measuring persistence, reproduction or recolonization. In a 4× removal test five introductions and five seed germinations restored ten worms. One newcomer reproduced.
+
 ## Pursuit by feeding fangs
 
 [Checkpoint 505](docs/PREY-STEERING.md#how-much-a-bite-can-reach) allows a successful feeding bite to draw from directly connected cells. In seed 502223776, prey steering benefited both #85 and its offspring #178 in separate replays. By tick 9,000 two parents in this family drew most of their energy from prey outside their immediate family. No such parent appeared in seed 1321. Track that stricter measure and total fang exposure in longer runs.

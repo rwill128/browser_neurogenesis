@@ -11,12 +11,10 @@ import { DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { TRACE_RULES } from '../full-sim/js/classes/foodScent.mjs';
 import { releaseFoodTrace } from './foodTrace.mjs';
 import { SOLUTE_RULES, TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
-import { ANTICIPATION_RULES, seedAnticipation } from '../full-sim/js/classes/expectation.mjs';
 import { EXCHANGE_RULES } from '../full-sim/js/classes/recycling.mjs';
 import { NutrientExchange } from './exchange.mjs';
 import { FOOD_YIELD, BIRTH_DEBIT } from '../full-sim/js/classes/provisions.mjs';
 import { MEMBRANE_RULES } from '../full-sim/js/classes/membrane.mjs';
-import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
 import { MEAL_HISTORY_RULES, beginMeals, closeMealTick } from './firstMeals.mjs';
 import { startSeverView } from './severView.mjs';
 import { PATH_RULES, startPath, extendPath, markFirstChild } from './lifePath.mjs';
@@ -24,9 +22,7 @@ import { BALANCE_RULES, finishReserveSample } from './energyTrail.mjs';
 import { PERIODIC_RULES, wrap, wrapDelta, wrapBody } from '../full-sim/js/engine/topology.mjs';
 import { PASSAGE_RULES, passageSurvey } from './passages.mjs';
 import { TERRAIN_INTERVAL } from './terrainEpoch.mjs';
-import { MOUNT_RULES, seedMounts } from '../full-sim/js/engine/mountGene.mjs';
-import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
-import { CLOSING_REACH_RULES, seedClosingReach } from '../full-sim/js/engine/closingReach.mjs';
+import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { finishGrowthSupports } from '../full-sim/js/engine/tipSupport.mjs';
 import { nodeNames, repeatedChanges } from './tissues.mjs';
 export { nodeNames } from './tissues.mjs';
@@ -37,9 +33,6 @@ import config from '../full-sim/js/config.js';
 import { philox4x32 } from '../full-sim/js/engine/counterRandom.mjs';
 import { organismDraws } from '../full-sim/js/engine/organismDraws.mjs';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
-import { seedCoupling } from '../full-sim/js/classes/propulsion.mjs';
-import { seedRetention } from '../full-sim/js/classes/retention.mjs';
-import { seedBranches } from '../full-sim/js/engine/branches.mjs';
 import { spaceInitialPopulation } from '../full-sim/js/engine/birthSpace.mjs';
 import { withRandomSource } from '../full-sim/js/engine/randomScope.mjs';
 import { createWorldState } from '../full-sim/js/engine/worldState.mjs';
@@ -74,7 +67,9 @@ import { createRegions } from './regions.mjs';
 import { createReefs } from './reefs.mjs';
 import { COAST_RULES, coastalSites, coastalCurrents, reefDrag } from './coast.mjs';
 import { createDispersal } from './dispersal.mjs';
-import { Founder } from './founders.mjs';
+import { Founder, seedFounderTraits } from './founders.mjs';
+import { maintainPlanFloor } from './introduceBody.mjs';
+import { initialPlanFloor, setPlanFloor } from './planFloor.mjs';
 
 import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
 export * from './dimensions.mjs';
@@ -451,14 +446,7 @@ export async function createBasin({
     initializePopulation(state, {
       config, rng, SoftBodyClass: Founder, count: size.founders, spawnMargin, newbornDt: DT,
     });
-    if (rules >= 12) seedBranches(state.softBodyPopulation, mulberry32(seed ^ 0x54d7995d), rules);
-    if (rules >= STROKE_RULES) seedStrokes(state.softBodyPopulation, mulberry32(seed ^ 0xf1973be3));
-    if (rules >= MOUNT_RULES) seedMounts(state.softBodyPopulation, mulberry32(seed ^ 0x4d4f554e));
-    if (rules >= CLOSING_REACH_RULES) seedClosingReach(state.softBodyPopulation, mulberry32(seed ^ 0x434c4f53));
-    if (rules >= ANTICIPATION_RULES) seedAnticipation(state.softBodyPopulation, mulberry32(seed ^ 0x41544e43));
-    if (rules >= CREDIT_TIME_RULES) seedCreditTime(state.softBodyPopulation, mulberry32(seed ^ 0x43524454));
-    if (rules >= 43) seedRetention(state.softBodyPopulation, mulberry32(seed ^ 0x2dfca253));
-    if (rules >= 62) seedCoupling(state.softBodyPopulation, mulberry32(seed ^ 0x464c4f57));
+    seedFounderTraits(state.softBodyPopulation, seed, rules);
     if (rules >= 8) {
       spaceInitialPopulation(state.softBodyPopulation, config, mulberry32(seed ^ 0x67d04ab1), spawnMargin);
     }
@@ -592,6 +580,8 @@ export async function createBasin({
       // Another world may be active when this one is saved or restored.
       emissionDebt: 0,
     },
+    planFloor: initialPlanFloor(),
+    setPlanFloor(enabled, minimum) { setPlanFloor(world,enabled,minimum); },
     paintVersion: 0,
     tick: 0,
     births: 0,
@@ -654,7 +644,7 @@ export async function createBasin({
       lastMeal: -100,
       eaten: 0,
       prey: 0,
-      change: traits?.description ?? 'Founder',
+      change: traits?.description ?? (b.birthOrigin === 'floor_spawn' ? 'Introduced by the population floor' : 'Founder'),
       parent: b.parentBodyId,
       donor: b.pollenParentId ?? null,
       donorRoot: b.pollenRootId ?? null,
@@ -917,6 +907,7 @@ export async function createBasin({
     }
     if (rules >= CLOSING_REACH_RULES) finishGrowthSupports(world,finishReserveSample);
     state.spatialGrid.observeFood?.finishEncounters?.(world);
+    maintainPlanFloor(world, observeBody);
     cohorts?.endTick();
     world.ancestralRegions?.settle(population, dispersal.motes);
     survey?.retire();

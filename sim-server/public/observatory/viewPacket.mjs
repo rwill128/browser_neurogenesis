@@ -70,6 +70,7 @@ import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
 import { readForks, recordForks, checkForkDetail } from './shaftForkView.mjs';
 import { materialSite } from './frameArms.mjs';
 import { SEGMENT_RULES } from '../full-sim/js/engine/segmentPlan.mjs';
+import { PLAN_KINDS, planFloorView, validFloorRecord } from './planFloor.mjs';
 import { PERIODIC_RULES, wrap, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { chemistryFlags, dyeTarget, DYE_CHEMISTRY_RULES } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { EYE_RESPONSE_RULES } from '../full-sim/js/classes/eyeResponses.mjs';
@@ -969,6 +970,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     if (startBiteFlow(world)) biteFlow = snapshotBiteFlow(world);
   }
   const severedLinks = snapshotSevers(world);
+  const planFloor = planFloorView(world);
   const { population, fluid, state } = world;
   const counts = {
     bodies: population.length,
@@ -1120,6 +1122,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
       rangePairs,
     },
     controls: { ...world.controls },
+    ...(planFloor && { planFloor }),
     fluid: {
       size: fluid.size,
       scaleX: fluid.scaleX,
@@ -1873,7 +1876,20 @@ export function validRegionalReport({ meta, areas, recolonization, bankRecoloniz
     validBankRecolonization(bankRecolonization, tick, passages.banks, width, height));
 }
 
+// Older recordings and runners omit this optional census. When present,
+// each living body must belong to exactly one plan category.
+export function validFloorPacket({ planFloor, meta, counts }) {
+  if (planFloor === undefined) return true;
+  if (!validFloorRecord(planFloor, meta.rules, meta.tick)) return false;
+  const c = planFloor.counts;
+  if (!c || Array.isArray(c) || Object.keys(c).length !== PLAN_KINDS.length) return false;
+  const groups = PLAN_KINDS.map(kind => c[kind]);
+  return groups.every(n => Number.isSafeInteger(n) && n >= 0) &&
+    groups.reduce((sum,n) => sum+n,0) === counts.bodies;
+}
+
 function readFrame(packet, view, recording, streamDrift = recording, islandCache) {
+  if (!validFloorPacket(packet)) throw new Error('Invalid body plan census.');
   if (!validRegionalReport(packet)) throw new Error('Invalid regional population record.');
   if (packet.meta.bodyScale !== undefined && !validBodyScale(packet.meta.bodyScale, packet.meta.rules))
     throw new Error('Invalid creature size in display frame.');
@@ -1881,6 +1897,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   if (!validLinkPlane(packet.counts, packet.meta.rules)) throw new Error('Invalid connection tissue.');
   if (!validDyePlane(packet.counts, packet.meta.rules)) throw new Error('Invalid bound dye plane.');
   Object.assign(view, packet.meta);
+  view.planFloor = packet.planFloor;
   view.bodyScale = packet.meta.bodyScale ?? 1;
   if (packet.meta.regionalStart === undefined && view.regionalStart !== undefined) delete view.regionalStart;
   view.recolonization = packet.recolonization;

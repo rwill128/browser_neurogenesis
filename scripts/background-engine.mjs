@@ -36,7 +36,8 @@ async function advance(world, { gpu, initialize, count }) {
     world.fluid.waterWorker = await enableParallelFlow(world);
     await enableParallelDrift(world, bodyWorkerCount(world));
   }
-  const viable = () => world.population.length > 0 || world.dispersal.motes.some(m => m.kind === 'seed');
+  const viable = () => world.population.length > 0 || world.planFloor?.enabled ||
+    world.dispersal.motes.some(m => m.kind === 'seed');
   const deadline = performance.now() + 125;
   for (let i = 0; i < count && viable(); i++) {
     if (gpu && !world.fluid.solver) throw Error('Background WebGPU device lost.');

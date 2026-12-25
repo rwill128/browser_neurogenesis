@@ -322,6 +322,9 @@
                 <div>Deaths<b id="deaths"></b></div>
                 <div>Max gen<b id="generation"></b></div>
               </div>
+              <button id="floorSummary" type="button" aria-controls="planFloor" hidden>
+                <span id="floorStatus"></span><span id="floorTotal"></span><i data-icon="right"></i>
+              </button>
               <div id="shoreLife" hidden>
                 <div class="zone-links">
                   <button type="button" data-zone="water" title="Follow an organism entirely in water">Sea<b></b></button>
@@ -640,6 +643,31 @@
           <div id="details" hidden></div>
           <div id="tune" class="block" hidden>
             <h2>Environment</h2>
+            <section id="planFloor" aria-labelledby="floorTitle" hidden>
+              <div class="sectionhead">
+                <h3 id="floorTitle">Population floor</h3>
+                <label><span id="floorState">Off</span>
+                  <input id="floorEnabled" type="checkbox" role="switch" aria-labelledby="floorTitle" aria-describedby="floorHint" />
+                </label>
+              </div>
+              <p id="floorHint">If a count falls below the minimum, the world gradually adds random organisms with that plan in uncrowded areas.</p>
+              <label class="sectionhead"><span>Minimum per plan <small>(1–50)</small></span>
+                <input id="floorMinimum" type="number" inputmode="numeric" min="1" max="50" step="1" value="10" />
+              </label>
+              <div class="sectionhead floorHeading"><span>Inherited body plan</span><span>Living</span></div>
+              <dl>
+                <div>
+                  <dt><button id="floorWorm" type="button" title="Follow a worm with at least three connected spine cells" aria-label="Follow a segmented worm">
+                    Segmented worms<i data-icon="follow"></i>
+                  </button></dt>
+                  <dd id="floorSegmented"></dd>
+                </div>
+                <div><dt>Radial</dt><dd id="floorRadial"></dd></div>
+                <div><dt>Bilateral</dt><dd id="floorBilateral"></dd></div>
+                <div><dt>Freeform</dt><dd id="floorFree"></dd></div>
+                <div><dt>Introduced since start</dt><dd id="floorIntroduced"></dd></div>
+              </dl>
+            </section>
             <p id="epochIntro">Change the conditions for every living lineage. The effects accumulate over time.</p>
             <section id="epoch" aria-labelledby="epochTitle" hidden>
               <div id="epochLocation" hidden></div>
@@ -2288,6 +2316,16 @@
         without taking any. The graph below the views counts intake across all mouths when showing
         loose food. If no intact particle starts within 48 units and clear of every mouth, this
         close-up is unavailable.
+      </p>
+      <h3>Population floor</h3>
+      <p>
+        In Environment, turn on Population floor to give rare body plans another chance.
+        When a count drops below the minimum, fresh organisms with that plan arrive as
+        space allows. Each has a new set of genes. An extinct family stays extinct.
+        The counts use the plan each living organism inherited, even if it has lost
+        cells. Choose Segmented worms to follow one with a connected spine.
+        Ecosystem counts introductions separately from births. Turn the floor off
+        to stop future arrivals and keep the organisms already here.
       </p>
       <h3>Segmented bodies</h3>
       <p>

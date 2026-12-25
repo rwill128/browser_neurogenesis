@@ -84,7 +84,7 @@ import { CENSUS_LAYER, censusGrid } from './censusMap.mjs';
 import { censusKey, refreshCensus } from './censusPanel.mjs';
 import { recoveryPanel } from './recoveryPanel.mjs';
 import { arrivalFilters } from './bankArrivals.mjs';
-import { filterGroups } from './activity.mjs';
+import { filterGroups, observeLife } from './activity.mjs';
 import { habitats, browserScales, DEFAULT_HABITAT, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
 import { browserLaunch, controllerNames, parallelAvailable, writeBrowserLaunch } from './browserLaunch.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
@@ -115,6 +115,7 @@ import { installIcons, icon } from './icons.mjs';
 import { overview, details, tune, clock } from './panels.mjs';
 import { REGIONAL_RULES } from './epochs.mjs';
 import { epochView } from './epochView.mjs';
+import { mountPlanFloor } from './planFloorView.mjs';
 
 const partSelector = '[data-muscle], [data-neuron], [data-motor], [data-hinge], [data-response], ' +
   '[data-feed], [data-coat-cell], [data-site], [data-segment]';
@@ -465,6 +466,20 @@ export function mountViewer(source) {
   }
   document.querySelectorAll('[data-page]').forEach((b) => (b.onclick = () => setPage(b.dataset.page)));
   $('environment').onclick = () => setPage(page === 'tune' ? 'overview' : 'tune');
+  const paintFloor = mountPlanFloor($, () => world);
+  $('floorSummary').onclick = () => {
+    setPage('tune');
+    $('floorEnabled').focus({ preventScroll: true });
+  };
+  $('floorWorm').onclick = () => {
+    const { body } = observeLife(world, 'segmented');
+    if (!body) return notify('No worm has three connected spine cells right now.');
+    select(body, true);
+    if (layer !== 0) showLayer(0);
+    camera.focus(body, 'part');
+    pendingSignal = { id: body.id, panel: 'segmentPlan' };
+    revealSignal();
+  };
 
   // Let the reader finish inspecting a live snapshot after it rotates out
   // of the feed. A recording only knows the events inside the chosen frame.
@@ -1661,7 +1676,7 @@ export function mountViewer(source) {
   // The viewer only draws complete snapshots. Camera gestures never wait
   // for a physics step, a fluid readback or the simulation clock.
   function viable() {
-    return world.population.length || world.dispersal.motes.some((m) => m.kind === 'seed');
+    return world.population.length || world.planFloor?.enabled || world.dispersal.motes.some((m) => m.kind === 'seed');
   }
   // The counter runs independently of the camera. Never request geometry
   // while the user has explicitly switched the display off, even on focus.
@@ -1826,7 +1841,7 @@ export function mountViewer(source) {
     if (!viable()) {
       if (!review && !token && !paused) pause(true);
       $('extinct').hidden = false;
-    }
+    } else if (!$('extinct').hidden) $('extinct').hidden = true;
     if (pinnedPart === SUPPORT_PIN && (pair.active || !matchesSupport(world, selected, support))) {
       pinnedPart = null;
       dirty = true;
@@ -1917,6 +1932,7 @@ export function mountViewer(source) {
       $('clock').title = 'Tick ' + world.tick.toLocaleString() + ' · 60 ticks per simulated second';
       $('regionHere').textContent = placeName(world, camera.view);
       const panelVisible = !document.body.classList.contains('hide-panel');
+      if (panelVisible && page !== 'details') paintFloor(!!token && !connected);
       paintEpoch(world, panelVisible && page === 'tune', camera.view, panelVisible && page === 'overview');
       const helpers = review ? null : world.fluid.helpers;
       const count = helpers ? helpers.drift + Number(helpers.flow) : 0;

@@ -22,7 +22,9 @@ export function armOrigin(body, founders) {
       return null;
     source = id;
   }
-  return source;
+  // A later population-floor founder also has its own unique locus IDs.
+  // Inherited copies of its original frame are not arm duplications.
+  return source === body.lineageRootId ? null : source;
 }
 
 // Only admitted bodies reach the display bridge. Their inherited plan is

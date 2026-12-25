@@ -31,9 +31,9 @@ function armProfile(rows, split, pitch, rng) {
   return arm;
 }
 
-export function symmetricFrame(count, rng, canAttach) {
-  const copies = orders[Math.floor(rng() * orders.length)];
-  const mirror = copies === 2 && rng() < .8;
+export function symmetricFrame(count, rng, canAttach, reflect) {
+  const copies = reflect ? 2 : orders[Math.floor(rng() * orders.length)];
+  const mirror = reflect ?? (copies === 2 && rng() < .8);
   const stem = mirror ? 1 + Math.floor(3 * rng()) : 0;
   // Round to a whole number of rows, leaving room in the inherited
   // 24-cell budget for later growth, even on an eight-spoked frame.

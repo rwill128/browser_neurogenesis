@@ -37,7 +37,8 @@ export function installSimulationWorker(port, recoveryOptions) {
   let queue = Promise.resolve();
   const reply = (id, value) => port.postMessage({ id, value });
   const progress = (id) => (fraction) => port.postMessage({ id, fraction });
-  const viable = () => world.population.length || world.dispersal.motes.some((m) => m.kind === 'seed');
+  const viable = () => world.population.length || world.planFloor?.enabled ||
+    world.dispersal.motes.some((m) => m.kind === 'seed');
 
   async function display(reset = false) {
     if (!world || !dirty || (!reset && (inFlight || (!visible && playing)))) return;
@@ -195,6 +196,11 @@ export function installSimulationWorker(port, recoveryOptions) {
         break;
       case 'controls':
         Object.assign(world.controls, message.patch);
+        recovery.changed();
+        dirty = true;
+        break;
+      case 'planFloor':
+        world.setPlanFloor(message.enabled, message.minimum);
         recovery.changed();
         dirty = true;
         break;

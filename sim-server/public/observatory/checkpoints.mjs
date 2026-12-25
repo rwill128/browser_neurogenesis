@@ -61,6 +61,7 @@ import { dormantSize, validDormantController } from '../full-sim/js/classes/dorm
 import { motorFlow, setMotorFlow } from '../full-sim/js/classes/motorFlow.mjs';
 import { captureRngSnapshot, applyRngSnapshot } from '../full-sim/js/engine/rngState.mjs';
 import { suspendBindings, releaseBindings, restoreLedger } from './basinBindings.mjs';
+import { DEFAULT_MINIMUM, FLOOR_INTERVAL, validFloorRecord } from './planFloor.mjs';
 import { createBasin, dimensions, habitats, validateRules, populationLimit, dispersalLimit, MOTES_PER_AREA } from './world.mjs';
 import { descentFrameCount } from './descent.mjs';
 import { ancestralRegionFrameCount, restoreAncestralRegions } from './ancestralRegions.mjs';
@@ -185,6 +186,8 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     ...(w.bodyScale === .5 && {bodyScale:w.bodyScale}),
     backend: fluid.backend,
     controls: w.controls,
+    ...(w.planFloor.enabled || w.planFloor.introduced || w.planFloor.minimum !== DEFAULT_MINIMUM
+      ? {planFloor:{...w.planFloor}} : {}),
     cursor: captureRngSnapshot(checkpoint.rng),
     emissionDebt: checkpoint.emissionDebt,
     previousIntake: checkpoint.previousIntake,
@@ -472,13 +475,16 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       h.epochOrigin = h.world.tick;
     }
     if (gpu?.strict && h.backend !== 'WebGPU') throw new Error('Use CPU mode to open CPU saves.');
-    check(h.bodies === founders + h.world.births - h.world.deaths);
+    check(validFloorRecord(h.planFloor, h.rules, h.world.tick));
+    const introduced = h.planFloor?.introduced ?? 0;
+    const starting = founders + introduced;
+    check(h.bodies === starting + h.world.births - h.world.deaths);
     if (h.rules >= 26) {
       // Decode one specimen at a time. The claimed count must already
       // agree with the world and its segmented live ancestry index.
       check(h.descent !== undefined && h.world.admissions === undefined &&
-        bounded(h.world.births, Number.MAX_SAFE_INTEGER - founders) &&
-        bounded(h.world.deaths, founders + h.world.births) &&
+        bounded(h.world.births, Number.MAX_SAFE_INTEGER - starting) &&
+        bounded(h.world.deaths, starting + h.world.births) &&
         bounded(h.state.nextSoftBodyId, Number.MAX_SAFE_INTEGER) &&
         h.state.nextSoftBodyId >= h.bodies);
     }
@@ -500,6 +506,17 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     if (w.fluid.backend !== h.backend) throw new Error('Reopening this world requires a WebGPU device.');
     const { state, fluid, checkpoint, dispersal } = w;
     Object.assign(w, select(h.world, scalars));
+    if (h.planFloor) {
+      w.planFloor.enabled = h.planFloor.enabled;
+      w.planFloor.minimum = h.planFloor.minimum;
+      w.planFloor.introduced = introduced;
+    }
+    let regionalIntroductions = 0;
+    for (const area of w.regions.areas) if (area.introduced !== undefined) {
+      check(bounded(area.introduced, introduced - regionalIntroductions));
+      regionalIntroductions += area.introduced;
+    }
+    check(regionalIntroductions === introduced);
     if (w.admissions) {
       const a = h.world.admissions;
       check(a?.limit === w.admissions.limit && bounded(a.delayedTicks, w.tick) &&
@@ -697,11 +714,17 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
       }
       return b;
     }
+    let livingIntroductions = 0;
     for (let i = 0; i < h.bodies; i++) {
       if (i % 128 === 0) onProgress(0.1 + (0.68 * i) / h.bodies);
       const b = specimen(await input.frame());
       check(bounded(b.id, state.nextSoftBodyId - 1) && !w.living.has(b.id));
       check(typeof b.observation?.change === 'string' && !b.observation.change.includes('<'));
+      if (b.birthOrigin === 'floor_spawn') {
+        check(++livingIntroductions <= introduced && b.id >= founders && b.parentBodyId == null &&
+          b.pollenParentId == null && b.generation === 0 && b.lineageRootId === b.id &&
+          b.observation.tick % FLOOR_INTERVAL === 1);
+      }
       check(restoreMeals(b, h.rules, w.tick, fluid.config));
       if (h.rules >= LIFE_RULES) check(validExperience(b, state.nextSoftBodyId));
       else check(!Object.hasOwn(b.observation, 'experience'));

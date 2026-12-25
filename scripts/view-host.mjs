@@ -135,7 +135,7 @@ export async function startViewer({ paused = false } = {}) {
             await w[c.op]();
             ancestryRevision++;
             observerChanged?.();
-          } else if (['stir', 'shade', 'feed', 'set'].includes(c.op) && !Object.hasOwn(c, 'at')) {
+          } else if (['stir', 'shade', 'feed', 'set', 'planFloor'].includes(c.op) && !Object.hasOwn(c, 'at')) {
             await apply(c);
             revision++;
           } else throw new Error('Invalid viewer command');

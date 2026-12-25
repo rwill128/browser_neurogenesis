@@ -17,6 +17,8 @@ import { createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, DT, habitats, headlessScal
 import { checkpointBlocks, loadFrames, loadStream, saveStream } from '../sim-server/public/observatory/checkpoints.mjs';
 import { publishSeries } from './publish-series.mjs';
 import { watchRunnerMemory } from './runner-memory.mjs';
+import { validFloorSettings } from '../sim-server/public/observatory/planFloor.mjs';
+import { SEGMENT_RULES } from '../sim-server/public/full-sim/js/engine/segmentPlan.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale ${headlessScales.join('|')}] [--seed 1321] [--habitat ${Object.keys(habitats).join('|')}]
@@ -295,9 +297,12 @@ function command(line, w) {
   const { op, at = w.tick } = c;
   if (!Number.isSafeInteger(at) || at < w.tick) throw new Error('at must be a current or future integer tick.');
   const point = ['feed', 'shade', 'stir'].includes(op);
-  if (!point && !['set', 'status', 'save', 'stop'].includes(op)) throw new Error('Unknown command.');
-  const keys = op === 'set' ? controls : !point ? [] : op === 'stir' ? ['x', 'y', 'dx', 'dy'] : ['x', 'y'];
+  if (!point && !['set', 'planFloor', 'status', 'save', 'stop'].includes(op)) throw new Error('Unknown command.');
+  const keys = op === 'set' ? controls : op === 'planFloor' ? ['enabled', 'minimum'] :
+    !point ? [] : op === 'stir' ? ['x', 'y', 'dx', 'dy'] : ['x', 'y'];
   if (Object.keys(c).some(k => k !== 'op' && k !== 'at' && !keys.includes(k))) throw new Error('Unknown field.');
+  if (op === 'planFloor' && (!(w.rules >= SEGMENT_RULES) || !validFloorSettings(c)))
+    throw new Error('Population floors require segmented plans, a boolean enabled flag and an integer minimum from 1 to 50.');
   if (op === 'set' && (!keys.some(k => k in c) || keys.some(k => k in c &&
     !(Number.isFinite(c[k]) && c[k] >= 0 && c[k] <= 200)))) throw new Error('Set one or more controls in [0,200].');
   if (point && (keys.some(k => !Number.isFinite(c[k])) || c.x < 0 || c.y < 0 || c.x >= w.width || c.y >= w.height ||
@@ -310,7 +315,8 @@ function command(line, w) {
 function intervene(w, c) {
   if (c.op === 'set') {
     for (const k of Object.keys(w.controls)) if (k in c) w.controls[k] = c[k];
-  } else w.brush(c.op, c.x, c.y, c.dx, c.dy);
+  } else if (c.op === 'planFloor') w.setPlanFloor(c.enabled, c.minimum);
+  else w.brush(c.op, c.x, c.y, c.dx, c.dy);
 }
 
 function census(w) {
@@ -326,6 +332,7 @@ function census(w) {
     bodies: w.population.length, points, springs, trained, particles: w.state.particles.length,
     fieldCells: w.fluid.size ** 2, rocks: w.rocks.length, motes: w.dispersal.motes.length,
     births: w.births, deaths: w.deaths, maxGeneration: w.maxGeneration, controls: w.controls,
+    ...(w.planFloor && { planFloor: { ...w.planFloor } }),
     ...(w.passages ? { passages: w.passages } : {}),
     dispersal: w.dispersal.stats, divergence: w.divergence, admissions: w.admissions,
     regionalCensusTick: w.history.at(-1)?.tick, regions: w.regions.areas,

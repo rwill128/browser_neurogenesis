@@ -147,6 +147,8 @@ export function lifeCohorts(world, saved) {
   // The birthday on the existing observation identifies both its cohort and
   // the exact due bucket. No per-animal list, extra fields or removal pass.
   function pending(b) {
+    // A later introduction has an observation tick but no birth cohort.
+    if (b.birthOrigin === 'floor_spawn') return;
     const tick = b.observation.tick;
     if (!natural(tick) || tick <= start || world.tick - tick > horizon) return;
     return open[Math.floor((tick - open[0].from) / span)];
@@ -241,7 +243,7 @@ export function lifeCohorts(world, saved) {
     // Rebuild only on restore, after all living bodies have been validated.
     for (const b of world.population) {
       const o = b.observation;
-      if (o.experience.first || o.tick <= start || world.tick - o.tick >= horizon) continue;
+      if (b.birthOrigin === 'floor_spawn' || o.experience.first || o.tick <= start || world.tick - o.tick >= horizon) continue;
       check(natural(o.tick) && o.tick <= world.tick);
       const g = pending(b);
       g.due[o.tick - g.from]++;

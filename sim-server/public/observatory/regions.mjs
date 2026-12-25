@@ -377,6 +377,8 @@ export function createRegions({ state, config, rng, snapshot, archipelago = fals
     if (body.parentBodyId != null) {
       area.births++;
       if (body.pollenParentId != null) area.seedBirths++;
+    } else if (body.birthOrigin === 'floor_spawn') {
+      area.introduced = (area.introduced ?? 0) + 1;
     }
   }
 

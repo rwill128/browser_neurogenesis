@@ -89,6 +89,16 @@ test(
     assert.equal((await post({ op: 'stop' })).status, 400);
     assert.equal((await post({ op: 'feed', x: -1, y: 5 })).status, 400);
     assert.equal((await post({ op: 'set', mutation: 350 })).status, 400);
+    const floor = { op: 'planFloor', enabled: true, minimum: 6 };
+    for (const patch of [{ enabled: 1 }, { minimum: 51 }, { minimum: 1.2 }, { at: 0 }, { introduced: 3 }])
+      assert.equal((await post({ ...floor, ...patch })).status, 400);
+    assert.equal(await frame(post, 0, observed.version), null);
+    assert.equal((await post(floor)).status, 200);
+    const stocked = await frame(post, 0, observed.version);
+    assert.notEqual(stocked.base, observed.base);
+    assert.equal(stocked.view.tick, 0);
+    assert.equal(stocked.view.planFloor.enabled, true);
+    assert.equal(stocked.view.planFloor.minimum, 6);
     assert.equal((await post({ op: 'feed', x: 150, y: 112 })).status, 200);
     const painted = await frame(post, 0, observed.version);
     assert.ok(painted.view.state.particles.length > first.view.state.particles.length);
@@ -102,7 +112,7 @@ test(
     assert.equal((await post({ op: 'clock', paused: false })).status, 200);
     const actual = await finished;
     assert.equal(w.tick, 4);
-    assert.equal(records.filter((x) => x.event === 'command').length, 2);
+    assert.equal(records.filter((x) => x.event === 'command').length, 3);
     const reference = await createBasin(config);
     t.after(() => reference.dispose());
     const expected = await runWorld(
@@ -110,6 +120,7 @@ test(
       opts,
       {
         lines: [
+          JSON.stringify(floor),
           JSON.stringify({ op: 'feed', x: 150, y: 112 }),
           JSON.stringify({ op: 'set', light: 37, at: 1 }),
         ],

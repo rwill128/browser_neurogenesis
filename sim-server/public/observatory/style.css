@@ -749,6 +749,61 @@ h3 {
   margin: 21px 0 9px;
   font-weight: 550;
 }
+#floorSummary {
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 8px;
+  color: var(--dim);
+  background: #172433;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+#floorSummary:hover { background: #233347; }
+#floorSummary svg { width: 14px; height: 14px; }
+#floorSummary.enabled #floorStatus { color: var(--mint); }
+#floorTotal { margin-left: auto; color: #d0ddec; }
+#planFloor {
+  font-size: 13px;
+  margin: 13px 0;
+  padding-block: 12px;
+  border-block: 1px solid var(--edge);
+}
+#planFloor h3 { margin: 0; }
+#planFloor label { cursor: pointer; gap: 8px; }
+#planFloor label:not(.sectionhead) { display: flex; align-items: center; color: var(--dim); }
+#floorEnabled {
+  appearance: none;
+  width: 34px;
+  height: 20px;
+  background: #36465a;
+  border-radius: 12px;
+  padding: 3px;
+  margin: 0;
+  cursor: pointer;
+}
+#floorEnabled::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+#floorEnabled:checked { background: var(--mint); }
+#floorEnabled:checked::before { transform: translateX(14px); background: #09241c; }
+#floorHint { margin: 6px 0 10px; font-size: 12px; line-height: 1.45; }
+#planFloor #floorMinimum { width: 66px; padding: 5px 7px; font: 13px var(--mono); }
+#planFloor .floorHeading { color: var(--dim); font-size: 12px; margin-top: 13px; }
+#planFloor dl { margin: 4px 0 0; }
+#planFloor dl div { display: flex; align-items: center; min-height: 23px; }
+#planFloor dl div:last-child { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--edge); }
+#planFloor dd { margin-left: auto; font-variant-numeric: tabular-nums; }
+#planFloor dd.below { color: #ffd376; }
+#floorWorm { gap: 6px; color: var(--mint); padding: 3px 0; }
+#floorWorm svg { width: 14px; height: 14px; }
+#floorWorm:disabled { color: inherit; background: none; opacity: 1; cursor: default; }
+#floorWorm:disabled svg { visibility: hidden; }
 #epoch {
   border-block: 1px solid var(--edge);
   padding: 12px 0;

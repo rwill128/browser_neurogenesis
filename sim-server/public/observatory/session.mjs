@@ -113,6 +113,8 @@ export function openSession(source, onFrame, onError, onRecovery) {
         supportsPassages = data.supportsPassages === true;
         view.brush = (...args) => send({ op: 'brush', args });
         view.setControls = (patch) => send({ op: 'controls', patch });
+        if (view.planFloor)
+          view.setPlanFloor = (enabled, minimum) => send({ op: 'planFloor', enabled, minimum });
       }
       send({ op: 'recycle', buffers }, buffers);
       onFrame(view, reset);

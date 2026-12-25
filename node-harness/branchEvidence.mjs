@@ -1,5 +1,6 @@
 // Read-only audit of the observations stored in Neurogenesis/1 archives.
 // Run in tick order. No engine imports, stepping, or mutable world state.
+import { validFloorRecord } from '../sim-server/public/observatory/planFloor.mjs';
 import { distances as gaps, profileSize } from '../sim-server/public/observatory/formProfile.mjs';
 import { dimensions, populationLimit, dispersalLimit, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
 import { ancestralRegionFrameCount } from '../sim-server/public/observatory/ancestralRegions.mjs';
@@ -47,7 +48,9 @@ async function readArchive(chunks) {
     count(h.scale, MAX_HEADLESS_SCALE) && h.scale > 0 && count(h.bodies, populationLimit(area, h.rules ?? 1)) &&
     count(h.particles, 1200 * area) && count(h.motes, dispersalLimit(area, h.rules ?? 1)) &&
     count(h.donors, h.motes + h.bodies) && count(h.world.tick) &&
-    h.state.simulationStep === h.world.tick && h.bodies === dimensions(h.scale, h.rules ?? 1, h.habitat).founders + h.world.births - h.world.deaths);
+    h.state.simulationStep === h.world.tick && validFloorRecord(h.planFloor, h.rules, h.world.tick) &&
+      h.bodies === dimensions(h.scale, h.rules ?? 1, h.habitat).founders + (h.planFloor?.introduced ?? 0) +
+        h.world.births - h.world.deaths);
   check(h.rules >= 3 ? count(h.policyTemplates, h.motes) : h.policyTemplates === undefined);
   check(h.rules >= 58 ? count(h.dormantTemplates, h.policyTemplates) : h.dormantTemplates === undefined);
   const comparisonFrames = ancestralRegionFrameCount(h.ancestralRegions, h.bodies, h.motes, h);
@@ -230,6 +233,7 @@ export async function branchEvidence(streams, { details = false } = {}) {
     check(JSON.stringify(run) === JSON.stringify(identity) && world.tick > (past.at(-1)?.tick ?? -1),
       'Use checkpoints from one run in strictly increasing tick order.');
     const now = sample(archive, history, details);
+    if (archive.h.planFloor) now.report.planFloor = archive.h.planFloor;
     samples.push(now.report);
     for (const before of past) intervals.push(persistence(before, now, details));
     // Keep the observed birth counters and member IDs, never earlier trait arrays.

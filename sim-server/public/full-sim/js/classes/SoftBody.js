@@ -229,7 +229,7 @@ export class SoftBody {
         return new SoftBody(SoftBody.#restore);
     }
 
-    constructor(id, initialX, initialY, creationData = null, isBlueprint = false, inheritedPolicy = undefined) {
+    constructor(id, initialX, initialY, creationData = null, isBlueprint = false, inheritedPolicy = undefined, founderPlan = undefined) {
         if (id === SoftBody.#restore) return;
         this.id = id;
         this.massPoints = [];
@@ -651,7 +651,7 @@ export class SoftBody {
             // 1. Create shape (points and initial springs)
             // If created from blueprint, this is already done.
             if (!isBlueprint) {
-                this.createShape(initialX, initialY, parentBody);
+                this.createShape(initialX, initialY, parentBody, founderPlan);
             }
 
             // 2. Body Scale Mutation (if offspring)

@@ -734,7 +734,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
       ? reading('Body frame', '#' + development.cross.frame) +
         reading('Sites copied from other parent', development.cross.copied) : ''}
     ${youngerParent != null ? `<p class="backcross"><strong>Backcross</strong> · #${olderParent} is also a parent of #${youngerParent}. That makes #${youngerParent} both a parent and a half-sibling of #${id}.</p>` : ''}
-    ${obs.parent != null && obs.change ? '<p>' + obs.change + '</p>' : ''}
+    ${(obs.parent != null || obs.change === 'Introduced by the population floor') && obs.change ? '<p>' + obs.change + '</p>' : ''}
     ${reading('Living siblings', kin.siblings)}
     ${kin.throughDonorOnly ? reading('Shared pollen parent only', kin.throughDonorOnly) : ''}
     ${reading('Living offspring', kin.children)}

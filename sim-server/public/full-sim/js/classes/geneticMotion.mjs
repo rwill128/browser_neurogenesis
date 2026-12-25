@@ -74,6 +74,12 @@ export function motionPhenotype(gene) {
       landSense: !!gene.landSense, landTarget: gene.landTarget, landWeight: gene.landWeight,
       waterSense: !!gene.waterSense, waterTarget: gene.waterTarget, waterWeight: gene.waterWeight,
     }),
+    ...(gene.mealBias !== undefined && {
+      mealBias: signed(gene.mealBias),
+      hungerBias: signed(gene.hungerBias),
+      mealValue: signed(gene.mealValue),
+      preyExposure: signed(gene.preyExposure),
+    }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
     steer: Math.PI * signed(gene.steer),
@@ -295,7 +301,8 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         const available = 1 - (habitat?.weight ?? 0);
         const rest = available * (spacing ? 1 - spacing.weight : 1);
         if (g.foodSense) course = foodCourse(body, g, dt, config, thrustCue, rest);
-        if (seeking) course = shareCourses(body, course, thrustCue, rest);
+        if (seeking) course = shareCourses(body, course, thrustCue, rest, g);
+        else if (g.mealBias !== undefined) body.spatialGrid?.watchAppetite?.(body,null);
         course = mixPreference(mixPreference(course, spacing), habitat);
         if (g.spacingSense) body.spatialGrid?.watchSpacing?.(body, spacing && available < 1 ?
           {...spacing,x:spacing.x*available,y:spacing.y*available} : spacing);

@@ -1,4 +1,4 @@
-import { PREY_SENSE_RULES } from '../classes/motionGene.mjs';
+import { APPETITE_RULES, PREY_SENSE_RULES } from '../classes/motionGene.mjs';
 import { addStripLight, LINK_RULES } from './linkTissue.mjs';
 import { SHARED_SIGHT_RULES, visualTick } from './visionTick.mjs';
 import { SOLAR_RULES } from './solarBudget.mjs';
@@ -673,6 +673,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
   // coordinate and radius. They hold until impact resolution begins.
   if (impacts) impacts.begin(softBodyPopulation, scratch, !!bounds);
   const preySnapshot = beforeIntegration && config.EVOLUTION_RULES >= PREY_SENSE_RULES;
+  const mealSnapshot = preySnapshot && config.EVOLUTION_RULES >= APPETITE_RULES;
   const trackSockets = impacts && config.EVOLUTION_RULES >= FANG_REACH_RULES;
   const refresh = bounds || impacts || (beforeIntegration && factor);
   let maxRadius = 0;
@@ -714,6 +715,7 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
         const entry = points[nPoints] ??= {
           type: 'softbody_point', pointRef: null, bodyRef: null, originalIndex: 0, x: 0, y: 0, radius: 0, x0: 0, y0: 0, radius0: 0,
           extension0: undefined, bend0: undefined, preyVX: undefined, preyVY: undefined,
+          reserve0: 0, shell0: 0,
         };
         if (entry.pointRef !== point) entry.pointRef = point;
         if (entry.bodyRef !== body) entry.bodyRef = body;
@@ -726,6 +728,12 @@ function updateSpatialGrid(state, config, constants, beforeIntegration = false, 
           entry.radius0 = radius;
           entry.preyVX = point.detached ? undefined : x - point.prevPos.x;
           entry.preyVY = y - point.prevPos.y;
+          if (mealSnapshot) {
+            // Later turns see the same cell as the first motor sampler,
+            // before repair, circulation, feeding or severance.
+            entry.shell0 = point.shell ?? 0;
+            entry.reserve0 = point.localReserve ?? body.creatureEnergy / massPoints.length;
+          }
         }
         // Record only this tick's starting actuator pose. Both the staged
         // and ordinary energy updates move the socket after grid indexing.

@@ -133,6 +133,7 @@ import { packAlternates, readApproaches } from './approachChoices.mjs';
 import { chaseDetail, chasePicker, chaseChoices, readChase } from './chaseWatch.mjs';
 import { courseDetail, coursePicker, pursuitChoices, readPursuit } from './courseWatch.mjs';
 import { startSpacingWatch, spacingDetail, readSpacing, spacingActivity, supportsSpacing } from './spacingWatch.mjs';
+import { startAppetiteWatch, appetiteActivity, appetiteDetail, readAppetite, validAppetiteBits, supportsAppetite } from './appetiteWatch.mjs';
 import { startHabitatWatch, habitatActivity, habitatDetail, readHabitat, validHabitatBits, supportsHabitat } from './habitatWatch.mjs';
 
 /**
@@ -839,6 +840,7 @@ export function inspectView(world, id, includeGrip = true) {
   const preyCourse = chaseDetail(world,b);
   const spacing = spacingDetail(world,b);
   const habitatCue = habitatDetail(world,b);
+  const appetiteCue = appetiteDetail(world,b);
   const bankSites = world.bankArrival?.(b)?.sites;
   const development = inspectDevelopment(b, world.rules, world.fluid, world.living, world.dispersal);
   // An eye can be present before its first scan. Offer tests from the
@@ -887,6 +889,7 @@ export function inspectView(world, id, includeGrip = true) {
     ...(preyCourse && { preyCourse }),
     ...(spacing && { spacing }),
     ...(habitatCue && { habitatCue }),
+    ...(appetiteCue && { appetiteCue }),
     observation: {
       change, ancestors, backcrossChild: backcrossChild(b, world.living),
       ...(b.observation.opening && { opening: { ...b.observation.opening } }),
@@ -1003,10 +1006,14 @@ function buildView(world, selectedId = null, reusableBuffers, {
   const pursuit = coursePicker(world);
   const chase = chasePicker(world);
   const spacingResponses = startSpacingWatch(world) ? [] : null;
+  const appetiteWatch = startAppetiteWatch(world);
+  const appetiteResponses = appetiteWatch ? [] : null;
   const habitatWatch = startHabitatWatch(world);
   const habitatResponses = habitatWatch ? [] : null;
   for (let slot=0; slot<population.length; slot++) {
     const b = population[slot];
+    const choice = appetiteWatch && appetiteActivity(world,b,appetiteWatch);
+    if (choice) appetiteResponses.push(slot*16 + choice);
     const bits = habitatWatch && habitatActivity(world,b,habitatWatch);
     if (bits) habitatResponses.push(slot*64 + bits);
     spacingResponses?.push(spacingActivity(world,b));
@@ -1106,6 +1113,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(branchLosses && { branchLosses }),
     ...(spacingResponses && { spacingResponses }),
     ...(habitatResponses && { habitatResponses }),
+    ...(appetiteResponses && { appetiteResponses }),
     ...(pursuits?.length && { pursuit:pursuits[0] }),
     ...(pursuits?.length > 1 && { morePursuits:packAlternates(pursuits) }),
     ...(chases?.length && { chase:chases[0] }),
@@ -1310,6 +1318,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   const spacingResponses = packet.spacingResponses;
   if (spacingResponses !== undefined && (!supportsSpacing(view) || !Array.isArray(spacingResponses) ||
       spacingResponses.length !== packet.counts.bodies)) throw new Error('Invalid spacing roster.');
+  const appetites = packet.appetiteResponses;
+  if (appetites !== undefined && (!supportsAppetite(view) || !Array.isArray(appetites) ||
+      appetites.length > packet.counts.bodies)) throw new Error('Invalid appetite roster.');
+  let appetiteIndex = 0;
   const habitats = packet.habitatResponses;
   if (habitats !== undefined && (!supportsHabitat(view) || !Array.isArray(habitats) ||
       habitats.length > packet.counts.bodies)) throw new Error('Invalid habitat roster.');
@@ -1390,6 +1402,12 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     const response = spacingResponses === undefined ? 0 : spacingResponses[i];
     if (!Number.isInteger(response) || Math.abs(response)>2) throw new Error('Invalid spacing response.');
     b.spacingActivity = response;
+    b.appetiteActivity = 0;
+    if (appetites?.[appetiteIndex] < (i+1)*16) {
+      const code = appetites[appetiteIndex++];
+      if (!Number.isInteger(code) || !validAppetiteBits(code-i*16)) throw new Error('Invalid appetite response.');
+      b.appetiteActivity = code-i*16;
+    }
     b.habitatActivity = 0;
     if (habitats?.[habitatIndex] < (i+1)*64) {
       const code = habitats[habitatIndex++];
@@ -1667,6 +1685,7 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
   if (filterRows && filterIndex !== filterRows.length) throw new Error('Invalid filter roster.');
   if (multi && multiIndex !== multi.length) throw new Error('Invalid sensory history roster.');
   if (tests && testIndex!==tests.length) throw new Error('Invalid feeding response roster.');
+  if (appetites && appetiteIndex!==appetites.length) throw new Error('Invalid appetite roster.');
   if (habitats && habitatIndex!==habitats.length) throw new Error('Invalid habitat roster.');
   if (oppositeTouch && touchIndex !== oppositeTouch.length) throw new Error('Invalid touch response roster.');
   if (extraRenewals && extraIndex !== extraRenewals.length) throw new Error('Invalid local renewal roster.');
@@ -1751,6 +1770,7 @@ export function applyViewDetail(view, detail) {
   view.preyCourse = detail?.preyCourse ?? null;
   view.spacing = readSpacing(view,b,detail?.spacing);
   view.habitatCue = readHabitat(view,detail?.habitatCue);
+  view.appetiteCue = readAppetite(view,b,detail?.appetiteCue);
   view.development = detail?.development ?? null;
   view.anchors = detail?.anchors ?? null;
   view.censusDetail = detail?.census ?? null;

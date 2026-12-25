@@ -88,6 +88,7 @@ import { habitats, browserScales, DEFAULT_HABITAT, DEFAULT_SCALE, dimensions, DT
 import { browserLaunch, controllerNames, parallelAvailable, writeBrowserLaunch } from './browserLaunch.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
 import { spacingChoices, supportsSpacing, spacingDetail } from './spacingWatch.mjs';
+import { appetiteKeys, appetiteChoices, supportsAppetite } from './appetiteWatch.mjs';
 import { habitatKeys, habitatChoices, supportsHabitat } from './habitatWatch.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { ROUTES_LAYER, recordedRoutes, routeKey } from './recordedRoutes.mjs';
@@ -994,6 +995,11 @@ export function mountViewer(source) {
         if (selectors.some(p => p.value === 'familyMeals' || p.value === 'offshoreMeals'))
           pendingSignal = {id:target.id, meals:true};
         else if (grain) pendingSignal = { id: target.id, grain };
+        else if (selectors.some(p => appetiteKeys.has(p.value))) {
+          sightToggle.checked = true;
+          if (layer !== 0) showLayer(0);
+          pendingSignal = {id:target.id, panel:'appetiteSteering'};
+        }
         else if (selectors.some(p => habitatKeys.has(p.value))) {
           showLayer(0);
           pendingSignal = {id:target.id, panel:'habitatSteering'};
@@ -2320,6 +2326,7 @@ export function mountViewer(source) {
         ['pastLifespan', renewal],
         ['oppositeTouch', touch],
         ...spacingChoices.map(([key]) => [key,supportsSpacing(next)]),
+        ...appetiteChoices.map(([key]) => [key,supportsAppetite(next)]),
         ...habitatChoices.map(([key]) => [key,supportsHabitat(next) &&
           ((key!=='drier' && key!=='wetter') || supportsFeet(next))]),
         ['hasFoot', supportsFeet(next)], ['footPush', supportsFeet(next)],

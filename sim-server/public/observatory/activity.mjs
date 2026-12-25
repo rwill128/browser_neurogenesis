@@ -10,6 +10,7 @@ import { tipSpring } from './tipSupportView.mjs';
 import { sharedSupports } from './siteRelatives.mjs';
 import { SEQUENCE_RULES } from '../full-sim/js/engine/sequenceGene.mjs';
 import { spacingChoices, spacingActivity } from './spacingWatch.mjs';
+import { appetiteKeys, appetiteChoices, appetiteActivity } from './appetiteWatch.mjs';
 import { habitatKeys, habitatChoices, habitatActivity } from './habitatWatch.mjs';
 import { sequenceActivity } from './sequenceView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
@@ -180,6 +181,7 @@ export const filterGroups = [
     ['footPush', 'Pushing against ground with a foot'],
     ...spacingChoices,
     ...habitatChoices,
+    ...appetiteChoices,
     ['impact', 'Touching another body'],
     ['biteInputs', 'Both brains after a bite'],
     ['biteCommands', 'Motor test after a bite'],
@@ -531,6 +533,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'spacingFar') return spacingActivity(world,b) < 0;
     if (key === 'spacingLike') return Math.abs(spacingActivity(world,b)) === 1;
     if (key === 'spacingUnlike') return Math.abs(spacingActivity(world,b)) === 2;
+    if (appetiteKeys.has(key)) return appetiteActivity(world,b) & appetiteKeys.get(key);
     if (habitatKeys.has(key)) return habitatActivity(world,b) & habitatKeys.get(key);
     if (key === 'hasFoot' || key === 'footPush') {
       if (!supportsFeet(world)) return false;

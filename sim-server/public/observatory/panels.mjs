@@ -5,6 +5,7 @@ import { mountedKey } from './mountFinder.mjs';
 import { claspPanel, parentGripPanel } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { appetiteDetail, appetitePanel } from './appetiteWatch.mjs';
 import { habitatDetail } from './habitatWatch.mjs';
 import { spacingDetail } from './spacingWatch.mjs';
 import { MAX_SPACING_GAP, SPACING_RANGE } from '../full-sim/js/classes/spacingCourse.mjs';
@@ -246,7 +247,7 @@ function spacingReadings(g, spacing, counts, habitat) {
   </div>`;
 }
 
-function rhythmPanel(development, age, counts, pin, rules, spacing, habitat) {
+function rhythmPanel(development, age, counts, pin, rules, spacing, habitat, appetite) {
   if (!development?.rhythm) return '';
   const { rhythm, motors, feet, modulation, eyeResponses } = development;
   const { period, phase, drive, pulse, touch, sight } = rhythm;
@@ -290,6 +291,8 @@ function rhythmPanel(development, age, counts, pin, rules, spacing, habitat) {
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
     ${habitatReadings(rhythm,habitat,counts)}
     ${spacingReadings(rhythm,spacing,counts,habitat)}
+    ${appetite || (outlets.length && counts.has(NodeType.EATER) && counts.has(NodeType.PREDATOR)) ?
+      appetitePanel(rhythm,appetite) : ''}
     ${steeringCue(rhythm, counts, 'prey', rules)}
     ${steeringCue(rhythm, counts, 'food', rules)}
     ${steeringReadings(rhythm, outlets)}
@@ -679,7 +682,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${filter?.html ?? ''}
     ${defense?.html ?? ''}
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar, brainOff) : ''}
-    ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin, w.rules, spacingDetail(w,body), habitatDetail(w,body)) : ''}
+    ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin, w.rules, spacingDetail(w,body), habitatDetail(w,body), appetiteDetail(w,body)) : ''}
     ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}
     ${alive ? affinityPanel(w,body) : ''}
     ${alive ? chemistryPanel(body, development?.chemistry) : ''}

@@ -3,6 +3,7 @@
 // is no ray cast, target lock, saved particle reference or access to future flow.
 import { NodeType as N } from './constants.js';
 import { feedingActivity } from './dyeChemistry.mjs';
+import { openingOffer } from './appetite.mjs';
 import { looseStock } from './plankton.mjs';
 import { binRuns, wrapDelta } from '../engine/topology.mjs';
 
@@ -84,6 +85,12 @@ export function foodCourse(body, g, dt, config, prey, share = 1) {
     if (!seed) grid.observeFood?.noCourse?.(body);
     grid.watchCourse?.(body);
     return;
+  }
+  // Defer both arrows until the two actual contributions are known.
+  if (g.mealBias !== undefined && prey && prey.keep < 1 && vector.keep < 1) {
+    const offer = seed ? grid.seedCourse.offer?.(body,target) ?? 0 :
+      openingOffer(target,target.walkAge,target.detritusEnergy ?? target.planktonEnergy * (target.foodFraction ?? 1));
+    return {x:vector.x,y:vector.y,keep:vector.keep,mouth,target,seed,offer};
   }
   if (grid.watchCourse) {
     const weight = prey ? 2 - vector.keep - prey.keep : 1;

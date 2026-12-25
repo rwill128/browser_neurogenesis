@@ -1,5 +1,7 @@
 import { PROVISION_RULES, packMeal } from '../full-sim/js/classes/provisions.mjs';
 import { receiveMeal, startLateContact } from '../full-sim/js/classes/uptake.mjs';
+import { APPETITE_RULES } from '../full-sim/js/classes/motionGene.mjs';
+import { openingOffer, saveOffer } from '../full-sim/js/classes/appetite.mjs';
 import { SEED_COURSE_RULES } from '../full-sim/js/classes/foodCourse.mjs';
 import { PERIODIC_RULES, nearestImage, binRuns, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal } from '../full-sim/js/engine/localEnergy.mjs';
@@ -175,6 +177,11 @@ export function seedMeals(motes, stats, config) {
     return nearest;
   }
 
+  // Use only the provision and this mouth's match to the coat. A
+  // dormant seed stays asleep, even when several mouths compare it.
+  if (config.EVOLUTION_RULES >= APPETITE_RULES) course.offer = (body,m) =>
+    openingOffer(m,tick,seedState(m).creatureEnergy) * digestibility(body.dispersalGenes,m.coat);
+
   // Reuse a short, mouth-local list of numeric slots. Grid traversal must
   // not decide which seed pays when a mouth has room for just one bite.
   const hits = [];
@@ -278,6 +285,7 @@ export function seedMeals(motes, stats, config) {
         m.bitten = { tick, eater: body.id, provision: child.creatureEnergy };
         stats.bittenSeeds++;
       }
+      if (course.offer) saveOffer(m,tick,child.creatureEnergy);
       child.creatureEnergy -= amount;
       const beforeMeal = body.creatureEnergy;
       body.creatureEnergy = Math.min(body.currentMaxEnergy, beforeMeal + amount);

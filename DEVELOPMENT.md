@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## How omnivores choose between meals
+
+Checkpoint 516 introduces rules 218 for new worlds. A mixed feeder can inherit a bias toward food or prey and three independent responses to hunger, relative meal value and the target cell's shell. Each can evolve in either direction. Both signals divide the steering left after habitat and spacing. Existing single-target movement, bite mechanics and older saves keep their rules. The finder and inspector compare the inherited split with the last mixed command.
+
+In three 4× Tidelands runs of 5,400 ticks each with population floors off, 29 of 159 mixed responders favored each option strongly at different times. The walker in a paired trial reversed direction after a refill. In the intact population, #7's large change in weighting produced only a small change in its path. [Trials, sampling criteria and replay commands](docs/TIDELANDS.md#when-will-an-omnivore-switch-targets).
+
+The main uncertainty is whether these priorities improve feeding and reproduction. In 1,815 observations that favored prey, 107 obtained energy from that organism within 60 ticks, including 33 on the first tick. Compare matched encounters starting outside bite range, separate approach from successful penetration and track net energy and offspring with the three responses active or muted. Keep the inherited base bias in both groups.
+
 ## Browsing encounters
 
 Checkpoint 515 adds previous and next controls for food pursuits, prey chases, bites, grips, splits and chemical contacts under Population. The camera controls also cycle through Sea, Shore, Land, foot pushes and ground grips. Each list starts with its existing first choice. After selection, surviving matches keep their relative order. The viewer appends arrivals and leaves the camera alone when a match ends. Pause to compare examples without advancing time.

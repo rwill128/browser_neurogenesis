@@ -201,3 +201,59 @@ node scripts/habitat-return.mjs 1321 169 361 1001
 node scripts/habitat-survey.mjs
 BASIN_TEST_WEBGPU=1 node --test node-harness/tests/habitat*.test.mjs
 ```
+
+## When will an omnivore switch targets?
+
+Start a new Adaptive rhythms or Genetic rhythms world under rules 218. In **Find an organism → Movement and contact**, select **Weighing food against prey**. Pause and follow a match. Under **Organism → Inherited rhythm → Food and prey steering**, the bar shows how the animal divides its feeding signals. The white mark shows its inherited baseline. **Preference reversed from baseline** finds cases where the current conditions put the other signal ahead. A reversal here compares two weights at the same moment. It takes observations at different times to see an individual switch.
+
+A working mouth and a feeding fang must both have a nonzero steering response and sense a target. The animal uses its existing nearest food and eligible prey cell within 96 units. Edible seeds compete with particles and remains. Thorns provide no prey signal. Kin protection still applies. With one target the corresponding signal works as before.
+
+Four traits can mutate and pass to offspring independently. A creature needs no brain to use them.
+
+| Inherited response | What changes the split |
+| --- | --- |
+| Base bias | The relative strengths of the two steering responses set the starting odds. A bias tilts those odds toward food or prey. |
+| Hunger | As usable energy falls below half capacity, some animals give more weight to prey, others to food. The response reverses above half capacity. |
+| Relative value | Compare a particle's stock or a seed's provision adjusted for digestion with the reserve of the sensed prey cell. The response can favor the richer or poorer target. |
+| Exposure | Thin or depleted coating on the sensed cell can encourage or discourage a chase. The signal uses the average coating around that cell. The actual strike can still meet a protected side. |
+
+Both value readings use the same scale. Divide the available energy by that amount plus 62, then round to the nearest eighth. A standard grain gives a reading of 0.5. The readings come from the start of the turn. Only physical contact can transfer energy, and an earlier feeder can get there first.
+
+Each response has a signed strength between −1 and 1. For prey relative to food, the controller multiplies the original steering odds by `exp(2 × shift)`. The shift is the base bias plus the three signed responses multiplied respectively by `2 × hunger − 1`, `prey value − food value` and `2 × exposure − 1`. The white mark uses only the base bias and the original odds.
+
+Habitat and neighbor spacing keep their shares of the stroke. The remaining steering can go to food, prey and ordinary motion. When the two feeding directions cancel, the underlying rhythm can use the difference. Each response retains its own approach, avoidance, crossing and lead angles. A stronger prey signal can therefore make an animal steer away from prey. Check the arrows and the actual path.
+
+### Did the animal turn?
+
+In a controlled 4× Tidelands trial, a three-footed walker from seed 22 faced a grain to its left and an animal to its right. Both copies of #19 walked 2.25 units toward prey in the first 24 ticks. At that point the control had about 34% reserves. We refilled the other copy to 85%. Over the next 40 ticks the control moved 6.00 units toward prey and the refilled copy moved 9.65 toward the grain. Neither reached its target. In separate water trials with #83 from seed 111, changing only the grain's stock or only the target's shell reversed swimming direction. These trials set the response genes and isolated the two animals to test the mechanism.
+
+In an intact world with seed 1321, #7 gave prey #6 a 13% share at tick 1 and 83% at tick 1,113. Several readings changed. We replayed the same opening through tick 586, then changed only #7's response genes in two controls. All three kept its original base bias.
+
+| Replay | Prey share at tick 587 | Distance between body centers at tick 706 |
+| --- | ---: | ---: |
+| Original | 65.7% | 83.42 |
+| Hunger response muted | 58.6% | 83.43 |
+| Hunger, value and exposure muted | 31.1% | 83.58 |
+
+Food and prey together used 19% of #7's steering at tick 587. After 120 ticks, the original and fixed-response positions differed by just 0.76 units. Neither the mouth nor the fang collected energy in any replay.
+
+### How often did a target pay out?
+
+We ran three 4× Tidelands worlds in Chrome with WebGPU, Adaptive rhythms and population floors off for 5,400 ticks each. We left all response genes untouched. A strong preference means one signal had over 60% of the split and the pair used at least 10% of total steering. A switch requires both strong preferences at different times in the same animal.
+
+| Seed | Sensed both | Reversed from baseline at least once | Switched over time | Food paid / observations | Prey paid / observations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1321 | 57 | 40 | 4 | 279 / 1,154 | 20 / 509 |
+| 6101 | 77 | 51 | 19 | 157 / 649 | 53 / 871 |
+| 221 | 25 | 13 | 6 | 49 / 357 | 34 / 435 |
+| Total | 159 | 104 | 29 | 485 / 2,160 | 107 / 1,815 |
+
+For each animal we sampled the first strong preference with a full 60 ticks left, then waited 60 ticks before taking another sample. Credit required a positive transfer from the specific grain, seed or prey organism in that window. Of those payments, 249 food and 33 prey transfers occurred on the decision tick. An animal could change targets during the window or be carried into contact. Repeated observations of one animal are correlated. These rates describe encounters and cannot establish a fitness advantage.
+
+Run from the repository root with Chrome and WebGPU. The replay takes a world seed, an organism ID and the first and last ticks.
+
+```sh
+node scripts/appetite-survey.mjs 5400 1321 6101 221
+node scripts/appetite-replay.mjs 1321 7 587 706
+BASIN_TEST_WEBGPU=1 node --test node-harness/tests/appetite*.test.mjs node-harness/tests/tidelandFlow.test.mjs
+```

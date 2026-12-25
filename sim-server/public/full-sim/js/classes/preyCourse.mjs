@@ -1,6 +1,7 @@
 // Each fresh motor decision can sample one nearby cell via a working fang.
 // The opening grid is shared with collisions. No body-wide search, target
-// lock, knowledge of remaining energy, future movement or penetration odds.
+// lock, body-wide energy reading, future movement or penetration odds.
+import { mixMeals } from './appetite.mjs';
 import { NodeType as N } from './constants.js';
 import { tissueActivity } from './dyeChemistry.mjs';
 import { kinReason, sparesKin } from '../engine/kinRecognition.mjs';
@@ -60,6 +61,10 @@ export function preyCourse(body, g, config) {
     y: scale * (y*g.preyApproach + x*g.preyCross),
     keep: 1 - Math.min(1,gain),
   };
+  if (g.mealBias !== undefined) {
+    cue.reserve0 = target.reserve0 ?? target.pointRef?.localReserve ?? 0;
+    cue.shell0 = target.shell0 ?? target.pointRef?.shell ?? 0;
+  }
   // Offline comparisons can remove the signal after sampling, leaving
   // predation, ordinary senses and the prey's own motion untouched.
   grid.observePrey?.course?.(body,cue);
@@ -68,7 +73,11 @@ export function preyCourse(body, g, config) {
 
 // A mixed feeder gets the same single stroke. Allocate in proportion to
 // the expressed steering weights. Opposite observations can cancel.
-export function shareCourses(body, food, prey, share = 1) {
+export function shareCourses(body, food, prey, share = 1, g) {
+  if (g?.mealBias !== undefined) {
+    if (prey && food?.mouth) return mixMeals(body,g,food,prey,share);
+    body.spatialGrid?.watchAppetite?.(body,null);
+  }
   if (!prey) {
     body.spatialGrid?.watchPrey?.(body);
     return food;

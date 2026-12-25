@@ -3,6 +3,8 @@ import { OFFSHORE_RULES, passageShare } from '../engine/deepPassage.mjs';
 import { groundAt } from '../engine/land.mjs';
 import { PERIODIC_RULES, wrap } from '../engine/topology.mjs';
 import { philox4x32 } from '../engine/counterRandom.mjs';
+import { saveOffer } from './appetite.mjs';
+import { APPETITE_RULES } from './motionGene.mjs';
 import { looseStock } from './plankton.mjs';
 import config from '../config.js';
 import {Vec2} from "../utils.js";
@@ -74,6 +76,10 @@ export function takeFood(particle, yieldPerWhole, reserve, capacity, activity = 
     if (taken < available) {
         const left = (available - taken) / available;
         if (left === 1) return 0;
+        // A full bite only flags the particle. A partial bite is the
+        // only operation that overwrites the opening amount.
+        if (config.EVOLUTION_RULES >= APPETITE_RULES)
+            saveOffer(particle, particle.walkAge, looseStock(particle));
         particle.foodFraction = fraction * left;
         if (particle.detritusEnergy !== undefined) particle.detritusEnergy *= left;
         particle.radius *= Math.sqrt(left);

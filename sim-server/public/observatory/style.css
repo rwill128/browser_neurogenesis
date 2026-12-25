@@ -1011,6 +1011,7 @@ input[type='range'] {
   color: #ffd376;
   background: #3c352b;
 }
+#appetiteSteering,
 #habitatSteering,
 #neighborSpacing {
   margin: 14px 0;
@@ -1040,6 +1041,37 @@ input[type='range'] {
   vertical-align: middle;
   background: #ffb366;
   clip-path: polygon(0 0, 100% 50%, 0 100%, 22% 50%);
+}
+#appetiteSteering { font-variant-numeric: tabular-nums; }
+#appetiteSteering h3 { margin: 0; }
+#appetiteSteering .sectionhead { flex-wrap: wrap; }
+#appetiteSteering small { display: block; }
+#appetiteSteering > small { margin-top: 6px; }
+#appetiteSteering table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 9px;
+  font-size: 12px;
+  color: #cddcea;
+  text-align: right;
+}
+#appetiteSteering :is(td,th) { border-bottom: 1px solid var(--edge); padding: 5px 0; font-weight: 450; }
+#appetiteSteering thead { color: var(--dim); }
+#appetiteSteering th:first-child { text-align: left; }
+#appetiteSteering [data-lean="Food"] { color: var(--mint); }
+#appetiteSteering [data-lean="Prey"] { color: #ff9b8c; }
+.meal-shares { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.meal-shares b { font-size: 12px; font-weight: 550; }
+.meal-scale { position: relative; height: 6px; border-radius: 4px; background: var(--mint); margin: 6px 0 8px; }
+.meal-scale i { position: absolute; inset: 0 0 0 auto; border-radius: 4px; background: #ff9b8c; }
+.meal-scale b {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  transform: translateX(50%);
+  background: white;
+  box-shadow: 0 0 0 1px #0b1525;
 }
 .gap-scale {
   position: relative;

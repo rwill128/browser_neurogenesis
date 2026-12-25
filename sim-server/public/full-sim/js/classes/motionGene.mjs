@@ -8,6 +8,7 @@ export const FOOD_SENSE_RULES = 207;
 export const PREY_SENSE_RULES = 210;
 export const SPACING_RULES = 216;
 export const HABITAT_RULES = 217;
+export const APPETITE_RULES = 218;
 const directional = [...loci, 'jetOffset', 'motionGain'];
 const depthAware = [...directional, 'depthDrive'];
 const responses = ['trendDrive', 'trendTurn', 'gradientDrive', 'gradientTurn'];
@@ -21,6 +22,8 @@ const spacingSensitive = [...preySensitive, ...spacingLoci];
 const habitatLoci = ['sunSense', 'sunTarget', 'sunWeight', 'landSense', 'landTarget', 'landWeight',
   'waterSense', 'waterTarget', 'waterWeight'];
 const habitatSensitive = [...spacingSensitive, ...habitatLoci];
+const appetiteLoci = ['mealBias', 'hungerBias', 'mealValue', 'preyExposure'];
+const appetiteSensitive = [...habitatSensitive, ...appetiteLoci];
 const switches = new Set(['foodSense', 'preySense', 'spacingSense', 'spacingSimilar',
   'sunSense', 'landSense', 'waterSense']);
 const circular = new Set(['phase', 'bearing', 'tint', 'jetOffset']);
@@ -57,7 +60,7 @@ function seedHabitat(gene, draw) {
   gene.waterWeight = draw();
 }
 
-export function seedMotion(draw, steering, depth, sense, food, prey, spacing, habitat) {
+export function seedMotion(draw, steering, depth, sense, food, prey, spacing, habitat, appetite) {
   const gene = {};
   for (const key of loci) gene[key] = draw();
   if (steering) {
@@ -76,7 +79,11 @@ export function seedMotion(draw, steering, depth, sense, food, prey, spacing, ha
         gene.spacingSimilar = spacing() < .5 ? 1 : 0;
         gene.spacingGap = spacing();
         gene.spacingWeight = spacing();
-        if (habitat) seedHabitat(gene, habitat);
+        if (habitat) {
+          seedHabitat(gene, habitat);
+          // Keep latent preferences even in a body without both feeding organs.
+          if (appetite) for (const key of appetiteLoci) gene[key] = appetite();
+        }
       }
     }
   }
@@ -95,7 +102,8 @@ function inheritResponse(gene, keys, a, b, chance, draw) {
 }
 
 export function inheritMotion(a, b, chance, draw, food = draw.food ?? draw,
-    prey = draw.prey ?? draw, spacing = draw.spacing ?? draw, habitat = draw.habitat ?? draw) {
+    prey = draw.prey ?? draw, spacing = draw.spacing ?? draw, habitat = draw.habitat ?? draw,
+    appetite = draw.appetite ?? draw) {
   const gene = {};
   const fields = a.depthMemory !== undefined ? depthSensitive :
     a.depthDrive !== undefined ? depthAware : a.jetOffset === undefined ? loci : directional;
@@ -111,6 +119,7 @@ export function inheritMotion(a, b, chance, draw, food = draw.food ?? draw,
   if (a.preySense !== undefined) inheritResponse(gene, preyLoci, a, b, chance, prey);
   if (a.spacingSense !== undefined) inheritResponse(gene, spacingLoci, a, b, chance, spacing);
   if (a.sunSense !== undefined) inheritResponse(gene, habitatLoci, a, b, chance, habitat);
+  if (a.mealBias !== undefined) inheritResponse(gene, appetiteLoci, a, b, chance, appetite);
   return gene;
 }
 
@@ -122,7 +131,9 @@ export function validMotion(gene, parent, rules) {
   const prey = rules === undefined ? gene?.preySense !== undefined : rules >= PREY_SENSE_RULES;
   const spacing = rules === undefined ? gene?.spacingSense !== undefined : rules >= SPACING_RULES;
   const habitat = rules === undefined ? gene?.sunSense !== undefined : rules >= HABITAT_RULES;
-  const fields = habitat ? habitatSensitive : spacing ? spacingSensitive : prey ? preySensitive : food ? foodSensitive :
+  const appetite = rules === undefined ? gene?.mealBias !== undefined : rules >= APPETITE_RULES;
+  const fields = appetite ? appetiteSensitive : habitat ? habitatSensitive : spacing ? spacingSensitive :
+    prey ? preySensitive : food ? foodSensitive :
     sense ? depthSensitive : depth ? depthAware : extended ? directional : loci;
   return !!gene && Object.keys(gene).length === fields.length && fields.every(key =>
     Number.isFinite(gene[key]) && gene[key] >= 0 && gene[key] <= 1 &&

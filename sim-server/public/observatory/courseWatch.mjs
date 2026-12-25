@@ -1,5 +1,5 @@
 import { FOOD_SENSE_RULES } from '../full-sim/js/classes/motionGene.mjs';
-import { FOOD_RANGE } from '../full-sim/js/classes/foodCourse.mjs';
+import { FOOD_RANGE, SEED_COURSE_RULES } from '../full-sim/js/classes/foodCourse.mjs';
 import { feedingActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
 import { feedingRadius } from '../full-sim/js/classes/mouthFringe.mjs';
 import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
@@ -7,29 +7,39 @@ import { looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
+import { SEED_RADIUS } from './seedTravel.mjs';
 
 // The target belongs to a motor sample, not a ray or the nearest dot in
 // the display. Keep no tissue or particle alive on behalf of the camera.
 const sessions = new WeakMap();
 const fresh = 12;
 const enabled = w => w.rules >= FOOD_SENSE_RULES && usesRhythm(w.controller);
-const sameWalk = (r,q) => q && q.walkKey === r.key && !(q.walkAge < r.age);
-const live = (r,q,m) => sameWalk(r,q) && looseStock(q)>0 && m && !m.detached &&
-  m.nodeType === NodeType.EATER && feedingActivity(m)>0;
+const sameWalk = (r,q) => q.walkKey === r.key && !(q.walkAge < r.age);
+
+// Compaction can change a seed's slot. Follow the object through landing,
+// then stop on the same records that retire it, without waking the embryo.
+function live(w,b,r,q,m) {
+  if (!q || !m || m.detached || m.nodeType !== NodeType.EATER || !feedingActivity(m)) return false;
+  if (r.seed) return w.rules >= SEED_COURSE_RULES && q.kind === 'seed' && q.leaving !== b.id &&
+    !q.consumed && !q.opening && q.ruptureDepth === undefined;
+  return sameWalk(r,q) && looseStock(q)>0;
+}
 
 function observe(grid) {
   const rows = new WeakMap();
-  function sample(b, mouth, grain, vector) {
-    if (!grain) { rows.delete(b); return; }
+  function sample(b, mouth, target, vector, seed = false) {
+    if (!target) { rows.delete(b); return; }
     let r = rows.get(b);
     const tick = grid.surfaceTick;
-    if (!r || tick - r.tick > fresh || r.grain.deref() !== grain || !sameWalk(r,grain) || r.mouth.deref() !== mouth) {
-      r = { mouth:new WeakRef(mouth), grain:new WeakRef(grain), start:tick, key:grain.walkKey,
-        x:mouth.pos.x, y:mouth.pos.y, gx:grain.pos.x, gy:grain.pos.y };
+    if (!r || tick - r.tick > fresh || r.seed !== seed || r.target.deref() !== target ||
+        (!seed && !sameWalk(r,target)) || r.mouth.deref() !== mouth) {
+      const pos = seed ? target : target.pos;
+      r = { mouth:new WeakRef(mouth), target:new WeakRef(target), seed, start:tick, key:target.walkKey,
+        x:mouth.pos.x, y:mouth.pos.y, gx:pos.x, gy:pos.y };
       rows.set(b,r);
     }
     r.tick = tick;
-    r.age = grain.walkAge;
+    r.age = target.walkAge;
     r.ax = vector.x;
     r.ay = vector.y;
   }
@@ -40,7 +50,7 @@ function observe(grid) {
 
 // Piggyback on the existing display census. A positive approach command
 // alone isn't enough. The same mouth must be moving toward the original
-// grain bearing and the distance between the two must actually decrease.
+// target bearing and the distance between the two must actually decrease.
 export function coursePicker(w) {
   const grid = w.state?.spatialGrid;
   if (!grid || typeof w.step !== 'function' || !enabled(w)) return;
@@ -51,13 +61,16 @@ export function coursePicker(w) {
     consider(b) {
       const r = rows.get(b);
       if (!r || r.tick === r.start || w.tick-r.tick > fresh) return;
-      const q = r.grain.deref(), m = r.mouth.deref();
-      if (!live(r,q,m)) return;
-      const x = wrapDelta(q.pos.x-m.pos.x,w.width), y = wrapDelta(q.pos.y-m.pos.y,w.height);
+      const q = r.target.deref(), m = r.mouth.deref();
+      if (!live(w,b,r,q,m)) return;
+      const pos = r.seed ? q : q.pos;
+      const x = wrapDelta(pos.x-m.pos.x,w.width), y = wrapDelta(pos.y-m.pos.y,w.height);
       const toward = x*r.ax + y*r.ay;
       if (!(toward > 0)) return;
       const d = Math.hypot(x,y);
-      if (d >= FOOD_RANGE || d <= feedingRadius(m.radius,b.surfaceGenes?.fringe,w.rules) + q.radius) return;
+      // Mouth fringes capture grains, but seed bites require direct contact.
+      const reach = r.seed ? m.radius + SEED_RADIUS : feedingRadius(m.radius,b.surfaceGenes?.fringe,w.rules) + q.radius;
+      if (d >= FOOD_RANGE || d <= reach) return;
       const dx = wrapDelta(r.gx-r.x,w.width), dy = wrapDelta(r.gy-r.y,w.height);
       const start = Math.hypot(dx,dy), closed = start-d;
       if (!(closed > .25)) return;
@@ -65,7 +78,7 @@ export function coursePicker(w) {
       const score = Math.min(closed,moved) * toward/d;
       if (score > best && moved > .25 && b.massPoints.includes(m)) {
         best = score;
-        this.pick = {id:b.id, closed, distance:d};
+        this.pick = {id:b.id, closed, distance:d, ...(r.seed && {seed:true})};
       }
     },
   };
@@ -76,11 +89,20 @@ export function coursePicker(w) {
 export function courseDetail(w,b) {
   const r = sessions.get(w.state?.spatialGrid)?.get(b);
   if (!r || w.tick-r.tick > fresh) return;
-  const q = r.grain.deref(), m = r.mouth.deref();
-  if (!live(r,q,m) || Math.hypot(wrapDelta(q.pos.x-m.pos.x,w.width),
-      wrapDelta(q.pos.y-m.pos.y,w.height)) >= FOOD_RANGE) return;
+  const q = r.target.deref(), m = r.mouth.deref();
+  if (!live(w,b,r,q,m)) return;
+  const {x,y} = r.seed ? q : q.pos;
+  if (Math.hypot(wrapDelta(x-m.pos.x,w.width),wrapDelta(y-m.pos.y,w.height)) >= FOOD_RANGE) return;
   const index = b.massPoints.indexOf(m);
-  if (index >= 0) return {index, x:q.pos.x, y:q.pos.y, radius:q.radius, ax:r.ax, ay:r.ay};
+  if (index >= 0) return {index, x, y, radius:r.seed ? SEED_RADIUS : q.radius, ax:r.ax, ay:r.ay,
+    ...(r.seed && {seed:true})};
+}
+
+const validTarget = (w,row) => row.seed === undefined || (row.seed === true && w.rules >= SEED_COURSE_RULES);
+export function readPursuit(w,p) {
+  return enabled(w) && p && validTarget(w,p) && Number.isSafeInteger(p.id) && w.living.has(p.id) &&
+    Number.isFinite(p.closed) && p.closed>0 && Number.isFinite(p.distance) && p.distance>0 &&
+    p.closed + p.distance <= FOOD_RANGE + 1e-8 ? p : null;
 }
 
 export function showPursuit(button,w) {
@@ -96,17 +118,18 @@ export function showPursuit(button,w) {
     delete button.dataset.body;
     delete button.dataset.distance;
   }
-  button.querySelector('span').textContent = p ? '#' + p.id : '';
+  button.querySelector('span').textContent = p ? '#' + p.id + (p.seed ? ' → Seed' : '') : '';
   button.querySelector('small').textContent = p ? p.closed.toFixed(1) + ' units closer' : 'Waiting for an approach';
 }
 
 export function courseMark(w,v,b) {
   if (!enabled(w) || !w.living.has(b.id)) return;
   const row = w.buffers ? w.selectedId===b.id && w.course : courseDetail(w,b);
-  if (!row || !Number.isSafeInteger(row.index)) return;
+  if (!row || !validTarget(w,row) || !Number.isSafeInteger(row.index)) return;
   const m = b.massPoints[row.index];
   if (!m || m.nodeType!==NodeType.EATER || ![row.x,row.y,row.radius,row.ax,row.ay].every(Number.isFinite) ||
-      !(row.radius>0 && row.radius<=MAX_PARTICLE_RADIUS) || Math.hypot(row.ax,row.ay)>1+1e-9) return;
+      (row.seed ? row.radius!==SEED_RADIUS : !(row.radius>0 && row.radius<=MAX_PARTICLE_RADIUS)) ||
+      Math.hypot(row.ax,row.ay)>1+1e-9) return;
   const x = v.w/2 + v.z*wrapDelta(m.pos.x-v.x,w.width);
   const y = v.h/2 + v.z*wrapDelta(m.pos.y-v.y,w.height);
   const dx = v.z*wrapDelta(row.x-m.pos.x,w.width), dy = v.z*wrapDelta(row.y-m.pos.y,w.height);

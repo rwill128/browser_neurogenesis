@@ -345,7 +345,7 @@
                 <p>Up to six seeds bitten in the last 600 ticks. Amounts include energy set aside for offspring.</p>
               </details>
               <button type="button" id="watchPursuit" class="watch-pair" hidden disabled
-                title="Follow a mouth moving toward the same particle over several commands. Gold marks the particle. The mint arrow shows the steering response.">
+                title="Follow a mouth closing in on food. Gold brackets mark its target. The mint arrow shows the steering response.">
                 <i data-icon="follow"></i><b>Watch pursuit</b>
                 <span></span><small>Waiting for an approach</small>
               </button>
@@ -2923,13 +2923,19 @@
       <p>
         In rhythm worlds from rules 207, some creatures can sense a loose particle
         without eyes or a brain. When a swimmer, jet or foot takes a new command,
-        the nearest working mouth can report a particle within 96 units. It can
-        sense plankton and scraps in darkness and across a rock. The rock still
-        blocks the animal. A closer particle can change the target.
+        the animal senses the closest food within 96 units of a working mouth.
+        It can sense food in darkness and across a rock. The rock still blocks
+        the animal.
+      </p>
+      <p>
+        From rules 215, mouths can track drifting and settled seeds as well as
+        plankton and scraps. A seed only draws a response if the animal can
+        digest its coat. A parent ignores its own seed until it clears the
+        parent’s body. A closer meal can change the target at the next command.
       </p>
       <p>
         In Organism → Inherited rhythm, Food steering shows how strongly the
-        animal moves toward, away from or across the grain’s path. A positive
+        animal moves toward, away from or across the target’s path. A positive
         lead aims ahead using its current velocity. Offspring can inherit and
         change each setting, including whether the sense is on at all.
       </p>

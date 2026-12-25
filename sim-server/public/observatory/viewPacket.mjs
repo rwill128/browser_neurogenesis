@@ -130,7 +130,7 @@ import { startExchanges, exchangeDetail } from './exchanges.mjs';
 import { BEARING_RULES } from '../full-sim/js/classes/pressureBearing.mjs';
 import { startFoodHistory, foodActivityReader, foodDetail } from './foodHistory.mjs';
 import { chaseDetail, chasePicker, readChase } from './chaseWatch.mjs';
-import { courseDetail, coursePicker } from './courseWatch.mjs';
+import { courseDetail, coursePicker, readPursuit } from './courseWatch.mjs';
 
 /**
  * A display frame owns two transferable buffers. Never transfer the simulation's
@@ -1958,9 +1958,7 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   view.hasCoatingPlane = recording || !!arrays.surface;
   readBodies(view, packet, arrays, recording);
   view.chase = readChase(view,packet.chase);
-  const p = packet.pursuit;
-  view.pursuit = p && Number.isSafeInteger(p.id) && view.living.has(p.id) &&
-    Number.isFinite(p.closed) && p.closed>0 && Number.isFinite(p.distance) && p.distance>0 ? p : null;
+  view.pursuit = readPursuit(view, packet.pursuit);
   view.embeddedTeeth = readEmbeddings(packet.embeddedTeeth, view, packet.counts.points);
   view.reservoirs = readReservoirs(packet.reservoirs, view, packet.counts.points);
   if (packet.birthTurns !== undefined && (packet.birthTurns !== true || !(view.rules >= RESPONSE_RULES)))

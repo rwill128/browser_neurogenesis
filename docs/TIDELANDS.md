@@ -65,3 +65,30 @@ node scripts/food-course.mjs --rules 213 --seed 1321 --census
 ```
 
 The old mouth census excluded foot-only bodies. At the opening of seed 1321, this omitted 29 of the 75 animals with both a mouth and a locomotor cell, including 21 with an enabled positive approach response. The revised census describes anatomy across all terrain. A submerged foot still has no traction. Meal history counts commanded effort, and Land motion reports the actual foot push.
+
+## Can a mouth follow an edible seed?
+
+In new rhythm worlds from rules 215, **Ecosystem → Watch pursuit** labels a seed target with **→ Seed**. Gold brackets show what the mouth is following. The mint arrow shows its steering contribution. An eye can be looking at something else.
+
+A working mouth can sample the closest loose particle or digestible seed within 96 units. Each new motor command compares distances across all working mouths. Any positive digestion rate qualifies, so even a poorly matched coat can distract an animal from a richer meal. Newly released seeds are protected from their parent until separation. A seed can drift, land, germinate or be eaten before the next command. Only direct contact can transfer energy from a seed. A feeding fringe or a feeding joint can still collect loose particles but cannot reach out and open a seed.
+
+### Did steering change the meal?
+
+I followed two encounters in a normal 4× Tidelands run, world seed 1321. In a second run I muted the hunter's steering response to that exact seed from the stated decision onward. The mouth could still digest it. All other senses, movement, competition and costs stayed active. The comparison checks that the animal, mouth, seed, starting positions and initial command match.
+
+| Hunter | Seed at decision | Decision tick | First bite with steering | First bite muted | Energy with steering | Energy muted | Through tick |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| #216 | Settled | 2,532 | 2,652 | 2,722 | 428.28 | 189.35 | 2,800 |
+| #183 | Drifting | 3,816 | 3,835 | None | 99.38 | 0 | 3,950 |
+
+The numbers count gross energy from that one seed. #216 still fed through a different mouth in the muted replay. These examples were selected after observing successful meals. They show how steering changed two encounters. They do not estimate average fitness or the frequency of seed specialization.
+
+Run the same comparisons with Chrome and WebGPU. The last two arguments set the first decision to intercept and the last tick to observe.
+
+```sh
+node scripts/seed-pursuit.mjs 1321 216 2532 2800
+node scripts/seed-pursuit.mjs 1321 183 3816 3950
+BASIN_TEST_WEBGPU=1 node --test node-harness/tests/seedPursuit.test.mjs
+```
+
+The last command isolates a walker and a swimmer in separate tests. Each gets a closer resistant seed and a farther edible one, with other animals and food dots removed. Both must reach and eat from the compatible seed within 180 ticks while the matched control gets nothing. The controls still sense both surroundings and food. Only the seed steering contribution is muted.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {takeFood} from '../../sim-server/public/full-sim/js/classes/Particle.js';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import {NodeType as N} from '../../sim-server/public/full-sim/js/classes/constants.js';
+import {seedMeals} from '../../sim-server/public/observatory/seedFeeding.mjs';
 import {foodCourse, FOOD_RANGE} from '../../sim-server/public/full-sim/js/classes/foodCourse.mjs';
 import {applyGeneticMotion, motionPhenotype} from '../../sim-server/public/full-sim/js/classes/geneticMotion.mjs';
 
@@ -145,4 +146,100 @@ test('both pursuers sample the opening grain even if one has already eaten on it
   grid[5+5*11].pop();
   grid.stationaryFoodCellSize=cfg.GRID_CELL_SIZE;
   assert.ok(sample().x<0);
+});
+
+function plant({body,grid}, motes, rules = 215) {
+  const meals = seedMeals(motes, {}, {...cfg, EVOLUTION_RULES:rules,
+    GRID_COLS:11, GRID_ROWS:11, ENERGY_PER_PARTICLE:60});
+  body.id = 0;
+  body.dispersalGenes = {digestion:.99, breadth:0};
+  meals.reset(1/60,motes.length,1);
+  for (const [i,m] of motes.entries()) {
+    if (m.kind === 'seed') meals.index(i,m,m.x,m.y);
+  }
+  grid.seedCourse = meals.course;
+  return meals;
+}
+const seedAt = (x,y,extra) => ({kind:'seed',x,y,vx:0,vy:0,coat:.01,leaving:null,...extra});
+
+test('mouths compare compatible coats and loose particles in one range across short seam bins',()=>{
+  const a=animal(2,1), {grid,body,add,sample}=a;
+  const grain=add(12,1);
+  const resistant=seedAt(2,2,{coat:.5}), leaving=seedAt(4,1,{leaving:0});
+  const edible=seedAt(246,257);
+  const motes=[resistant,leaving,{kind:'pollen'},edible];
+  let seen;
+  grid.observeFood={course:(b,p,q)=>seen=q,seedCourse:(b,p,q)=>seen=q};
+  plant(a,motes,214);
+  assert.ok(sample().x>0);
+  assert.equal(seen,grain);
+  plant(a,motes);
+  const v=sample();
+  assert.equal(seen,edible);
+  close(v.x,v.y);
+  assert.ok(v.x<0);
+  leaving.leaving=null;
+  assert.ok(sample().x>0);
+  assert.equal(seen,leaving);
+  body.dispersalGenes.digestion=.25;
+  sample();
+  assert.equal(seen,grain);
+  grain.life=0;
+  assert.equal(sample(),undefined);
+  body.dispersalGenes.digestion=.99;
+  plant(a,[seedAt(2+FOOD_RANGE,1)]);
+  assert.equal(sample(),undefined);
+});
+
+test('only active mouths steer. A new command tracks drift, landing, and the nearest available meal',()=>{
+  const a=animal(120,120), {body,grid,mouth,sample,add}=a;
+  const second={...mouth,pos:{x:145,y:120}};
+  body.massPoints.push(second);
+  body.numEaterNodes++;
+  const seed=seedAt(155,120,{vy:.2});
+  plant(a,[seed]);
+  const grain=add(120,105);
+  let picked;
+  grid.watchCourse=(b,p,q,v,seed)=>{picked=[p,q,seed]};
+  body.motionGene.foodLead=1;
+  const v=sample();
+  assert.deepEqual(picked,[second,seed,true]);
+  close(v.x,v.y);
+  seed.vy=0;
+  seed.landed=true;
+  close(sample().y,0);
+  second.localPower=0;
+  assert.ok(sample().y<0);
+  assert.deepEqual(picked,[mouth,grain,false]);
+  second.detached=true;
+  second.localPower=1;
+  sample();
+  assert.equal(picked[1],grain);
+  grain.life=0;
+  assert.ok(sample().x>0);
+  assert.equal(picked[1],seed);
+  body.motionGene.foodSense=0;
+  assert.equal(sample(),undefined);
+});
+
+test('prepared and local commands see the same opening seed but only one mouth can empty it',()=>{
+  const a=animal(120,120), {body,mouth,sample}=a;
+  const seed=seedAt(123,120,{embryo:{creatureEnergy:4}});
+  const meals=plant(a,[seed]);
+  Object.assign(body,{creatureEnergy:10,currentMaxEnergy:100,energyGainedFromEating:0,
+    _resolveDyeEffectScale:()=>1,_getDyeEcologyStateAtBodyCenter(){}});
+  mouth.localReserve=10;
+  const before=sample();
+  assert.ok(before.x>0);
+  assert.equal(body.creatureEnergy,10);
+  meals.touch(body,mouth,120,120);
+  assert.equal(body.creatureEnergy,14);
+  assert.equal(seed.consumed,true);
+  assert.deepEqual(sample(),before);
+  meals.touch(body,mouth,120,120);
+  assert.equal(body.creatureEnergy,14);
+  meals.finish();
+  meals.reset(1/60,0,2);
+  assert.equal(meals.course,null);
+  assert.equal(sample(),undefined);
 });

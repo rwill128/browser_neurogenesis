@@ -1578,7 +1578,10 @@ export function stepWorld(state, dt, options = {}) {
       }
     : null;
   const meals = allowReproduction && contacts ? dispersal?.meals : null;
-  if (meals?.sight) state.spatialGrid.seedSight = meals.sight;
+  if (meals?.sight) {
+    state.spatialGrid.seedSight = meals.sight;
+    state.spatialGrid.seedCourse = meals.course;
+  }
   const creatureLoopStart = now();
   let samples = cellPool?.collect(true);
   // All organs sample the settled water before any emitter deposits dye.
@@ -1784,7 +1787,10 @@ export function stepWorld(state, dt, options = {}) {
     stepTiming.creatureUpdateMs += now() - start;
   }
   if (runtimeConfig.EVOLUTION_RULES >= 17 && state.spatialGrid) state.spatialGrid.growthSpace = null;
-  if (meals?.sight) state.spatialGrid.seedSight = null;
+  if (meals?.sight) {
+    state.spatialGrid.seedSight = null;
+    state.spatialGrid.seedCourse = null;
+  }
   meals?.finish();
   if (!impacts && runtimeConfig.EVOLUTION_RULES >= LOCAL_ENERGY_RULES) {
     const scratch = {};

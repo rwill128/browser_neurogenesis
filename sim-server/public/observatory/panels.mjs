@@ -5,7 +5,7 @@ import { mountedKey } from './mountFinder.mjs';
 import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
-import { FOOD_RANGE } from '../full-sim/js/classes/foodCourse.mjs';
+import { FOOD_RANGE, SEED_COURSE_RULES } from '../full-sim/js/classes/foodCourse.mjs';
 import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
 import { showChase } from './chaseWatch.mjs';
 import { showPursuit } from './courseWatch.mjs';
@@ -160,7 +160,7 @@ function depthCues({ rhythm, depthSense, flexion, muscles }, age, steering) {
 
 // Use a stationary target to isolate the inherited steering vector. The
 // moving animal's heading and the next particle position are not known here.
-function steeringCue(rhythm, counts, cue) {
+function steeringCue(rhythm, counts, cue, rules) {
   const prey = cue === 'prey', label = prey ? 'Prey steering' : 'Food steering';
   const sense = rhythm[cue+'Sense'], approach = rhythm[cue+'Approach'];
   const cross = rhythm[cue+'Cross'], leadTicks = rhythm[cue+'Lead'];
@@ -191,11 +191,13 @@ function steeringCue(rhythm, counts, cue) {
       <circle cx="251" cy="36" r="5" fill="${prey ? '#ff8e80' : '#ffd376'}"/>
     </svg>
     <small>${prey ? 'A fang can sense prey within ' + PREY_RANGE + ' units.' :
+      rules >= SEED_COURSE_RULES ?
+      'A mouth can sense loose food and seeds it can digest within ' + FOOD_RANGE + ' units, even without eyes or a brain.' :
       'A mouth can sense the nearest loose particle within ' + FOOD_RANGE + ' units without eyes or a brain.'}
-      ${arrow ? 'The arrow shows the inherited push if the ' + (prey ? 'coral target' : 'gold particle') + ' is still.' : 'Both steering strengths are zero.'}</small>`;
+      ${arrow ? 'The arrow shows the inherited push if the ' + (prey ? 'coral target' : 'gold target') + ' is still.' : 'Both steering strengths are zero.'}</small>`;
 }
 
-function rhythmPanel(development, age, counts, pin) {
+function rhythmPanel(development, age, counts, pin, rules) {
   if (!development?.rhythm) return '';
   const { rhythm, motors, feet, modulation, eyeResponses } = development;
   const { period, phase, drive, pulse, touch, sight } = rhythm;
@@ -237,8 +239,8 @@ function rhythmPanel(development, age, counts, pin) {
     ${depthReadings(rhythm.depthDrive, selected, label)}
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
-    ${steeringCue(rhythm, counts, 'prey')}
-    ${steeringCue(rhythm, counts, 'food')}
+    ${steeringCue(rhythm, counts, 'prey', rules)}
+    ${steeringCue(rhythm, counts, 'food', rules)}
     ${steeringReadings(rhythm, outlets)}
     ${depthCues(development, age, outlets.length)}
   </section>`;
@@ -630,7 +632,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${filter?.html ?? ''}
     ${defense?.html ?? ''}
     ${adaptive && alive ? modulationPanel(development?.modulation, reading, bar, brainOff) : ''}
-    ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin) : ''}
+    ${genetic && alive ? rhythmPanel(development, body.absoluteAgeTicks, counts, pin, w.rules) : ''}
     ${genetic && alive ? eyeResponsePanel(body, development?.eyeResponses) : ''}
     ${alive ? affinityPanel(w,body) : ''}
     ${alive ? chemistryPanel(body, development?.chemistry) : ''}

@@ -1,6 +1,7 @@
 import { PROVISION_RULES, packMeal } from '../full-sim/js/classes/provisions.mjs';
 import { receiveMeal, startLateContact } from '../full-sim/js/classes/uptake.mjs';
-import { PERIODIC_RULES, nearestImage, binRuns } from '../full-sim/js/engine/topology.mjs';
+import { SEED_COURSE_RULES } from '../full-sim/js/classes/foodCourse.mjs';
+import { PERIODIC_RULES, nearestImage, binRuns, wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal } from '../full-sim/js/engine/localEnergy.mjs';
 import { sightPosition } from '../full-sim/js/classes/organSenses.mjs';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
@@ -52,6 +53,7 @@ export function seedMeals(motes, stats, config) {
     seedIntake: 0,
   });
   const jaws = config.EVOLUTION_RULES >= SEED_JAW_RULES;
+  const steering = config.EVOLUTION_RULES >= SEED_COURSE_RULES;
   if (jaws) stats.fangSeedIntake = 0;
   const periodic = config.EVOLUTION_RULES >= PERIODIC_RULES;
   const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
@@ -65,7 +67,7 @@ export function seedMeals(motes, stats, config) {
   const heads = new Uint32Array(cols * rows);
   let next = new Uint32Array(0),
     from = new Float64Array(0);
-  let marginX, marginY, remove, budget, tick;
+  let marginX, marginY, remove, budget, tick, indexed;
   function reset(dt, capacity, step) {
     tick = step;
     if (capacity > next.length) {
@@ -74,12 +76,14 @@ export function seedMeals(motes, stats, config) {
       from = new Float64Array(2 * n);
     }
     heads.fill(0);
+    indexed = false;
     marginX = marginY = SEED_RADIUS;
     budget = config.ENERGY_PER_PARTICLE * (60 * dt);
     remove = false;
   }
   function index(i, m, x, y) {
     const k = Math.floor(m.x / size) + cols * Math.floor(m.y / size);
+    indexed = true;
     next[i] = heads[k];
     heads[k] = i + 1;
     // Store the short path in the final bin's image. A corner crossing
@@ -141,6 +145,30 @@ export function seedMeals(motes, stats, config) {
             image.coat = m.coat;
           }
           nearest = n ? image : m;
+        }
+      }
+    }
+    return nearest;
+  }
+
+  // Search the post-drift seed bins for the closest digestible coat.
+  // The command samples the opening positions even when an earlier mouth
+  // has since emptied a seed. As with loose food, prepared parallel turns
+  // see this same scene. Only touch() can spend the remaining provision.
+  function course(body, mouth, bins, n, best) {
+    const { x, y } = mouth.pos;
+    let nearest;
+    for (let row = 0; row < n; row += 2) {
+      for (let k = bins[row]; k <= bins[row + 1]; k++) {
+        for (let j = heads[k]; j; j = next[j - 1]) {
+          const m = motes[j - 1];
+          if (m.leaving === body.id) continue;
+          const dx = wrapDelta(m.x - x, width), dy = wrapDelta(m.y - y, height);
+          const d2 = dx * dx + dy * dy;
+          if (d2 < best && digestibility(body.dispersalGenes, m.coat) > 0) {
+            best = d2;
+            nearest = m;
+          }
         }
       }
     }
@@ -293,5 +321,7 @@ export function seedMeals(motes, stats, config) {
   // larger search can retry safely. Custom observers keep one call.
   sight.acceptsEyeHint = true;
   const visible = config.EVOLUTION_RULES >= SEED_SIGHT_RULES;
-  return { reset, index, touch, finish, jaws, sight: visible ? sight : null };
+  return { reset, index, touch, finish, jaws, sight: visible ? sight : null,
+    get course() { return steering && indexed ? course : null; },
+  };
 }

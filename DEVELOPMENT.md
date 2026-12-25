@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Seed pursuit
+
+[Checkpoint 512](docs/TIDELANDS.md#can-a-mouth-follow-an-edible-seed) extends the existing food steering gene to compatible seeds in rules 215. The coordinator reuses the contact bins and the same wrapped search bounds as loose food. It samples the opening positions before competing mouths settle intake. Only the contact pass can draw from a seed. The viewer tracks the selected seed by identity through drift and landing.
+
+In 4× Tidelands 1321, 22 individuals targeted seeds within 4,800 ticks. Replaying two meals with only the steering response to that seed muted reduced intake in both. A longer survey should count missed opportunities, motor costs and reproductive outcomes across worlds. Earlier saves keep particle-only steering.
+
 ## Feeding along joints
 
 Checkpoint 511 retires the [separate net between mouths](docs/FILTER-MEMBRANES.md). New worlds from rules 214 skip its construction, upkeep, drag, capture and contact tests. A joint can still feed, carry armor, photosynthesize or grow barbs. Keep mucus and tip fouling independent of net formation. Worlds saved under rules 152–213 retain the dynamics and inspector readings. Neither renderer draws the mesh.

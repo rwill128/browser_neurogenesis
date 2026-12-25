@@ -1,4 +1,4 @@
-// A mouth can sample the position and velocity of one nearby loose particle.
+// A mouth can sample the position and velocity of one nearby meal.
 // Search once per body on fresh motor commands, using the feeding grid. There
 // is no ray cast, target lock, saved particle reference or access to future flow.
 import { NodeType as N } from './constants.js';
@@ -7,6 +7,7 @@ import { looseStock } from './plankton.mjs';
 import { binRuns, wrapDelta } from '../engine/topology.mjs';
 
 export const FOOD_RANGE = 96;
+export const SEED_COURSE_RULES = 215;
 const runs = [];
 
 export function foodCourse(body, g, dt, config, prey) {
@@ -23,7 +24,8 @@ export function foodCourse(body, g, dt, config, prey) {
   // and later local turns must sample the same opening signal. Feeding
   // itself checks live stock again, so the same food cannot be paid twice.
   const opening = grid.stationaryFoodCellSize === size;
-  let limit = FOOD_RANGE ** 2, mouth, grain, dx, dy;
+  const seedCourse = grid.seedCourse;
+  let limit = FOOD_RANGE ** 2, mouth, target, dx, dy, seed = false;
   for (const p of body.massPoints) {
     if (p.nodeType !== N.EATER || p.detached || !feedingActivity(p)) continue;
     const {x,y} = p.pos, reach = Math.sqrt(limit);
@@ -40,10 +42,24 @@ export function foodCourse(body, g, dt, config, prey) {
           if (d2 >= limit) continue;
           limit = d2;
           mouth = p;
-          grain = q;
+          target = q;
+          seed = false;
           dx = a;
           dy = b;
         }
+      }
+    }
+    // Compare with the same mouth and the same shortest distance across
+    // every earlier mouth. Reuse the particle query's wrapped bin ranges.
+    if (seedCourse && limit > 0) {
+      const mote = seedCourse(body, p, runs, n, limit);
+      if (mote) {
+        dx = wrapDelta(mote.x-x,w);
+        dy = wrapDelta(mote.y-y,h);
+        limit = dx*dx + dy*dy;
+        mouth = p;
+        target = mote;
+        seed = true;
       }
     }
   }
@@ -52,20 +68,26 @@ export function foodCourse(body, g, dt, config, prey) {
     grid.watchCourse?.(body);
     return;
   }
-  // Particle.update advances by vel * 100 * dt per tick. Aim using a
+  // Both food and seeds advance by velocity * 100 * dt. Aim using a
   // signed prediction horizon. The orthogonal term can turn a straight
   // approach into a crossing or an orbit. Ease off near the mouth.
   const lead = g.foodLead * dt * 100;
-  const vector = foodVector(g, dx + lead * grain.vel.x, dy + lead * grain.vel.y, mouth.radius);
-  grid.observeFood?.course?.(body,mouth,grain,vector);
-  if (vector.off) {
+  const vx = seed ? target.vx : target.vel.x, vy = seed ? target.vy : target.vel.y;
+  const vector = foodVector(g, dx + lead * vx, dy + lead * vy, mouth.radius);
+  // Particle observers track individual grains through recycling. A seed
+  // ends that sequence and has its own identity and contact ledger.
+  if (seed) {
     grid.observeFood?.noCourse?.(body);
+    grid.observeFood?.seedCourse?.(body,mouth,target,vector);
+  } else grid.observeFood?.course?.(body,mouth,target,vector);
+  if (vector.off) {
+    if (!seed) grid.observeFood?.noCourse?.(body);
     grid.watchCourse?.(body);
     return;
   }
   if (grid.watchCourse) {
     const weight = prey ? 2 - vector.keep - prey.keep : 1;
-    grid.watchCourse(body, mouth, grain, weight > 1 ? {x:vector.x/weight,y:vector.y/weight} : vector);
+    grid.watchCourse(body, mouth, target, weight > 1 ? {x:vector.x/weight,y:vector.y/weight} : vector, seed);
   }
   return vector;
 }

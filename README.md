@@ -46,6 +46,8 @@ In that same menu, try **Fangs facing each other** or **Thorn holding venom**. E
 
 To see a plume affect a neighbor, open **Dye** and choose **Find an organism → Dye chemistry**. The [Dye response guide](docs/DYE-CHEMISTRY.md) shows a swimmer recovering after passing through violet water and a fang disabled by cyan.
 
+Eye cells are optional. For a new world, check **Allow eyes** beside **Behavior** to let them evolve. Mouths and fangs still have their own steering traits in Adaptive and Genetic rhythms with eyes off.
+
 To watch two eyes influence the same stroke, choose **Find an organism → Feeding → Food and body eyes** and add **Active brain**. The [Eye responses table](docs/EYE-RESPONSES.md) shows each eye’s inherited reflexes and changes learned since birth.
 
 [Parallel WebGPU](docs/SINGLE-WORLD.md) starts automatically in supported browsers. Look for **WebGPU · +3 workers** near the tick rate. In **Start a world**, you can turn off the extra workers to save memory, choose **Genetic rhythms** to skip learning or select the original **Neural network**. Saved worlds keep their behavior settings.

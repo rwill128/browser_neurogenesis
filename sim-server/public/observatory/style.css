@@ -1270,6 +1270,13 @@ dialog select,
 .world-setup input {
   min-width: 0;
 }
+.eye-option {
+  align-self: end;
+}
+#newForm .eye-option p {
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
 @media (max-width: 380px) {
   .world-setup {
     grid-template-columns: 1fr;

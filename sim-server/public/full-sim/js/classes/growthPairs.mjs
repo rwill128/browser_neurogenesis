@@ -5,23 +5,26 @@ import { NodeType } from './constants.js';
 // additions to the role enum alter the probabilities or old random stream.
 const marine = Object.freeze(Array.from({length: NodeType.REPULSOR + 1}, (_,i)=>i));
 const tidal = Object.freeze([...marine, NodeType.FOOT]);
+const marineWithoutEyes = Object.freeze(marine.filter(t=>t!==NodeType.EYE));
+const tidalWithoutEyes = Object.freeze([...marineWithoutEyes, NodeType.FOOT]);
 export function growthNodeTypes(config) {
-  return config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES ? tidal : marine;
+  const feet = config.DRY_LAND && config.EVOLUTION_RULES >= FOOT_RULES;
+  if (config.SPAWN_EYES === false) return feet ? tidalWithoutEyes : marineWithoutEyes;
+  return feet ? tidal : marine;
 }
 
 // Keep one number per unordered pair. Infer the schema from the profile
 // itself, since detached seeds or saved bodies can outlive their world.
 const field = 'anchorEdgeNodePairWeights';
 const data = new WeakMap();
-const orders = new Map();
-for (const pool of [marine, tidal]) {
+const orders = [];
+for (const pool of [marine, tidal, marineWithoutEyes, tidalWithoutEyes]) {
   const pairs = [];
   for (const a of pool) for (const b of pool) if (a <= b) pairs.push({ nodeTypeA: a, nodeTypeB: b });
-  orders.set(pairs.length, pairs);
+  orders.push(pairs);
 }
 
-function expand(values) {
-  const order = orders.get(values.length);
+function expand({ order, values }) {
   const out = new Array(order.length);
   for (let i = 0; i < order.length; i++) {
     const { nodeTypeA, nodeTypeB } = order[i];
@@ -34,10 +37,10 @@ const firstAccess = {
   configurable: true,
   enumerable: true,
   get() {
-    const values = data.get(this);
-    if (!values) return Object.getPrototypeOf(this)?.[field];
-    if (values.exposed) return values.rows;
-    const rows = expand(values);
+    const record = data.get(this);
+    if (!record) return Object.getPrototypeOf(this)?.[field];
+    if (record.exposed) return record.rows;
+    const rows = expand(record);
     // A shallow freeze still permits reading and editing the nested list.
     if (Object.getOwnPropertyDescriptor(this, field).configurable) firstAccess.set.call(this, rows);
     else data.set(this, { exposed: true, rows });
@@ -54,25 +57,25 @@ const firstAccess = {
 };
 
 function packed(profile) {
-  const values = data.get(profile);
-  if (values && !values.exposed && Object.getOwnPropertyDescriptor(profile, field)?.get === firstAccess.get)
-    return values;
+  const record = data.get(profile);
+  if (record && !record.exposed && Object.getOwnPropertyDescriptor(profile, field)?.get === firstAccess.get)
+    return record;
 }
 
 // Only the weights are private to each profile. The codec can walk the
 // canonical order directly without allocating temporary rows.
 export function writePackedPairs(profile, write, depth) {
-  const values = packed(profile);
-  if (!values) return false;
-  write(orders.get(values.length), values, depth);
+  const record = packed(profile);
+  if (!record) return false;
+  write(record.order, record.values, depth);
   return true;
 }
 
 // An ordinary read exposes one persistent mutable list. Internal copies
 // leave the original profile compact and respect public edits.
 export function growthPairs(profile) {
-  const values = packed(profile);
-  return values ? expand(values) : profile[field];
+  const record = packed(profile);
+  return record ? expand(record) : profile[field];
 }
 
 export function copyProfile(profile) {
@@ -91,7 +94,10 @@ function pack(profile, shared) {
     return profile;
   const entries = profile[field];
   if (!Array.isArray(entries) || shared?.has(entries)) return profile;
-  const order = orders.get(entries.length);
+  // Marine with eyes and tidal without eyes both have 55 pairs. Their
+  // final roles differ. Check every row below before accepting the order.
+  const last = entries.at(-1)?.nodeTypeB;
+  const order = orders.find(rows => rows.length === entries.length && rows.at(-1).nodeTypeB === last);
   if (!order) return profile;
   const values = new Array(order.length);
   for (let k = 0; k < order.length; k++) {
@@ -130,7 +136,7 @@ function pack(profile, shared) {
   }
   const flag = Object.getOwnPropertyDescriptor(profile, '__growthGenomeSanitized');
   if (flag) Object.defineProperty(out, '__growthGenomeSanitized', flag);
-  data.set(out, values);
+  data.set(out, {order, values});
   return out;
 }
 

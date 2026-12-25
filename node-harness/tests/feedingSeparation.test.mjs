@@ -21,11 +21,13 @@ async function contact(t, swapped, withSeeds = false, { mouthLoad, fangLoad, bat
   const [mouth, fang] = body.massPoints, target = prey.massPoints[0];
   // At left a prey cell reaches the bare mouth. At right it reaches
   // the projecting tooth before a core collision can arrest approach.
+  // Give the closing prey enough speed to fully open the wound even
+  // at half socket power, isolating the dye's effect on uptake.
   // A loose disk of radius 1.5 touches either organ at its respective end.
   const left = 77, right = 90 + gap;
   for (const [p, x, radius, nodeType] of [
     [mouth, 80, 2, N.EATER], [fang, 90, 2, N.PREDATOR],
-    [target, swapped ? left - .25 : right + .25, 1, N.PHOTOSYNTHETIC],
+    [target, swapped ? left - .25 : right + .5, 1, N.PHOTOSYNTHETIC],
   ]) {
     Object.assign(p, { nodeType, radius, shell: 0, currentExertionLevel: 0, neuronData: null });
     p.pos.x = p.prevPos.x = x;

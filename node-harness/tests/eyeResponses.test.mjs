@@ -146,7 +146,7 @@ test('embryo admission, tissue loss and eye growth preserve identities without r
 });
 
 test('an actual growth event attaches an independent response to the new eye', async t => {
-  const w = await createBasin({ seed: 1321, habitat: 'archipelago', scale: 4, gpu: false, controller: 'adaptive' });
+  const w = await createBasin({ seed: 1321, habitat: 'archipelago', scale: 4, gpu: false, controller: 'adaptive', spawnEyes: true });
   t.after(() => w.dispose());
   const b = w.population.find(b => b.numEyeNodes && !b.massPoints.some(p => p.nodeType === N.NEURON));
   const before = structuredClone(b.eyeResponses);
@@ -166,7 +166,7 @@ test('an actual growth event attaches an independent response to the new eye', a
 });
 
 test('a save rejects corrupted eye channels in living animals, pollen and dormant seeds', async t => {
-  const w = await createBasin({ seed: 1321, gpu: false, controller: 'adaptive' });
+  const w = await createBasin({ seed: 1321, gpu: false, controller: 'adaptive', spawnEyes: true });
   t.after(() => w.dispose());
   // The first seed with eyes can arrive later when links cost energy.
   // Keep the test on current rules and require the actual specimen.

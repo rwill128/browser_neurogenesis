@@ -863,13 +863,19 @@
             </select>
           </label>
         </div>
-        <label>Behavior
-          <select id="controller" aria-describedby="controllerHint">
-            <option value="adaptive">Adaptive rhythms</option>
-            <option value="genetic">Genetic rhythms</option>
-            <option value="neural">Neural network</option>
-          </select>
-        </label>
+        <div class="world-setup">
+          <label>Behavior
+            <select id="controller" aria-describedby="controllerHint">
+              <option value="adaptive">Adaptive rhythms</option>
+              <option value="genetic">Genetic rhythms</option>
+              <option value="neural">Neural network</option>
+            </select>
+          </label>
+          <div class="eye-option">
+            <label class="check"><input type="checkbox" id="spawnEyes" aria-describedby="spawnEyesHint" /> Allow eyes</label>
+            <p id="spawnEyesHint">At birth and during growth.</p>
+          </div>
+        </div>
         <p id="controllerHint"></p>
         <div class="compute-options">
           <div>
@@ -1414,6 +1420,14 @@
         view, an eye looks toward its last detected target. A centered pupil means no bearing was
         recorded. A gold pad marks where the selected organism grips a rock. Motor markings show
         the direction of water discharge. The whole body flashes when it takes in a meal.
+      </p>
+      <p>
+        To let creatures grow eyes, check <strong>Allow eyes</strong> beside Behavior
+        when starting a world. It starts off. The choice applies to every generation
+        and stays with the save. Older saves still allow eyes.
+        In Adaptive and Genetic rhythms, mouths and fangs can already steer toward
+        nearby meals in the dark. Eyes add a separate response to visible food or
+        other creatures, even in animals without a mouth or fang. Some eyes also sense dye.
       </p>
       <p>
         Choose Seeing in dim light in Find an organism. It selects an eye that detected

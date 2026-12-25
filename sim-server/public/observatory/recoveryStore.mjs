@@ -1,5 +1,5 @@
 import { loadStream, saveStream } from './checkpoints.mjs';
-import { maxBrowserScale } from './dimensions.mjs';
+import { maxBrowserScale, EYE_SPAWN_RULES, validEyeSetting } from './dimensions.mjs';
 
 // Never open storage at module import. The worker calls openRecoveryStore
 // only on request. In particular, some browsers share one IndexedDB across
@@ -33,6 +33,7 @@ function validRun(row) {
         count(v.rules) &&
         count(v.scale) &&
         (v.bodyScale === undefined || v.bodyScale === .5) &&
+        validEyeSetting(v.spawnEyes,v.rules) &&
         ['CPU', 'WebGPU'].includes(v.backend) &&
         typeof v.habitat === 'string' &&
         /^[a-z0-9-]{1,64}$/.test(v.habitat) &&
@@ -47,12 +48,13 @@ function validRun(row) {
 
 function summary(row, selected = 0) {
   const generations = row.versions.map(
-    ({ sequence, seed, tick, scale, bodyScale, rules, backend, habitat, updatedAt, size }) => ({
+    ({ sequence, seed, tick, scale, bodyScale, spawnEyes, rules, backend, habitat, updatedAt, size }) => ({
       sequence,
       seed,
       tick,
       scale,
       ...(bodyScale === .5 && {bodyScale}),
+      ...(rules >= EYE_SPAWN_RULES && {spawnEyes}),
       rules,
       backend,
       habitat,
@@ -277,6 +279,7 @@ export async function openRecoveryStore() {
         seed: world.seed,
         scale: world.scale,
         ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}),
+        ...(world.rules >= EYE_SPAWN_RULES && {spawnEyes:world.spawnEyes}),
         tick: world.tick,
         rules: world.rules,
         habitat: world.habitat,

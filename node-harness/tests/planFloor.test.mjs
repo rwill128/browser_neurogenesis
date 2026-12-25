@@ -37,7 +37,7 @@ test('off preserves a closed world, including legacy saves and invalid settings'
 });
 
 test('only missing plans return. Lowering a target or switching off leaves residents alone',async t=>{
-  const w=using(t,await createBasin(options));
+  const w=using(t,await createBasin({...options,spawnEyes:true}));
   w.setPlanFloor(true,2);
   const start=regionalSurvey(w);
   advance(w,13);

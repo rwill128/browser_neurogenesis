@@ -19,7 +19,7 @@ import { rebuildSpatialGrid } from '../../js/engine/stepWorld.mjs';
 import config from '../../js/config.js';
 
 async function basin(t) {
-  const w = await createBasin({ seed: 1321, scale: 1, gpu: false });
+  const w = await createBasin({ seed: 1321, scale: 1, gpu: false, spawnEyes: true });
   t.after(() => w.dispose());
   for (let tick = 0; tick < 7; tick++) w.step();
   return w;

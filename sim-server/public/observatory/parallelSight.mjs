@@ -118,7 +118,13 @@ export function sightPool(field, workers, pool, minimum = 512) {
     }
     starts[population.length] = n;
     if (n < minimum) return;
-    if (!batch.owners || batch.owners.length < n) {
+    // Feeding workers share the particle index with visual search. An
+    // eyeless world can build it with no tissue positions or optical rows.
+    const foodOnly = config.SPAWN_EYES === false;
+    if (foodOnly) {
+      if (!particles.length) return;
+      n = 0;
+    } else if (!batch.owners || batch.owners.length < n) {
       const capacity = Math.ceil(n / 2048) * 2048;
       batch.owners = shared(Int32Array, capacity);
       batch.eyes = shared(Int32Array, capacity);
@@ -132,7 +138,7 @@ export function sightPool(field, workers, pool, minimum = 512) {
     // Eye indices grow in from opposite ends so the two jobs own disjoint
     // output rows and each builds just one grid, regardless of eye count.
     let bodyEnd = 0, foodStart = n;
-    for (let b = 0; b < population.length; b++) {
+    for (let b = 0; !foodOnly && b < population.length; b++) {
       const body = population[b], points = body.massPoints;
       const due = visualTick(body, tick);
       let id = starts[b];
@@ -146,13 +152,14 @@ export function sightPool(field, workers, pool, minimum = 512) {
         else if (point.eyeTargetType === EyeTargetType.FOREIGN_BODY_POINT) eyes[bodyEnd++] = id;
       }
     }
-    if (!bodyEnd && foodStart === n) return;
+    const indexFood = foodOnly || foodStart < n;
+    if (!bodyEnd && !indexFood) return;
     batch.n = n;
     batch.population = population;
     batch.particles = particles;
     batch.radius = radius;
     batch.driftEntries = undefined;
-    if (foodStart < n && !pool.stageSight?.(batch, particles, config)) {
+    if (indexFood && !pool.stageSight?.(batch, particles, config)) {
       for (let j = 0; j < particles.length; j++) {
         const p = particles[j], id = n + j;
         xy[2 * id] = p.life <= 0 ? NaN : p.pos.x;
@@ -163,7 +170,7 @@ export function sightPool(field, workers, pool, minimum = 512) {
       batch.bodyGrid = reserveBins(batch.bodyGrid, cols * rows, n, false);
       batch.bodyGrid.epoch++;
     }
-    if (foodStart < n) {
+    if (indexFood) {
       const capacity = batch.driftEntries ? batch.driftCapacity : particles.length;
       const grid = batch.foodGrid = reserveBins(batch.foodGrid, cols * rows, capacity, true);
       grid.epoch++;
@@ -177,22 +184,22 @@ export function sightPool(field, workers, pool, minimum = 512) {
       Atomics.store(batch.indexed,0,0);
     }
     const job = { sight: true, width, height, cols, size, radius };
-    Atomics.store(remaining, 0, Number(bodyEnd > 0) + Number(foodStart < n));
+    Atomics.store(remaining, 0, Number(bodyEnd > 0) + Number(indexFood));
     try {
       if (bodyEnd) dispatch(workers[0], job, batch.bodyGrid, false, 0, bodyEnd, 0, n);
-      if (foodStart < n) dispatch(workers[1] || workers[0], job, batch.foodGrid, true, foodStart, n, n, total);
+      if (indexFood) dispatch(workers[1] || workers[0], job, batch.foodGrid, true, foodStart, n, n, total);
     } catch {
       pool.close();
       return;
     }
     tissueWork = bodyEnd > 0;
-    foodWork = foodStart < n;
+    foodWork = indexFood;
     launched = n - foodStart + bodyEnd;
     stats.batches++;
-    // Only this branch filled both the cell and food ranges. The spatial
+    // Only this branch filled the particle positions. The spatial
     // grid may read those inputs immediately, even while the workers are
     // preparing the results. A later launch can reuse the buffer.
-    if (foodStart < n) return batch;
+    if (indexFood) return batch;
   }
 
   function account({ counts }) {

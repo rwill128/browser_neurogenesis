@@ -43,7 +43,7 @@ test('repeated grid refills discard departed points and keep live food after the
 });
 
 test('the indexed eye search matches an ordered full scan throughout live motion and feeding', async t => {
-  const w = await createBasin({ scale: 1, seed: 1321, gpu: false });
+  const w = await createBasin({ scale: 1, seed: 1321, gpu: false, spawnEyes: true });
   const scan = SoftBody.prototype._updateEyeNodes;
   t.after(() => { SoftBody.prototype._updateEyeNodes = scan; w.dispose(); });
   let checks = 0;

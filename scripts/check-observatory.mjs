@@ -409,6 +409,7 @@ try {
   const hardwareFlow = (await text('#engine')).includes('WebGPU');
   await click('#habitat');
   assert.equal(await page.inputValue('#worldSize'), '8');
+  assert.equal(await page.isChecked('#spawnEyes'), false);
   assert.equal(await page.inputValue('#bodyScale'), '1');
   assert.equal(await page.isVisible('#bodyScaleLabel'), false);
   assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24', '32']);
@@ -426,10 +427,12 @@ try {
   await page.locator('#worldSize').selectOption('4');
   await page.locator('#preset').selectOption('twilight');
   await page.locator('#controller').selectOption('neural');
+  await page.check('#spawnEyes');
   await page.locator('#seed').fill('77');
   await page.locator('#repeat').check();
   await click('#newForm .primary');
   await page.waitForURL(/seed=77/);
+  assert.equal(new URL(page.url()).searchParams.get('eyes'), '1');
   assert.equal(new URL(page.url()).searchParams.get('size'), '4');
   await page.waitForFunction(() => document.querySelector('#engine').textContent.includes('CPU'));
   assert.equal(await text('#habitatName'), 'Twilight Reef');

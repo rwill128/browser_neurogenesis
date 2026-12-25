@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { browserLaunch, parallelAvailable, writeBrowserLaunch } from '../../sim-server/public/observatory/browserLaunch.mjs';
 
-test('a bare tab chooses adaptive rhythms and parallel WebGPU, including after a restart', () => {
+test('a bare tab chooses adaptive rhythms, no eyes and parallel WebGPU, including after a restart', () => {
   const initial = browserLaunch(new URLSearchParams());
-  assert.deepEqual(initial, { controller: 'adaptive', gpu: true, parallel: true });
-  const params = new URLSearchParams('seed=718&controller=neural&flow=cpu&compute=single');
+  assert.deepEqual(initial, { controller: 'adaptive', spawnEyes: false, gpu: true, parallel: true });
+  const params = new URLSearchParams('seed=718&controller=neural&flow=cpu&compute=single&eyes=1');
   writeBrowserLaunch(params, initial);
   assert.equal(params.toString(), 'seed=718');
   assert.deepEqual(browserLaunch(params), initial);
@@ -16,7 +16,7 @@ test('explicit controller and worker choices survive relaunch independently', ()
   assert.equal(browserLaunch(params).parallel, true);
   for (const controller of ['neural', 'genetic', 'adaptive']) {
     for (const parallel of [false, true]) {
-      const selected = { controller, gpu: true, parallel };
+      const selected = { controller, spawnEyes: false, gpu: true, parallel };
       writeBrowserLaunch(params, selected);
       assert.deepEqual(browserLaunch(params), selected);
       assert.equal(params.get('size'), '12');
@@ -31,6 +31,24 @@ test('explicit controller and worker choices survive relaunch independently', ()
   assert.equal(browserLaunch(new URLSearchParams('controller=toString')).controller, 'adaptive');
 });
 
+test('eye cells require an explicit launch choice that survives a new seed and can be cleared', () => {
+  for (const controller of ['adaptive', 'genetic', 'neural']) {
+    const params = new URLSearchParams('size=4&habitat=tidelands&seed=6101&bodyScale=0.5');
+    const selected = { ...browserLaunch(params), controller, spawnEyes:true };
+    writeBrowserLaunch(params, selected);
+    assert.equal(params.get('eyes'), '1');
+    params.set('seed', '221');
+    assert.deepEqual(browserLaunch(params), selected);
+    writeBrowserLaunch(params, { ...selected, spawnEyes:false });
+    assert.equal(params.has('eyes'), false);
+    assert.equal(params.get('seed'), '221');
+    assert.deepEqual(browserLaunch(params), { ...selected, spawnEyes:false });
+  }
+  for (const value of ['', '0', '-1', '1.1', 'false', 'yes']) {
+    assert.equal(browserLaunch(new URLSearchParams({eyes:value})).spawnEyes, false);
+  }
+});
+
 test('the standalone bundle and browsers without worker support keep their original solver', () => {
   const host = { crossOriginIsolated: true, navigator: { gpu: {} }, Worker: class {}, SharedArrayBuffer };
   assert.equal(parallelAvailable(null, host), true);
@@ -42,7 +60,7 @@ test('the standalone bundle and browsers without worker support keep their origi
 test('half-size creatures use a numeric launch option independent of habitat, seed and world size', () => {
   const params = new URLSearchParams('habitat=tidelands&size=4&seed=1321&bodyScale=0.5');
   const selected = browserLaunch(params);
-  assert.deepEqual(selected, { controller:'adaptive', gpu:true, parallel:true, bodyScale:.5 });
+  assert.deepEqual(selected, { controller:'adaptive', spawnEyes:false, gpu:true, parallel:true, bodyScale:.5 });
   params.delete('bodyScale');
   writeBrowserLaunch(params, selected);
   assert.equal(params.get('bodyScale'), '0.5');

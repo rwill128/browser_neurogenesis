@@ -204,7 +204,10 @@ export class Founder extends SoftBody {
     // Independent distributions. No prescribed sensory-to-motor wiring.
     const uptake = [N.PHOTOSYNTHETIC, N.PHOTOSYNTHETIC, N.EATER, N.PREDATOR];
     const primary = patterned ? null : pick(uptake);
-    const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET, N.EYE, ...uptake];
+    const eyes = config.SPAWN_EYES !== false;
+    const organs = [N.SWIMMER, N.EMITTER, N.EMITTER, N.REPULSOR, N.ATTRACTOR, N.JET];
+    if (eyes) organs.push(N.EYE);
+    organs.push(...uptake);
     // On mixed land and water maps give a foot the same total weight
     // as both water motors. Repeated rows draw once, including trunk
     // and tip sites. No site, birthplace, muscle or rhythm is required.
@@ -217,7 +220,9 @@ export class Founder extends SoftBody {
     if (config.ADAPTIVE_RHYTHMS) organs.push(N.NEURON, N.NEURON);
     const first = config.ADAPTIVE_RHYTHMS ? pick(organs) : N.NEURON;
     const motors = tidal ? [N.SWIMMER, N.JET, N.FOOT, N.FOOT] : [N.SWIMMER, N.JET];
-    const roles = patterned ? null : [first, N.EYE, pick(motors), primary, rand() < 0.7 ? primary : pick(uptake)];
+    // An unpatterned founder used to reserve one eye. Release the site
+    // to the ordinary organ draw when eyes are excluded in this world.
+    const roles = patterned ? null : [first, eyes ? N.EYE : pick(organs), pick(motors), primary, rand() < 0.7 ? primary : pick(uptake)];
     while (roles && roles.length < points.length) roles.push(rand() < 0.24 ? primary : pick(organs));
     const pigment = [0, 1, 2].map(() => Math.floor(28 + rand() * 227));
     const sites = mesh.sites;

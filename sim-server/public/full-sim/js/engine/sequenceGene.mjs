@@ -8,17 +8,16 @@ const pi = Math.PI;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const unit = x => Number.isFinite(x) && x >= 0 && x <= 1;
 const index = (draw, count) => Math.floor(draw() * count);
-const roles = dryLand => growthNodeTypes({EVOLUTION_RULES:SEQUENCE_RULES, DRY_LAND:dryLand});
 
 // Instructions address the original frame (-1) or an earlier stage on
 // this copy of the branch. Live cells, payments and progress stay local.
-export function validSequence(gene, dryLand = config.DRY_LAND) {
+export function validSequence(gene, dryLand = config.DRY_LAND, spawnEyes = true) {
   const stages = gene?.stages;
   if (!Array.isArray(stages) || stages.length < 1 || stages.length > MAX_STAGES ||
       Object.keys(gene).length !== 5 || typeof gene.plastic !== 'boolean' ||
       !unit(gene.spread) || !unit(gene.offset) || gene.offset === 1 ||
       !Number.isInteger(gene.copies) || gene.copies < 0 || gene.copies > 8) return false;
-  const types = roles(dryLand);
+  const types = growthNodeTypes({EVOLUTION_RULES:SEQUENCE_RULES, DRY_LAND:dryLand, SPAWN_EYES:spawnEyes});
   let age = 0;
   for (let i = 0; i < stages.length; i++) {
     const s = stages[i];

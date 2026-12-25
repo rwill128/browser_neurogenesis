@@ -1,3 +1,4 @@
+import { validEyeSetting } from './dimensions.mjs';
 import { recoveryCycle } from './recoveryCycle.mjs';
 import { pairedTrial } from './pairedTrial.mjs';
 import { createBasin, DT, maxBrowserScale } from './world.mjs';
@@ -108,6 +109,7 @@ export function installSimulationWorker(port, recoveryOptions) {
             const expected = message.expected;
             if (next.tick < expected.start || (expected.tick !== undefined && next.tick !== expected.tick) ||
                 next.bodyScale !== (expected.bodyScale ?? 1) ||
+                !validEyeSetting(expected.spawnEyes,expected.rules) || next.spawnEyes !== (expected.spawnEyes ?? true) ||
                 next.scale !== expected.scale || next.seed !== expected.seed || next.habitat !== expected.habitat ||
                 next.rules !== expected.rules || next.fluid.backend !== expected.backend) {
               next.dispose();

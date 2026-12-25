@@ -13,7 +13,7 @@ import {
 import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 test('bearings survive the full signed range, due east, old hosts and a recycled point', async (t) => {
-  const world = await createBasin({ seed: 1321, gpu: false });
+  const world = await createBasin({ seed: 1321, gpu: false, spawnEyes:true });
   t.after(() => world.dispose());
   world.step();
   const b = world.population.find((b) => b.massPoints.some((p) => p.nodeType === 6 && p.seesTarget));
@@ -102,7 +102,7 @@ function painted(world, body, layer = 0, z = 8, focus = body) {
 }
 
 test('close Canvas anatomy follows measured bearings and only marks a selected, resolved grip', async (t) => {
-  const world = await createBasin({ seed: 1321, gpu: false });
+  const world = await createBasin({ seed: 1321, gpu: false, spawnEyes:true });
   t.after(() => world.dispose());
   const body = world.population.find((b) => b.massPoints.some((p) => p.nodeType === 6));
   const i = body.massPoints.findIndex((p) => p.nodeType === 6);

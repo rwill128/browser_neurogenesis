@@ -8,7 +8,7 @@ import { LINK_BYTES, validLinkPlane, writeLink, writeLinkMouth, readLinkMarks } 
 import { startMaps } from './mapCompute.mjs';
 import { FOOT_RULES, plantedFoot } from '../full-sim/js/engine/land.mjs';
 import { viewLand } from './tidelands.mjs';
-import { bodyCellLimit, hasShelves, validBodyScale } from './dimensions.mjs';
+import { bodyCellLimit, hasShelves, validBodyScale, EYE_SPAWN_RULES, validEyeSetting } from './dimensions.mjs';
 import { checkWearDetail } from './renewalView.mjs';
 import { activeFlexion, FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
 import { checkFlexionDetail } from './flexionView.mjs';
@@ -362,6 +362,7 @@ export function validateReviewGeometry({buffers, counts, areas, mixes, meta, fra
   for(let i=0;i<points.length;i+=POINT)
     if(!Number.isFinite(points[i]) || !Number.isFinite(points[i+1]) || !Number.isFinite(points[i+2]) ||
        !validCellFlags(points[i+3], types, meta?.rules, meta?.frameSites === true) ||
+       (meta?.spawnEyes === false && (points[i+3] >> 2) === NodeType.EYE) ||
        ((points[i+3] >> 2) === NodeType.FOOT && !validFoot(points[i+4], points[i+5])) ||
        (dyeLoad?.[i / POINT] && !dyeTarget(points[i+3] >> 2)) ||
        ((points[i+3] >> 2) === NodeType.PREDATOR && !validFangScalar(points[i+5], meta?.rules)))
@@ -1133,6 +1134,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
       height: world.height,
       scale: world.scale,
       ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}),
+      ...(world.rules >= EYE_SPAWN_RULES && {spawnEyes:world.spawnEyes}),
       area: world.area,
       seed: world.seed,
       ...(world.rules >= EPOCH_RULES && world.epochOrigin !== undefined && { epochOrigin: world.epochOrigin }),
@@ -1986,12 +1988,14 @@ function readFrame(packet, view, recording, streamDrift = recording, islandCache
   if (!validRegionalReport(packet)) throw new Error('Invalid regional population record.');
   if (packet.meta.bodyScale !== undefined && !validBodyScale(packet.meta.bodyScale, packet.meta.rules))
     throw new Error('Invalid creature size in display frame.');
+  if (!validEyeSetting(packet.meta.spawnEyes,packet.meta.rules)) throw new Error('Invalid eye setting in display frame.');
   if (!validEpochData(packet.meta)) throw new Error('Invalid epoch origin in display frame.');
   if (!validLinkPlane(packet.counts, packet.meta.rules)) throw new Error('Invalid connection tissue.');
   if (!validDyePlane(packet.counts, packet.meta.rules)) throw new Error('Invalid bound dye plane.');
   Object.assign(view, packet.meta);
   view.planFloor = packet.planFloor;
   view.bodyScale = packet.meta.bodyScale ?? 1;
+  view.spawnEyes = packet.meta.spawnEyes ?? true;
   if (packet.meta.regionalStart === undefined && view.regionalStart !== undefined) delete view.regionalStart;
   view.recolonization = packet.recolonization;
   view.bankRecolonization = packet.bankRecolonization;

@@ -78,11 +78,13 @@ test('a fast grain strands at the periodic shore while a seed coasts onto the ba
   assert.deepEqual([scrap.pos.x, scrap.pos.y, scrap.walkAge, scrap.detritusEnergy], [9,24,60,60]);
 });
 
-for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219]) test(`Tidelands Chrome water, drift and cell samples agree on both sides of the shore after resume (rules ${rules})`, {
+for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220])
+for (const spawnEyes of rules===220 ? [false,true] : [true])
+test(`Tidelands Chrome water, drift and cell samples agree on both sides of the shore after resume (rules ${rules})${spawnEyes ? '' : ' without eyes'}`, {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with hardware Chrome.',
 }, async t => {
   // Use enough cells for both terrain workers to take a real batch.
-  const host = await startChrome({ seed: 1321, scale: 4, rules, bodyScale:rules === 209 ? .5 : 1, habitat: 'tidelands', controller: 'adaptive' }, {
+  const host = await startChrome({ seed: 1321, scale: 4, rules, spawnEyes, bodyScale:rules === 209 ? .5 : 1, habitat: 'tidelands', controller: 'adaptive' }, {
     async intervene(world) {
       const { checkpointFrames, loadStream, saveStream } = await import('./observatory/checkpoints.mjs');
       const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');
@@ -99,6 +101,7 @@ for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218
       try {
         if (!await enableParallelFlow(copy) || !await enableParallelDrift(copy, 2))
           throw Error('Missing helpers');
+        if (copy.spawnEyes !== world.spawnEyes) throw Error('Eye setting changed on resume');
         // Inspect the actual nonzero requests. Archive equality alone
         // would also hold if neither controller sampled the new fields.
         const courses = [0,0,0];
@@ -124,6 +127,8 @@ for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217,218
         const a = await bytes(world), b = await bytes(copy);
         if (a.length !== b.length || !a.every((v,j) => v === b[j])) throw Error('Archive mismatch');
         const drift = copy.state.drift;
+        if (!copy.spawnEyes && (drift.sight.stats.predicted || !drift.sight.stats.batches))
+          throw Error('Expected food indexing without eye searches');
         return { particles: drift.stats.predicted, cells: drift.cells.stats.predicted, courses, reprioritized };
       } finally { copy.dispose(); }
     },

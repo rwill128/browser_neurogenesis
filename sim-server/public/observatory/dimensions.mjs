@@ -25,7 +25,13 @@ export const OFFSPRING_SHARE = 0.39;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
 export const BODY_SIZE_RULES = 209;
-export const CURRENT_RULES = 219;
+export const EYE_SPAWN_RULES = 220;
+export const CURRENT_RULES = 220;
+// Earlier saves and recordings did not store a choice. Their tissue pool
+// always included eyes. New data must state the choice in both directions.
+export function validEyeSetting(value, rules) {
+  return rules >= EYE_SPAWN_RULES ? typeof value === 'boolean' : value === undefined;
+}
 export function validBodyScale(value, rules) {
   return value === 1 || (value === .5 && rules >= BODY_SIZE_RULES);
 }

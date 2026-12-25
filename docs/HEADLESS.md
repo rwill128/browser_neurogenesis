@@ -2,6 +2,8 @@
 
 Fresh runs use [Adaptive rhythms](ADAPTIVE-RHYTHMS.md). To repeat older experiments, pass `--controller neural` or `--controller genetic` at creation. Resuming a checkpoint restores its original controller.
 
+New worlds use an eye-free tissue pool by default. Add `--eyes` to `scripts/run-world.mjs` or `scripts/record-basin.mjs` when creating a world to include eyes in founding, growth and mutation. A saved world keeps its setting. Worlds created before rules 220 always allow eyes.
+
 Run from the repository root with Node 22.12 or newer. The command uses the app’s continuous physical world with CPU water by default or WebGPU water in Node or headless Chrome. Every body, spring, brain, particle, rock and reproductive carrier runs at every tick. There are 60 ticks per simulated second. Large runs can take much longer than simulated time.
 
 ```sh

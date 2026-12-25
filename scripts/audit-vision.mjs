@@ -155,7 +155,7 @@ async function main() {
   const seed = Number(v.seed ?? 1321), scale = Number(v.scale ?? 8), rules = Number(v.rules ?? RECEPTOR_RULES);
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff || !supported(rules)) throw new Error(`Expected a uint32 seed and rules 110–${CURRENT_RULES}`);
   const gpu = v['native-gpu'] ? await nativeFlowProvider() : false;
-  const w = await createBasin({ seed, scale, habitat: 'archipelago', rules, gpu, maxScale: MAX_HEADLESS_SCALE });
+  const w = await createBasin({ seed, scale, habitat: 'archipelago', rules, gpu, spawnEyes: true, maxScale: MAX_HEADLESS_SCALE });
   try {
     assert.equal(!!w.fluid.solver, !!gpu);
     const result = await auditVision(w, Number(v.ticks ?? 9600), v.split === undefined ? undefined : Number(v.split));

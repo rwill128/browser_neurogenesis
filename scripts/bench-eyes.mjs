@@ -104,7 +104,7 @@ if (!/^\d+(,\d+)*$/.test(values.seed) || !seeds.every(Number.isSafeInteger) ||
     ![4, 8, 12, 16, 24].includes(scale) || !Number.isSafeInteger(ticks) || ticks < 1)
   throw Error('Expected --seed 1321,1322 --scale 4 --ticks 2400 [--compare]');
 for (const seed of seeds) {
-  const host = await startChrome({ seed, scale, habitat: 'archipelago', controller: 'adaptive' }, { intervene: study });
+  const host = await startChrome({ seed, scale, habitat: 'archipelago', controller: 'adaptive', spawnEyes: true }, { intervene: study });
   try {
     console.log(JSON.stringify(await host.intervene({ ticks, compare: values.compare })));
   } finally {

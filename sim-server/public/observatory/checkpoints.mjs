@@ -1,6 +1,7 @@
 import { JAW_RULES, JAW_FIELDS, sameJawGenes } from '../full-sim/js/classes/jawGenes.mjs';
 import { SHAFT_FORK_RULES } from '../full-sim/js/engine/shaftForks.mjs';
-import { hasShelves } from './dimensions.mjs';
+import { hasShelves, EYE_SPAWN_RULES, validEyeSetting } from './dimensions.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 import { EPOCH_RULES, REGIONAL_RULES, epochAt, noteEpoch, validEpochData } from './epochs.mjs';
 import { REMNANT_RULES, validRemnantIndex } from './remnantView.mjs';
 import { DYE_CHEMISTRY_RULES, validChemistry, validExposure } from '../full-sim/js/classes/dyeChemistry.mjs';
@@ -184,6 +185,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     habitat: w.habitat,
     scale: w.scale,
     ...(w.bodyScale === .5 && {bodyScale:w.bodyScale}),
+    ...(w.rules >= EYE_SPAWN_RULES && {spawnEyes:w.spawnEyes}),
     backend: fluid.backend,
     controls: w.controls,
     ...(w.planFloor.enabled || w.planFloor.introduced || w.planFloor.minimum !== DEFAULT_MINIMUM
@@ -428,6 +430,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     // so hybrid embryos, live bodies and the world use the same checks.
     if (!Object.hasOwn(h, 'rules')) h.rules = 1;
     validateRules(h.rules);
+    check(validEyeSetting(h.spawnEyes,h.rules));
     const eyes = genetic && h.rules >= EYE_RESPONSE_RULES;
     const chemistry = h.rules >= DYE_CHEMISTRY_RULES, receptors = genetic && chemistry;
     if (genetic) check(h.rules >= 147 && h.policyTemplates === 0);
@@ -606,7 +609,13 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     function germline(body) {
       check(genetic ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
-      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands'));
+      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands', w.spawnEyes));
+      if (!w.spawnEyes) {
+        check(!body.blueprintPoints.some(p => p.nodeType === NodeType.EYE));
+        check(!body.massPoints?.some(p => p.nodeType === NodeType.EYE));
+        check(!body.maturation?.pending?.some(job => job.point.nodeType === NodeType.EYE));
+        check(!body.regeneration?.jobs?.some(job => job.bud?.recipe?.nodeType === NodeType.EYE));
+      }
       if (h.rules >= 62) {
         check(validCoupling(body.waterCoupling));
         check(Number.isFinite(body.motorImpulseMagnitudeCap) && body.motorImpulseMagnitudeCap >= 0 &&

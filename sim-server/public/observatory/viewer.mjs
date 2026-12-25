@@ -7,7 +7,7 @@ import { FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
 import { refreshFlexion } from './flexionView.mjs';
 import { AFFINITY_RULES } from '../full-sim/js/classes/dyeAffinity.mjs';
 import { placeName, supportsFeet } from './shoreLife.mjs';
-import { hasShelves } from './dimensions.mjs';
+import { EYE_SPAWN_RULES, hasShelves } from './dimensions.mjs';
 import { familyFilter, familyTarget, familyIndex } from './gripFamily.mjs';
 import { currentPartnerPair, receivesFromLinkedSuppliers } from './gripNetwork.mjs';
 import { birthPartners } from './birthTurns.mjs';
@@ -1521,6 +1521,7 @@ export function mountViewer(source) {
     $('preset').value = world.habitat;
     $('bodyScale').value = String(world.bodyScale ?? 1);
     $('controller').value = world.controller ?? 'neural';
+    $('spawnEyes').checked = world.spawnEyes ?? world.rules < EYE_SPAWN_RULES;
     updateControllerHint();
     $('repeat').checked = world.fluid.backend === 'CPU';
     $('parallel').checked = launch.parallel;
@@ -1558,6 +1559,7 @@ export function mountViewer(source) {
     writeBrowserLaunch(url.searchParams, {
       controller: $('controller').value,
       bodyScale: Number($('bodyScale').value),
+      spawnEyes: $('spawnEyes').checked,
       gpu: !$('repeat').checked,
       parallel: $('parallelOption').hidden || $('parallel').checked,
     });
@@ -1721,6 +1723,7 @@ export function mountViewer(source) {
       const saved = await session.writeRecovery();
       recovery.event(saved);
       const meta = { ...state, speed, seed:world.seed, habitat:world.habitat, scale:world.scale,
+        ...(world.rules >= EYE_SPAWN_RULES && {spawnEyes:world.spawnEyes}),
         ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}), rules:world.rules, backend:world.fluid.backend, recovery:!!saved.active,
         selected:selected?.id, following };
       counters(meta);
@@ -2004,6 +2007,7 @@ export function mountViewer(source) {
       ' · ' +
       world.fluid.backend +
       ' · ' + controllerNames[world.controller ?? 'neural'] +
+      (world.rules >= EYE_SPAWN_RULES ? (world.spawnEyes ? ' · Eyes allowed' : ' · Eyes off') : '') +
       (world.rules ? ' · rules ' + world.rules : '');
   }
   $('archive').onclick = async () => {

@@ -45,7 +45,7 @@ function compareEyes(body, scan, fluid) {
 // Use the real grid builder and its reverse integration order. The target
 // moves before the observer. Its tick-start bucket membership must survive.
 async function scene(t, positions, deform, examine) {
-  const w = await createBasin({ seed: 17, gpu: false, scale: 1 });
+  const w = await createBasin({ seed: 17, gpu: false, scale: 1, spawnEyes: true });
   t.after(() => w.dispose());
   w.population.length = 2;
   w.state.particles.length = 0;
@@ -178,7 +178,7 @@ test('a one-ULP improvement in a later cell can still replace a visible target',
 });
 
 test('live optical readings match the unbounded search throughout real spring integration', async (t) => {
-  const w = await createBasin({ seed: 1321, gpu: false, scale: 2 });
+  const w = await createBasin({ seed: 1321, gpu: false, scale: 2, spawnEyes: true });
   const scan = SoftBody.prototype._updateEyeNodes;
   t.after(() => {
     SoftBody.prototype._updateEyeNodes = scan;

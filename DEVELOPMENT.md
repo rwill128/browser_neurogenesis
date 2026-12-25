@@ -11,6 +11,25 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Optional eyes
+
+Checkpoint 519 introduces rules 220. New worlds exclude eye cells by default. Check **Allow eyes** beside **Behavior**, use `?eyes=1` or pass `--eyes` to the headless runner or recorder. The choice follows a world through saves, recovery, local process handoff and recordings. Earlier worlds retain their eye pool. The switch covers founders, population floor arrivals, mutation and later growth, including staged and repeated structures. With eyes off, the workers still index food for mouths while skipping the optical search and the copy of tissue positions it needs.
+
+Adaptive and Genetic rhythms can steer from a mouth or fang up to 96 units away in darkness. The Neural network controller lacks that inherited steering path. An eye can see up to 52 units and can drive a response without a feeding organ. Separate eyes can specialize, feed separate learning channels, and carry dye receptors. Excluding eyes leaves dye chemistry, contact, direct pursuit and habitat cues intact.
+
+In Chrome with parallel WebGPU, 4× Tidelands, Adaptive rhythms, seed 1321 and floors on, the eyeless run had 176 founders, 52 births and zero eyes across 1,800 ticks. Of 71 organisms with a nonzero food steering command, 69 issued one pointing at least partly toward their target. For prey it was 46 of 53. Twenty-one organisms drew energy from prey. These are counts of unique participants. They do not measure successful pursuit from range. Enabling eyes gave 126 founder eyes and 163 eyes alive at the end. Switching the tissue pool changes founder draws, so comparing the two populations cannot isolate the value of vision.
+
+In that enabled run, four attackers had eyes at their first paid bite. Run `node scripts/replay-fang-vision.mjs` to repeat these four comparisons. For each, restore the world 120 ticks before that bite and follow the next 240 ticks. Silence the focal animal’s optical push alone, or blank its optical targets after the ordinary search, keeping eye tissue, costs, dye sensing and direct pursuit intact. Repeat the untreated control. Both controls matched exactly. Removing only the push left all four meals unchanged. Blanking the images left first contact payments on the same ticks but changed some totals.
+
+| Attacker and prey | First payment | Energy with sight | With blank optical targets |
+| --- | ---: | ---: | ---: |
+| #63 → #67 | 812 | 222.38 | 222.38 |
+| #33 → #59 | 849 | 329.34 | 323.32 |
+| #18 → #161 | 1,078 | 30.874 | 30.866 |
+| #149 → #20 | 1,327 | 80.18 | 94.44 |
+
+#63 received no optical images during the trial. This sample selects successful feeders and covers just one seed. It cannot estimate missed opportunities, survival, reproduction or whether the energy recovered pays for the eyes.
+
 ## Feeding through a segment
 
 Checkpoint 518 introduces rules 219. A feeding fang can now tap the reserves flowing through a bare connection. Biting nearer one end draws more from that cell at equal supply. The same supply, intake limits and kin recognition apply on the second bite. An intact coating still blocks the meal. Watch bite marks the struck point on the moving link. In the original #97 and #159 encounter, enabling link feeding only at the start of the 67-tick dry spell took the intake for that interval from zero to 77.31 energy.

@@ -17,7 +17,7 @@ export const budgetKeys = [
 
 // Only enable the resident metabolic draft for rules tested against the
 // serial turn. New rules may require additional inputs or settlement.
-export const supportsOwnerRules = rules => Number.isInteger(rules) && rules >= 204 && rules <= 219;
+export const supportsOwnerRules = rules => Number.isInteger(rules) && rules >= 204 && rules <= 220;
 
 // Legacy poison, body-center dye responses and private experiments stay local.
 export function eligibleBudget(body) {

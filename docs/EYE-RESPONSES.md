@@ -1,6 +1,8 @@
 # How two eyes can disagree
 
-Start an **8× Archipelago** with **Adaptive rhythms** and seed **1321**. Pause near the start, follow **#206** and scroll to **Organism → Eye responses**. Resume at 1×. The food eye is cell 5. Cell 7 looks for tissue on another animal. They have opposite inherited steering biases, and their learned weights change by different amounts.
+Check **Allow eyes** beside **Behavior** when starting a world. In a 4× Archipelago with Adaptive rhythms and seed 1321 under rules 220, #135 sensed both food and another animal at tick 145. Cell 4 requested a push toward the animal while cell 8 requested a push away from the food. These are inherited responses.
+
+The image below comes from an earlier build. Its original example used an **8× Archipelago** with **Adaptive rhythms** and seed **1321**. The example follows **#206** in **Organism → Eye responses**. The food eye is cell 5. Cell 7 looks for tissue on another animal. They have opposite inherited steering biases, and their learned weights change by different amounts.
 
 ![Two sight lines from organism 206 and the input and weight changes for each eye](images/eyes-206.png)
 

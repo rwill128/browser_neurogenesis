@@ -71,7 +71,7 @@ import { Founder, seedFounderTraits } from './founders.mjs';
 import { maintainPlanFloor } from './introduceBody.mjs';
 import { initialPlanFloor, setPlanFloor } from './planFloor.mjs';
 
-import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
+import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, EYE_SPAWN_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
@@ -293,8 +293,12 @@ export async function createBasin({
   planFloorEnabled = false,
   beforeBind,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
+  spawnEyes = rules < EYE_SPAWN_RULES ? true : resume ? resume.spawnEyes : false,
 } = {}) {
   validateRules(rules);
+  if (typeof spawnEyes !== 'boolean' || (rules < EYE_SPAWN_RULES && !spawnEyes) ||
+      (resume && spawnEyes !== (resume.spawnEyes ?? true)))
+    throw new RangeError('Invalid eye setting for this world.');
   if (!validBodyScale(bodyScale, rules) || (resume && bodyScale !== (resume.bodyScale ?? 1)))
     throw new RangeError('Invalid creature size for this world.');
   const adaptive = controller === 'adaptive';
@@ -316,6 +320,7 @@ export async function createBasin({
     ...profile,
     EVOLUTION_RULES: rules,
     BODY_LENGTH_SCALE: bodyScale,
+    SPAWN_EYES: spawnEyes,
     OFFSPRING_PLACEMENT_CLEARANCE_RADIUS: profile.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS * bodyScale,
     REEF_DRAG: coastal,
     DRY_LAND: habitat === 'tidelands',
@@ -503,6 +508,7 @@ export async function createBasin({
   const world = {
     ...size,
     bodyScale,
+    spawnEyes,
     ...(state.claspPass && { clasps: state.claspPass.rows }),
     ...(genetic && { controller }),
     rules,

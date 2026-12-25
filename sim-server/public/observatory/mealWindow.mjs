@@ -3,6 +3,20 @@
 // All motor counts are in ticks. A choice of zero effort is still a choice.
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 
+// Match the magnitude port only. A direction sample or latch on the same
+// cell cannot start a second motor tick.
+export function motorSuffix(port) {
+  if (port.endsWith('/JET/0')) return '/JET/0';
+  if (port.endsWith('/SWIMMER/0')) return '/SWIMMER/0';
+  if (port.endsWith('/FOOT/0')) return '/FOOT/0';
+}
+
+// Older observations carry only the jet flag. Cell numbers are historical.
+export function mealMotor(a) {
+  if (typeof a.jet !== 'boolean' || (a.foot !== undefined && (a.foot !== true || a.jet))) return;
+  return a.foot ? 'Foot' : a.jet ? 'Jet' : 'Swimmer';
+}
+
 export const phases = ['advance','arrival','late','blind'];
 
 export function newMeter() {
@@ -10,17 +24,17 @@ export function newMeter() {
     advance:0, arrival:0, late:0, blind:0, energy:[0,0,0,0] };
 }
 
-export function countThrust(meter, nd, tick) {
+export function countThrust(meter, nd, tick, drive = 1) {
   const ports = nd?.policyLayout?.outputs;
   if (!ports) return;
   for (const a of nd.currentFrameActionDetails) {
     const name = ports[a.outputIndex];
-    if (!name.endsWith('/JET/0') && !name.endsWith('/SWIMMER/0')) continue;
+    if (!motorSuffix(name)) continue;
     if (meter.choiceTick !== tick) {
       meter.choices++;
       meter.choiceTick = tick;
     }
-    if (thrustEffort(nd,a.sampledAction) > 0) {
+    if (drive * thrustEffort(nd,a.sampledAction) > 0) {
       if (meter.strokeTick !== tick) meter.strokes++;
       meter.strokeTick = tick;
       break;

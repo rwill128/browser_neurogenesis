@@ -1,3 +1,4 @@
+import { mealMotor } from './mealWindow.mjs';
 import { usesRhythm } from './adaptiveView.mjs';
 import { BEARING_THRESHOLD, BEARING_WINDOW, BITE_MARK_TICKS, foodDetail } from './foodHistory.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
@@ -65,7 +66,7 @@ function validBearing(r, tick) {
   const a = r.bearing;
   if (!a || !positive(r.compared) || r.compared > r.seen || !count(r.changed) || r.changed > r.compared ||
       !count(a.tick) || a.tick <= r.since || a.tick > tick ||
-      ![a.eye,a.eyes,a.cell,a.motors].every(positive) || typeof a.jet !== 'boolean' ||
+      ![a.eye,a.eyes,a.cell,a.motors].every(positive) || !mealMotor(a) ||
       typeof a.detritus !== 'boolean' || !fraction(a.signal) || a.signal < MIN_RESPONSE ||
       !fraction(a.actual) || !fraction(a.reversed) ||
       ![a.direction,a.angle,a.reversedAngle,a.shift].every(Number.isFinite) ||
@@ -117,7 +118,7 @@ export function pressurePanel(w,body,reading) {
   if (!(w.rules >= BEARING_RULES) || !w.living.has(body.id)) return '';
   const a=history(w,body)?.pressure;
   if (!a || !positive(a.tick) || a.tick>w.tick || w.tick-a.tick>=BEARING_WINDOW ||
-      !positive(a.source) || !positive(a.cell) || !positive(a.motors) || typeof a.jet!=='boolean' ||
+      !positive(a.source) || !positive(a.cell) || !positive(a.motors) || !mealMotor(a) ||
       ![a.forward,a.lateral,a.heading,a.angle,a.reversedAngle,a.shift].every(Number.isFinite) ||
       ![a.actual,a.reversed,a.pressure].every(fraction)) return '';
   const size=Math.hypot(a.forward,a.lateral);
@@ -126,7 +127,7 @@ export function pressurePanel(w,body,reading) {
   if (!(size>0) || size>a.pressure+1e-9 || a.shift<0 || Math.abs(gap-a.shift)>1e-9) return '';
   const toward=a.heading+Math.atan2(a.lateral,a.forward);
   const turn=Math.round(Math.acos(Math.cos(a.angle-a.reversedAngle))*180/Math.PI);
-  const motor=(a.jet ? 'Jet ' : 'Swimmer ')+a.cell;
+  const motor = mealMotor(a) + ' ' + a.cell;
   return `<section class="block pressure-choice">
     <div class="sectionhead"><h2>Direction of touch</h2><small>Tick ${a.tick.toLocaleString()}</small></div>
     ${touchPose(a,toward)}
@@ -152,7 +153,7 @@ export function uptakePanel(w,body,reading) {
   if (!a || !positive(a.tick) || a.tick > w.tick || w.tick - a.tick >= BEARING_WINDOW ||
       a.shift < 0 || a.shift > 2 + 1e-12 ||
       !positive(a.from) || !count(a.to) || !positive(a.cell) || a.from === a.to ||
-      a.from === a.cell || a.to === a.cell || typeof a.jet !== 'boolean' || typeof a.fang !== 'boolean' ||
+      a.from === a.cell || a.to === a.cell || !mealMotor(a) || typeof a.fang !== 'boolean' ||
       !(a.amount > 0) || ![a.amount,a.angle,a.alternateAngle,a.shift].every(Number.isFinite) ||
       !fraction(a.actual) || !fraction(a.alternate)) return '';
   const gap = Math.hypot(a.actual*Math.cos(a.angle)-a.alternate*Math.cos(a.alternateAngle),
@@ -162,7 +163,7 @@ export function uptakePanel(w,body,reading) {
   const where = a.to ? label + a.to : 'Signal off';
   const turn = Math.acos(Math.cos(a.angle-a.alternateAngle))*180/Math.PI;
   return `<section class="block uptake-choice">
-    <div class="sectionhead"><h2>Intake signal</h2><small>${a.jet ? 'Jet ' : 'Swimmer '}${a.cell}</small></div>
+    <div class="sectionhead"><h2>Intake signal</h2><small>${mealMotor(a)} ${a.cell}</small></div>
     ${reading(label + a.from + ' at tick ' + (a.tick-1).toLocaleString(), amt(a.amount) + ' energy')}
     ${reading('Signal at tick ' + a.tick.toLocaleString(), percent(uptakeSignal(a.amount)))}
     <div class="bearing-pair">
@@ -181,7 +182,7 @@ export function bearingPanel(r, tick, reading, latest) {
   if (!validBearing(r,tick)) return '';
   const a = r.bearing;
   const eye = 'Eye ' + a.eye + (a.eyes > 1 ? ' +' + (a.eyes - 1) : '');
-  const motor = (a.jet ? 'Jet ' : 'Swimmer ') + a.cell;
+  const motor = mealMotor(a) + ' ' + a.cell;
   const result = a.bite === undefined ? 'No bite recorded' :
     a.bite === a.tick ? 'Bite that tick' : 'Bite ' + (a.bite - a.tick).toLocaleString() +
       (a.bite === a.tick + 1 ? ' tick later' : ' ticks later');
@@ -198,7 +199,7 @@ export function bearingPanel(r, tick, reading, latest) {
     ${reading('Command shift', percent(a.shift) + ' of full scale')}
     ${reading(a.detritus ? 'Same remains' : 'Same plankton',result)}
     ${a.bite === undefined ? '' : reading('First bite',amt(a.amount)+' energy')}
-    <p>Gold marks the eye reading. ${a.jet ? 'A jet points along its exhaust, opposite recoil.' : 'A swimmer points along its requested push.'}
+    <p>Gold marks the eye reading. ${a.jet ? 'A jet points along its exhaust, opposite recoil.' : a.foot ? 'A foot points along its requested push. It needs ground contact to push.' : 'A swimmer points along its requested push.'}
       The right dial reverses the reading with the same random draw. Only the left command ran.</p>
     <small>${caption} · ${r.changed.toLocaleString()} of ${r.compared.toLocaleString()} tests reached 5%</small>
   </div>`;
@@ -264,7 +265,7 @@ function mealSummary(data,reading,genetic) {
         <dl><div><dt>In sight</dt><dd>${a.views.toLocaleString()}</dd></div>
           <div><dt>${genetic ? 'Command ticks' : 'New commands'}</dt><dd>${a.choices.toLocaleString()}</dd></div>
           <div><dt>With effort</dt><dd>${a.strokes.toLocaleString()}</dd></div></dl>
-        <small>Counts ticks with fresh jet or swimmer commands, including idle commands.</small>` : ''}
+        <small>Counts ticks with fresh foot, jet or swimmer commands, including idle commands.</small>` : ''}
     </div>`;
 }
 

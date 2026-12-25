@@ -59,6 +59,24 @@ test('genetic thrust counts fresh motor ticks before contact without a neural de
     choices:2,strokes:1,detritus:false,bearing:false});
 });
 
+test('genetic foot requests count before contact, even if the pad gets no traction', () => {
+  const {w,body,eye,mouth,ob,detail} = setup();
+  const p = grain(), foot = {nodeType:N.FOOT,footActuation:{magnitude:0},currentExertionLevel:.8};
+  body.massPoints.push(foot);
+  w.tick++;
+  ob.sight(body,eye,p);
+  foot.__actuationEvaluatedThisTick = NODE_EVALUATED;
+  ob.genetic(body);
+  w.tick++;
+  foot.__actuationEvaluatedThisTick = GRIP_EVALUATED;
+  ob.genetic(body);
+  w.tick++;
+  ob.contact(body,mouth,p);
+  ob.bite(body,mouth,p,2);
+  assert.equal(detail().last.choices,1);
+  assert.equal(detail().last.strokes,1);
+});
+
 test('first contact ends the window before a delayed meal, even across a seam', () => {
   const {w,body,eye,mouth,fresh,ob,detail,receipts} = setup();
   const p = grain();

@@ -14,13 +14,19 @@ test('census separates inherited approach from anatomy, silence and physical los
   const population = [
     animal(1,.9,1,N.SWIMMER), animal(1,1,0,N.JET,N.EYE),
     animal(0,1,0,N.SWIMMER), animal(1,.3,1,N.JET),
-    animal(1,1,1,N.FOOT), animal(1,1,1,N.JET),
+    animal(1,1,1,N.FOOT), animal(1,1,1,N.JET,N.FOOT),
+    animal(1,.9,1,N.FOOT,N.FOOT,N.NEURON), animal(0,1,0,N.FOOT),
+    animal(1,.9,0,N.FOOT), animal(1,1,1,N.JET),
   ];
+  population.at(-2).massPoints[1].detached=true;
   population.at(-1).massPoints[0].detached=true;
   const w={population, rules:208, tick:9, scale:4, habitat:'tidelands', seed:1};
   const row=await observeCourse(w,{base,mode:'census'});
   assert.deepEqual(row,{seed:1,rules:208,habitat:'tidelands',scale:4,tick:9,
-    living:6,equipped:4,enabled:3,approach:2,descendants:1,withoutEyesOrNeurons:1});
+    living:10,equipped:8,enabled:6,approach:5,descendants:4,withoutEyesOrNeurons:3,
+    footOnly:{equipped:3,enabled:2,approach:2,descendants:2,withoutEyesOrNeurons:1},
+    waterOnly:{equipped:4,enabled:3,approach:2,descendants:1,withoutEyesOrNeurons:1},
+    mixed:{equipped:1,enabled:1,approach:1,descendants:1,withoutEyesOrNeurons:1}});
 });
 
 // A recorder fixture independent of founder genes, fluid solver or worker

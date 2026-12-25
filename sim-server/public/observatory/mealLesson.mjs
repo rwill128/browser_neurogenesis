@@ -7,13 +7,13 @@ import { Brain } from '../full-sim/js/classes/Brain.js';
 import { RLRewardStrategy } from '../full-sim/js/classes/constants.js';
 import { issueOutlook } from '../full-sim/js/classes/mouthOutlook.mjs';
 import { issueExpectation } from '../full-sim/js/classes/expectation.mjs';
-import { compareThrust } from './foodBearing.mjs';
+import { compareMealThrust } from './foodBearing.mjs';
 
 export function noteMeal(row, body, tick, amount) {
   const nd = body.brain?.brainNode?.neuronData;
   if (!nd?.weightsHH || !nd.pendingState || !nd.expectation ||
       body.rewardStrategy !== RLRewardStrategy.ENERGY_CHANGE ||
-      (!body.numJetNodes && !body.numSwimmerNodes) || !(config.LEARNING_RATE > 0)) return;
+      (!body.numJetNodes && !body.numSwimmerNodes && !body.numFootNodes) || !(config.LEARNING_RATE > 0)) return;
   const p = row.lessonPending;
   if (p && p.source === nd && p.layout === nd.policyLayout && p.batch === nd.experienceBuffer &&
       p.next >= tick) {
@@ -99,7 +99,7 @@ export function compareMeal(row, brain, tick, input, publish) {
   row.lessonPending = undefined;
   if (nd.experienceBuffer.length || nd.framesSinceLastTrain) return;
   const { meal, amount, payments, feedback, without } = p;
-  return compareThrust(brain,input, motor => publish({
+  return compareMealThrust(brain,input, motor => publish({
     meal, tick, amount, payments, feedback, without, ...motor
   }),p.shadow);
 }

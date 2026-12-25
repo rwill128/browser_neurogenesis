@@ -1519,7 +1519,7 @@
       </p>
       <p>
         Choose Food bearing changed a command to see how a direction reported
-        by the eyes affected a swimmer or jet. On first sight, the viewer tests
+        by the eyes affected a foot, swimmer or jet. On first sight, the viewer tests
         the opposite direction in every eye reporting that particle. It keeps
         the same distance, signal strength, brain state and random draw. Only
         the original command runs. If several particles are new on that tick,
@@ -1527,8 +1527,8 @@
       </p>
       <p>
         Each dial shows the eye reading in gold and the motor command as a solid
-        line. A swimmer points along its intended push. A jet points along the
-        expelled water. Neither predicts how far the body will move. The viewer
+        line. Feet and swimmers point along their intended push. Jets point along
+        the expelled water. A foot needs ground contact to deliver its push. The viewer
         compares only fresh commands and shows the largest change. A reversal
         at full effort spans 200% of one dial radius. The finder highlights
         changes of at least 5% in the last 180 ticks. Otherwise the panel shows
@@ -2656,7 +2656,7 @@
       <p>
         The gap measures the distance between the particle’s edge and the nearest mouth.
         A touch can pay nothing if the animal is full. The two bars count ticks when an eye
-        saw this particle and ticks with a fresh nonzero jet or swimmer command.
+        saw this particle and ticks with a fresh nonzero foot, jet or swimmer command.
         A current, another body or the animal’s own movements can all close the gap.
         Poses are sampled. First touch and payment use the actual feeding check.
       </p>
@@ -2673,7 +2673,7 @@
       </p>
       <p>
         Choose Intake changed a command to find an animal that responded in the
-        last 180 ticks. Intake signal compares a fresh jet or swimmer command with
+        last 180 ticks. Intake signal compares a fresh foot, jet or swimmer command with
         the same draw after moving the signal to another mouth or another fang.
         If there is only one of that kind, the comparison silences the reading.
         Both tests start with the same body, brain, contact and energy. Only the
@@ -2968,6 +2968,18 @@
         signal. A current can help close the gap. The tooth still has to
         reach the other animal and get through its defenses to feed.
       </p>
+      <h3>Can creatures hunt on land?</h3>
+      <p>
+        In Adaptive and Genetic rhythms, a mouth can steer feet toward loose food
+        and a feeding fang can steer them toward another animal. A foot needs
+        ground contact and energy to push. A foot busy gripping cannot take a step.
+        The fang aims separately, so the hunter can catch up and still miss its bite.
+      </p>
+      <p>
+        In Organism → Land motion, compare effort with push. The meal history
+        counts fresh commands, even when a foot has no traction. The arrow on
+        each working foot shows the direction it pushes the animal.
+      </p>
       <h3>Could the brain already feel a meal coming?</h3>
       <p>
         From rules 135, a mouth feels loose particles before the body moves.
@@ -3009,7 +3021,7 @@
         brain’s predictions using the changed feedback.
       </p>
       <p>
-        The dials compare fresh jet or swimmer commands at the first choice after that update.
+        The dials compare fresh foot, jet or swimmer commands at the first choice after that update.
         Only the actual command ran. The finder looks back 180 ticks for a difference of at
         least 5% of the full command range from idle to maximum effort. A turn counts even if effort stays the same. Opposite pushes
         at full effort differ by 200%. This comparison cannot tell us whether the change helped.

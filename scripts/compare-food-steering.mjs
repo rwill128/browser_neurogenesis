@@ -4,7 +4,8 @@
 import { createBasin } from '../sim-server/public/observatory/world.mjs';
 import { wrapDelta } from '../sim-server/public/full-sim/js/engine/topology.mjs';
 
-const cost = b => b.energyCostFromJetNodes + b.energyCostFromSwimmerNodes;
+const waterCost = b => b.energyCostFromJetNodes + b.energyCostFromSwimmerNodes;
+const footCost = b => b.energyCostFromFootNodes ?? 0;
 
 async function run(seed, rules, on) {
   const w = await createBasin({seed, rules, controller:'adaptive', habitat:'tidelands', scale:4, gpu:false});
@@ -17,7 +18,7 @@ async function run(seed, rules, on) {
       const dx = wrapDelta(p.pos.x-m.pos.x, w.width);
       const dy = wrapDelta(p.pos.y-m.pos.y, w.height);
       rows.set(b, {p, key:p.walkKey, age:p.walkAge, far:Math.hypot(dx,dy)>=24,
-        caught:false, firstFood:0, intake:0, opening:cost(b)});
+        caught:false, firstFood:0, intake:0, water:waterCost(b), feet:footCost(b)});
     },
     bite(b,m,p,value) {
       const r = rows.get(b);
@@ -31,14 +32,16 @@ async function run(seed, rules, on) {
   };
   try {
     for (let i=0; i<360; i++) w.step();
-    const result={seed,rules,on,animals:rows.size, caught:0, far:0, farCaught:0, firstFood:0, intake:0, waterMotors:0};
+    const result={seed,rules,on,animals:rows.size, caught:0, far:0, farCaught:0, firstFood:0, intake:0,
+      waterMotors:0, footMotors:0};
     for (const [b,r] of rows) {
       result.caught += +r.caught;
       result.far += +r.far;
       result.farCaught += +(r.far && r.caught);
       result.firstFood += r.firstFood;
       result.intake += r.intake;
-      result.waterMotors += cost(b) - r.opening;
+      result.waterMotors += waterCost(b) - r.water;
+      result.footMotors += footCost(b) - r.feet;
     }
     return result;
   } finally {

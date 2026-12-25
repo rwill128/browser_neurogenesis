@@ -40,3 +40,28 @@ We selected the strongest mover among those 26 and checked it in two full worlds
 **Seed 4093, #212.** This animal last lay fully in water at tick 7,612. Aging and disconnection reduced it from 18 cells to two. Its only grip disappeared at 7,700. An impact from its offspring #512 at 8,176 nudged the remaining eye and attractor ashore by 8,187. Replaying from 7,600 without #212's grip traction gave the same result. Removing just the collision response between that pair from 8,176 onward left one cell partly wet at 8,360, the end of observation.
 
 The next test is whether land-born descendants can return to the sea under their own power, and whether families on the two sides develop different anatomy and diets that improve survival in their home habitat. All three worlds started with residents on both sides. The 171 dry births establish reproduction on land, leaving successful colonization and long-term specialization unresolved.
+
+## Can feet steer toward a meal?
+
+Yes. Adaptive and Genetic rhythms send the combined steering request to feet as well as water motors. A foot can turn toward a sensed grain or another animal's cell. Contact with the ground, closing a grip, local energy and pad speed determine how much of the request becomes a push. A feeding fang can aim its jaw separately while the feet carry the body forward. The separate Neural controller issues its own motor commands.
+
+Two naturally generated founders in 4× Tidelands, Adaptive rhythms, rules 213, each had two feet and no swimmer, jet or neuron. Both had chloroplasts. These examples were chosen after observing catches. They show that the inherited responses can work. They cannot tell us how often this strategy evolves or whether either family could live from hunting alone.
+
+| Seed and animal | Observation interval | Normal intake from target | Intake with target steering removed from movement | Intake with prey jaw aiming removed |
+| --- | --- | ---: | ---: | ---: |
+| 1321, #83 | 136–276 | 123.25 | 0 | — |
+| 134, #13 | 0–300 | 174.42 | 0 | 0 |
+
+**Grain.** #83 started at the shore. By tick 136 it was entirely on land. At tick 137 mouth 7 sensed a stationary grain across a gap of 22.92 units beyond its feeding reach. It caught that grain at tick 258 after spending 5.06 on foot work. Ignoring only that grain's steering signal left an 18.31-unit gap just before the ordinary catch. Other grains and the actual feeding reflex were still available.
+
+**Prey.** #13 pursued #163. Both animals stayed entirely on land. By the first small energy transfer at tick 227, #13 had advanced 72.81 units along the initial target bearing and spent 21.12 on foot work. It took the first large bite at tick 267. Its cumulative foot cost reached 31.44 by tick 300. With prey steering removed from the feet it traveled about one unit. With prey steering intact and jaw aiming removed, it reached the other animal but earned nothing from it. All intake figures are gross, before upkeep, injury and other costs.
+
+Replay both encounters from the repository root. The tests check terrain every tick, locomotor anatomy, matched initial signals, travel and energy from the specific food source. The WebGPU version runs Chrome with parallel flow and drift. The CPU version uses the same two seeds.
+
+```sh
+BASIN_TEST_WEBGPU=1 node --test node-harness/tests/landPursuit.test.mjs
+BASIN_TEST_LAND=1 node --test node-harness/tests/landPursuit.test.mjs
+node scripts/food-course.mjs --rules 213 --seed 1321 --census
+```
+
+The old mouth census excluded foot-only bodies. At the opening of seed 1321, this omitted 29 of the 75 animals with both a mouth and a locomotor cell, including 21 with an enabled positive approach response. The revised census describes anatomy across all terrain. A submerged foot still has no traction. Meal history counts commanded effort, and Land motion reports the actual foot push.

@@ -3,7 +3,7 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 
 // A historical decision, in map orientation. Both cell numbers are from
 // this sample, independent of the current pose or any later growth.
-export function touchPose({pose,source,cell,jet,intake},direction) {
+export function touchPose({pose,source,cell,jet,foot,intake},direction) {
   if (!pose) return '';
   if (intake) direction=0;
   const {cells,links}=pose, f=n=>n.toFixed(2);
@@ -12,7 +12,7 @@ export function touchPose({pose,source,cell,jet,intake},direction) {
       !links.every(i=>Number.isInteger(i) && i>=0 && i<cells.length/4)) return '';
   const sensor=(source-1)*4, motor=(cell-1)*4;
   if (cells[sensor]===NodeType.EYE || cells[sensor+1]!==0 || cells[sensor+2]!==0 ||
-      cells[motor] !== (jet ? NodeType.JET : NodeType.SWIMMER)) return '';
+      cells[motor] !== (jet ? NodeType.JET : foot ? NodeType.FOOT : NodeType.SWIMMER)) return '';
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   for(let i=0;i<cells.length;i+=4) {
     const type=cells[i], x=cells[i+1], y=cells[i+2], r=cells[i+3];

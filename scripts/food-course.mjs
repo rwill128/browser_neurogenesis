@@ -21,18 +21,26 @@ export async function observeCourse(w, { base = './', mode, id, at, ticks, film,
   const { motionPhenotype } = await import(base + 'full-sim/js/classes/geneticMotion.mjs');
   if (w.rules < 207) throw Error('Food courses require rules 207 or later.');
   if (mode === 'census') {
+    const counts = () => ({equipped:0, enabled:0, approach:0, descendants:0, withoutEyesOrNeurons:0});
     const row = {seed:w.seed, rules:w.rules, habitat:w.habitat, scale:w.scale, tick:w.tick,
-      living:w.population.length, equipped:0, enabled:0, approach:0, descendants:0, withoutEyesOrNeurons:0};
+      living:w.population.length, ...counts(), footOnly:counts(), waterOnly:counts(), mixed:counts()};
     for (const b of w.population) {
       const has = type => b.massPoints.some(p=>!p.detached && p.nodeType===type);
-      if (!has(N.EATER) || !(has(N.SWIMMER) || has(N.JET))) continue;
-      row.equipped++;
-      if (!b.motionGene?.foodSense) continue;
-      row.enabled++;
-      if (!(motionPhenotype(b.motionGene).foodApproach>0)) continue;
-      row.approach++;
-      if (b.generation>0) row.descendants++;
-      if (!has(N.EYE) && !has(N.NEURON)) row.withoutEyesOrNeurons++;
+      const foot = has(N.FOOT), water = has(N.SWIMMER) || has(N.JET);
+      if (!has(N.EATER) || !(foot || water)) continue;
+      // Classify by surviving motors, regardless of current terrain or purchase.
+      const group = foot ? (water ? row.mixed : row.footOnly) : row.waterOnly;
+      const enabled = !!b.motionGene?.foodSense;
+      const toward = enabled && motionPhenotype(b.motionGene).foodApproach > 0;
+      for (const r of [row, group]) {
+        r.equipped++;
+        if (!enabled) continue;
+        r.enabled++;
+        if (!toward) continue;
+        r.approach++;
+        if (b.generation>0) r.descendants++;
+        if (!has(N.EYE) && !has(N.NEURON)) r.withoutEyesOrNeurons++;
+      }
     }
     return row;
   }
@@ -263,7 +271,8 @@ async function run(options, args) {
 }
 
 const usage = `node scripts/food-course.mjs [--seed 17 --rules 207 | --resume SAVE.ngz] [--ticks 300] [--webgpu]
-Use --census alone with a seed or save for a snapshot of mouth and water motor combinations.
+Use --census alone with a seed or save to count mouths with feet, water motors or both.
+The blocked replay disables water thrust only. Feet still push against the ground.
 Add --id N [--at TICK] [--film] to replay the first qualifying command or one absolute command tick.
 Ticks count from world opening, including the pre-command prefix. Film adds per-tick cells and links.
 Survey candidates are ordered by opening tick. A retrospective selection cannot estimate prevalence.`;

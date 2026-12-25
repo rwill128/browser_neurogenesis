@@ -8,11 +8,12 @@ import { noteMeal, settleMeal, compareMeal } from './mealLesson.mjs';
 import { encounterWatch, mouthRadius, recentEncounter } from './encounters.mjs';
 import { watchMembranes, forgetMembranes } from './membraneHistory.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
+import { localPower } from '../full-sim/js/classes/tissuePower.mjs';
 import { NODE_EVALUATED } from '../full-sim/js/classes/gripLatch.mjs';
 import { RECEPTOR_RULES } from '../full-sim/js/classes/receptorGenes.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { newMeter, countThrust, mealWindow, pay, seeAgain, touch } from './mealWindow.mjs';
-import { compareBearing, compareThrust } from './foodBearing.mjs';
+import { compareBearing, compareMealThrust } from './foodBearing.mjs';
 import { UPTAKE_RULES, UPTAKE_SLOT, uptakeSignal } from '../full-sim/js/classes/uptake.mjs';
 import { ORGAN_INPUTS } from '../full-sim/js/classes/organSenses.mjs';
 import { BEARING_RULES, PRESSURE_FORWARD } from '../full-sim/js/classes/pressureBearing.mjs';
@@ -90,7 +91,7 @@ function observation(session, b) {
 // mute just this reading. Neither change reaches the live controller.
 function compareReceipt(session,brain,input) {
   const body = brain.softBody, points = body.massPoints;
-  if (!body.numJetNodes && !body.numSwimmerNodes) return;
+  if (!body.numJetNodes && !body.numSwimmerNodes && !body.numFootNodes) return;
   let from = -1;
   for (let i=0; i<points.length; i++) if (points[i].intakeLastTick > 0) {
     if (from >= 0) return;
@@ -111,10 +112,10 @@ function compareReceipt(session,brain,input) {
   const copy = input.slice();
   copy[slot(from)] = 0;
   if (to >= 0) copy[slot(to)] = signal;
-  return compareThrust(brain,copy,({cell,jet,actual,angle,reversed,reversedAngle,shift})=>{
+  return compareMealThrust(brain,copy,({cell,jet,foot,actual,angle,reversed,reversedAngle,shift})=>{
     const row = observation(session,body);
     row.uptake = {tick, from:from+1, to:to+1, fang:kind===NodeType.PREDATOR, amount,
-      cell, jet, actual, angle, alternate:reversed, alternateAngle:reversedAngle, shift};
+      cell, jet, ...(foot && {foot:true}), actual, angle, alternate:reversed, alternateAngle:reversedAngle, shift};
     if (shift >= BEARING_THRESHOLD) row.uptakeShift = row.uptake;
   });
 }
@@ -124,7 +125,7 @@ function compareReceipt(session,brain,input) {
 // and every other input. The animal never experiences this preview.
 export function comparePressure(brain,input,publish) {
   const body=brain.softBody, points=body.massPoints;
-  if ((!body.numJetNodes && !body.numSwimmerNodes) || !Number.isFinite(brain.heading)) return;
+  if ((!body.numJetNodes && !body.numSwimmerNodes && !body.numFootNodes) || !Number.isFinite(brain.heading)) return;
   let j=input.length-points.length*ORGAN_INPUTS+PRESSURE_FORWARD;
   let best=0, site, slot;
   for (let i=0; i<points.length; i++,j+=ORGAN_INPUTS) {
@@ -143,7 +144,7 @@ export function comparePressure(brain,input,publish) {
   const pressure=input[slot-2], source=site+1;
   copy[slot]=-forward;
   copy[slot+1]=-lateral;
-  return compareThrust(brain,copy,result=>publish({source,forward,lateral,pressure,heading,...result}));
+  return compareMealThrust(brain,copy,result=>publish({source,forward,lateral,pressure,heading,...result}));
 }
 
 function observer(session) {
@@ -215,7 +216,7 @@ function observer(session) {
       if (!(tick > session.start) || meter.choiceTick === tick) return;
       // A latch can switch on the same cell while its thrust is held.
       for (const p of body.massPoints) {
-        if ((p.nodeType !== NodeType.JET && p.nodeType !== NodeType.SWIMMER) ||
+        if ((p.nodeType !== NodeType.JET && p.nodeType !== NodeType.SWIMMER && p.nodeType !== NodeType.FOOT) ||
             !(p.__actuationEvaluatedThisTick & NODE_EVALUATED)) continue;
         if (meter.choiceTick !== tick) {
           meter.choiceTick = tick;
@@ -253,7 +254,7 @@ function observer(session) {
       if (!r?.seen) return uptake || undefined;
       const tick = session.state.deref()?.simulationStep;
       const tally = () => {
-        countThrust(r.meter,brain.brainNode.neuronData,tick);
+        countThrust(r.meter,brain.brainNode.neuronData,tick,localPower(brain.brainNode));
         uptake?.();
       };
       if (!r.pending) return tally;

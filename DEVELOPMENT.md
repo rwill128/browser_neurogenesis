@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Hunting on land
+
+[Checkpoint 510](docs/TIDELANDS.md#can-feet-steer-toward-a-meal) checks two dry pursuits in unmodified 4× worlds. A forager reached a grain using its feet. A fang hunter needed both prey steering and jaw aiming to feed. Meal observations now include foot commands and the census separates foot-only, water-only and mixed motor anatomy. The existing movement rules stay in force. Test how often this pays across unrelated descendants before drawing conclusions about specialization.
+
 ## Inherited growth sequences
 
 [Checkpoint 509](docs/INHERITED-GROWTH.md) lets a growth site specify when, where and what to grow on corresponding branches. Find living examples under **Ecosystem → Find an organism → Development** and select a step under **Organism → Development**. The audit compares repeated construction under controlled conditions. The live trace follows actual expression down a family with introductions off by default. The open question is whether those sequences help descendants survive and reproduce across habitats.

@@ -8,6 +8,8 @@ import { writeRetinalChange } from '../full-sim/js/classes/retinalMotion.mjs';
 import { writeImage } from '../full-sim/js/classes/bodyMap.mjs';
 import { thrustEffort } from '../full-sim/js/classes/commandFeedback.mjs';
 import { motorKeys, motorNoise } from '../full-sim/js/engine/motorNoise.mjs';
+import { localPower } from '../full-sim/js/classes/tissuePower.mjs';
+import { motorSuffix } from './mealWindow.mjs';
 import config from '../full-sim/js/config.js';
 
 const tau = 2 * Math.PI;
@@ -78,17 +80,25 @@ function draw(output, i, z) {
 export function compareBearing(brain, input, eyes, publish) {
   const b = brain.softBody, nd = brain.brainNode.neuronData;
   if (!nd?.weightsHH || !nd.policyLayout || !Number.isFinite(brain.heading) ||
-      !b.massPoints.some(p => p.nodeType === N.JET || p.nodeType === N.SWIMMER)) return;
+      !b.massPoints.some(p => p.nodeType === N.JET || p.nodeType === N.SWIMMER || p.nodeType === N.FOOT)) return;
   const alternate = reversedInput(brain, input, eyes);
   if (!alternate) return;
-  return compareThrust(brain, alternate, result => publish({ ...result,
+  return compareMealThrust(brain, alternate, result => publish({ ...result,
     eye:b.massPoints.indexOf(eyes[0])+1, eyes:eyes.length,
     direction:eyes[0].nearestTargetDirection, signal:eyes[0].eyeTransmission }));
 }
 
+// Meal observations compare all three requested commands after scaling
+// by the active neuron's power, before traction and motor work limits.
+// Dedicated water experiments retain their original motor set and scale.
+export function compareMealThrust(brain, alternate, publish, policy) {
+  return compareThrust(brain, alternate, publish, policy, true);
+}
+
 // Offline observations can withhold other channels at the same decision
 // boundary. A caller supplies the alternative, never a replacement action.
-export function compareThrust(brain, alternate, publish, policy) {
+export function compareThrust(brain, alternate, publish, policy, meal = false) {
+  const drive = meal ? localPower(brain.brainNode) : 1;
   const b = brain.softBody, nd = brain.brainNode.neuronData;
   const shadow = previewState(policy ?? nd, alternate);
   const reversed = shadow.rawOutputs;
@@ -98,20 +108,22 @@ export function compareThrust(brain, alternate, publish, policy) {
     let best, bestIndex, bestEffortDraw, bestYawDraw, motors = 0;
     for (let j = 0; j < actions.length; j++) {
       const effort = actions[j], i = effort.outputIndex, port = ports[i];
-      const jet = port.endsWith('/JET/0');
-      if (!jet && !port.endsWith('/SWIMMER/0')) continue;
+      const suffix = motorSuffix(port);
+      if (!suffix || (!meal && suffix === '/FOOT/0')) continue;
+      const jet = suffix === '/JET/0', foot = suffix === '/FOOT/0';
+      const type = jet ? N.JET : foot ? N.FOOT : N.SWIMMER;
       const yaw = actions[++j];
       if (yaw?.outputIndex !== i + 2 || ports[i + 2] !== port.slice(0, -1) + '2') continue;
-      const cell = b.massPoints.findIndex(p => p.nodeType === (jet ? N.JET : N.SWIMMER) &&
-        port === p.policyOrigin + '/' + p.nodeType + (jet ? '/JET/0' : '/SWIMMER/0'));
+      const cell = b.massPoints.findIndex(p => p.nodeType === type &&
+        port === p.policyOrigin + '/' + type + suffix);
       if (cell < 0) continue;
       const ze = motorNoise(config.EXPLORATION_SEED, b.id, b.absoluteAgeTicks, keys[i >>> 1]);
       const za = motorNoise(config.EXPLORATION_SEED, b.id, b.absoluteAgeTicks, keys[(i + 2) >>> 1]);
       // Decline a comparison if an external experiment used another key.
       if (draw(nd.rawOutputs, i, ze) !== effort.sampledAction ||
           draw(nd.rawOutputs, i + 2, za) !== yaw.sampledAction) continue;
-      const actual = thrustEffort(nd, effort.sampledAction);
-      const other = thrustEffort(nd, draw(reversed, i, ze));
+      const actual = drive * thrustEffort(nd, effort.sampledAction);
+      const other = drive * thrustEffort(nd, draw(reversed, i, ze));
       const angle = yaw.sampledAction + brain.heading;
       const reversedAngle = draw(reversed, i + 2, za) + brain.heading;
       const shift = Math.hypot(actual * Math.cos(angle) - other * Math.cos(reversedAngle),
@@ -121,7 +133,7 @@ export function compareThrust(brain, alternate, publish, policy) {
         bestIndex = i;
         bestEffortDraw = ze;
         bestYawDraw = za;
-        best = { cell: cell + 1, jet, actual, reversed: other, angle, reversedAngle, shift };
+        best = { cell: cell + 1, jet, ...(foot && {foot:true}), actual, reversed: other, angle, reversedAngle, shift };
       }
     }
     // Optional extra arguments are transient. No model or read-only

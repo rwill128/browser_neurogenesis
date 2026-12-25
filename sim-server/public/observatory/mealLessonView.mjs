@@ -1,3 +1,4 @@
+import { mealMotor } from './mealWindow.mjs';
 import { CHANGE_RULES } from '../full-sim/js/classes/traceAdaptation.mjs';
 import { BEARING_WINDOW, foodDetail } from './foodHistory.mjs';
 
@@ -9,7 +10,7 @@ const effort = n => Number.isFinite(n) && n >= 0 && n <= 1;
 function valid(a, tick) {
   if (!a || !Number.isSafeInteger(tick) || ![a.meal,a.tick,a.payments,a.cell,a.motors].every(positiveInt) ||
       a.tick <= a.meal || a.tick-a.meal > 32 || a.tick > tick || tick-a.tick >= BEARING_WINDOW ||
-      a.cell > 256 || a.motors > 256 || typeof a.jet !== 'boolean' ||
+      a.cell > 256 || a.motors > 256 || !mealMotor(a) ||
       ![a.amount,a.feedback,a.without,a.angle,a.reversedAngle,a.shift].every(Number.isFinite) ||
       !(a.amount > 0) || !effort(a.actual) || !effort(a.reversed) || a.shift < 0 || a.shift > 2+1e-12) return false;
   // Settlement subtracts from reserve before adding the other payments.
@@ -51,7 +52,7 @@ export function mealLessonPanel(world, body) {
   const row = (label,x,y) => `<tr><th scope="row">${label}</th><td>${x}</td><td>${y}</td></tr>`;
   const label = percent(a.shift)+' shift';
   const html = `<section class="block" id="mealLesson" tabindex="-1">
-    <div class="sectionhead"><h2>Meal &amp; thrust</h2><small>${a.jet?'Jet':'Swimmer'} ${a.cell}</small></div>
+    <div class="sectionhead"><h2>Meal &amp; thrust</h2><small>${mealMotor(a)} ${a.cell}</small></div>
     <div class="lesson-times">
       <span>t${number(a.meal)}</span><div>Loose food · <b>${signed(a.amount)} energy</b>${a.payments>1?' in '+number(a.payments)+' payments':''}</div>
       <span>t${number(a.tick)}</span><div>First choice after the update</div>

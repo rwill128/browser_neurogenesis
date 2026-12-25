@@ -2,6 +2,7 @@ import { ANTICIPATION_RULES, seedAnticipation } from '../full-sim/js/classes/exp
 import { CREDIT_TIME_RULES, seedCreditTime } from '../full-sim/js/classes/creditTime.mjs';
 import { MOUNT_RULES, seedMounts } from '../full-sim/js/engine/mountGene.mjs';
 import { STROKE_RULES, seedStrokes } from '../full-sim/js/engine/growthStroke.mjs';
+import { SEQUENCE_RULES, seedSequences } from '../full-sim/js/engine/sequenceGene.mjs';
 import { CLOSING_REACH_RULES, seedClosingReach } from '../full-sim/js/engine/closingReach.mjs';
 import { seedCoupling } from '../full-sim/js/classes/propulsion.mjs';
 import { seedRetention } from '../full-sim/js/classes/retention.mjs';
@@ -29,7 +30,7 @@ import {
 } from '../full-sim/js/classes/constants.js';
 import { SoftBody } from '../full-sim/js/classes/SoftBody.js';
 
-// A new arrival uses the same eight independent streams as a member
+// A new arrival uses the same independent streams as a member
 // of the initial population, seeded without consuming the world's stream.
 export function seedFounderTraits(population, seed, rules) {
   if (rules >= 12) seedBranches(population, mulberry32(seed ^ 0x54d7995d), rules);
@@ -40,6 +41,7 @@ export function seedFounderTraits(population, seed, rules) {
   if (rules >= CREDIT_TIME_RULES) seedCreditTime(population, mulberry32(seed ^ 0x43524454));
   if (rules >= 43) seedRetention(population, mulberry32(seed ^ 0x2dfca253));
   if (rules >= 62) seedCoupling(population, mulberry32(seed ^ 0x464c4f57));
+  if (rules >= SEQUENCE_RULES) seedSequences(population, mulberry32(seed ^ 0x53544550));
 }
 
 // Seed the population with connected, load-bearing triangles. An open edge can

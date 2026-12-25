@@ -174,6 +174,7 @@ export function pinnedSite(world, body, pin) {
 
 function duration(row) {
   if (row.growing) return 'Maturing';
+  if (row.sequenceOnly) return row.built >= row.sequenceLength ? 'Complete' : 'Step ' + (row.built + 1) + ' next';
   if (!row.limit) return 'Repeats';
   if (row.limit === 1) return 'One try per visit';
   return row.left ? row.left + ' of ' + row.limit + ' left' : 'Up to ' + row.limit + ' tries';
@@ -201,7 +202,7 @@ function buildPanel(row, selected, body, links, bodyScale) {
   const plan = strokePanel(row.stroke, row, body, bodyScale);
   for (const [use, slot, mirror, index, role] of row.pattern) {
     const cell = plan && strokeCell(slot, mirror);
-    const kind = !plan ? '' : cell ? 'Stroke' : Number.isInteger(slot) && slot >= 0 && slot <= 4 ? 'Ordinary' : '';
+    const kind = use < row.sequenceLength ? 'Sequence' : !plan ? '' : cell ? 'Stroke' : Number.isInteger(slot) && slot >= 0 && slot <= 4 ? 'Ordinary' : '';
     if (!byBuild.has(use)) byBuild.set(use, { labels: [], kind });
     const build = byBuild.get(use);
     if (build.kind !== kind) build.kind = '';

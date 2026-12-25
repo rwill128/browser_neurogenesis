@@ -85,6 +85,8 @@ import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { checkPollenDetail } from './pollenReception.mjs';
 import { checkRates } from './siteRates.mjs';
 import { tipSpringReach, readTipEdges, checkTipDetail } from './tipSupportView.mjs';
+import { SEQUENCE_RULES } from '../full-sim/js/engine/sequenceGene.mjs';
+import { sequenceActivity } from './sequenceView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { strokeActivity } from './strokeActivity.mjs';
 import { frameBits, segmentBits, pivotBits, impactBits, impactCode, validCellFlags } from './impactView.mjs';
@@ -491,6 +493,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
   let tipReaches, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows;
   const canFray = world.rules >= FRACTURE_RULES;
   const shaftForks = world.rules >= SHAFT_FORK_RULES ? [] : undefined;
+  const sequences = world.rules >= SEQUENCE_RULES ? [] : undefined;
   const advancedBuds = world.rules >= INDEPENDENT_BUD_RULES ? [] : undefined;
   const { hinges, responses, visits, cycles, revisits, elastic, received, multisite, largeBuild, crossed, combined, unequal, turns, dispersed, restored, joined, stroke, several, ateSeed, survivedSeed, seedSight, duplicated, dimSight, imageChange, poseChange, splitSight, slipChange, mouthForecast, mouthOutlook, dimSprout, deepSprout, reserveSprout, familyMeals, offshoreMeals, armBuds, extraRay, mixedEyes, dyeLoss, dyeSignal, activeSpine, kinFang, sparedRelative, seenMeal, bearingShift, uptakeShift, pressureShift, mealLesson, grainCaught, grainMissed } = activityOffsets(n, world.rules);
   if (activities.length > n) activities.fill(0, n);
@@ -737,6 +740,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     if (oppositeTouch && oppositeMotors(b)) oppositeTouch.push(slot);
     if (exceeds) extraRenewals.push(slot);
     if (advanced) advancedBuds.push(slot);
+    sequences?.push(sequenceActivity(b));
     if (shaftForks && hasFork) recordForks(shaftForks, slot, b);
     if (growthReturns && returnIndex(b.growthGenome?.growthProgram) >= 0) growthReturns.push(slot);
     let supports, reaches;
@@ -763,7 +767,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
     }
     slot++;
   }
-  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, shaftForks, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
+  return { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, sequences, shaftForks, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers };
 }
 
 function writeObjects(world, { rocks, motes, particles, foodMotion, foodStock }, counts) {
@@ -1014,7 +1018,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
   const armOrigins = world.rules >= DUPLICATION_RULES ? [] : null;
   const arrivals = world.bankArrival ? [] : null;
   const islands = collectIslets(world.referenceBanks);
-  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, shaftForks, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
+  const { oppositeTouch, extraRenewals, mixes, motorStep, rings, frays, linkMarks, linkMeals, affinityRows, embeddedTeeth, reservoirs, nectarRows, powerRows, filterRows, fangRows, weaponRows, armorRows, plantedSlots, gripRows, parentGrips, multiSense, feedingTests, renewalCounts, advancedBuds, sequences, shaftForks, tipSupports, tipReaches, mountedSites, growthReturns, lateControllers } =
     writeBodies(world, arrays, armOrigins, arrivals, islands, selectedId, fullGripHistory);
   const { stock, remnants } = writeObjects(world, arrays, counts);
   if (arrays.foodStock && counts.foodStock === undefined) {
@@ -1065,6 +1069,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
     ...(oppositeTouch && { oppositeTouch }),
     ...(extraRenewals && { extraRenewals }),
     ...(advancedBuds && { advancedBuds }),
+    ...(sequences && { sequences }),
     ...(shaftForks && { shaftForks }),
     ...(tipSupports && { tipSupports }),
     ...(mountedSites && { mountedSites }),
@@ -1281,6 +1286,10 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
       shaftForks.length % 4 || shaftForks.length > 4 * packet.counts.bodies))
     throw Error('Invalid shaft fork roster.');
   let forkIndex = 0;
+  const sequences = packet.sequences;
+  view.hasSequences = sequences !== undefined;
+  if (view.hasSequences && (!(view.rules >= SEQUENCE_RULES) || !Array.isArray(sequences) ||
+      sequences.length !== packet.counts.bodies)) throw new Error('Invalid sequence roster.');
   const advancedBuds = packet.advancedBuds;
   view.hasAdvancedBuds = advancedBuds !== undefined;
   if (view.hasAdvancedBuds && (!(view.rules >= INDEPENDENT_BUD_RULES) || !Array.isArray(advancedBuds) ||
@@ -1347,6 +1356,9 @@ function readBodies(view, packet, { bodies, points, links, activities, ancestry,
     b.version = version;
     b.multiSense = multi?.[multiIndex] === i;
     if (b.multiSense) multiIndex++;
+    const activity = view.hasSequences ? sequences[i] : 0;
+    if (activity !== 0 && activity !== 1 && activity !== 2) throw new Error('Invalid sequence activity.');
+    b.sequenceActivity = activity;
     b.advancedBud = advancedBuds?.[advancedIndex] === i;
     if (b.advancedBud) advancedIndex++;
     b.growthReturn = growthReturns?.[returnSlot] === i;

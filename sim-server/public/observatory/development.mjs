@@ -1,3 +1,5 @@
+import { SEQUENCE_RULES } from '../full-sim/js/engine/sequenceGene.mjs';
+import { inspectSequences, sequencePanel } from './sequenceView.mjs';
 import { LINK_RULES, linkUpkeep } from '../full-sim/js/engine/linkTissue.mjs';
 import { RESPONSE_RULES, sameResponse, copyResponse } from '../full-sim/js/classes/membraneResponse.mjs';
 import { parentSurfaces } from './surfaceTrace.mjs';
@@ -278,6 +280,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
     added,
     lost: body.blueprintPoints.length + added - body.massPoints.length,
     sites,
+    ...(rules >= SEQUENCE_RULES && { sequences: inspectSequences(body) }),
     ...(rateProfile && { rateProfile }),
     ...(route ? { route } : {}),
     ...(sizes.length ? { sizes } : {}),
@@ -557,6 +560,7 @@ export function bodyComparison(body, data, names, alive, pin = null, position = 
     : names[live[growth.index][3]] + ' growing · ' + Math.floor(growth.fraction * 100) + '%');
   return `<div class="anatomy-pair">${draw('Inherited', data.points, data.links, a)}
     ${draw(alive ? 'Living' : 'Last seen', live, links, b, data.ages)}</div>
+    ${data.sequences ? '<small>The inherited diagram shows the birth plan. See Development for later growth.</small>' : ''}
     ${tips.buttons}
     ${grips?.html ?? ''}
     ${position && data.points[position.index]?.[3] === position.role ? '<small class="plan-change">Gold ring · Traced ' + names[position.role].toLowerCase() + ' in the plan</small>' : ''}
@@ -598,31 +602,35 @@ export function developmentPanel(body, data, reading, pin = null, alive = true, 
         `<i class="${data.stage === i ? 'current' : ''}" style="left:${(100 * start) / last}%;width:${(100 * (end + 1 - start)) / last}%"></i>`,
     )
     .join('');
-  const stage = data.stage < 0 ? 'Base profile' : 'Stage ' + (data.stage + 1) + ' of ' + data.windows.length;
+  const sequence = sequencePanel(body, data, pin, alive);
+  const stage = data.stage < 0 ? 'Base profile' : (sequence ? 'Growth profile ' : 'Stage ') + (data.stage + 1) + ' of ' + data.windows.length;
   const next = data.windows.find(([start]) => start > age)?.[0];
   const progress = data.halted
-    ? 'Growth program halted'
+    ? (sequence?.complete ? 'Growth sequence complete' : 'Growth program halted')
     : next != null
       ? 'Next stage in ' + (next - age).toLocaleString() + ' ticks'
       : data.stage < 0
         ? 'No later stage scheduled'
         : 'Last scheduled stage';
-  return `<section class="block development"><div class="sectionhead"><h2>Development</h2><small>${stage}</small></div>
+  return `<section class="block development"><div class="sectionhead"><h2>Development</h2><small>${sequence ? 'Age ' + age.toLocaleString() + ' ticks' : stage}</small></div>
+    ${sequence?.html ?? ''}
     ${schedule ? `<div class="growth-timeline" aria-hidden="true">${schedule}<b style="left:${(100 * age) / last}%"></b></div>` : ''}
-    <small>${progress}</small>
+    <small>${sequence && !data.halted ? stage : progress}</small>
     ${reading('Cells added · lost', data.added + ' · ' + data.lost)}
     ${data.growth?.pending ? reading('Buds yet to emerge', data.growth.pending) : ''}
     ${data.attempts != null ? reading('Growth attempts', data.attempts.toLocaleString()) : ''}
     ${data.chanceMisses ? reading('Missed growth roll', data.chanceMisses.toLocaleString()) : ''}
     ${data.lowEnergy ? reading('Short of energy', data.lowEnergy.toLocaleString()) : ''}
     ${data.blocked ? reading('Failed placement', data.blocked.toLocaleString()) : ''}
-    ${data.sizes?.length ? reading(data.sites?.some((row) => row.stroke) ? 'Ordinary build sizes · cells' : 'New build sizes · cells', data.sizes.join(' · ')) : ''}
+    ${data.sizes?.length && (!sequence || sequence.ordinary) ? reading(sequence || data.sites?.some((row) => row.stroke) ? 'Ordinary build sizes · cells' : 'New build sizes · cells', data.sizes.join(' · ')) : ''}
     ${reading('Growth events', body.growthEventsCompleted || 0)}
     ${reading('Energy spent growing', data.energy.toFixed(1))}
     ${data.halted ? '' : alive && data.route && body.currentMaxEnergy > 0
       ? reading('Reserves · minimum to grow', Math.round(100 * body.creatureEnergy / body.currentMaxEnergy) +
         '% · ' + Math.round(100 * data.minEnergy) + '%')
       : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
-    ${alive ? sitePanel(data.sites, pin, body, data.route, data.rateProfile, data.minEnergy, bodyScale) : ''}
+    ${alive && (!sequence || sequence.ordinary || data.sites.some(row => row.built))
+      ? sitePanel(sequence?.sites ?? data.sites, pin, body, sequence?.sites.some(row => row.sequenceOnly) ? undefined : data.route,
+        data.rateProfile, data.minEnergy, bodyScale) : ''}
     </section>`;
 }

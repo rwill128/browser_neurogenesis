@@ -36,6 +36,7 @@ import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { MOUNT_RULES } from '../full-sim/js/engine/mountGene.mjs';
 import { RETURN_RULES } from '../full-sim/js/engine/growthReturn.mjs';
 import { mountedTarget } from './mountFinder.mjs';
+import { SEQUENCE_RULES } from '../full-sim/js/engine/sequenceGene.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { RENEWAL_RULES, LOCAL_RENEWAL_RULES } from '../full-sim/js/classes/renewal.mjs';
 import { reliefLocation } from './seabedPanel.mjs';
@@ -2214,7 +2215,7 @@ export function mountViewer(source) {
   }
   // The live worker reuses its view object when a crossing survey starts.
   let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
-  let affinityOption, linkOption, touchOption, feedingTestOptions, renewalOption, extraRenewalOption, advancedBudOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
+  let affinityOption, linkOption, touchOption, feedingTestOptions, renewalOption, extraRenewalOption, advancedBudOption, sequenceOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
   function installFrame(next, reset) {
     if (reset || !world) $('bodyScaleLabel').hidden = next.bodyScale !== .5;
     if (reset || next.passages) startingPassages = false;
@@ -2240,13 +2241,14 @@ export function mountViewer(source) {
     const tipSupports = next.hasTipSupports ?? next.rules >= CLOSING_REACH_RULES;
     const mounted = next.hasMountedSites ?? next.rules >= MOUNT_RULES;
     const growthReturns = next.hasGrowthReturns ?? next.rules >= RETURN_RULES;
+    const sequences = next.hasSequences ?? next.rules >= SEQUENCE_RULES;
     const advancedBuds = next.hasAdvancedBuds ?? next.rules >= INDEPENDENT_BUD_RULES;
     const localRenewal = next.hasExtraRenewal ?? next.rules >= LOCAL_RENEWAL_RULES;
     const renewal = next.hasRenewalCounts ?? next.rules >= RENEWAL_RULES;
     const touch = next.hasOppositeTouch ?? (next.rules >= TOUCH_RULES && usesRhythm(next.controller));
     const controller = next.controller ?? 'neural';
     if (reset || !world || affinityOption !== affinity || linkOption !== links || controllerOption !== controller || touchOption !== touch || world.rules !== next.rules || mountedOption !== mounted || returnOption !== growthReturns || multiSenseOption !== multiSense || biteInputOption !== next.hasBiteInputs || biteCommandOption !== next.hasBiteCommands || arrivalOptions !== arrivals || dimSightOption !== dimSight || seenMealOption !== seenMeal ||
-        lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
+        lateOption !== late || tipSupportOption !== tipSupports || advancedBudOption !== advancedBuds || sequenceOption !== sequences || renewalOption !== renewal || extraRenewalOption !== localRenewal || feedingTestOptions !== canTest || bearingShiftOption !== bearingShift || uptakeShiftOption !== uptakeShift || pressureShiftOption !== pressureShift || lessonOption !== lesson || grainOption !== grain || mapChangeOptions !== mapChanges || slipOption !== slip || dyeOption !== chemistry || mixedEyesOption !== mixedEyes || splitSightOption !== splitSight ||
         next.hasShaftForks !== world.hasShaftForks || next.hasExtraRay !== world.hasExtraRay || next.hasArmBuds !== world.hasArmBuds || next.hasArmOrigins !== world.hasArmOrigins || next.hasDuplications !== world.hasDuplications || next.hasFrameArms !== world.hasFrameArms || next.hasSeedSight !== world.hasSeedSight || next.hasSeedDiet !== world.hasSeedDiet || next.hasStrokes !== world.hasStrokes || next.hasBuildLinks !== world.hasBuildLinks || next.hasDormantData !== world.hasDormantData ||
         next.hasJourneyData !== world.hasJourneyData || next.hasBraceData !== world.hasBraceData || next.hasTurnData !== world.hasTurnData ||
         next.hasFlexion !== world.hasFlexion || next.hasLinkMouth !== world.hasLinkMouth ||
@@ -2278,6 +2280,7 @@ export function mountViewer(source) {
       multiSenseOption = multiSense;
       feedingTestOptions = canTest;
       advancedBudOption = advancedBuds;
+      sequenceOption = sequences;
       tipSupportOption = tipSupports;
       mountedOption = mounted;
       returnOption = growthReturns;
@@ -2314,6 +2317,8 @@ export function mountViewer(source) {
         ['oppositeTouch', touch],
         ['hasFoot', supportsFeet(next)], ['footPush', supportsFeet(next)],
         ['extraRenewal', localRenewal],
+        ['inheritedSequence', sequences],
+        ['livingStages', sequences],
         ['advancedBud', advancedBuds],
         ['tipSupport', tipSupports],
         ['sharedSupport', tipSupports],

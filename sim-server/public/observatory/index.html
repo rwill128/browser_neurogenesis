@@ -1387,7 +1387,7 @@
         search around the center of your view. The list changes as the world runs. Pause to browse one tick.
       </p>
       <p>
-        Select an organism to compare its inherited plan and living body at the same scale.
+        Select an organism to compare its inherited body at birth and living body at the same scale.
         White rings in the living diagram mark cells grown after birth. The body can rotate,
         bend and shed cells. Hover over a cell to see its function.
       </p>
@@ -2214,9 +2214,28 @@
         while those relatives are alive. Young counts births observed during the organism’s life.
         Dormant seeds can sprout after either parent has died.
       </p>
+      <h3>Reading a growth sequence</h3>
       <p>
-        The white marker on the Development bar shows age within the inherited schedule.
-        Each stage can change the odds of adding particular tissues and the energy needed to try. Outside those
+        In Find an organism, choose “Has an inherited growth sequence” to follow one
+        from birth, or “Living cells from two or more stages” to see a branch already
+        growing. Open Organism → Development to inspect it.
+        In worlds using rules 213 or later, a growth site can
+        inherit an ordered list of tissues. Each step gives the earliest age in ticks
+        and the part it grows from. A mouth on step 3 can sprout from the same support
+        as step 2, or from the tip that step 2 built.
+      </p>
+      <p>
+        The organism pays for each step in order. Growth can stall if it lacks energy,
+        space or a living support. When chemical effects on growth are active, exposure
+        to harmful dye can also delay a step. A funded step may still have buds waiting to emerge.
+        Choose a row with living cells to highlight them in the water. A count of zero
+        means no cells from that step are alive now.
+      </p>
+      <p>
+        Other sites use random growth rolls. Some sequences allow these rolls after
+        their last step. The white marker on the Development bar shows age within the
+        growth profiles.
+        Each profile sets an energy threshold and the odds for random growth. Outside those
         windows the base profile applies. A growing body can add a brace or extend a jointed branch if it
         has enough energy and space. A mint arc marks the cell now growing. Each bud takes time to
         reach full size. One blocked bud can cost a whole branch if other cells need it for support.

@@ -606,7 +606,7 @@ export async function loadFrames(stream, onProgress = () => {}, { maxScale = Inf
     }
     function germline(body) {
       check(genetic ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
-      check(validGrowthTiming(body, h.rules));
+      check(validGrowthTiming(body, h.rules, h.habitat === 'tidelands'));
       if (h.rules >= 62) {
         check(validCoupling(body.waterCoupling));
         check(Number.isFinite(body.motorImpulseMagnitudeCap) && body.motorImpulseMagnitudeCap >= 0 &&

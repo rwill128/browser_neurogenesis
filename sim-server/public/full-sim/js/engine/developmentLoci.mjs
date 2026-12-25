@@ -1,6 +1,7 @@
 import { MOUNT_RULES, validMount, varyMount } from './mountGene.mjs';
 import { RETURN_RULES, validAddress, varyReturn } from './growthReturn.mjs';
 import { STROKE_RULES, validStroke, varyStroke } from './growthStroke.mjs';
+import { SEQUENCE_RULES, copySequence, validSequence, varySequence } from './sequenceGene.mjs';
 import { SITE_RATE_RULES, shiftedSiteRate } from './developmentTiming.mjs';
 import { CLOSING_REACH_RULES, closingReach, newClosingReach, varyClosingReach } from './closingReach.mjs';
 import { braceSkew, copyTurns, mutateAffinity, mutateShape, mutateTurns, siteAffinity } from './growthShape.mjs';
@@ -29,6 +30,8 @@ export function cleanSite(gene) {
     ...(config.EVOLUTION_RULES >= CLOSING_REACH_RULES && Number.isFinite(gene.closingReach)
       ? { closingReach: closingReach(gene.closingReach) } : {}),
     ...(config.EVOLUTION_RULES >= STROKE_RULES && validStroke(gene.stroke) ? { stroke: { ...gene.stroke } } : {}),
+    ...(config.EVOLUTION_RULES >= SEQUENCE_RULES && validSequence(gene.sequence)
+      ? { sequence: copySequence(gene.sequence) } : {}),
     ...(config.EVOLUTION_RULES >= MOUNT_RULES && validMount(gene.mount) && validStroke(gene.stroke)
       ? { mount: { ...gene.mount } } : {}),
     ...(config.EVOLUTION_RULES >= RETURN_RULES && validAddress(gene.resumeAt)
@@ -94,6 +97,8 @@ export function mutateSites(program, chance, amount, rng = Math.random) {
       }
       if (config.EVOLUTION_RULES >= STROKE_RULES && varyStroke(op.site, chance, amount, rng.growthStroke ?? rng))
         mutated = true;
+      if (config.EVOLUTION_RULES >= SEQUENCE_RULES && rng.sequence &&
+          varySequence(op.site, chance, amount, rng.sequence)) mutated = true;
       if (config.EVOLUTION_RULES >= CLOSING_REACH_RULES && rng.closingReach &&
           varyClosingReach(op.site, chance, amount, rng.closingReach)) mutated = true;
       if (config.EVOLUTION_RULES >= MOUNT_RULES && rng.mount &&
@@ -156,7 +161,7 @@ function previousAnchor(points, id, use) {
 
 // Each retry has its own field. An obstructed site can try another site and
 // always retains ordinary environmental vetoes. The final anchor attempts stay fresh.
-export function expression(body, site, period = 0) {
+export function expression(body, site, period = 0, scheduled = false) {
   if (!site?.id) return null;
   const seen = new Set(),
     dupes = new Set();
@@ -171,9 +176,9 @@ export function expression(body, site, period = 0) {
   // Failure must never freeze an unaffordable size or an obstructed
   // topology. A failed patterned event gets a fresh event-wide retry.
   const retries = (body.growthProgramState.siteRetries ??= new Set());
-  const retry = retries.delete(site.id);
-  const heritable = !retry && site.fidelity > 0 && Math.random() < site.fidelity;
-  if (heritable) retries.add(site.id);
+  const retry = !scheduled && retries.delete(site.id);
+  const heritable = scheduled || (!retry && site.fidelity > 0 && Math.random() < site.fidelity);
+  if (heritable && !scheduled) retries.add(site.id);
   // Reuse a sequence of slot quantiles, never a previous organ or action.
   // The growth profile and age still decide what each quantile expresses.
   // The actual use number remains part of every material identity below.

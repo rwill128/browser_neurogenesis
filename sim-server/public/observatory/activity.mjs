@@ -8,6 +8,8 @@ import { inspectModulation } from '../full-sim/js/classes/modulation.mjs';
 import { CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
 import { tipSpring } from './tipSupportView.mjs';
 import { sharedSupports } from './siteRelatives.mjs';
+import { SEQUENCE_RULES } from '../full-sim/js/engine/sequenceGene.mjs';
+import { sequenceActivity } from './sequenceView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
 import { openingFilters, dimOpening, deepOpening } from './seedOpening.mjs';
@@ -146,6 +148,8 @@ export const filterGroups = [
     ['branch', 'Growing a branch'],
     ['waitingPolicy', 'Waiting for a first neuron'],
     ['lateController', 'Inherited wiring after birth'],
+    ['inheritedSequence', 'Has an inherited growth sequence'],
+    ['livingStages', 'Living cells from two or more stages'],
     ['advancedBud', 'Grew around a blocked bud'],
     ['tipSupport', 'Tip with an added spring'],
     ['sharedSupport', 'Added springs from a shared site'],
@@ -514,6 +518,8 @@ export function observeLife(world, filter = 'all', region = null, current = null
       (shared??=sharedSupports(world)).has(b.id);
     if (key === 'tipSupport') return world.rules >= CLOSING_REACH_RULES &&
       (world.buffers ? !!b.tipEdges : b.springs.some(s => tipSpring(b,s,world.bodyScale)));
+    if (key === 'inheritedSequence' || key === 'livingStages') return world.rules >= SEQUENCE_RULES &&
+      (b.sequenceActivity ?? sequenceActivity(b)) >= (key === 'livingStages' ? 2 : 1);
     if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&
       (b.advancedBud ?? b.massPoints.some(p => !p.detached && p.deferredRole !== undefined));
     if (key === 'deepWater') return inDeepWater(world, b);

@@ -1,4 +1,5 @@
 import { validShape } from './growthShape.mjs';
+import { SEQUENCE_RULES, copySequence, validSequence } from './sequenceGene.mjs';
 import { RETURN_RULES, returnIndex, validAddress } from './growthReturn.mjs';
 
 // Only the chance is needed until the growth roll succeeds.
@@ -82,6 +83,7 @@ export function planGrowCopy(program, index, tandem, rng = Math.random) {
   }
   const site = { ...source.site, id: null };
   if (site.stroke) site.stroke = { ...site.stroke };
+  if (site.sequence) site.sequence = copySequence(site.sequence);
   if (site.mount) site.mount = { ...site.mount };
   // An unnamed source has no reliable address. Never substitute its ancestor.
   delete site.copiedFrom;
@@ -103,11 +105,13 @@ export function editProgram(program, i, insert = null) {
 
 // Check both the inherited program (also carried in pollen and seeds)
 // and progress within a visit. A consumed counter may persist at zero.
-export function validGrowthTiming(body, rules) {
+export function validGrowthTiming(body, rules, dryLand) {
   const program = body.growthGenome?.growthProgram ?? [];
   if (!Array.isArray(program)) return false;
   for (const op of program) {
     if (!validShape(op, rules)) return false;
+    if (op?.site?.sequence !== undefined && (rules < SEQUENCE_RULES ||
+        op.op !== 'GROW' || !validSequence(op.site.sequence, dryLand))) return false;
     const target = op?.site?.resumeAt;
     if (target !== undefined && (rules < RETURN_RULES || op.op !== 'GROW' || !validAddress(target)))
       return false;

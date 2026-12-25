@@ -4532,3 +4532,37 @@ body:not(.hide-panel):has(#overview:not([hidden])) #layerKey:has(.routeLegend) {
 #footForces .motor-sample strong, #footForces .motor-sample span:first-child { color: #ffbf69; }
 #footForces .motor-sample svg { stroke: #ffbf69; }
 #footForces small { display: block; padding: 3px 6px; line-height: 1.4; }
+
+/* The growth profile bar and the numbered steps use different clocks. */
+.growth-sequence { margin: 13px 0 18px; }
+.growth-sequence .sectionhead { align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.growth-sequence h3 { margin: 0; }
+.growth-sequence .sectionhead small { color: var(--mint); }
+.sequence-step {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 6px;
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.4;
+  border-radius: 7px;
+}
+.sequence-step b {
+  border: 1px solid var(--role);
+  color: var(--role);
+  border-radius: 50%;
+  font: 12px/20px var(--mono);
+  text-align: center;
+}
+.sequence-step small { display: block; font-size: 11px; }
+.sequence-step strong { color: var(--dim); font: 11px var(--mono); }
+button.sequence-step { background: #142735; margin-bottom: 2px; }
+button.sequence-step strong { color: var(--mint); }
+button.sequence-step strong::after { content: ' ›'; }
+button.sequence-step:hover { background: #1b3446; }
+button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378; }
+.sequence-note { display: block; line-height: 1.5; margin: 7px 0; }

@@ -24,6 +24,8 @@ import { varyFrameBuds } from '../engine/frameBuds.mjs';
 import { nearJoin, seamSight } from './periodicSenses.mjs';
 import { PERIODIC_RULES, wrapDelta, binRuns } from '../engine/topology.mjs';
 import { ELASTIC_RULES, elasticSteps, advanceElastic } from '../engine/elasticSteps.mjs';
+import { SEQUENCE_RULES } from '../engine/sequenceGene.mjs';
+import { proposeStage } from '../engine/stageGrowth.mjs';
 import { activeStroke, STROKE_RULES } from '../engine/growthStroke.mjs';
 import { MOUNT_RULES } from '../engine/mountGene.mjs';
 import { RETURN_RULES, returnIndex } from '../engine/growthReturn.mjs';
@@ -1874,12 +1876,40 @@ export class SoftBody {
 
         const instr = program[state.ip] || { op: 'GROW' };
         const op = String(instr.op || 'GROW').toUpperCase();
+        // A scheduled site owns its cursor until a stage is paid. The
+        // physical maturation queue runs before this interpreter resumes.
+        const sequence = config.EVOLUTION_RULES >= SEQUENCE_RULES && op === 'GROW'
+            && instr.site?.id && instr.site.sequence;
+        const stage = sequence && sequence.stages[state.siteUses?.get(instr.site.id) ?? 0];
+        if (stage) {
+            const elapsed = this.absoluteAgeTicks - stage.age;
+            if (elapsed < 0) return { allowGrowth:false, reason:'before_stage' };
+            // Retry at most once per eight ticks after the onset. Waiting
+            // for energy or space must not reroll the material or the site.
+            if (elapsed % 8) return { allowGrowth:false, reason:'stage_wait' };
+        } else if (sequence && !sequence.plastic) {
+            // Finished sites fall through to other instructions. A closed
+            // program with no remaining builds can release deferred inputs.
+            if (!program.some(p => p.op === 'GROW' && (!p.site?.sequence || p.site.sequence.plastic ||
+                (state.siteUses?.get(p.site.id) ?? 0) < p.site.sequence.stages.length))) {
+                state.halted = true;
+                return { allowGrowth:false, reason:'halt' };
+            }
+            const next = state.ip + 1;
+            const resume = next === program.length ? returnIndex(program) : -1;
+            if (next === program.length && resume < 0) {
+                state.halted = true;
+                return { allowGrowth:false, reason:'halt' };
+            }
+            state.ip = resume >= 0 ? resume : next;
+            return { allowGrowth:false, reason:'sequence_complete' };
+        }
         // The instruction can be inherited long before it is expressed.
         // Waiting for its onset spends neither a visit nor a chance roll.
         // Like WAIT, this holds the cursor. A late arrival past the window
         // falls through to ordinary development at the same site.
         if (config.EVOLUTION_RULES >= STROKE_RULES && op === 'GROW'
-            && instr.site?.stroke?.enabled && this.absoluteAgeTicks < instr.site.stroke.onset) {
+            && !stage && instr.site?.stroke?.enabled && this.absoluteAgeTicks < instr.site.stroke.onset) {
             return { allowGrowth: false, reason: 'before_onset' };
         }
         state.executed += 1;
@@ -1953,6 +1983,7 @@ export class SoftBody {
         // consumes this tick and must still fit and pay for any growth.
         const resume = config.EVOLUTION_RULES >= RETURN_RULES && state.ip === program.length - 1 &&
             instr.site?.resumeAt !== undefined ? returnIndex(program) : -1;
+        if (stage) return { allowGrowth:true, reason:'stage', site:instr.site, stage };
         if (config.EVOLUTION_RULES >= 34 && instr.attempts > 1 && (state.ip < program.length - 1 || resume >= 0)) {
             const remaining = attempts(state.growRemaining || instr.attempts);
             state.growRemaining = remaining - 1;
@@ -2988,7 +3019,7 @@ export class SoftBody {
     }
 
     /**
-     * Growth pass: probabilistically add one or more nodes with heritable preferences.
+     * Advance a paid bud, an inherited sequence, or a probabilistic growth instruction.
      */
     _attemptGrowthStep(dt, fluidFieldRef = runtimeState.fluidField) {
         if (!config.GROWTH_ENABLED || this.isUnstable || this.massPoints.length === 0) return false;
@@ -3060,7 +3091,7 @@ export class SoftBody {
         }
 
         const dtScale = Math.max(0.1, dt * 60);
-        const baseChance = instructionGrowthChance(baseGrowthProfile, programStep.growPatch);
+        const baseChance = programStep.stage ? 1 : instructionGrowthChance(baseGrowthProfile, programStep.growPatch);
         const dyeState = this._getDyeEcologyStateAtBodyCenter(true);
         const dyeGrowthScale = this._resolveDyeEffectScale(dyeState, {
             weight: Math.max(0, Number(config.DYE_GROWTH_EFFECT_WEIGHT) || 0.7)
@@ -3080,14 +3111,16 @@ export class SoftBody {
         const growthPlan = genome.growthPlan && typeof genome.growthPlan === 'object'
             ? genome.growthPlan
             : { symmetryMode: 'none', symmetryCoupling: 0.9, appendageBias: 0, branchDepthCap: 2 };
-        const development = config.EVOLUTION_RULES >= 24 && programStep.site ? expression(this, programStep.site, programStep.patternPeriod) : null;
+        const development = config.EVOLUTION_RULES >= 24 && programStep.site ? expression(this, programStep.site, programStep.patternPeriod, !!programStep.stage) : null;
         const startPointCount = this.massPoints.length;
         const startSpringCount = this.springs.length;
-        const stroke = config.EVOLUTION_RULES >= STROKE_RULES && development
+        const stroke = !programStep.stage && config.EVOLUTION_RULES >= STROKE_RULES && development
             ? activeStroke(programStep.site, this.absoluteAgeTicks) : null;
         // A stroke replaces this visit's individual placements. Both paths
         // pay for exactly the proposed material and mature on the same clock.
-        const proposal = stroke
+        const proposal = programStep.stage
+            ? proposeStage(this, programStep.site, growthProfile, development, config, fluidFieldRef?.reefs)
+            : stroke
             ? proposeStrokes(this, stroke, growthProfile, development, config, fluidFieldRef?.reefs,
                 config.EVOLUTION_RULES >= MOUNT_RULES ? programStep.site.mount : undefined)
             : this._proposeGrowth(growthProfile, development, growthPlan, programStep, fluidFieldRef);
@@ -3136,7 +3169,13 @@ export class SoftBody {
         // A paid construction with a live first cell completes the visit.
         // Timeout already advanced the cursor if this was the last attempt.
         const state = this.growthProgramState;
-        if (config.EVOLUTION_RULES >= 34 && state?.growRemaining) {
+        if (programStep.stage) {
+            // After a funded stage allow the rest of this program to run.
+            // Re-entry addresses the next stage by paid use, even with jumps.
+            const program = genome.growthProgram;
+            const resume = state.ip === program.length - 1 ? returnIndex(program) : -1;
+            state.ip = resume >= 0 ? resume : Math.min(state.ip + 1, program.length - 1);
+        } else if (config.EVOLUTION_RULES >= 34 && state?.growRemaining) {
             state.growRemaining = 0;
             state.ip = programStep.resume ?? state.ip + 1;
             if (programStep.resume !== undefined) this.spatialGrid?.observeGrowthReturn?.(this, programStep.resume);

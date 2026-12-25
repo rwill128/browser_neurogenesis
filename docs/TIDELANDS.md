@@ -257,3 +257,37 @@ node scripts/appetite-survey.mjs 5400 1321 6101 221
 node scripts/appetite-replay.mjs 1321 7 587 706
 BASIN_TEST_WEBGPU=1 node --test node-harness/tests/appetite*.test.mjs node-harness/tests/tidelandFlow.test.mjs
 ```
+
+## Where did the prey attempts end?
+
+We replayed the same 1,815 observations in the three worlds above. A feeding fang reached a prey cell in 129 windows. Of those, 107 yielded energy within the original 60 ticks. The **5.9%** denominator includes animals steering away, animals too far apart to meet and animals already in contact. Each row below classifies each window by its furthest outcome with the original target. Several fangs, repeated hits and withdrawals through an embedded tooth still count as one success.
+
+| Seed | No contact | Contact without a feeding strike | Link or thorn guard only | Cell reached, no intake | Fed | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1321 | 301 | 187 | 1 | 0 | 20 | 509 |
+| 6101 | 674 | 136 | 3 | 5 | 53 | 871 |
+| 221 | 227 | 152 | 5 | 17 | 34 | 435 |
+| All | 1,202 | 475 | 9 | 22 | 107 | 1,815 |
+
+Contact includes swept cell and strut collisions, maintained grips and resolved weapon contact in either direction. A fang can reach tissue before the bodies collide. For each window we also checked every feeding fang against every target cell at each strike pose, across world seams.
+
+- **Out of position.** In 306 of the 475 contact windows without a feeding strike, even the maximum reach of any feeding fang fell short of every target cell. In 30 there was no usable support axis in range. In 131 the projected tooth missed even at full extension with its current bearing. Six fell short at the actual extension. In the remaining two, kin recognition withheld a strike. These geometric checks ignore obstructions. The solver still resolves the first physical obstruction.
+- **Structure in the way.** Seven windows reached only a connecting segment, which can be damaged but has no liquid reserve. Two hit a guarding thorn. In seed 1321, #97 took 35.00 energy from #159 at tick 1,717. The same fang pressed against a link from ticks 1,763 through 1,829 without drawing energy. It fed again at tick 1,861.
+- **No room for a meal.** In 19 of the 22 unpaid cell windows, the fang penetrated but the attacker had no remaining intake capacity at any of the 148 penetrating strikes. The simultaneous feeding budget prevents the cost of pressing a fang from opening extra room in that pass. Fourteen of those windows came from just two pairs in seed 221.
+- **Other failures.** Coating stopped two otherwise viable transfers. In the last window, #173 touched #226 on tick 1,718 in seed 221 while the surfaces were separating faster than the socket could press. The same pair fed 114 ticks after the original decision.
+
+### Starting apart
+
+The prey component pointed toward the target in 1,261 observations. We measured its projection along the bearing from the sensing fang to the sampled cell, before blending other motion. Of those, 802 had no contact on the first tick. Over that window, 142 touched, 32 reached a prey cell with a feeding fang and 21 obtained energy. The farthest of those 21 started 17.33 units from fang center to cell center, out of a sensing range of 96. This does not establish which animal closed the gap or how much the current helped.
+
+Of the original 107 successes, 85 involved pairs in contact on the opening tick. For the 1,668 observations with 300 ticks available, 98 paid in the first 60 ticks and another 91 first paid in the next 240. Extended windows can overlap and a later meal can follow a different decision. The full sample contains 80 actors and 257 directed pairs.
+
+### Reproduce the contact counts
+
+Run from the repository root with Chrome and WebGPU. The observer checks first-tick and later payments against the ordinary survey ledger. Event times in the contact rows are offsets from the decision tick, including zero.
+
+```sh
+node scripts/appetite-survey.mjs --contacts 5400 1321 6101 221 > encounters.jsonl
+node scripts/report-prey-contacts.mjs encounters.jsonl
+node --test node-harness/tests/preyContacts.test.mjs
+```

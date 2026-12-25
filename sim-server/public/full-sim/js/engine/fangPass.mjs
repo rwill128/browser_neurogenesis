@@ -191,6 +191,9 @@ export class FangPass {
 
   finish(population, config, grid, reefs, origins, onTear, onWound, fluid) {
     grid.weaponAudit?.pose?.(population,config);
+    // An offline observer can inspect reach without switching off worker
+    // metabolism for the per-weapon cost ledger.
+    grid.fangSurvey?.pose(config);
     const { armed, neighbors } = this;
     if (this.boxes.length < 4 * population.length) this.boxes = new Float64Array(5 * population.length);
     const boxes = this.boxes;
@@ -324,6 +327,10 @@ export class FangPass {
     for (const hit of hits) {
       const { tooth, body, fang, sap } = hit;
       if (tooth.intercepted) continue;
+      // Read the actual remaining intake limit before the drive can cost
+      // energy. Observing a hit must not initialize either body's budget.
+      grid.fangSurvey?.contact(body,fang,tooth,hit.hold,
+        budgets.get(body)?.room ?? body.currentMaxEnergy-body.creatureEnergy);
       if (tooth.item.web) {
         const load = cutFilter(tooth,body,fang,grid,onTear);
         if (mechanics && load && !tooth.thorn) stressFang(body,fang,tooth,load,0,grid);

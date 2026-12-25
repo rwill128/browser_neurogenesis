@@ -2,10 +2,10 @@
 // different from one animal favoring both options at different times.
 import {startChrome} from './webgpu-world.mjs';
 
-async function run(seed, ticks) {
+async function run(seed, ticks, contacts) {
   const host = await startChrome({seed,scale:4,habitat:'tidelands',rules:218,
     controller:'adaptive',planFloorEnabled:false}, {
-    async intervene(w,end) {
+    async intervene(w,{end,contacts}) {
       const {enableParallelFlow} = await import('./observatory/parallelFlow.mjs');
       const {enableParallelDrift} = await import('./observatory/parallelDrift.mjs');
       if (!await enableParallelFlow(w) || !await enableParallelDrift(w,2)) throw Error('Missing workers.');
@@ -30,6 +30,7 @@ async function run(seed, ticks) {
       grid.observeFood = {sight(){},bite:(b,p,t,n)=>receipt(b,t,n)};
       grid.observeSeedBite = (b,p,t,c,tick,n)=>receipt(b,t,n);
       grid.observeExchange = (b,t,n)=>receipt(b,t,n);
+      const trace = contacts && (await import('./observatory/preyContacts.mjs')).preyContacts(w,end);
       grid.watchAppetite = (body,r) => {
         if (!r) return;
         if (!food || !fang) throw Error('Missing motor contribution');
@@ -56,10 +57,12 @@ async function run(seed, ticks) {
         const target = s>.6 ? victim : grain;
         count.trials++;
         episodes.set(body,{tick:w.tick,count,target,paid:false,key:target.walkKey,age:target.walkAge});
+        if (trace && s>.6) trace.open(body,target,fang,food,r);
       };
       const start=performance.now();
       while (w.tick<end) {
         w.step();
+        if (trace) trace.finishTick();
         await w.fluid.settled();
         if (!w.fluid.solver) throw Error('Lost WebGPU.');
       }
@@ -67,16 +70,18 @@ async function run(seed, ticks) {
       const swings = rows.filter(a=>a.low && a.high).sort((a,b)=>
         (b.high.preyShare-b.low.preyShare)-(a.high.preyShare-a.low.preyShare));
       return {ticks:w.tick,population:w.population.length,ms:performance.now()-start,
+        ...(trace && {contacts:trace.report(feeding.prey)}),
         mixedAnimals:rows.length,reversedAnimals:rows.filter(r=>r.reversals).length,
         commands,reversed,opposed,prey,seeds,switches:swings.length,feeding,examples:swings.slice(0,3)};
     },
   });
-  try { return await host.intervene(ticks); }
+  try { return await host.intervene({end:ticks,contacts}); }
   finally { await host.dispose(); }
 }
 
-const [ticks=1200,...seeds] = process.argv.slice(2).map(Number);
+const contacts = process.argv[2]==='--contacts';
+const [ticks=1200,...seeds] = process.argv.slice(contacts ? 3 : 2).map(Number);
 if (!Number.isSafeInteger(ticks) || ticks<1 || seeds.some(x=>!Number.isSafeInteger(x) || x<0))
   throw Error('Expected a positive tick count followed by any world seeds.');
 for (const seed of seeds.length ? seeds : [1321,6101,221])
-  console.log(JSON.stringify({seed,...await run(seed,ticks)}));
+  console.log(JSON.stringify({seed,...await run(seed,ticks,contacts)}));

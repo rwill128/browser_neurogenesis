@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Where feeding attempts ended
+
+Checkpoint 517 traces the 1,815 prey-favoring observations from checkpoint 516 without changing rules or balance. The observer runs only in a private survey. In 1,202 windows the pair never touched. In 475 they touched without a feeding fang striking the target. Nine more hit only a structural defense or a link. A feeding fang reached a prey cell in 129 windows and obtained energy in 107. In the other 22, the attacker had no room at the point of penetration in 19, coating blocked two and the surfaces were separating in one. [Counts by seed, scope and replay commands](docs/TIDELANDS.md#where-did-the-prey-attempts-end).
+
+The next question is whether an animal can bring a usable feeding edge to a moving cell across a gap. Start with pairs separated on the first tick, check the direction of the original command, and compare pursuit with the same motion cue muted. Measure reduction in the gap to the fang, alignment at contact, useful work, net intake and cost. Among animals already in contact, investigate whether gripping near the jaw helps align a bite or pins the wrong surface against the target.
+
 ## How omnivores choose between meals
 
 Checkpoint 516 introduces rules 218 for new worlds. A mixed feeder can inherit a bias toward food or prey and three independent responses to hunger, relative meal value and the target cell's shell. Each can evolve in either direction. Both signals divide the steering left after habitat and spacing. Existing single-target movement, bite mechanics and older saves keep their rules. The finder and inspector compare the inherited split with the last mixed command.

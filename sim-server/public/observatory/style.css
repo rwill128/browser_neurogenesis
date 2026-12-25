@@ -1011,9 +1011,35 @@ input[type='range'] {
   color: #ffd376;
   background: #3c352b;
 }
+#habitatSteering,
 #neighborSpacing {
   margin: 14px 0;
   scroll-margin-top: 12px;
+}
+#habitatSteering h3 { margin: 0; }
+#habitatSteering .sectionhead { flex-wrap: wrap; }
+#habitatSteering .sectionhead small { color: #ffb366; }
+#habitatSteering table {
+  width: 100%;
+  margin: 7px 0;
+  border-collapse: collapse;
+  text-align: right;
+  font: 12px var(--mono);
+}
+#habitatSteering th { font: 12px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+#habitatSteering th:first-child { text-align: left; }
+#habitatSteering thead { color: var(--dim); }
+#habitatSteering tbody { border-top: 1px solid var(--edge); }
+#habitatSteering :is(td,th) { padding: 4px 0; }
+#habitatSteering td:nth-child(3) { color: #ffbf83; }
+#habitatSteering i {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: #ffb366;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 22% 50%);
 }
 .gap-scale {
   position: relative;

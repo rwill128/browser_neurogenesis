@@ -78,7 +78,7 @@ test('a fast grain strands at the periodic shore while a seed coasts onto the ba
   assert.deepEqual([scrap.pos.x, scrap.pos.y, scrap.walkAge, scrap.detritusEnergy], [9,24,60,60]);
 });
 
-for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216]) test(`Tidelands Chrome water, drift and cell samples agree on both sides of the shore after resume (rules ${rules})`, {
+for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216,217]) test(`Tidelands Chrome water, drift and cell samples agree on both sides of the shore after resume (rules ${rules})`, {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with hardware Chrome.',
 }, async t => {
   // Use enough cells for both terrain workers to take a real batch.
@@ -99,6 +99,16 @@ for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216]) test(
       try {
         if (!await enableParallelFlow(copy) || !await enableParallelDrift(copy, 2))
           throw Error('Missing helpers');
+        // Inspect the actual nonzero requests. Archive equality alone
+        // would also hold if neither controller sampled the new fields.
+        const courses = [0,0,0];
+        if (copy.rules >= 217) copy.state.spatialGrid.observeHabitat = {
+          course(body,{sun,land,water}) {
+            if (sun?.x || sun?.y) courses[0]++;
+            if (land?.x || land?.y) courses[1]++;
+            if (water?.x || water?.y) courses[2]++;
+          },
+        };
         for (let j=0; j<16; j++) for (const w of [world, copy]) {
           if (j===1) w.brush('stir', x, y, 3, 2);
           w.step();
@@ -110,11 +120,12 @@ for (const rules of [204,205,206,207,208,209,210,211,212,213,214,215,216]) test(
         const a = await bytes(world), b = await bytes(copy);
         if (a.length !== b.length || !a.every((v,j) => v === b[j])) throw Error('Archive mismatch');
         const drift = copy.state.drift;
-        return { particles: drift.stats.predicted, cells: drift.cells.stats.predicted };
+        return { particles: drift.stats.predicted, cells: drift.cells.stats.predicted, courses };
       } finally { copy.dispose(); }
     },
   });
   t.after(() => host.dispose());
-  const { particles, cells } = await host.intervene();
+  const { particles, cells, courses } = await host.intervene();
   assert.ok(particles > 0 && cells > 0);
+  if (rules >= 217) assert.ok(courses.every(count => count > 0));
 });

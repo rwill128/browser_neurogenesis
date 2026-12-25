@@ -7,6 +7,7 @@ export const DEPTH_SENSE_RULES = 197;
 export const FOOD_SENSE_RULES = 207;
 export const PREY_SENSE_RULES = 210;
 export const SPACING_RULES = 216;
+export const HABITAT_RULES = 217;
 const directional = [...loci, 'jetOffset', 'motionGain'];
 const depthAware = [...directional, 'depthDrive'];
 const responses = ['trendDrive', 'trendTurn', 'gradientDrive', 'gradientTurn'];
@@ -17,7 +18,11 @@ const preyLoci = ['preySense', 'preyApproach', 'preyCross', 'preyLead'];
 const preySensitive = [...foodSensitive, ...preyLoci];
 const spacingLoci = ['spacingSense', 'spacingSimilar', 'spacingGap', 'spacingWeight'];
 const spacingSensitive = [...preySensitive, ...spacingLoci];
-const switches = new Set(['foodSense', 'preySense', 'spacingSense', 'spacingSimilar']);
+const habitatLoci = ['sunSense', 'sunTarget', 'sunWeight', 'landSense', 'landTarget', 'landWeight',
+  'waterSense', 'waterTarget', 'waterWeight'];
+const habitatSensitive = [...spacingSensitive, ...habitatLoci];
+const switches = new Set(['foodSense', 'preySense', 'spacingSense', 'spacingSimilar',
+  'sunSense', 'landSense', 'waterSense']);
 const circular = new Set(['phase', 'bearing', 'tint', 'jetOffset']);
 
 // Many founders try a small departure from a common heading and a weak
@@ -35,7 +40,24 @@ function seedResponse(gene, [sense, approach, cross, lead], draw) {
   gene[lead] = directed ? .6 + .2 * draw() : draw();
 }
 
-export function seedMotion(draw, steering, depth, sense, food, prey, spacing) {
+// Light favors both extremes. Give each land plateau a fifth of the
+// initial draws so an animal can prefer the interior of dry ground or
+// open water. Intermediate shore targets and depth targets are uniform.
+// Keep drawing targets and weights even when their switches are off.
+function seedHabitat(gene, draw) {
+  gene.sunSense = draw() < 1/3 ? 1 : 0;
+  const light = draw();
+  gene.sunTarget = light*light*(3-2*light);
+  gene.sunWeight = draw();
+  gene.landSense = draw() < 1/3 ? 1 : 0;
+  gene.landTarget = Math.min(1, Math.max(0, (draw()-.2)/.6));
+  gene.landWeight = draw();
+  gene.waterSense = draw() < 1/3 ? 1 : 0;
+  gene.waterTarget = draw();
+  gene.waterWeight = draw();
+}
+
+export function seedMotion(draw, steering, depth, sense, food, prey, spacing, habitat) {
   const gene = {};
   for (const key of loci) gene[key] = draw();
   if (steering) {
@@ -54,6 +76,7 @@ export function seedMotion(draw, steering, depth, sense, food, prey, spacing) {
         gene.spacingSimilar = spacing() < .5 ? 1 : 0;
         gene.spacingGap = spacing();
         gene.spacingWeight = spacing();
+        if (habitat) seedHabitat(gene, habitat);
       }
     }
   }
@@ -72,7 +95,7 @@ function inheritResponse(gene, keys, a, b, chance, draw) {
 }
 
 export function inheritMotion(a, b, chance, draw, food = draw.food ?? draw,
-    prey = draw.prey ?? draw, spacing = draw.spacing ?? draw) {
+    prey = draw.prey ?? draw, spacing = draw.spacing ?? draw, habitat = draw.habitat ?? draw) {
   const gene = {};
   const fields = a.depthMemory !== undefined ? depthSensitive :
     a.depthDrive !== undefined ? depthAware : a.jetOffset === undefined ? loci : directional;
@@ -87,6 +110,7 @@ export function inheritMotion(a, b, chance, draw, food = draw.food ?? draw,
   if (a.foodSense !== undefined) inheritResponse(gene, foodLoci, a, b, chance, food);
   if (a.preySense !== undefined) inheritResponse(gene, preyLoci, a, b, chance, prey);
   if (a.spacingSense !== undefined) inheritResponse(gene, spacingLoci, a, b, chance, spacing);
+  if (a.sunSense !== undefined) inheritResponse(gene, habitatLoci, a, b, chance, habitat);
   return gene;
 }
 
@@ -97,7 +121,8 @@ export function validMotion(gene, parent, rules) {
   const food = rules === undefined ? gene?.foodSense !== undefined : rules >= FOOD_SENSE_RULES;
   const prey = rules === undefined ? gene?.preySense !== undefined : rules >= PREY_SENSE_RULES;
   const spacing = rules === undefined ? gene?.spacingSense !== undefined : rules >= SPACING_RULES;
-  const fields = spacing ? spacingSensitive : prey ? preySensitive : food ? foodSensitive :
+  const habitat = rules === undefined ? gene?.sunSense !== undefined : rules >= HABITAT_RULES;
+  const fields = habitat ? habitatSensitive : spacing ? spacingSensitive : prey ? preySensitive : food ? foodSensitive :
     sense ? depthSensitive : depth ? depthAware : extended ? directional : loci;
   return !!gene && Object.keys(gene).length === fields.length && fields.every(key =>
     Number.isFinite(gene[key]) && gene[key] >= 0 && gene[key] <= 1 &&

@@ -10,6 +10,7 @@ import { tipSpring } from './tipSupportView.mjs';
 import { sharedSupports } from './siteRelatives.mjs';
 import { SEQUENCE_RULES } from '../full-sim/js/engine/sequenceGene.mjs';
 import { spacingChoices, spacingActivity } from './spacingWatch.mjs';
+import { habitatKeys, habitatChoices, habitatActivity } from './habitatWatch.mjs';
 import { sequenceActivity } from './sequenceView.mjs';
 import { INDEPENDENT_BUD_RULES } from '../full-sim/js/engine/maturation.mjs';
 import { matchedMeals } from './firstMeals.mjs';
@@ -178,6 +179,7 @@ export const filterGroups = [
     ['hasFoot', 'Has a foot'],
     ['footPush', 'Pushing against ground with a foot'],
     ...spacingChoices,
+    ...habitatChoices,
     ['impact', 'Touching another body'],
     ['biteInputs', 'Both brains after a bite'],
     ['biteCommands', 'Motor test after a bite'],
@@ -529,6 +531,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'spacingFar') return spacingActivity(world,b) < 0;
     if (key === 'spacingLike') return Math.abs(spacingActivity(world,b)) === 1;
     if (key === 'spacingUnlike') return Math.abs(spacingActivity(world,b)) === 2;
+    if (habitatKeys.has(key)) return habitatActivity(world,b) & habitatKeys.get(key);
     if (key === 'hasFoot' || key === 'footPush') {
       if (!supportsFeet(world)) return false;
       const n = b.cellCount ?? b.massPoints.length;

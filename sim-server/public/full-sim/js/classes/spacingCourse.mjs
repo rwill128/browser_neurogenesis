@@ -71,12 +71,3 @@ export function spacingCourse(body, g, config) {
   grid.observeSpacing?.course?.(body,cue);
   return cue.off ? null : cue;
 }
-
-// The remaining share retains the ordinary balance of feeding, pursuit
-// and self-directed motion. With no matching neighbor nothing is reserved.
-export function mixSpacing(course, cue) {
-  if (!cue) return course;
-  const rest = 1 - cue.weight;
-  return {x:cue.x + rest*(course?.x ?? 0), y:cue.y + rest*(course?.y ?? 0),
-    keep:rest*(course?.keep ?? 1)};
-}

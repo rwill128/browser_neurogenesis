@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../../sim-server/public/full-sim/js/config.js';
 import { NodeType as N } from '../../sim-server/public/full-sim/js/classes/constants.js';
-import { spacingCourse, mixSpacing } from '../../sim-server/public/full-sim/js/classes/spacingCourse.mjs';
-import { applyGeneticMotion, motionPhenotype } from '../../sim-server/public/full-sim/js/classes/geneticMotion.mjs';
+import { spacingCourse } from '../../sim-server/public/full-sim/js/classes/spacingCourse.mjs';
+import { applyGeneticMotion, motionPhenotype, mixPreference } from '../../sim-server/public/full-sim/js/classes/geneticMotion.mjs';
 import { kinReason } from '../../sim-server/public/full-sim/js/engine/kinRecognition.mjs';
 
 const cfg = {WORLD_WIDTH:247,WORLD_HEIGHT:259,GRID_CELL_SIZE:24,EVOLUTION_RULES:216};
@@ -91,7 +91,7 @@ test('a smooth sign change at the preferred gap, a bounded stroke at overlap, no
   edge.add(1,220,120);
   assert.equal(edge.sample(),null);
   const course={x:1,y:0,keep:0};
-  assert.equal(mixSpacing(course,edge.sample()),course);
+  assert.equal(mixPreference(course,edge.sample()),course);
 });
 
 test('one spacing decision shares thrust with food and prey on a swimmer, jet and foot',t=>{

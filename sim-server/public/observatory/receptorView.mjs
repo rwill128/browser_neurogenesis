@@ -6,6 +6,7 @@ import { EYE_REACH } from './dimensions.mjs';
 import { foodMark } from './foodView.mjs';
 import { chaseMark } from './chaseWatch.mjs';
 import { spacingMark, drawSpacing } from './spacingWatch.mjs';
+import { habitatMark, drawHabitat } from './habitatWatch.mjs';
 import { courseMark, drawCourse } from './courseWatch.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
@@ -146,9 +147,10 @@ export function visionLayer(canvas) {
     const course = tracked && courseMark(world,v,tracked);
     const chase = tracked && chaseMark(world,v,tracked);
     const spacing = tracked && spacingMark(world,v,tracked);
+    const habitat = tracked && habitatMark(world,v,tracked);
     const mark = !course && v.z >= 1 && body && foodMark(world,v,body);
     const sites = chemical && siteMarks(world,v,chemical,picker);
-    canvas.hidden = !rays.length && !mark && !course && !chase && !spacing && !sites?.length;
+    canvas.hidden = !rays.length && !mark && !course && !chase && !spacing && !habitat && !sites?.length;
     if (canvas.hidden) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const w = Math.round(v.w*dpr), h = Math.round(v.h*dpr);
@@ -204,6 +206,7 @@ export function visionLayer(canvas) {
     if (spacing) drawSpacing(ctx,spacing);
     if (course) drawCourse(ctx,course);
     if (chase) drawCourse(ctx,chase);
+    if (habitat) drawHabitat(ctx,habitat);
     if (mark) {
       ctx.save();
       ctx.translate(mark.x,mark.y);

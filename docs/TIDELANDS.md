@@ -135,3 +135,69 @@ Reproduce the full-world comparison and the isolated gap, food and paired walkin
 node scripts/neighbor-spacing.mjs 1321 248 194 2405 3182
 BASIN_TEST_WEBGPU=1 node --test node-harness/tests/spacing*.test.mjs
 ```
+
+## What keeps an animal in a habitat?
+
+In a new Adaptive rhythms or Genetic rhythms world, use **Find an organism → Movement and contact**. Pick a direction for light, ground or depth. You can combine them. For example, look for an animal steering toward more light and deeper water at the same time. In **Organism → Inherited rhythm → Habitat steering**, each row shows what it sensed, its goal, its inherited weight and the direction it requested. The orange double arrow on the animal shows the combined habitat request. The actual motion also depends on other priorities, anatomy, currents and contact.
+
+### Inheritance and movement
+
+Rules 217 give each preference an independent switch, target and weight. A founder has a one-in-three chance to express each sense. Any combination can occur. A dormant preference can still mutate or pass through pollen into a seed. Earlier saves keep their original steering.
+
+| Signal | What the animal senses | Initial goals |
+| --- | --- | --- |
+| Light | Ambient light including the light control, local climate and reef shadows, before other collectors compete for it. | Shade through full sun, with more goals near the extremes. |
+| Dry ground | Ground fraction at the animal's center. In Tidelands, the coastline grades from open water to fully dry ground. | 20% open water, 20% fully dry, 60% distributed across the shore. |
+| Depth | The depth of the seabed below the animal, only where ground cover is below 50%. | Uniform from shallows to deep water. |
+
+Each fresh movement decision samples the center and eight directions at distances of 12 and 48 units. All motors use the same reading. The near samples weigh three times as much as the distant ones. The animal cannot locate a distant island from uniform water. A swimmer looking for shallows cannot use dry land as a zero-depth sample.
+
+A response fades as the animal nears its target or loses local contrast. The three weighted directions add together. Opposing directions can cancel, and the result uses at most one stroke. Its magnitude sets the share used for habitat. Neighbor spacing takes its share of what remains. Food, prey and the ordinary rhythm divide the balance. The older depth reflexes, neural corrections and nozzle offsets still apply. No extra force holds an animal in place.
+
+### Three full-world replays
+
+We selected three encounters after watching 4× Tidelands 1321. Each animal expressed just one habitat preference. For its comparison we suppressed only that animal's habitat contribution starting at the first tick listed. The paired runs checked the initial position, energy, population and steering request. The table gives the range of readings during the last 120 ticks.
+
+| Animal | Ticks | Preference | Starting value | Active | Muted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| #7 | 1–941 | 71.3% light | 33.7% | 67.8–72.5% | 34.3–34.6% |
+| #72 | 1–641 | 74.9% ground | 0% | 74.5–77.0% | 0% |
+| #169 | 361–1,001 | 30.4% depth | 95.4% | 29.1–31.2% | 97.0–97.1% |
+
+For #7, prey and light pointed more than 90 degrees apart on 870 of 941 decisions. The animal still reached the brighter patch. #169 had no food or prey steering requests during its replay. Its original depth reflexes and ordinary movements remained active in both runs.
+
+### Tradeoffs in isolation
+
+In 4× Tidelands 6101, we placed selected bodies on existing slopes and set their preferences. The same predator faced the same prey 50 units farther offshore. Both animals could move freely. Over 240 ticks the predator sensed the prey on every decision.
+
+| Preferred depth | Depth weight | Prey steering | Final depth | Gross bite intake |
+| ---: | ---: | --- | ---: | ---: |
+| 20% | 20% | On | 91.2% | 134.95 |
+| 20% | 80% | On | 22.0% | 0 |
+| 20% | 20% | Muted | 24.1% | 0 |
+
+A separate swimmer seeking 75% light swam into shade, ate a 60-energy seed, then returned to 72% light at tick 340. Raising just the light weight from 20% to 80% left the seed intact. An amphibious animal starting on the beach finished at 3.8%, 50.4% or 100% ground when given respective goals of 0%, 50% and 100%.
+
+### How often did steering bring animals closer to their goals?
+
+For seeds 1321, 6101 and 221, we ran 4× Tidelands for 600 ticks twice. One run muted all habitat requests. For each preference, we included every starting animal that sampled that field in both runs during ticks 481–600. We averaged absolute error over those decisions for each animal, then across animals. A creature can count in more than one row. Error is in percentage points. Closer and farther require a change of more than one point.
+
+| Preference | Animals | Mean error muted | Mean error active | Closer | Farther | Little change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Light | 138 | 44.7 | 33.8 | 55 | 14 | 69 |
+| Dry ground | 130 | 46.0 | 40.3 | 23 | 10 | 97 |
+| Water depth | 117 | 42.1 | 35.9 | 44 | 7 | 66 |
+
+For 63 of the 97 with little change in ground error, neither run showed a shoreline signal in 600 ticks. We counted any center reading between 1% and 99% ground or a difference of over one percentage point between the center and any nearby sample. A distant shore can remain undiscovered. This comparison includes indirect effects from other animals changing course. It measures short-term habitat matching among animals with readings in both runs. It cannot establish a survival or reproductive advantage.
+
+### Reproduce the observations
+
+Run these from the repository root with Chrome and WebGPU. The return script takes a seed, an individual ID and the first and last ticks to observe.
+
+```sh
+node scripts/habitat-return.mjs 1321 7 1 941
+node scripts/habitat-return.mjs 1321 72 1 641
+node scripts/habitat-return.mjs 1321 169 361 1001
+node scripts/habitat-survey.mjs
+BASIN_TEST_WEBGPU=1 node --test node-harness/tests/habitat*.test.mjs
+```

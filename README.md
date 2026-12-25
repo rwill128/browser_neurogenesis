@@ -66,6 +66,8 @@ In new rhythm worlds, **Ecosystem → Watch pursuit** shows **→ Seed** when a 
 
 Try **Find an organism → Movement and contact → Steering away from a neighbor**. The lilac arrow shows the animal's steering request. **Organism → Inherited rhythm** compares the gap it senses with [the distance it prefers](docs/TIDELANDS.md#how-close-will-two-animals-get).
 
+Choose **Steering toward more light** or **Steering toward shallower water** in the same menu. Under **Organism → Inherited rhythm → Habitat steering**, compare current conditions with the animal's goals. The orange double arrow shows [how its habitat preferences combine](docs/TIDELANDS.md#what-keeps-an-animal-in-a-habitat).
+
 Try **Ecosystem → Find an organism → Feeding → Mouth and fang together**. Pick a cell number under the portrait to follow that cell and see where its last meal came from. [See both organs feeding on one animal](docs/CONTACT-FEEDING.md#one-animal-two-kinds-of-meal), [replay one bite at 43 tip widths](docs/arc-746.html) or [see which signals reach the brain](docs/CONTINUOUS-COATING.md).
 
 Choose **Ecosystem → Find an organism → Body plan → Gained a radial arm** to find a birth where one entire arm divided. Orange rings follow the new cells from the inherited plan to the living body. **Arm cells divided at birth** shows smaller changes such as forks and extensions in pink.

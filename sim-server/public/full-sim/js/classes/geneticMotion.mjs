@@ -19,7 +19,8 @@ import { aimJaw } from './preyJaw.mjs';
 import { HELD_JAW_RULES } from './jawGenes.mjs';
 import { preyCourse, shareCourses } from './preyCourse.mjs';
 import { foodCourse } from './foodCourse.mjs';
-import { MAX_SPACING_GAP, spacingCourse, mixSpacing } from './spacingCourse.mjs';
+import { MAX_SPACING_GAP, spacingCourse } from './spacingCourse.mjs';
+import { habitatCourse } from './habitatCourse.mjs';
 export { motorDepth };
 
 const TAU = 2 * Math.PI;
@@ -67,6 +68,11 @@ export function motionPhenotype(gene) {
       spacingSimilar: !!gene.spacingSimilar,
       spacingGap: MAX_SPACING_GAP * gene.spacingGap,
       spacingWeight: gene.spacingWeight,
+    }),
+    ...(gene.sunSense !== undefined && {
+      sunSense: !!gene.sunSense, sunTarget: gene.sunTarget, sunWeight: gene.sunWeight,
+      landSense: !!gene.landSense, landTarget: gene.landTarget, landWeight: gene.landWeight,
+      waterSense: !!gene.waterSense, waterTarget: gene.waterTarget, waterWeight: gene.waterWeight,
     }),
     touch: signed(gene.touch),
     sight: signed(gene.sight),
@@ -183,6 +189,15 @@ export function mixThrust(angle, effort, x, y) {
     {angle:Math.atan2(y,x), effort:Math.min(1, Math.sqrt(squared))};
 }
 
+// Each contribution is already weighted. Shrink *both* the remaining
+// directed request and the share still available to the underlying rhythm.
+export function mixPreference(course, cue) {
+  if (!cue?.weight) return course;
+  const rest = 1 - cue.weight;
+  return {x:cue.x + rest*(course?.x ?? 0), y:cue.y + rest*(course?.y ?? 0),
+    keep:rest*(course?.keep ?? 1)};
+}
+
 const velocity = new Float64Array(3);
 
 // Called after the normal sensor pass. Only issue commands here. Cooldowns,
@@ -271,12 +286,20 @@ export function applyGeneticMotion(body, dt, fluidField, plan, cells) {
         if (seeking && prey === undefined) prey = preyCourse(body, g, config);
         const thrustCue = prey?.omitThrust ? null : prey;
         const spacing = g.spacingSense ? spacingCourse(body, g, config) : null;
-        const rest = spacing ? 1 - spacing.weight : 1;
+        let habitat;
+        if (g.sunSense || g.landSense || g.waterSense) {
+          center ??= body.getAveragePosition();
+          habitat = habitatCourse(body,g,fluidField,config,center);
+          body.spatialGrid?.watchHabitat?.(body,habitat);
+        }
+        const available = 1 - (habitat?.weight ?? 0);
+        const rest = available * (spacing ? 1 - spacing.weight : 1);
         if (g.foodSense) course = foodCourse(body, g, dt, config, thrustCue, rest);
         if (seeking) course = shareCourses(body, course, thrustCue, rest);
-        if (spacing) course = mixSpacing(course, spacing);
-        if (g.spacingSense) body.spatialGrid?.watchSpacing?.(body, spacing);
-        heading = bodyHeading(body, body.restAxis === undefined ? body.getAveragePosition() : null, true);
+        course = mixPreference(mixPreference(course, spacing), habitat);
+        if (g.spacingSense) body.spatialGrid?.watchSpacing?.(body, spacing && available < 1 ?
+          {...spacing,x:spacing.x*available,y:spacing.y*available} : spacing);
+        heading = bodyHeading(body, body.restAxis === undefined ? (center ??= body.getAveragePosition()) : null, true);
         if (g.motionGain) {
           if (!cells?.translation?.(body.massPoints, velocity)) measureSelfMotion(body, velocity);
           // World units per tick. Fade smoothly through a standstill.

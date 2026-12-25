@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Habitat preferences
+
+[Checkpoint 514](docs/TIDELANDS.md#what-keeps-an-animal-in-a-habitat) adds independent preferences for sunlight, ground and water depth in new rhythm worlds under rules 217. Each has its own switch, target and weight. The combined correction uses part of one stroke. Other steering keeps the rest. The older depth reflexes and neural correction still operate.
+
+In three paired 4× Tidelands runs, the average distance from the preferred value fell for each field in every world. The weakest result was ground cover. For 97 of 130 matched animals, steering changed their average error by at most one percentage point. Of those 97, 63 never sensed a shoreline in either run. Check propulsion and competing signals in the remaining 34. Test residence and offspring over climate cycles before drawing conclusions about adaptation.
+
 ## Neighbor spacing
 
 [Checkpoint 513](docs/TIDELANDS.md#how-close-will-two-animals-get) gives new rhythm worlds four independently inherited traits in rules 216. An animal can respond to similar or different tissue, aim for a gap between cell edges and devote part of its steering to maintaining that gap. The same movement budget has to cover food, prey and ordinary motion. Older saves keep their original rules.

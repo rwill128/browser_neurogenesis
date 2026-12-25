@@ -38,6 +38,8 @@ test('pool all feeding fangs per owner and separate outside prey from family mea
   assert.equal(c.fangEnergy.netOutside,2);
   assert.deepEqual(c.outsideLeaders,{seed:17,id:0,share:10/16,ownersForHalf:1});
   assert.deepEqual([c.majorityPrey,c.majorityPreyParents],[2,1]);
+  assert.deepEqual([c.majorityOutside,c.majorityOutsideParents],[0,0]);
+  assert.deepEqual([s.majorityOutside,s.majorityOutsideParents],[1,0]);
   assert.deepEqual([s.owners,s.coveredOutside,s.majorityPrey,s.outsideLeaders.ownersForHalf],[4,3,3,2]);
 });
 
@@ -70,6 +72,7 @@ test('match by world seed, never pool identical owner IDs across seeds or impute
   const {before,after}=data.at(-1);
   assert.equal(before.completed.coveredParentsWithFangChildAfterMeal,null);
   assert.equal(before.completed.majorityPrey,null);
+  assert.equal(before.completed.majorityOutsideParents,null);
   assert.equal(after.completed.coveredParentsWithFangChildAfterMeal,2);
   assert.equal(after.completed.coveredOutside,4);
   assert.equal(after.completed.outsideLeaders.ownersForHalf,2);

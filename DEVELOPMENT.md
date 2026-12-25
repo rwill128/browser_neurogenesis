@@ -13,7 +13,9 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Pursuit by feeding fangs
 
-[Checkpoint 504](docs/PREY-STEERING.md) adds inherited prey sensing, paid jaw aiming and Watch chase. In separate replays, swimmer #40 and jet #81 both missed a meal when their prey steering was silenced. Only #81 needed the new jaw response. The 3,600-tick advantage in gross prey share disappeared by 9,000 ticks in both longer runs. Check the cost and recoverable energy of a wound before claiming stable predation.
+[Checkpoint 505](docs/PREY-STEERING.md#how-much-a-bite-can-reach) allows a successful feeding bite to draw from directly connected cells. In seed 502223776, prey steering benefited both #85 and its offspring #178 in separate replays. By tick 9,000 two parents in this family drew most of their energy from prey outside their immediate family. No such parent appeared in seed 1321. Track that stricter measure and total fang exposure in longer runs.
+
+[Checkpoint 504](docs/PREY-STEERING.md) adds inherited prey sensing, paid jaw aiming and Watch chase. In separate replays, swimmer #40 and jet #81 both missed a meal when their prey steering was silenced. Only #81 needed the new jaw response. The 3,600-tick advantage in gross prey share disappeared by 9,000 ticks in both longer runs. The follow-up tested how much energy a wound can supply.
 
 ## Half-size creatures
 

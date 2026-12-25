@@ -11,6 +11,7 @@ import { considerLinks, strikeLink } from './linkCuts.mjs';
 import { strikeBarbs } from './edgeBarbs.mjs';
 import { BITE_PRESSURE_RULES, LOAD_RULES, toothLoad } from './toothLoad.mjs';
 import { startLateContact } from '../classes/uptake.mjs';
+import { WOUND_RULES, woundSupply, debitWound } from './woundSupply.mjs';
 import { CIRCULATION_RULES, circulate, debitCell } from './circulation.mjs';
 import { LOCAL_ENERGY_RULES, creditLocal, openLocal, settleLocal } from './localEnergy.mjs';
 import { RING_RULES, contactPatch } from '../classes/shellRing.mjs';
@@ -338,10 +339,11 @@ export class FangPass {
           const receiver = budget(body), source = budget(prey);
           startLateContact(fang,config.EVOLUTION_RULES);
           const before = body.creatureEnergy;
+          const supply = config.EVOLUTION_RULES >= WOUND_RULES ? woundSupply(prey,target,source.share) : undefined;
           const paid = drawThroughFang(tooth,body,fang,grid,hit.hold,Math.min(receiver.room,source.stock),
-            target.localReserve ?? source.share,max > 0 ? sap / max : 0);
+            supply?.total ?? target.localReserve ?? source.share,max > 0 ? sap / max : 0);
           if (paid > 0) {
-            debitCell(prey,target,source.share,paid);
+            debitWound(prey,target,source.share,paid,supply);
             source.stock -= paid;
             receiver.room -= paid;
             hit.income = body.creatureEnergy-before;
@@ -403,6 +405,9 @@ export class FangPass {
       const self = body === prey;
       if (mechanics && load) load.mechanics = true;
       if (load && config.EVOLUTION_RULES >= FRACTURE_RULES) load.structural = true;
+      const supply = config.EVOLUTION_RULES >= WOUND_RULES && load?.work > 0 && !self && !tooth.thorn
+        ? woundSupply(prey,target,source.share) : undefined;
+      if (supply) load.feedStock = supply.total;
       const beforeMeal = body.creatureEnergy;
       const paid = strike(tooth, body, fang, grid, intake, self || tooth.thorn ? source.stock : Math.min(receiver.room, source.stock), load) ?? 0;
       // Only material actually removed from this footprint abrades the
@@ -412,9 +417,9 @@ export class FangPass {
         if (lost > 0 && prey.surfaceGenes.hardness > 0)
           fang.fouling = Math.min(1,(fang.fouling ?? 0) + .65*lost*prey.surfaceGenes.hardness);
       }
-      if (circulation && paid > 0) debitCell(prey, target, source.share, paid);
+      if (circulation && paid > 0) debitWound(prey,target,source.share,paid,supply);
       source.stock -= paid;
-      // The settled withdrawal already includes the target's local limit.
+      // The settled withdrawal already includes the available liquid limit.
       // Record liquid income after packing provisions, before later hits
       // or armor reactions change the balances. A thorn has no intake.
       if (paid > 0 && !self) grid.observePartnerWound?.(body,prey,fang,target,paid,
@@ -441,7 +446,9 @@ export class FangPass {
           injectVenom(body,fang,prey,target,load.penetration,grid);
           grid.observeThorn?.(body,prey,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
         } else stressFang(body,fang,tooth,load,load.penetration ?? 0,grid);
-        if (fang.nodeType === NodeType.PREDATOR) punctureDefense(body,fang,prey,target,load.penetration,grid);
+        // Even a drained cell can release stored toxin into incoming liquid.
+        if (fang.nodeType === NodeType.PREDATOR) punctureDefense(body,fang,prey,target,
+          supply ? Math.max(load.penetration ?? 0,paid) : load.penetration,grid);
         if (self) grid.observeSelfStrike?.(body,fang,target,tooth,load,before,load.patch?.after ?? target.shell ?? 0,paid);
       }
       if (self || tooth.thorn) continue;

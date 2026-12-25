@@ -152,3 +152,43 @@ test('a live puncture resumes with the same target, subsequent meals and full wo
   assert.ok(meals>0 && a.energyGainedFromPredation>=prior+meals-1e-8);
   assert.equal(await digest(w),await digest(copy));
 });
+
+test('direct and embedded feeding draw only through an open wound and debit each connected cell',()=>{
+  const old=trial(210), live=trial(211);
+  for(const t of [old,live]) t.step();
+  const paid=live.a.energyGainedFromPredation;
+  assert.ok(paid>0);
+  near(paid,2*old.a.energyGainedFromPredation);
+  near(live.q.localReserve,20-paid/2);
+  near(live.b.massPoints[1].localReserve,20-paid/2);
+  near(old.b.massPoints[1].localReserve,20);
+  near(live.impacts[0].penetration,old.impacts[0].penetration);
+  for(const t of [old,live]) {
+    assert.ok(t.p.embedded);
+    for(const m of [...t.a.massPoints,...t.b.massPoints]) Object.assign(m.prevPos,m.pos);
+    t.step();
+    assert.ok(t.drinks[0]>0);
+    assert.ok(validBiteFlow(t.world.biteFlow,t.world));
+  }
+  assert.ok(live.drinks[0]>old.drinks[0]);
+  // The impact frayed the connection before the lodged fang took a second drink.
+  const fraction=1-live.b.springs[0].fray;
+  assert.ok(fraction>0 && fraction<1);
+  near(live.b.massPoints[1].localReserve,20-paid/2-live.drinks[0]*fraction/(1+fraction));
+});
+
+test('toxin still reaches the fang through a depleted wound and an unbroken shell stops withdrawal',()=>{
+  const t=trial(211);
+  t.q.localReserve=0;
+  t.q.toxinStock=.25;
+  t.b.creatureEnergy=20;
+  t.step();
+  assert.ok(t.a.energyGainedFromPredation>0 && t.p.toxinLoad>0);
+  const blocked=trial(211);
+  blocked.p.localReserve=blocked.a.massPoints[1].localReserve=.0001;
+  blocked.a.creatureEnergy=.0002;
+  blocked.q.shell=1;
+  blocked.step();
+  assert.ok(blocked.q.shell>0);
+  near(blocked.b.creatureEnergy,40);
+});

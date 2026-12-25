@@ -16,6 +16,10 @@ export function debitCell(body, p, share, paid) {
   p.localReserve = Math.max(0, p.localReserve - paid);
 }
 
+export function linkTransport(s) {
+  return s.girth === undefined ? 1 : (.45 + 1.05*s.girth) * (.45 + 1.8*s.conductivity);
+}
+
 // Rules 110–150 distribute general income by remaining storage space.
 function balanceReserves(body) {
   const cells = body.massPoints, n = cells.length;
@@ -111,8 +115,7 @@ function exchange(cells, springs, graph, delta, verify) {
     // Caliber and transport investment multiply the same signed current.
     // The 3.4× maximum keeps total outflow below 43% at any node degree.
     const s = springs[i];
-    if (s.girth !== undefined)
-      amount *= (.45 + 1.05*s.girth) * (.45 + 1.8*s.conductivity);
+    amount *= linkTransport(s);
     const fray = s.fray;
     if (fray > 0) amount *= 1-fray;
     delta[a] -= amount;

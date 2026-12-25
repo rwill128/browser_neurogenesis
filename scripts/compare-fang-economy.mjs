@@ -87,6 +87,9 @@ export function fangEconomy(worlds) {
     let partial=0, half=0;
     while (partial<outside/2) partial+=all[half++].outside;
     const majority=({o})=>o.intakePrey>o.intakeLight+o.intakeOther;
+    // Keep family meals in the denominator. A parent that ate mostly
+    // its own offspring is different from one that hunted outside kin.
+    const outsideMajority=({o,outside})=>2*outside>o.intakePrey+o.intakeLight+o.intakeOther;
     return {
       owners:all.length,parents:c.parents,atePrey:c.ownersFeeding,ateOutside:count(all,p=>p.outside>0),
       coveredPrey:c.ownersCoveredFromPreyWithSelf,coveredOutside:covered.length,
@@ -97,6 +100,8 @@ export function fangEconomy(worlds) {
       ...pedigree?transmission(covered):{coveredParentsWithCoveredChildAfterMeal:null,longestCoveredChain:null},
       majorityPrey:diet?count(all,majority):null,
       majorityPreyParents:diet?count(all,p=>majority(p) && p.o.children>0):null,
+      majorityOutside:diet?count(all,outsideMajority):null,
+      majorityOutsideParents:diet?count(all,p=>outsideMajority(p) && p.o.children>0):null,
       fangs:c.cells,fangTicks:c.ticks,fangsCoveredPrey:c.coveredFromPreyWithSelf,
       fangEnergy:{upkeep:e.upkeep,self:e.self,seed:e.seed,prey:e.prey,outside,netOutside:outside-e.upkeep-e.self},
       outsideLeaders:outside>0?{seed:all[0].seed,id:all[0].o.id,share:all[0].outside/outside,ownersForHalf:half}:null,

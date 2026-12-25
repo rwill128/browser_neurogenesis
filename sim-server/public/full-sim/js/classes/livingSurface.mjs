@@ -257,7 +257,11 @@ function press(tooth, body, fang, grid, sap, limit, load) {
       return lost;
     }
   }
-  const draw = work => Math.min(cap, flow * -Math.expm1(-work / (OPEN_WORK * load.width)));
+  // Neighbors can supply a meal through the opening, without changing
+  // penetration, coating wear, self-injury or passive thorn damage.
+  const feedFlow = load.feedStock === undefined ? flow :
+    load.feedStock * Math.min(1,rate) * activity * surfaceOpenness(target);
+  const draw = work => Math.min(cap, feedFlow * -Math.expm1(-work / (OPEN_WORK * load.width)));
   const potential = draw(load.work);
   if (!(potential > 0 && body.creatureEnergy + potential > body.creatureEnergy)) return;
   const paid = load.work > spent ? draw(load.work - spent) : 0;
@@ -330,7 +334,7 @@ export function drawThroughFang(tooth, body, fang, grid, hold, limit, available,
   if (body === prey || fang.thorn || !(hold.depth > 0 && hold.head > 0)) return 0;
   fang.feedingContact = true;
   // Flow falls as the head slips out. A fully seated head can draw up
-  // to a quarter of this cell's remaining liquid in one tick. Dyes,
+  // to a quarter of the accessible liquid in one tick. Dyes,
   // closing pores, fouling, recoil, poison and local power still matter.
   const depth = Math.min(1,hold.depth/hold.head);
   const rate = Math.min(1,sap*(1-.3*(fang.shell ?? 0)));

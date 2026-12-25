@@ -163,7 +163,7 @@ async function fringeFixture(t,rules,habitat,capacity=200) {
   };
 }
 
-test('only rules 205 catch a real grain with the outer fringe across a seam',async t=>{
+test('rules 205 let the outer fringe catch a real grain across a seam',async t=>{
   const old=await fringeFixture(t,204);
   assert.equal(old({distance:3}).gain,16);
   assert.equal(old({distance:5}).gain,0);
@@ -174,6 +174,15 @@ test('only rules 205 catch a real grain with the outer fringe across a seam',asy
   assert.deepEqual(bite({distance:5}),{gain:16,stock:0,contact:true});
   assert.deepEqual(bite({distance:5.125}),{gain:0,stock:16,contact:false});
   assert.equal(bite({empty:true}).gain,0);
+});
+
+test('rules 206 extend the feeding disk without extending a bare mouth',async t=>{
+  const bite=await fringeFixture(t,206);
+  assert.equal(bite({distance:3.125,fringe:0}).gain,0);
+  assert.equal(bite({distance:5,fringe:.5}).gain,16);
+  assert.equal(bite({distance:5.125,fringe:.5}).gain,0);
+  assert.equal(bite({distance:7}).gain,16);
+  assert.equal(bite({distance:7.125}).gain,0);
 });
 
 test('a fringe can only take live stock within its reach, activity and available room',async t=>{

@@ -13,6 +13,41 @@ import { createBasin } from '../../sim-server/public/observatory/world.mjs';
 
 const conditions = { gpu: false, seed: 1321 };
 
+test('food steering shows inherited direction and timing in live and transferred rhythm views', async t => {
+  const pane = {}, previous = globalThis.document;
+  globalThis.document = { getElementById: id => id === 'details' ? pane : null };
+  t.after(() => {
+    if (previous) globalThis.document = previous;
+    else delete globalThis.document;
+  });
+  const show = (w, id) => {
+    details(w, w.living.get(id));
+    return pane.innerHTML;
+  };
+  for (const controller of ['genetic', 'adaptive']) {
+    const w = await createBasin({ ...conditions, controller, rules: 207, habitat: 'tidelands', scale: 4 });
+    try {
+      const b = w.population.find(b => b.numEaterNodes && !b.numEyeNodes && (b.numJetNodes || b.numSwimmerNodes));
+      assert.ok(b);
+      Object.assign(b.motionGene, { foodSense: 1, foodApproach: .75, foodCross: .75, foodLead: .7 });
+      const view = unpackDisplay(packView(w, b.id).packet);
+      for (const v of [w, view]) {
+        const html = show(v, b.id);
+        assert.match(html, /Toward food 0\.5, Clockwise 0\.5, Aim ahead 12 ticks/);
+        assert.match(html, /rotate\(45 214 36\)/);
+        assert.match(html, /without eyes or a brain/);
+      }
+      Object.assign(b.motionGene, { foodApproach: .25, foodCross: .25, foodLead: .25 });
+      assert.match(show(w, b.id), /Away from food 0\.5, Counterclockwise 0\.5, Aim behind 15 ticks/);
+      b.motionGene.foodSense = 0;
+      assert.match(show(w, b.id), /Food steering<\/span><b>Off/);
+      assert.match(show(view, b.id), /Aim ahead 12 ticks/);
+      view.development.rhythm.foodLead = 31;
+      assert.doesNotMatch(show(view, b.id), /Food steering/);
+    } finally { w.dispose(); }
+  }
+});
+
 test('inherited steering shows the decoded push and motion response only for the new rhythms', async t => {
   const pane = {}, previous = globalThis.document;
   globalThis.document = { getElementById: id => id === 'details' ? pane : null };
@@ -63,6 +98,7 @@ test('current motor depth is separate from held effort in live and packed views'
   assert.equal(m.command, .9);
   for (const v of [w, view]) {
     details(v, v.living.get(b.id), true, m.key);
+    assert.doesNotMatch(pane.innerHTML, /Food steering/);
     assert.match(pane.innerHTML, /Depth effect at 100%<\/span><b>−0\.500/);
     assert.match(pane.innerHTML, /Jet \d+ at 75\.0% depth<\/span><b>−0\.375/);
     assert.match(pane.innerHTML, /Held effort can reflect an earlier depth/);

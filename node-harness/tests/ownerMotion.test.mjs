@@ -111,7 +111,7 @@ function balances(body) {
   };
 }
 
-for (const rules of [204, 205])
+for (const rules of [204, 205, 206, 207])
 for (const [habitat, lanes] of [['archipelago', 2], ['tidelands', 4]])
 test(`resident motion and metabolism pay once across late jobs and reordered ${habitat} bodies under rules ${rules}`, async t => {
   const options = { seed:1467904446, scale:4, habitat, controller:'adaptive', rules, gpu:false };
@@ -177,7 +177,7 @@ test(`resident motion and metabolism pay once across late jobs and reordered ${h
   assert.deepEqual(world.population.map(balances), serial.population.map(balances));
 });
 
-test('fresh worlds use at least rules 205 and loading either feeding model preserves its next step', async t => {
+test('fresh worlds use at least rules 207 and loading each feeding model preserves its next step', async t => {
   const options = { seed:1321, habitat:'tidelands', controller:'adaptive', gpu:false };
   const legacy = await createBasin({ ...options, rules:204 });
   t.after(() => legacy.dispose());
@@ -185,9 +185,15 @@ test('fresh worlds use at least rules 205 and loading either feeding model prese
   const fresh = await createBasin(options);
   t.after(() => fresh.dispose());
   assert.equal(fresh.rules, CURRENT_RULES);
-  assert.ok(fresh.rules >= 205);
+  assert.ok(fresh.rules >= 207);
   fresh.step();
-  for (const world of [legacy, fresh]) {
+  const short = await createBasin({ ...options, rules:205 });
+  t.after(() => short.dispose());
+  short.step();
+  const extended = await createBasin({ ...options, rules:206 });
+  t.after(() => extended.dispose());
+  extended.step();
+  for (const world of [legacy, short, extended, fresh]) {
     const copy = await loadFrames(checkpointFrames(world), undefined, { gpu:false });
     t.after(() => copy.dispose());
     assert.equal(copy.rules, world.rules);
@@ -210,7 +216,7 @@ test('turning body ownership back on reallocates plans built without a budget', 
 
 test('reserve four body workers for large rhythm worlds with spare cores', () => {
   const world = { controller:'adaptive', rules:204, population:[{massPoints:{length:2618}}] };
-  for (const rules of [204,205]) for (const controller of ['adaptive','genetic'])
+  for (const rules of [204,205,206,207]) for (const controller of ['adaptive','genetic'])
     assert.equal(bodyWorkerCount({...world, rules, controller}, 18), 4);
   assert.equal(bodyWorkerCount(world, 6), 2);
   assert.equal(bodyWorkerCount(world, 2), 1);

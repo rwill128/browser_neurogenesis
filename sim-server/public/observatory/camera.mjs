@@ -1,5 +1,6 @@
 import { PERIODIC_RULES, wrap, wrapDelta, nearestImage } from '../full-sim/js/engine/topology.mjs';
 import { cover } from './viewImages.mjs';
+import { FOOD_RANGE } from '../full-sim/js/classes/foodCourse.mjs';
 import { WIDTH as UNIT_WIDTH, HEIGHT as UNIT_HEIGHT } from './world.mjs';
 
 /** Shared CSS-pixel transform for WebGL, hit testing, panning and pinch zoom. */
@@ -70,7 +71,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
     Object.assign(view, { x: WIDTH / 2, y: HEIGHT / 2, z: all ? fit : base });
     clamp();
   }
-  function focus(body, close = false) {
+  function focus(body, close = false, distance = FOOD_RANGE) {
     const pos = body.getAveragePosition();
     view.x = pos.x;
     view.y = pos.y;
@@ -85,9 +86,12 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
       }
       // The centroid can lie well away from the box midpoint. Check the
       // longer side again if the viewport changes, e.g. phone rotation.
+      // Fit the actual approach with room for drift. The full sensory
+      // radius would leave a nearby grain and its pursuer tiny.
+      const extra = close === 'pursuit' ? Math.min(FOOD_RANGE, Math.max(0, distance) + 6) : 0;
       const room = .4 * Math.min(
-        view.w / Math.max(pos.x - box.minX, box.maxX - pos.x),
-        view.h / Math.max(pos.y - box.minY, box.maxY - pos.y),
+        view.w / (extra + Math.max(pos.x - box.minX, box.maxX - pos.x)),
+        view.h / (extra + Math.max(pos.y - box.minY, box.maxY - pos.y)),
       );
       view.z = Math.max(fit, Math.min(room, view.z));
       resized = false;

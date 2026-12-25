@@ -7,13 +7,17 @@ import { MAX_PARTICLE_RADIUS } from './Particle.js';
 
 export const FRINGE_RULES = 135;
 export const CILIA_RULES = 205;
+export const LONG_FRINGE_RULES = 206;
 export function feedingRadius(radius, gene, rules) {
-  return rules >= CILIA_RULES && gene > 0 ? radius + fringeReach(radius, gene) : radius;
+  return rules >= CILIA_RULES && gene > 0 ? radius + fringeReach(radius, gene, rules) : radius;
 }
 export const FRINGE_SLOT = 13;
 export const FRINGE_LABEL = 'Mouth fringe';
 
-export const fringeReach = (radius, gene) => radius * gene;
+// Keep the same gene and its existing maintenance bill. Its full-scale
+// expression spans two cell radii. Sensing and interception share the rim.
+export const fringeReach = (radius, gene, rules) =>
+  (rules >= LONG_FRINGE_RULES ? 2 : 1) * radius * gene;
 export const fringeUpkeep = gene => .08 * gene * gene;
 
 // Overlap with the mouth itself saturates even with no extension. Partial
@@ -22,7 +26,7 @@ const runs = [];
 export function fringeSignal(point, gene, grid, config) {
   if (!grid || !(gene >= 0)) return 0;
   const x = point.pos.x, y = point.pos.y, r = point.radius;
-  const extension = fringeReach(r, gene);
+  const extension = fringeReach(r, gene, config.EVOLUTION_RULES);
   const width = config.WORLD_WIDTH, height = config.WORLD_HEIGHT;
   const range = r + extension + MAX_PARTICLE_RADIUS;
   const size = config.GRID_CELL_SIZE;

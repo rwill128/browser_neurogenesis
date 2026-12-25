@@ -99,6 +99,7 @@ function sequence(seed, phase) {
     draw.growthReturn = birthChannel(0x3f000000);
     draw.recycling = birthChannel(0x3c000000);
     draw.motion = birthChannel(0x3e000000);
+    draw.motion.food = birthChannel(0x1d000000);
     draw.modulation = birthChannel(0x3a000000);
   }
   return (bodyId, step) => {
@@ -154,6 +155,7 @@ function sequence(seed, phase) {
       draw.growthReturn.reset();
       draw.recycling.reset();
       draw.motion.reset();
+      draw.motion.food.reset();
       draw.modulation.reset();
     }
     return draw;

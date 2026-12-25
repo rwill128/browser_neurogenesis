@@ -140,7 +140,7 @@ export async function auditMouthMotion(w,{ticks=1800,horizon=12,expect,details=f
         if (!(signal>0)) continue;
         totals.positive++;
         if (signal>peak) { peak=signal; best=m; }
-        const reach=fringeReach(m.radius,b.surfaceGenes.fringe);
+        const reach=fringeReach(m.radius,b.surfaceGenes.fringe,w.rules);
         const s=fringeSource(m,reach,grid,w,config.GRID_CELL_SIZE),q=s.particle;
         assert.ok(Math.abs(signal-s.signal)<1e-12,'Observer missed actual mouth signal');
         const same=!!q && q===last?.q;

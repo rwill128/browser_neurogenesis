@@ -38,9 +38,24 @@ Adding the other three seeds brings the pooled ratio to **0.88**, the median to 
 
 There is also a stricter family check on the last three seeds. In that same late window, 859 births had a primary parent that earned over half its recorded intake through mouth cells, even counting feeding links, predation and other food in the denominator. For 562 of those births, the grandparent also met the threshold when the parent was born. The corresponding counts for chloroplast cells were 1,827 and 1,427. The longest qualifying chains reached 11 mouth generations and 15 chloroplast generations. These are counts of births, so a prolific parent can contribute several. A long chain can include earlier generations from before the window.
 
-This is aggregate energy parity within the chosen range. Light still led in the stricter birth comparison. The original and additional trios had different returns and several worlds were outside the band. In the extension past tick 18,000, returns fell in several dense populations, motivating a separate trial of reach at fixed food supply.
+The next 6,000 ticks changed the conclusion. Over ticks 18,000–24,000, the pooled ratio fell to **0.72** and the median to **0.72**. Seed 502223776 was down to 0.38. Only the three additional worlds ran continuously to 24,000. The first three resumed at tick 18,000, so some parents’ earlier lifetime receipts are unknown. The per-cell rates count all their payments during the extension. Across the three uninterrupted runs, 871 births came from parents taking most of their income through mouth cells and 2,097 came from parents taking most through chloroplast cells.
 
 In the separate 4× Archipelago world with seed 1467904446, the late ratio moved from 0.79 to 1.03 with the fringe alone. Mouth income per 100 cell-ticks rose from 7.45 to 7.62. Chloroplast income fell from 9.43 to 7.43 as the populations diverged. The ratio alone overstates the gain to mouths there.
+
+## Reach and steering
+
+I repeated the six Tidelands worlds from tick zero to 24,000 without a restart. Rules 206 let a fully extended mouth fringe reach two mouth radii beyond the cell. Both sensing by touch and feeding use the new distance. Rules 207 add [inherited food steering](FOOD-STEERING.md). Both keep four grains per fresh Tidelands particle.
+
+The [follow-up records](food-course-trials.jsonl) give totals for each 6,000-tick window. The first three worlds with the longer fringe use `long`. The three additional worlds used the same reach in a prototype marked `long-pilot` that still had version number 205. The Archipelago comparison has its own label. The four-grain steering trials use `course-pilot`. They predate the change that lets serial and worker commands sense the same food at the start of a tick. Feeding always involves competition for the actual remaining stock.
+
+| Mouth income per cell relative to chloroplasts | 0–6k | 6–12k | 12–18k | 18–24k |
+| --- | ---: | ---: | ---: | ---: |
+| Longer fringe, six worlds | 1.08 | 1.14 | 0.88 | 0.74 |
+| Longer fringe and steering, four grains, six worlds | 1.47 | 1.81 | 1.53 | 1.17 |
+
+The extra reach alone helped little late in these runs. Over ticks 18,000–24,000, the six worlds with longer reach earned 8.20 energy per 100 mouth cell-ticks and 11.02 per 100 chloroplast cell-ticks. Three worlds fell below the target range and one exceeded it. The steering experiment changed how often animals could get to the food. By ticks 12,000–18,000, their mouths earned 16.79 per 100 cell-ticks against 10.95 for chloroplasts. This comparison includes population changes and competition. For direct interventions on steering, see the matched replays.
+
+Over ticks 12,000–24,000 the four-grain steering pilot averaged 1.35, with a median of 1.37. Of 20,409 births, 8,785 had a parent relying on mouths for a majority of recorded income and 6,112 had one relying on chloroplasts. The ratio fell within the intended range in the last window, but this obscures the early overshoot and the variation between worlds. Seed 17 ended at 2.01 and seed 1322 at 0.82.
 
 ## A paired replay
 

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 const identity = ['seed','scale','habitat','rules','trial'];
 const sums = ['mouthTicks','leafTicks','mouth','light','overflow','scraps','bites','strip','linkFood'];
+const pursuit = ['courses','catches','descendantCatches'];
 const groups = {
   children:['mouthFirst','leafFirst','neither','unknown'],
   majority:['mouth','leaf','other'], repeat:['mouth','leaf'], longest:['mouth','leaf'],
@@ -19,6 +20,7 @@ const assert = (ok,what) => { if (!ok) throw Error(what); };
 function aggregate(rows) {
   const result={};
   for (const key of sums) result[key]=sum(rows.map(r=>r[key]));
+  if (has(rows[0],'courses')) for (const key of pursuit) result[key]=sum(rows.map(r=>r[key]));
   for (const [key,fields] of Object.entries(groups)) {
     if (!rows.every(r=>has(r,key))) continue;
     result[key]={};
@@ -44,6 +46,11 @@ export function interval(rows,start,end) {
     for (const [key,fields] of Object.entries(groups)) {
       if (key!=='children' && !has(r,key) && !has(first,key)) continue;
       assert(has(first,key) && values(r[key],fields).every(count),'Incomplete '+key);
+    }
+    if (pursuit.some(k=>has(first,k)||has(r,k))) {
+      // A long approach can start in one window and finish in the next.
+      assert(has(first,'courses') && values(r,pursuit).every(count) &&
+        r.descendantCatches<=r.catches && r.catches<=r.bites,'Invalid pursuit counts');
     }
     const children=sum(values(r.children,groups.children));
     if (births!==undefined) assert(r.births===births+children,'Missing births');

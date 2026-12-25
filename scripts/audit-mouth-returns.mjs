@@ -36,10 +36,50 @@ const host=await startChrome(options, {
       function register(b,source,chain=0) {
         rows.set(b.id,{food:0,light:0,strip:0,lost:0,prev:0,income:0,source,chain});
       }
+      // An uninterrupted sequence is specific to one working mouth and one
+      // grain. Require displacement of the animal as well as the tip. This
+      // is an observational count. Single-animal replays test causation.
+      const {wrapDelta}=await import('./full-sim/js/engine/topology.mjs');
+      const {mouthRadius}=await import('./observatory/encounters.mjs');
+      const courses=new WeakMap();
       let totals;
       grid.observeFood={
         sight(){}, tissue(){},
+        noCourse(b) { courses.delete(b); },
+        course(b,m,g,v) {
+          const x=wrapDelta(g.pos.x-m.pos.x,w.width), y=wrapDelta(g.pos.y-m.pos.y,w.height);
+          if (g.isEaten || x*v.x+y*v.y<=0) {
+            courses.delete(b);
+            return;
+          }
+          const c=courses.get(b);
+          if (c && c.m===m && c.g===g && c.key===g.walkKey && g.walkAge>=c.age && w.tick-c.last<=8) {
+            c.reads++; c.last=w.tick; c.age=g.walkAge;
+            return;
+          }
+          const d=Math.hypot(x,y);
+          if (d-mouthRadius(w,b,m)-g.radius<16) {
+            courses.delete(b);
+            return;
+          }
+          const center=b.getAveragePosition();
+          courses.set(b,{m,g,key:g.walkKey,age:g.walkAge,last:w.tick,reads:1,ux:x/d,uy:y/d,
+            x:m.pos.x,y:m.pos.y,cx:center.x,cy:center.y});
+          totals.courses++;
+        },
         bite(b,p,g,amount) {
+          const c=courses.get(b);
+          if (c && c.g===g && amount>0) {
+            courses.delete(b);
+            if (c.m===p && c.key===g.walkKey && g.walkAge>=c.age && c.reads>=3 && w.tick-c.last<=8) {
+              const center=b.getAveragePosition();
+              const along=(x,y)=>wrapDelta(x,w.width)*c.ux+wrapDelta(y,w.height)*c.uy;
+              if (along(p.pos.x-c.x,p.pos.y-c.y)>=12 && along(center.x-c.cx,center.y-c.cy)>=12) {
+                totals.catches++;
+                if (b.generation>0) totals.descendantCatches++;
+              }
+            }
+          }
           rows.get(b.id).food+=amount;
           totals.mouth+=amount;
           if (g.detritusEnergy!==undefined) totals.scraps+=amount;
@@ -65,7 +105,7 @@ const host=await startChrome(options, {
       // getting most of its income from a fang, a link or a seed.
       const diet=r=>r.food+r.light===0?'neither':r.food>r.light?'mouthFirst':'leafFirst';
       w.foodAudit=async end=>{
-        totals={start:w.tick,end,mouthTicks:0,leafTicks:0,mouth:0,light:0,scraps:0,bites:0,strip:0,
+        totals={start:w.tick,end,...(w.rules>=207 && {courses:0,catches:0,descendantCatches:0}),mouthTicks:0,leafTicks:0,mouth:0,light:0,scraps:0,bites:0,strip:0,
           linkFood:0,overflow:0,
           majority:{mouth:0,leaf:0,other:0},repeat:{mouth:0,leaf:0},longest:{mouth:0,leaf:0},
           children:{mouthFirst:0,leafFirst:0,neither:0,unknown:0}};

@@ -5,6 +5,8 @@ import { mountedKey } from './mountFinder.mjs';
 import { claspPanel, parentGripPanel, showClaspWatch } from './claspView.mjs';
 import { canopyPanel, canopyReport } from './canopyView.mjs';
 import { isThorn } from '../full-sim/js/classes/weaponGenes.mjs';
+import { FOOD_RANGE } from '../full-sim/js/classes/foodCourse.mjs';
+import { showPursuit } from './courseWatch.mjs';
 import { modulationPanel, usesRhythm } from './adaptiveView.mjs';
 import { mealButton } from './firstMealsView.mjs';
 import { livingSprouts } from './openingView.mjs';
@@ -154,6 +156,39 @@ function depthCues({ rhythm, depthSense, flexion, muscles }, age, steering) {
     <p>Inherited responses at full signal. Shallowing reverses the first response. The shallower side gets the opposite change in${effort}.${arrow}${aim}${flexion?.length ? ' These cues change the pace of bending joints.' : ''}</p>`;
 }
 
+// Use a stationary target to isolate the inherited steering vector. The
+// moving animal's heading and the next particle position are not known here.
+function foodCues({ foodSense, foodApproach, foodCross, foodLead }, counts) {
+  if (typeof foodSense !== 'boolean') return '';
+  if (!foodSense) return reading('Food steering', 'Off');
+  if (![foodApproach, foodCross, foodLead].every(Number.isFinite) ||
+      Math.abs(foodApproach) > 1 || Math.abs(foodCross) > 1 || Math.abs(foodLead) > 30) return '';
+  if (!counts.has(NodeType.EATER)) return reading('Food steering', 'Needs a mouth cell');
+  if (![NodeType.JET, NodeType.SWIMMER, NodeType.FOOT].some(t => counts.has(t)))
+    return reading('Food steering', 'Needs propulsion');
+  const magnitude = n => Math.abs(n) > 0 && Math.abs(n) < .01 ? '&lt;0.01' : Number(Math.abs(n).toFixed(2));
+  const lead = magnitude(foodLead);
+  const rows = [
+    [foodApproach < 0 ? 'Away from food' : 'Toward food', magnitude(foodApproach)],
+    [foodCross < 0 ? 'Counterclockwise' : 'Clockwise', magnitude(foodCross)],
+    [foodLead < 0 ? 'Aim behind' : 'Aim ahead', lead + (lead === 1 ? ' tick' : ' ticks')],
+  ];
+  const angle = Math.atan2(foodCross, foodApproach) * 180 / Math.PI;
+  const arrow = foodApproach || foodCross ? `<path transform="rotate(${angle} 214 36)" d="M214 36h24m-7-6 7 6-7 6"
+    fill="none" stroke="var(--mint)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+  return `<h3>Food steering</h3>
+    <svg viewBox="0 0 264 72" role="img" aria-label="${rows.map(row => row.join(' ')).join(', ')}">
+      ${rows.map(([label, value], i) => `<g font-size="12" transform="translate(10 ${18 + 22 * i})">
+        <text fill="#b5c3d4">${label}</text><text fill="#e6edf7" text-anchor="end" x="161">${value}</text></g>`).join('')}
+      <circle cx="214" cy="36" r="28" fill="#102634" stroke="#35526b"/>
+      <path d="M186 36H250M214 8V64" stroke="#48637a"/>${arrow}
+      <circle cx="214" cy="36" r="3" fill="#d7fff4"/>
+      <circle cx="251" cy="36" r="5" fill="#ffd376"/>
+    </svg>
+    <small>A mouth can sense the nearest loose particle within ${FOOD_RANGE} units without eyes or a brain.
+      ${arrow ? 'The arrow shows the inherited push if the gold particle is still.' : 'Both steering strengths are zero.'}</small>`;
+}
+
 function rhythmPanel(development, age, counts, pin) {
   if (!development?.rhythm) return '';
   const { rhythm, motors, feet, modulation, eyeResponses } = development;
@@ -196,6 +231,7 @@ function rhythmPanel(development, age, counts, pin) {
     ${depthReadings(rhythm.depthDrive, selected, label)}
     ${eyeResponses ? '' : reading(counts.has(NodeType.EYE) ? 'Sight response' : 'Sight response · no eyes', signed(sight))}
     <p>Positive responses increase drive. Negative responses reduce it.${!modulation && counts.has(NodeType.NEURON) ? ' Neural tissue still costs energy but stays inactive.' : ''}</p>
+    ${foodCues(rhythm, counts)}
     ${steeringReadings(rhythm, outlets)}
     ${depthCues(development, age, outlets.length)}
   </section>`;
@@ -267,6 +303,7 @@ export function overview(w, view, advance = false) {
   showCohorts(el('birthHistory'), w);
   showSeedMeals(el('seedMeals'), w);
   showClaspWatch(el('watchClasp'), w);
+  showPursuit(el('watchPursuit'), w);
   showSplitWatch(el('watchSplit'), w);
   const mixes = new Set();
   for (const body of w.population) mixes.add(body.observation.cellMix);

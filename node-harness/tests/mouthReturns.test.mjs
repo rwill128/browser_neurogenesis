@@ -41,3 +41,15 @@ test('consecutive parent and offspring births accumulate while the longest chain
   assert.equal(result.majority.other,2);
   assert.deepEqual(compare(rows,0,1200),compare([result],0,1200));
 });
+
+test('a paid approach can straddle a window but cannot be counted without a bite',()=>{
+  const x={...a,courses:1,catches:0,descendantCatches:0};
+  const y={...b,courses:0,catches:1,descendantCatches:1,bites:1,mouth:2};
+  const result=interval([x,y],0,1200);
+  assert.equal(result.courses,1);
+  assert.equal(result.catches,1);
+  assert.equal(result.descendantCatches,1);
+  for (const bad of [b,{...y,catches:2},{...y,descendantCatches:2},{...y,courses:-1}])
+    assert.throws(()=>interval([x,bad],0,1200),/pursuit/);
+  assert.throws(()=>interval([a,y],0,1200),/pursuit/);
+});

@@ -83,7 +83,7 @@ function observe(w, cases) {
           if (!(food.life>0) || food.isEaten) continue;
           const gap=Math.hypot(wrapDelta(food.pos.x-point.pos.x,w.width),
             wrapDelta(food.pos.y-point.pos.y,w.height))-point.radius-food.radius;
-          if (gap>=fringeReach(point.radius,b.surfaceGenes.fringe)) continue;
+          if (gap>=fringeReach(point.radius,b.surfaceGenes.fringe,w.rules)) continue;
           assert.ok(!grain,'Expected a single grain in this fringe');
           detail.gap=gap;
           grain={food,id:c.id,detail};

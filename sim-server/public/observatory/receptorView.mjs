@@ -4,6 +4,7 @@ import { retinalPanel } from './retinalView.mjs';
 import { RETINAL_RULES } from '../full-sim/js/classes/retinalMotion.mjs';
 import { EYE_REACH } from './dimensions.mjs';
 import { foodMark } from './foodView.mjs';
+import { courseMark, drawCourse } from './courseWatch.mjs';
 import { wrapDelta } from '../full-sim/js/engine/topology.mjs';
 import { NodeType, EyeTargetType } from '../full-sim/js/classes/constants.js';
 import { iris, validAxis, opticalReading, drawIris, labelEyes } from './apertureView.mjs';
@@ -137,11 +138,13 @@ export function scanRays(world, v, body, includeBlank = false) {
 
 export function visionLayer(canvas) {
   let ctx;
-  return (world, v, body, chemical, picker) => {
+  return (world, v, body, chemical, picker, tracked = body) => {
     const rays = v.z >= 1 && body ? scanRays(world, v, body, true) : [];
-    const mark = v.z >= 1 && body && foodMark(world,v,body);
+    // A small tracked body may be below the eye diagram's zoom threshold.
+    const course = tracked && courseMark(world,v,tracked);
+    const mark = !course && v.z >= 1 && body && foodMark(world,v,body);
     const sites = chemical && siteMarks(world,v,chemical,picker);
-    canvas.hidden = !rays.length && !mark && !sites?.length;
+    canvas.hidden = !rays.length && !mark && !course && !sites?.length;
     if (canvas.hidden) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const w = Math.round(v.w*dpr), h = Math.round(v.h*dpr);
@@ -194,6 +197,7 @@ export function visionLayer(canvas) {
     ctx.save();
     labelEyes(ctx,rays);
     ctx.restore();
+    if (course) drawCourse(ctx,course);
     if (mark) {
       ctx.save();
       ctx.translate(mark.x,mark.y);

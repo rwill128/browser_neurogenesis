@@ -23,7 +23,7 @@ export function drawFringes(ctx, world, v, id) {
   let drawn = false;
   for (const p of body.massPoints) {
     if (p.nodeType !== NodeType.EATER || p.detached) continue;
-    const r = p.radius * v.z, outer = r + fringeReach(r, reach);
+    const r = p.radius * v.z, outer = r + fringeReach(r, reach, world.rules);
     const x = v.w/2 + v.z * wrapDelta(p.pos.x - v.x, world.width);
     const y = v.h/2 + v.z * wrapDelta(p.pos.y - v.y, world.height);
     if (outer-r < 1 || x+outer < 0 || y+outer < 0 || x-outer > v.w || y-outer > v.h) continue;

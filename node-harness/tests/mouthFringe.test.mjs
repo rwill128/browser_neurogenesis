@@ -29,6 +29,10 @@ test('the current fringe reads real particle disks across shortened periodic bin
   const grid = Array.from({length:12},()=>[]);
   grid[3].push({particleRef:food});
   const sense = gene=>fringeSignal(mouth,gene,grid,cfg);
+  cfg.EVOLUTION_RULES=206;
+  assert.equal(sense(1),.75);
+  assert.equal(sense(.5),.5);
+  cfg.EVOLUTION_RULES=205;
   assert.equal(sense(1),.5);
   assert.equal(sense(.5),0);
   assert.equal(sense(0),0);
@@ -151,6 +155,8 @@ test('the selected outline follows the present anatomy and respects chart scale 
   const v={w:240,h:140,x:2,y:40,z:6};
   assert.ok(drawFringes(ctx,w,v,0));
   assert.deepEqual(circles,[[96,70,18]]);
+  assert.ok(drawFringes(ctx,{...w,rules:206},v,0));
+  assert.deepEqual(circles.at(-1),[96,70,24]);
   assert.equal(drawFringes(ctx,{...w,rules:134},v,0),false);
   assert.equal(drawFringes(ctx,{...w,selectedId:1},v,0),false);
   assert.equal(drawFringes(ctx,{...w,development:{fringeReach:2}},v,0),false);

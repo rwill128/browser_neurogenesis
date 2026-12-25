@@ -11,9 +11,15 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Inherited steering toward moving food
+
+[Checkpoint 501](docs/FOOD-STEERING.md) gives mouth-bearing bodies a separate food signal. The inherited response can lead a moving grain, back away or cross its path. An animal still needs propulsion or footing. Follow a live approach with **Ecosystem → Watch pursuit**. The gold brackets mark the food, the mint arrow the mouth's command. Opening genes favor approach, so successful swimming alone cannot establish selection or learning.
+
+The generation-eight swimmer 3489 in Tidelands seed 502223776 caught two scraps without eyes or neurons at ticks 24,143 and 24,196. Silencing the corresponding signal in separate replays prevented each catch. The first scrap paid only 0.45 against 9.70 spent on movement before contact. Check whether animals can use an estimate of remaining food when choosing between targets. For prey, test the same bearing and velocity inputs with the actual fang in reach, measuring paid bites and self-injury. Preserve independent eye responses.
+
 ## Mouths and chloroplasts in Tidelands
 
-[Checkpoint 500](docs/MOUTH-RETURNS.md) lets the inherited fringe catch loose food. New Tidelands worlds support food on land and carry four grains per fresh particle. On three matched 4× seeds the ratio of mouth to chloroplast income per living cell rose from 0.23 to 0.98 in ticks 12,000–18,000. Across six seeds it was 0.88. Population also rose, light still led among parents getting most of their income from one source, and later crowding warrants further testing.
+[Checkpoint 500](docs/MOUTH-RETURNS.md) lets the inherited fringe catch loose food. Rules 205 introduced food on land and four grains per fresh Tidelands particle. On three matched 4× seeds the ratio of mouth to chloroplast income per living cell rose from 0.23 to 0.98 in ticks 12,000–18,000. Across six seeds it was 0.88 and fell to 0.72 in the next 6,000 ticks.
 
 ## Keeping shared state on creature workers
 

@@ -875,6 +875,16 @@ export function mountViewer(source) {
       if (!target && b.classList.contains('first-child')) return notify('The first child has died.');
       if (!target && b.classList.contains('journey-feeder')) return notify('The first feeder has died.');
       if (!target && b.closest('#parentGrip')) return notify('This parent has died.');
+      if (b.id === 'watchPursuit') {
+        if (!target) return notify('This organism has died.');
+        pair.stop();
+        sightToggle.checked = true;
+        if (layer !== 0) showLayer(0);
+        select(target, true);
+        camera.focus(target, 'pursuit', Number(b.dataset.distance));
+        if (narrow.matches) togglePanel(false);
+        return;
+      }
       if (b.id === 'watchSplit') {
         const survivor = splitTarget(b, world);
         if (!survivor) return notify('This split is no longer in view.');
@@ -1315,7 +1325,7 @@ export function mountViewer(source) {
   [...$('layers').children].forEach((button, i) => (button.onclick = () => showLayer(i)));
   $('layers').insertAdjacentHTML('beforeend',
     '<label id="biteOption" class="bite-option" hidden><input id="biteToggle" type="checkbox" checked> Bite feedback</label>' +
-    '<label id="sightOption" class="bite-option" hidden><input id="sightToggle" type="checkbox" checked> Selected eye bearings</label>');
+    '<label id="sightOption" class="bite-option" hidden><input id="sightToggle" type="checkbox" checked> Eye bearings and food target</label>');
   const sightToggle = $('sightToggle');
   sightToggle.onchange = () => { dirty = true; };
   const biteToggle = $('biteToggle');
@@ -1882,9 +1892,10 @@ export function mountViewer(source) {
           camera.view, focus, reduceBites.matches);
       if (support || !supportLayer.hidden) plotSupport(supportLayer, world, camera.view, focus, support);
       drawGrid(world, camera.view, layer === CENSUS_LAYER || !!trace);
-      plotVision(world, camera.view, sightToggle.checked && !pair.active && !pinnedPart &&
-        (layer === 0 || layer === LIGHT_FOOD_LAYER) ? focus : null,
-        layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null);
+      const showSight = sightToggle.checked && !pair.active && !pinnedPart && (layer === 0 || layer === LIGHT_FOOD_LAYER);
+      plotVision(world, camera.view, showSight ? focus : null,
+        layer === TRACE_LAYER && !pinnedPart ? focus : null, layer === TRACE_LAYER ? $('membraneSignals')?.dataset : null,
+        showSight && following ? selected : undefined);
       const partners = pair.trio ?? pair.fieldPair ?? pair.chemistryPair;
       const contacts = !pair.active || !!partners || !!pair.bitePair;
       plotBites(world, camera.view, feedback, biteId, pair.bitePair, layer===0 && !pinnedPart && contacts,

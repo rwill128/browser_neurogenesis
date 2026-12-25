@@ -700,7 +700,7 @@ export function details(w, body, follow, pin = null, previousId = null, firstFor
     ${alive ? motorPanel(development?.motors, pin, w.rules, development?.motorReach, w.tick) : ''}
     ${alive && !genetic ? memoryPanel(development?.memory, pin) : ''}
     ${development ? musclePanel(body, development, nodeNames, reading, pin) : ''}
-    ${development ? developmentPanel(body, development, reading, pin, alive) : ''}
+    ${development ? developmentPanel(body, development, reading, pin, alive, w.bodyScale) : ''}
     <section class="block"><h2>Inheritance</h2>
     ${reading('Region', w.regions.areas[obs.regionId].name)}
     ${Number.isSafeInteger(formId) ? reading('Inherited form', '#' + formId) : ''}

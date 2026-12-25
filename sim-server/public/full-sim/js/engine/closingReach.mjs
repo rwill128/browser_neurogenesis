@@ -1,11 +1,16 @@
 import { validPointProof } from './materialIdentity.mjs';
 
 // One inherited center-to-center reach for each GROW instruction, in
-// world units. Values below the growth minimum stay heritable and silent.
+// plan units. Values below the growth minimum stay heritable and silent.
 export const CLOSING_REACH_RULES = 161;
 const MAX = 9;
 export const closingReach = x => Number.isFinite(x) ? Math.max(0, Math.min(MAX, x)) : 0;
 export const newClosingReach = draw => MAX * draw();
+
+// The reach allele stays in the plan. A finished spring and its receipt
+// store the actual length built in the world.
+export const validClosingLength = (length, reach, scale = 1) =>
+  Number.isFinite(length) && length >= 4 * scale && length <= reach * scale;
 
 export function seedClosingReach(population, draw) {
   for (const body of population)

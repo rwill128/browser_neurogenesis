@@ -11,6 +11,7 @@ export function browserLaunch(params) {
   const compute = params.get('compute');
   return {
     controller: Object.hasOwn(controllerNames, controller) ? controller : 'adaptive',
+    ...(Number(params.get('bodyScale')) === .5 && { bodyScale: .5 }),
     gpu: params.get('flow') !== 'cpu',
     parallel: compute === null || compute === 'parallel' || compute === 'on',
   };
@@ -23,9 +24,11 @@ export function parallelAvailable(source, host = globalThis) {
     typeof host.Worker === 'function' && typeof host.SharedArrayBuffer === 'function';
 }
 
-export function writeBrowserLaunch(params, { controller, gpu, parallel }) {
+export function writeBrowserLaunch(params, { controller, bodyScale, gpu, parallel }) {
   if (controller === 'adaptive') params.delete('controller');
   else params.set('controller', controller);
+  if (bodyScale === .5) params.set('bodyScale', '0.5');
+  else params.delete('bodyScale');
   if (gpu) params.delete('flow');
   else params.set('flow', 'cpu');
   if (parallel || !gpu) params.delete('compute');

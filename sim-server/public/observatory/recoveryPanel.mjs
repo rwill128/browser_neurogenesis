@@ -46,7 +46,7 @@ export function recoveryPanel({ session, fileJob, restored, notify }) {
     const current = run.id === active;
     const label = document.createElement('strong');
     const habitat = Object.hasOwn(habitats, run.habitat) ? habitats[run.habitat].name : run.habitat;
-    label.textContent = habitat + ' · ' + run.scale + '× · Seed ' + run.seed;
+    label.textContent = habitat + ' · ' + run.scale + '×' + (run.bodyScale === .5 ? ' · Half-size creatures' : '') + ' · Seed ' + run.seed;
     const meta = document.createElement('small');
     meta.textContent = date(run.updatedAt) + ' · ' + run.backend + ' · ' + size(run.totalSize);
     const generations = document.createElement('small');

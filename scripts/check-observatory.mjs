@@ -409,6 +409,8 @@ try {
   const hardwareFlow = (await text('#engine')).includes('WebGPU');
   await click('#habitat');
   assert.equal(await page.inputValue('#worldSize'), '8');
+  assert.equal(await page.inputValue('#bodyScale'), '1');
+  assert.equal(await page.isVisible('#bodyScaleLabel'), false);
   assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24', '32']);
   assert.equal(await page.inputValue('#preset'), 'tidelands');
   assert.equal(await page.locator('#preset option').first().getAttribute('value'), 'tidelands');
@@ -483,6 +485,15 @@ try {
   await page.locator('#follow').waitFor({ state: 'visible' });
   await click('#panel');
   await click('#habitat');
+  await page.locator('#bodyScale').selectOption('0.5');
+  await page.locator('#preset').selectOption('tidelands');
+  await click('#newForm .primary');
+  await page.waitForURL(url => url.searchParams.get('bodyScale') === '0.5');
+  await page.locator('#bodyScaleLabel').waitFor({ state:'visible' });
+  assert.equal(await text('#worldScale'), '4×');
+  await click('#habitat');
+  assert.equal(await page.inputValue('#bodyScale'), '0.5');
+  assert.equal(await page.inputValue('#seed'), '77');
   await click('#newWorld .close');
   assert.deepEqual(errors, []);
   console.log('Seeded CPU restart and mobile inspection passed.');

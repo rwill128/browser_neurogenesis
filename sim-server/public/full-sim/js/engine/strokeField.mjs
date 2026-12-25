@@ -107,12 +107,14 @@ function sharedRolls(development, row, lane, cache) {
   return cache[key];
 }
 
-export function proposeStrokes(body, g, growthProfile, development, config, reefs, mount) {
+export function proposeStrokes(body, gene, growthProfile, development, config, reefs, mount) {
+  const scale = config.BODY_LENGTH_SCALE ?? 1;
+  const g = scale === 1 ? gene : { ...gene, pitch: gene.pitch * scale };
   // A preference can remain silent when the frame is incomplete. Resolve
   // roots once before pricing or clearance. Never retry a blocked tip.
   const mounted = mount ? mountedStroke(body, g, mount) : null;
   const lines = mounted ?? traceStrokes(body, g);
-  body.spatialGrid?.observeStrokeMount?.(body, g, mount, lines, !!mounted);
+  body.spatialGrid?.observeStrokeMount?.(body, gene, mount, lines, !!mounted);
   const first = body.massPoints.length;
   const remaining = () => config.GROWTH_MAX_POINTS_PER_CREATURE - body.massPoints.length;
   const tipAxes = new Map(),
@@ -127,7 +129,7 @@ export function proposeStrokes(body, g, growthProfile, development, config, reef
     const brace = lane !== 0;
     const depth = (base.branchDepth ?? 0) + 1;
     if (depth > 8) return null;
-    const radius = clamp(meanRadius * g.taper ** (row + 1), 0.5, 12);
+    const radius = clamp(meanRadius * g.taper ** (row + 1), 0.5 * scale, 12 * scale);
     const mass = clamp(meanMass * (radius / meanRadius) ** 2, 0.1, 2.5);
     for (const p of body.massPoints) {
       if ((p.pos.x - x) ** 2 + (p.pos.y - y) ** 2 < (pad * (radius + p.radius)) ** 2) return null;

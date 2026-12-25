@@ -24,7 +24,11 @@ export const POPULATION_REFERENCE = 58;
 export const OFFSPRING_SHARE = 0.39;
 // A rule change can consume different random draws. A world keeps the
 // rules it was born with, independently of the checkpoint container format.
-export const CURRENT_RULES = 208;
+export const BODY_SIZE_RULES = 209;
+export const CURRENT_RULES = BODY_SIZE_RULES;
+export function validBodyScale(value, rules) {
+  return value === 1 || (value === .5 && rules >= BODY_SIZE_RULES);
+}
 export const DEFAULT_HABITAT = 'tidelands';
 
 // Recordings and benchmarks can request a historical launch by rule number.

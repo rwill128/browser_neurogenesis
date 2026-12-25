@@ -122,7 +122,8 @@ h1 {
   position: relative;
   margin-left: 1px;
 }
-#controllerLabel {
+#controllerLabel,
+#bodyScaleLabel {
   display: block;
   color: var(--mint);
   font-size: 11px;
@@ -1120,6 +1121,19 @@ dialog select,
 #newWorld {
   width: min(500px, 94vw);
 }
+.world-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38%;
+  gap: 15px;
+}
+.world-setup input {
+  min-width: 0;
+}
+@media (max-width: 380px) {
+  .world-setup {
+    grid-template-columns: 1fr;
+  }
+}
 .compute-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
@@ -1138,6 +1152,16 @@ dialog select,
   }
   #newForm select, #newForm .inputrow {
     margin-top: 4px;
+  }
+}
+@media (max-width: 510px) {
+  #newWorld {
+    max-height: calc(100dvh - 28px);
+    padding: 18px;
+  }
+  #newForm p {
+    margin: 4px 0 10px;
+    line-height: 1.4;
   }
 }
 .check {

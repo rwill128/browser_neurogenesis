@@ -7,7 +7,7 @@ import { LINK_BYTES, validLinkPlane, writeLink, writeLinkMouth, readLinkMarks } 
 import { startMaps } from './mapCompute.mjs';
 import { FOOT_RULES, plantedFoot } from '../full-sim/js/engine/land.mjs';
 import { viewLand } from './tidelands.mjs';
-import { bodyCellLimit, hasShelves } from './dimensions.mjs';
+import { bodyCellLimit, hasShelves, validBodyScale } from './dimensions.mjs';
 import { checkWearDetail } from './renewalView.mjs';
 import { activeFlexion, FLEXION_RULES } from '../full-sim/js/engine/flexion.mjs';
 import { checkFlexionDetail } from './flexionView.mjs';
@@ -748,7 +748,7 @@ function writeBodies(world, { bodies, points, links, activities, ancestry, range
       links[l++] = nodes.indexOf(s.p1);
       links[l++] = nodes.indexOf(s.p2);
       if (tipSupports && s.closingSite) {
-        const reach = tipSpringReach(b,s);
+        const reach = tipSpringReach(b,s,world.bodyScale);
         if (reach !== undefined) {
           (supports ??= [slot]).push(i,s.closingSite);
           (reaches ??= []).push(reach);
@@ -1089,6 +1089,7 @@ function buildView(world, selectedId = null, reusableBuffers, {
       width: world.width,
       height: world.height,
       scale: world.scale,
+      ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}),
       area: world.area,
       seed: world.seed,
       ...(world.rules >= EPOCH_RULES && world.epochOrigin !== undefined && { epochOrigin: world.epochOrigin }),
@@ -1867,10 +1868,13 @@ export function validRegionalReport({ meta, areas, recolonization, bankRecoloniz
 
 function readFrame(packet, view, recording, streamDrift = recording, islandCache) {
   if (!validRegionalReport(packet)) throw new Error('Invalid regional population record.');
+  if (packet.meta.bodyScale !== undefined && !validBodyScale(packet.meta.bodyScale, packet.meta.rules))
+    throw new Error('Invalid creature size in display frame.');
   if (!validEpochData(packet.meta)) throw new Error('Invalid epoch origin in display frame.');
   if (!validLinkPlane(packet.counts, packet.meta.rules)) throw new Error('Invalid connection tissue.');
   if (!validDyePlane(packet.counts, packet.meta.rules)) throw new Error('Invalid bound dye plane.');
   Object.assign(view, packet.meta);
+  view.bodyScale = packet.meta.bodyScale ?? 1;
   if (packet.meta.regionalStart === undefined && view.regionalStart !== undefined) delete view.regionalStart;
   view.recolonization = packet.recolonization;
   view.bankRecolonization = packet.bankRecolonization;

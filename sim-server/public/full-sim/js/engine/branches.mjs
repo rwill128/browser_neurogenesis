@@ -61,7 +61,7 @@ export function mutateBranchGenes(plan, chance, magnitude, rng) {
   return changed;
 }
 
-export function extendSegment(x, y, dx, dy, radius, plan, minLength, maxLength) {
+export function extendSegment(x, y, dx, dy, radius, plan, minLength, maxLength, lengthScale = 1) {
   const incoming = Math.hypot(dx, dy);
   if (!(incoming > 1e-6)) return null;
   const length = clamp(incoming * plan.extension, minLength, maxLength);
@@ -70,7 +70,7 @@ export function extendSegment(x, y, dx, dy, radius, plan, minLength, maxLength) 
   return {
     x: x + cos * dx - sin * dy,
     y: y + sin * dx + cos * dy,
-    radius: clamp(radius * plan.taper, 0.5, 12),
+    radius: clamp(radius * plan.taper, 0.5 * lengthScale, 12 * lengthScale),
     length,
   };
 }

@@ -62,7 +62,7 @@ function support(bends, validate = false) {
   return true;
 }
 
-export function bindBends(body, chance, rng) {
+export function bindBends(body, chance, rng, lengthScale = 1) {
   const { blueprintPoints: plan, massPoints: live } = body;
   body.bends = null;
   let graph;
@@ -108,8 +108,8 @@ export function bindBends(body, chance, rng) {
         live[b],
         (ax * bx + ay * by) / (l * r),
         (ax * by - ay * bx) / (l * r),
-        l,
-        r,
+        l * lengthScale,
+        r * lengthScale,
         value / (axes.length - 1),
       );
       if (pivot.flexGene && body.bends?.length>before)

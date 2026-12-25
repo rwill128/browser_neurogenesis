@@ -50,7 +50,8 @@ export function closingSpan(body, active, reach, config, reefs, report = null, s
     if (report) report.code = code;
     return null;
   }
-  const min = config.GROWTH_DISTANCE_MIN, max = Math.min(reach, config.GROWTH_DISTANCE_MAX);
+  const scale = config.BODY_LENGTH_SCALE ?? 1;
+  const min = config.GROWTH_DISTANCE_MIN * scale, max = Math.min(reach, config.GROWTH_DISTANCE_MAX) * scale;
   if (!Number.isFinite(reach) || !(max >= min)) return reject('reach');
   if (!(active?.seconds > 0 && active.elapsed === active.seconds)) return reject('growing');
   if (active.rods?.length !== 1) return reject('multiple');

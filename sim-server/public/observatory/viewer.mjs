@@ -1495,6 +1495,7 @@ export function mountViewer(source) {
     if (review || token || !world) return;
     $('seed').value = world.seed;
     $('preset').value = world.habitat;
+    $('bodyScale').value = String(world.bodyScale ?? 1);
     $('controller').value = world.controller ?? 'neural';
     updateControllerHint();
     $('repeat').checked = world.fluid.backend === 'CPU';
@@ -1532,6 +1533,7 @@ export function mountViewer(source) {
     url.searchParams.set('seed', $('seed').value);
     writeBrowserLaunch(url.searchParams, {
       controller: $('controller').value,
+      bodyScale: Number($('bodyScale').value),
       gpu: !$('repeat').checked,
       parallel: $('parallelOption').hidden || $('parallel').checked,
     });
@@ -1671,7 +1673,7 @@ export function mountViewer(source) {
     $('runningRate').textContent = rate > 0 ? rate.toFixed(1) : '…';
   }
   function openCounter(meta) {
-    $('runningName').textContent = habitats[meta.habitat].name + ' ' + meta.scale + '× · Seed ' + meta.seed;
+    $('runningName').textContent = habitats[meta.habitat].name + ' ' + meta.scale + '×' + (meta.bodyScale === .5 ? ' · Half-size creatures' : '') + ' · Seed ' + meta.seed;
     $('runningTitle').textContent = 'Running without rendering';
     $('runningNote').textContent = tabNote;
     counters(meta);
@@ -1688,7 +1690,7 @@ export function mountViewer(source) {
       const saved = await session.writeRecovery();
       recovery.event(saved);
       const meta = { ...state, speed, seed:world.seed, habitat:world.habitat, scale:world.scale,
-        rules:world.rules, backend:world.fluid.backend, recovery:!!saved.active,
+        ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}), rules:world.rules, backend:world.fluid.backend, recovery:!!saved.active,
         selected:selected?.id, following };
       counters(meta);
       const file = await session.save(fraction => {
@@ -1965,6 +1967,7 @@ export function mountViewer(source) {
       world.width +
       ' × ' +
       world.height +
+      (world.bodyScale === .5 ? ' · Half-size creatures' : '') +
       ' · ' +
       world.population.length.toLocaleString() +
       ' living · tick ' +
@@ -2024,7 +2027,7 @@ export function mountViewer(source) {
         return;
       }
       const climate = world.rules >= REGIONAL_RULES ? '-regional' : world.epochOrigin !== undefined ? '-epochs' : '';
-      const tag = (world.controller ? '-' + world.controller : '') + climate;
+      const tag = (world.controller ? '-' + world.controller : '') + climate + (world.bodyScale === .5 ? '-half' : '');
       const name = 'neurogenesis-' + world.seed + tag + '-tick-' + world.tick + '.ngz';
       if (window.showSaveFilePicker) {
         const handle = await window.showSaveFilePicker({
@@ -2195,6 +2198,7 @@ export function mountViewer(source) {
   let arrivalOptions, dimSightOption, dyeOption, mixedEyesOption, splitSightOption, seenMealOption, bearingShiftOption, uptakeShiftOption, pressureShiftOption, slipOption, mapChangeOptions, lessonOption, grainOption, biteInputOption, biteCommandOption, multiSenseOption;
   let affinityOption, linkOption, touchOption, feedingTestOptions, renewalOption, extraRenewalOption, advancedBudOption, tipSupportOption, mountedOption, returnOption, lateOption, controllerOption;
   function installFrame(next, reset) {
+    if (reset || !world) $('bodyScaleLabel').hidden = next.bodyScale !== .5;
     if (reset || next.passages) startingPassages = false;
     next.canStartPassages = canStartPassages(next);
     const arrivals = next.hasArrivals ?? typeof next.bankArrival === 'function';

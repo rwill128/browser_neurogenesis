@@ -63,7 +63,7 @@ import { Brain } from '../full-sim/js/classes/Brain.js';
 import { packedPolicyEnabled, PolicyRow } from '../full-sim/js/classes/neuralInheritance.mjs';
 import { MassPoint, pointFields, readPointFields } from '../full-sim/js/classes/MassPoint.js';
 import { Spring, assignBudMuscle, springFields } from '../full-sim/js/classes/Spring.js';
-import { closingSiteForTip, CLOSING_REACH_RULES } from '../full-sim/js/engine/closingReach.mjs';
+import { closingSiteForTip, CLOSING_REACH_RULES, validClosingLength } from '../full-sim/js/engine/closingReach.mjs';
 import { validPointProof } from '../full-sim/js/engine/materialIdentity.mjs';
 import { Particle } from '../full-sim/js/classes/Particle.js';
 import { SEED_SIGHT_RULES } from '../full-sim/js/classes/seedPigment.mjs';
@@ -1201,7 +1201,8 @@ function restoreLatePolicy(b, state, rules) {
   temporalSuffix(t, policy.live);
 }
 
-export function decodeBody(bytes, state, rules) {
+// Streaming census readers have the checkpoint header but no live fluid field.
+export function decodeBody(bytes, state, rules, bodyScale = state.fluidField?.config?.BODY_LENGTH_SCALE ?? 1) {
   const b = decode(bytes, state, BODY, rules);
   check(b instanceof SoftBody && b.brain instanceof Brain && b.brain.softBody === b);
   check(Array.isArray(b.massPoints) && Array.isArray(b.springs));
@@ -1300,7 +1301,7 @@ export function decodeBody(bytes, state, rules) {
     supported ??= new Set();
     check((rules === undefined || rules >= CLOSING_REACH_RULES) &&
       site && site.id === edge.closingSite && edge.p1 !== edge.p2 &&
-      Number.isFinite(edge.restLength) && edge.restLength >= 4 && edge.restLength <= site.closingReach &&
+      validClosingLength(edge.restLength, site.closingReach, bodyScale) &&
       !edge.detached && edge.isRigid === false && !edge.contractility && !edge.muscleTension &&
       Number.isFinite(edge.stiffness) && edge.stiffness >= 120 && edge.stiffness <= 270 &&
       Number.isFinite(edge.dampingFactor) && edge.dampingFactor > 0 &&

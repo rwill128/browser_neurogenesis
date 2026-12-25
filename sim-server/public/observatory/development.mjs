@@ -189,7 +189,7 @@ export function inspectDevelopment(body, rules, fluid, living, dispersal) {
   const renewal = membrane?.basal && inspectRenewal(body, rules);
   if (renewal) membrane.basal.renewal = renewal;
   const provisions = inspectProvisions(body, rules, fluid);
-  const sites = inspectSites(body);
+  const sites = inspectSites(body,true,fluid?.config?.BODY_LENGTH_SCALE);
   const rateProfile = inspectRates(rules, body, sites, profile, living, receipt);
   const route = inspectGrowthRoute(body, sites, rules);
   const sizes = [...new Set(profile?.nodesPerGrowthWeights?.filter((e) => e.weight > 0).map((e) => e.count))]
@@ -589,7 +589,7 @@ export function musclePanel(body, data, names, reading, pin = null) {
     </section>`;
 }
 
-export function developmentPanel(body, data, reading, pin = null, alive = true) {
+export function developmentPanel(body, data, reading, pin = null, alive = true, bodyScale = 1) {
   const age = body.absoluteAgeTicks;
   const last = Math.max(age + 1, 1, ...data.windows.map((s) => s[1] + 1));
   const schedule = data.windows
@@ -623,6 +623,6 @@ export function developmentPanel(body, data, reading, pin = null, alive = true) 
       ? reading('Reserves · minimum to grow', Math.round(100 * body.creatureEnergy / body.currentMaxEnergy) +
         '% · ' + Math.round(100 * data.minEnergy) + '%')
       : reading('Minimum energy to grow', Math.round(100 * data.minEnergy) + '%')}
-    ${alive ? sitePanel(data.sites, pin, body, data.route, data.rateProfile, data.minEnergy) : ''}
+    ${alive ? sitePanel(data.sites, pin, body, data.route, data.rateProfile, data.minEnergy, bodyScale) : ''}
     </section>`;
 }

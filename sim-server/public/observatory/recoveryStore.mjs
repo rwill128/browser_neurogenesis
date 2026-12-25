@@ -32,6 +32,7 @@ function validRun(row) {
         count(v.tick) &&
         count(v.rules) &&
         count(v.scale) &&
+        (v.bodyScale === undefined || v.bodyScale === .5) &&
         ['CPU', 'WebGPU'].includes(v.backend) &&
         typeof v.habitat === 'string' &&
         /^[a-z0-9-]{1,64}$/.test(v.habitat) &&
@@ -46,11 +47,12 @@ function validRun(row) {
 
 function summary(row, selected = 0) {
   const generations = row.versions.map(
-    ({ sequence, seed, tick, scale, rules, backend, habitat, updatedAt, size }) => ({
+    ({ sequence, seed, tick, scale, bodyScale, rules, backend, habitat, updatedAt, size }) => ({
       sequence,
       seed,
       tick,
       scale,
+      ...(bodyScale === .5 && {bodyScale}),
       rules,
       backend,
       habitat,
@@ -274,6 +276,7 @@ export async function openRecoveryStore() {
         sequence: (row.versions[0]?.sequence ?? 0) + 1,
         seed: world.seed,
         scale: world.scale,
+        ...(world.bodyScale === .5 && {bodyScale:world.bodyScale}),
         tick: world.tick,
         rules: world.rules,
         habitat: world.habitat,

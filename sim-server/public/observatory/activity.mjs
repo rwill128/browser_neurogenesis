@@ -513,7 +513,7 @@ export function observeLife(world, filter = 'all', region = null, current = null
     if (key === 'sharedSupport') return world.rules >= CLOSING_REACH_RULES &&
       (shared??=sharedSupports(world)).has(b.id);
     if (key === 'tipSupport') return world.rules >= CLOSING_REACH_RULES &&
-      (world.buffers ? !!b.tipEdges : b.springs.some(s => tipSpring(b,s)));
+      (world.buffers ? !!b.tipEdges : b.springs.some(s => tipSpring(b,s,world.bodyScale)));
     if (key === 'advancedBud') return world.rules >= INDEPENDENT_BUD_RULES &&
       (b.advancedBud ?? b.massPoints.some(p => !p.detached && p.deferredRole !== undefined));
     if (key === 'deepWater') return inDeepWater(world, b);

@@ -104,7 +104,7 @@ export function siteColor(row, index) {
 // A site is an inherited growth instruction, not a fixed location on the
 // animal. The ordinal is for display only. Naming stays stable as cells turn
 // over, even when two instructions propose the same tissue.
-export function inspectSites(body, includeSupports = true) {
+export function inspectSites(body, includeSupports = true, bodyScale = 1) {
   const program = body.growthGenome?.growthProgram ?? [];
   const state = body.growthProgramState;
   const rows = [];
@@ -132,7 +132,7 @@ export function inspectSites(body, includeSupports = true) {
       ...(stroke ? { stroke } : {}),
       ...(includeSupports && stroke && op.site.mount ? inspectMount(body, op.site) : {}),
       ...(op.site.anchorAffinity !== undefined ? { affinity: op.site.anchorAffinity } : {}),
-      ...(includeSupports && op.site.closingReach !== undefined ? inspectTipSprings(body,op.site) : {}),
+      ...(includeSupports && op.site.closingReach !== undefined ? inspectTipSprings(body,op.site,bodyScale) : {}),
       ...(op.site.braceSkew ? inspectBraces(body, op.site, cells) : {}),
       ...(op.patternPeriod ? { period: op.patternPeriod } : {}),
       ...(built || op.patternPeriod || stroke ? { pattern: buildCells(body, cells, prefix, built) } : {}),
@@ -168,7 +168,7 @@ export function selectSite(rows, pin) {
 export function pinnedSite(world, body, pin) {
   if (!body || !pin?.startsWith('growth-')) return null;
   if (world.buffers && world.selectedId !== body.id) return null;
-  const rows = world.buffers ? world.development?.sites : inspectSites(body);
+  const rows = world.buffers ? world.development?.sites : inspectSites(body,true,world.bodyScale);
   return selectSite(rows, pin);
 }
 
@@ -196,9 +196,9 @@ function learningPanel(selected) {
   </div>`;
 }
 
-function buildPanel(row, selected, body, links) {
+function buildPanel(row, selected, body, links, bodyScale) {
   const byBuild = new Map();
-  const plan = strokePanel(row.stroke, row, body);
+  const plan = strokePanel(row.stroke, row, body, bodyScale);
   for (const [use, slot, mirror, index, role] of row.pattern) {
     const cell = plan && strokeCell(slot, mirror);
     const kind = !plan ? '' : cell ? 'Stroke' : Number.isInteger(slot) && slot >= 0 && slot <= 4 ? 'Ordinary' : '';
@@ -312,7 +312,7 @@ function siteLinks(rows, body) {
     : '';
 }
 
-export function sitePanel(rows, pin, body, route, rate, minimum) {
+export function sitePanel(rows, pin, body, route, rate, minimum, bodyScale = 1) {
   if (!rows?.length || (!rate && rows.length === 1 && rows[0].limit <= 1 && !rows[0].built && !rows[0].period && rows[0].closingReach === undefined && !validStroke(rows[0].stroke)))
     return '';
   const selected = selectSite(rows, pin);
@@ -346,7 +346,7 @@ export function sitePanel(rows, pin, body, route, rate, minimum) {
         <span><b${comparing ? ' style="color:' + siteHue(row) + '"' : ''}>Site ${row.number}${origin}</b><em>${status || duration(row)}</em></span>
         ${latent ? '<span class="site-roles">Return preference inactive</span>' : ''}
         ${rateCaption(row, rate)}
-        ${tipCaption(row)}
+        ${tipCaption(row, bodyScale)}
         ${timing ? '<span class="brace-count">' + timing + '</span>' : ''}
         ${mountCaption(row)}
         ${roles}
@@ -354,7 +354,7 @@ export function sitePanel(rows, pin, body, route, rate, minimum) {
         ${row.braces?.length ? '<span class="brace-count">' + row.braces.length + (row.braces.length === 1 ? ' unequal brace' : ' unequal braces') + '</span>' : ''}
         ${creator ? '<span class="copy-origin">Copy arose in #' + creator[1] + '</span>' : ''}
         <span><i>${events(row)}${row.period ? ' · ' + row.period + '-build cycle' : ''}</i><strong>${!pressed ? 'Track' : selected.build ? 'All builds' : 'Unpin'}</strong></span>
-      </button>${pressed && row.limit && sequence ? '<small>A paid build ends the visit. A failed try still counts, even with too little energy.</small>' : ''}${pressed ? rateHistory(row, rate, body) : ''}${pressed && row.pattern ? buildPanel(row, selected, body, links) : ''}`;
+      </button>${pressed && row.limit && sequence ? '<small>A paid build ends the visit. A failed try still counts, even with too little energy.</small>' : ''}${pressed ? rateHistory(row, rate, body) : ''}${pressed && row.pattern ? buildPanel(row, selected, body, links, bodyScale) : ''}`;
       })
       .join('') +
     (comparing ? siteLinks(rows, body) + growthRoutePanel(sequence, rows, siteHue) : '') +
@@ -403,7 +403,7 @@ export function sitePlot(root) {
     if (count) {
       if (bar.parentElement && !row.left) bar.parentElement.hidden = true;
       note.textContent = 'Mint · '+count+' added spring'+(count === 1 ? '' : 's')+
-        '\nTip reach · '+row.closingReach.toFixed(2)+' units';
+        '\nTip reach · '+(row.closingReach*(world.bodyScale ?? 1)).toFixed(2)+' units';
       return;
     }
     if (row.build && !row.period) {

@@ -78,11 +78,11 @@ test('a fast grain strands at the periodic shore while a seed coasts onto the ba
   assert.deepEqual([scrap.pos.x, scrap.pos.y, scrap.walkAge, scrap.detritusEnergy], [9,24,60,60]);
 });
 
-for (const rules of [204,205,206,207,208]) test(`Tidelands Chrome water, drift and cell samples agree on both sides of the shore after resume (rules ${rules})`, {
+for (const rules of [204,205,206,207,208,209]) test(`Tidelands Chrome water, drift and cell samples agree on both sides of the shore after resume (rules ${rules})`, {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with hardware Chrome.',
 }, async t => {
   // Use enough cells for both terrain workers to take a real batch.
-  const host = await startChrome({ seed: 1321, scale: 4, rules, habitat: 'tidelands', controller: 'adaptive' }, {
+  const host = await startChrome({ seed: 1321, scale: 4, rules, bodyScale:rules === 209 ? .5 : 1, habitat: 'tidelands', controller: 'adaptive' }, {
     async intervene(world) {
       const { checkpointFrames, loadStream, saveStream } = await import('./observatory/checkpoints.mjs');
       const { enableParallelFlow } = await import('./observatory/parallelFlow.mjs');

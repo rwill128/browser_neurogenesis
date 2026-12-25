@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Half-size creatures
+
+[Checkpoint 503](docs/CREATURE-SIZE.md) adds **Creature size → Half size** when starting a world. Normal remains the default. Both use the same solver. The smaller cells and joints let a 4× Tidelands world span twice as many body lengths in each direction. All three pairs had fewer births and more deaths at half size by tick 3,600. In seed 1321 the half-size population recovered from 138 to 476 by tick 12,000. Early throughput with rendering on was similar at both sizes.
+
+Watch the effect on mouth contact, light capture and joint strain before making this the default or applying any changes to energy costs. The option is independent of map size and follows the world through saves, local handoff and playback.
+
 ## Food returns after steering
 
 [Checkpoint 502](docs/MOUTH-RETURNS.md#steering-with-three-grains) sets fresh Tidelands food to three grains under rules 208. Old saves keep their original stock and motor rules. In three 4× Tidelands worlds over ticks 12,000–24,000, mouth cells earned 1.20 times the gross income per chloroplast cell. The median world was at 1.28. Of 10,683 births, 3,442 had primary parents earning most of their income through mouths and 4,040 through chloroplasts. Descendants made 3,228 paid approaches under the stricter definition. [The census](docs/FOOD-STEERING.md#which-descendants-have-the-equipment) distinguishes inheritance from use. Check returns on unseen seeds and over longer windows before tuning further.

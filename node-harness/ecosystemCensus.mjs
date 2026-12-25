@@ -10,7 +10,7 @@
 // to the recipient. It is gross intake, not new energy entering the basin.
 // Adaptive noBrain counts bodies without an active modulator. Training
 // updates survive loss of the circuit. Pure genetic rhythms never learn.
-import { dimensions, populationLimit, dispersalLimit, MAX_HEADLESS_SCALE } from '../sim-server/public/observatory/dimensions.mjs';
+import { dimensions, populationLimit, dispersalLimit, MAX_HEADLESS_SCALE, validBodyScale } from '../sim-server/public/observatory/dimensions.mjs';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -368,6 +368,7 @@ export function createCensus(header) {
       seed,
       habitat,
       scale,
+      ...(header.bodyScale === .5 && { bodyScale:header.bodyScale }),
       backend,
       controller,
       rules: header.rules ?? 1,
@@ -434,6 +435,7 @@ async function inspect(chunks, visitBody) {
   const bounded = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   check(
     ['CPU', 'WebGPU'].includes(h.backend) &&
+      (h.bodyScale === undefined || validBodyScale(h.bodyScale, h.rules)) &&
       bounded(h.scale, MAX_HEADLESS_SCALE) &&
       h.scale > 0 &&
       bounded(h.bodies, populationLimit(area, h.rules ?? 1)) &&
@@ -454,7 +456,7 @@ async function inspect(chunks, visitBody) {
   for (let i = 0; i < h.particles; i += 2048) await frame(true);
   let points=0;
   for (let i = 0; i < h.bodies; i++) {
-    const body = decodeBody(await frame(), h.state, h.rules ?? 1);
+    const body = decodeBody(await frame(), h.state, h.rules ?? 1, h.bodyScale);
     check(rhythm ? validMotion(body.motionGene, undefined, h.rules) : body.motionGene === undefined);
     check(adaptive ? validModulation(body, h.rules) : body.modulation === undefined);
     check(eyes ? validEyeResponses(body) : body.eyeResponses === undefined);

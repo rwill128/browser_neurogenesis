@@ -3148,6 +3148,9 @@ export class SoftBody {
     }
 
     _proposeGrowth(growthProfile, development, growthPlan, programStep, fluidFieldRef) {
+        // The growth program stores distances in blueprint units. Existing
+        // cells and their supporting rods are already in world units.
+        const lengthScale = config.BODY_LENGTH_SCALE ?? 1;
         const skew = config.EVOLUTION_RULES >= 52 ? braceSkew(programStep.site?.braceSkew) : 0;
         const nodesPlan = this._sampleWeightedEntry(growthProfile.nodesPerGrowthWeights, { count: 1 }, development?.roll(0));
         const maxNodesByPlan = Math.max(1, Math.floor(nodesPlan?.count || 1));
@@ -3202,6 +3205,8 @@ export class SoftBody {
             else if (key.includes('near')) factor = 1 - (appendageBias * 0.9);
             return {
                 ...entry,
+                min: entry?.min * lengthScale,
+                max: entry?.max * lengthScale,
                 weight: Math.max(0.0001, (Number(entry?.weight) || 0.0001) * Math.max(0.1, factor))
             };
         });
@@ -3246,7 +3251,7 @@ export class SoftBody {
                 }
 
                 const distanceBucket = this._sampleWeightedEntry(adjustedDistanceWeights, null, development?.roll(3))
-                    || { min: config.GROWTH_DISTANCE_MIN, max: config.GROWTH_DISTANCE_MAX };
+                    || { min: config.GROWTH_DISTANCE_MIN * lengthScale, max: config.GROWTH_DISTANCE_MAX * lengthScale };
 
                 let x = 0;
                 let y = 0;
@@ -3322,7 +3327,7 @@ export class SoftBody {
                     }
                     selectedNeighbor = development?.choose(weightedPool, true) ?? selectedNeighbor;
                     if (branching) {
-                        bud = budSite(anchor, selectedNeighbor.spring, branchPlan, distanceBucket);
+                        bud = budSite(anchor, selectedNeighbor.spring, branchPlan, distanceBucket, lengthScale);
                         if (!bud) continue;
                         x = bud.x;
                         y = bud.y;
@@ -3389,7 +3394,7 @@ export class SoftBody {
                 const nodeType = this._sampleWeightedEntry(growthProfile.newNodeTypeWeights, null, development?.roll(5))?.nodeType;
                 if (nodeType === undefined || nodeType === null) continue;
 
-                const radius = bud?.radius ?? Math.max(0.5, Math.min(anchor.radius * (0.75 + Math.random() * 0.6), anchor.radius * 1.5));
+                const radius = bud?.radius ?? Math.max(0.5 * lengthScale, Math.min(anchor.radius * (0.75 + Math.random() * 0.6), anchor.radius * 1.5));
                 const mass = bud?.mass ?? Math.max(0.1, Math.min(anchor.mass * (0.75 + Math.random() * 0.6), 1.5));
 
                 const minClearanceFactor = Math.max(1.0, config.GROWTH_MIN_POINT_CLEARANCE_FACTOR);
@@ -3511,7 +3516,7 @@ export class SoftBody {
                         const mirrorAnchors = [anchorA, anchorB].filter(Boolean);
                         const depth = (anchorA?.branchDepth ?? 0) + 1;
                         const fits = !localGrowth || (anchorA && (!bud || depth <= branchDepthCap)
-                            && mirrorAnchors.every(p => Math.hypot(mx - p.pos.x, my - p.pos.y) <= config.GROWTH_DISTANCE_MAX)
+                            && mirrorAnchors.every(p => Math.hypot(mx - p.pos.x, my - p.pos.y) <= config.GROWTH_DISTANCE_MAX * lengthScale)
                             && clearGrowthSite(this, mirrorAnchors, mx, my, radius, config, fluidFieldRef?.reefs));
                         if (fits) {
                             if (localGrowth) carryBud(mirrorPoint, anchorA, bud && { depth });
@@ -4053,7 +4058,7 @@ export class SoftBody {
                 maxDistSq = effectiveDistToEdge * effectiveDistToEdge;
             }
         });
-        this.blueprintRadius = Math.sqrt(maxDistSq);
+        this.blueprintRadius = Math.sqrt(maxDistSq) * (config.BODY_LENGTH_SCALE ?? 1);
         if (isNaN(this.blueprintRadius) || this.blueprintRadius === 0) {
             // Fallback if calculation results in NaN or 0 (e.g. single point at origin with 0 radius)
             this.blueprintRadius = 5; 
@@ -4093,13 +4098,16 @@ export class SoftBody {
         this.massPoints = [];
         this.springs = [];
 
+        // Genes stay in developmental units across generations. Only the
+        // expressed mesh and its placement bounds are in world units.
+        const lengthScale = config.BODY_LENGTH_SCALE ?? 1;
         // 1. Instantiate MassPoints from blueprintPoints
         for (const bp of this.blueprintPoints) {
             // Calculate absolute world position
-            const worldX = spawnX + bp.relX;
-            const worldY = spawnY + bp.relY;
+            const worldX = spawnX + bp.relX * lengthScale;
+            const worldY = spawnY + bp.relY * lengthScale;
 
-            const newPoint = new MassPoint(worldX, worldY, bp.mass, bp.radius);
+            const newPoint = new MassPoint(worldX, worldY, bp.mass, bp.radius * lengthScale);
             newPoint.nodeType = bp.nodeType;
             newPoint.movementType = bp.movementType;
             newPoint.dyeColor = [...bp.dyeColor]; // Ensure deep copy for array
@@ -4153,7 +4161,8 @@ export class SoftBody {
 
                 // Use the creature's overall stiffness and damping
                 // The blueprint spring carries restLength and isRigid
-                const spring = new Spring(p1, p2, springStiffness, springDamping, bs.restLength, bs.isRigid);
+                const rest = bs.restLength == null ? bs.restLength : bs.restLength * lengthScale;
+                const spring = new Spring(p1, p2, springStiffness, springDamping, rest, bs.isRigid);
                 spring.activationIntervalGene = this._sanitizeActivationIntervalGene(
                     bs.activationIntervalGene ?? this._randomActivationIntervalGene()
                 );
@@ -4177,7 +4186,7 @@ export class SoftBody {
         if (config.EVOLUTION_RULES >= 41) {
             const chance = mutateBends ? config.MUTATION_CHANCE_BOOL * config.GLOBAL_MUTATION_RATE_MODIFIER : 0;
             if (config.EVOLUTION_RULES >= FLEXION_RULES) developFlexors(this, config, mutateBends);
-            bindBends(this, chance, Math.random);
+            bindBends(this, chance, Math.random, lengthScale);
         }
 
         // Recalculate things that depend on the final massPoints

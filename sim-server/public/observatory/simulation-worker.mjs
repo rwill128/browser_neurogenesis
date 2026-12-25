@@ -106,6 +106,7 @@ export function installSimulationWorker(port, recoveryOptions) {
           if (op === 'load' && message.expected) {
             const expected = message.expected;
             if (next.tick < expected.start || (expected.tick !== undefined && next.tick !== expected.tick) ||
+                next.bodyScale !== (expected.bodyScale ?? 1) ||
                 next.scale !== expected.scale || next.seed !== expected.seed || next.habitat !== expected.habitat ||
                 next.rules !== expected.rules || next.fluid.backend !== expected.backend) {
               next.dispose();

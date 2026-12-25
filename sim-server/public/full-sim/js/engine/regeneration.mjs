@@ -139,7 +139,10 @@ function sprout(body, a, axis, job, price, config, reefs) {
   // The new lifespan draw belongs to this attempt. A site that fails
   // clearance must not reroll the ordinary growth program later this tick.
   const ageDraw = mulberry32(0x52454745 ^ Math.imul(body.id+1,1664525) ^ body.absoluteAgeTicks);
-  const p = withRandomSource(ageDraw,()=>new MassPoint(a.pos.x,a.pos.y,plan.mass,plan.radius));
+  // A postnatal recipe already recorded a live radius. Only inherited
+  // sites still use blueprint units. Cut rods always store physical lengths.
+  const radius = bud.recipe ? plan.radius : plan.radius * (config.BODY_LENGTH_SCALE ?? 1);
+  const p = withRandomSource(ageDraw,()=>new MassPoint(a.pos.x,a.pos.y,plan.mass,radius));
   p.nodeType = plan.nodeType;
   p.movementType = plan.movementType;
   p.dyeColor = plan.dyeColor.slice();

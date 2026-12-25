@@ -76,7 +76,7 @@ import { COAST_RULES, coastalSites, coastalCurrents, reefDrag } from './coast.mj
 import { createDispersal } from './dispersal.mjs';
 import { Founder } from './founders.mjs';
 
-import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules } from './dimensions.mjs';
+import { hasShelves, EYE_REACH, WIDTH, HEIGHT, CURRENT_RULES, POPULATION_REFERENCE, OFFSPRING_SHARE, bodyCellLimit, dispersalLimit, populationLimit, dimensions, validateRules, validBodyScale } from './dimensions.mjs';
 export * from './dimensions.mjs';
 export const DT = 1 / 60;
 export const learningDiscount = rules => rules >= 27 ? 0.98 : 0.99;
@@ -292,11 +292,14 @@ export async function createBasin({
   gpu = true,
   scale = 1,
   resume = null,
+  bodyScale = resume?.bodyScale === undefined ? 1 : resume.bodyScale,
   controller = resume?.controller ?? 'neural',
   beforeBind,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
   validateRules(rules);
+  if (!validBodyScale(bodyScale, rules) || (resume && bodyScale !== (resume.bodyScale ?? 1)))
+    throw new RangeError('Invalid creature size for this world.');
   const adaptive = controller === 'adaptive';
   const genetic = adaptive || controller === 'genetic';
   if ((!genetic && controller !== 'neural') || (genetic && rules < 147) ||
@@ -315,6 +318,8 @@ export async function createBasin({
   const settings = {
     ...profile,
     EVOLUTION_RULES: rules,
+    BODY_LENGTH_SCALE: bodyScale,
+    OFFSPRING_PLACEMENT_CLEARANCE_RADIUS: profile.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS * bodyScale,
     REEF_DRAG: coastal,
     DRY_LAND: habitat === 'tidelands',
     ADAPTIVE_RHYTHMS: adaptive,
@@ -507,6 +512,7 @@ export async function createBasin({
     ripples = [];
   const world = {
     ...size,
+    bodyScale,
     ...(state.claspPass && { clasps: state.claspPass.rows }),
     ...(genetic && { controller }),
     rules,

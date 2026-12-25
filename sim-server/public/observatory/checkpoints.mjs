@@ -182,6 +182,7 @@ function* records(w, tick, onProgress, { encodeBody, encodeParticles, encodeGame
     seed: w.seed,
     habitat: w.habitat,
     scale: w.scale,
+    ...(w.bodyScale === .5 && {bodyScale:w.bodyScale}),
     backend: fluid.backend,
     controls: w.controls,
     cursor: captureRngSnapshot(checkpoint.rng),

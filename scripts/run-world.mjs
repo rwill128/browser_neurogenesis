@@ -20,7 +20,7 @@ import { watchRunnerMemory } from './runner-memory.mjs';
 
 const help = `Usage: node scripts/run-world.mjs --out DIR (--ticks N | --forever)
          [--scale ${headlessScales.join('|')}] [--seed 1321] [--habitat ${Object.keys(habitats).join('|')}]
-         [--controller adaptive|neural|genetic] [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
+         [--body-scale 0.5|1] [--controller adaptive|neural|genetic] [--resume FILE.ngz] [--report-every 120] [--checkpoint-every 1200]
          [--keep 3] [--gzip-level 6] [--stop-at-bodies N] [--no-stdin]
          [--webgpu | --native-gpu | --parallel-water] [--viewer] [--paused] [--audit-contacts]
          [--review-every N [--review-samples 24] [--review-keep 3]]
@@ -49,7 +49,7 @@ export function parseGzipLevel(value = '6') {
 }
 
 export function parseOptions(args) {
-  const strings = ['out', 'ticks', 'scale', 'seed', 'habitat', 'controller', 'resume', 'report-every', 'checkpoint-every', 'keep', 'gzip-level', 'stop-at-bodies',
+  const strings = ['out', 'ticks', 'scale', 'body-scale', 'seed', 'habitat', 'controller', 'resume', 'report-every', 'checkpoint-every', 'keep', 'gzip-level', 'stop-at-bodies',
     'review-every', 'review-samples', 'review-keep'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])),
@@ -65,7 +65,7 @@ export function parseOptions(args) {
     throw new Error('Supply --review-every N to enable recording.');
   if (!v.out) throw new Error('Supply --out DIR for the progress log and checkpoints.');
   if (Boolean(v.forever) === (v.ticks !== undefined)) throw new Error('Choose --ticks N or --forever.');
-  if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'habitat', 'controller'].some(k => v[k] !== undefined))) {
+  if (v.resume !== undefined && (!v.resume || ['seed', 'scale', 'body-scale', 'habitat', 'controller'].some(k => v[k] !== undefined))) {
     throw new Error('Use --resume FILE.ngz by itself for the seed, scale, habitat and controller.');
   }
   function integer(key, fallback, min = 0) {
@@ -77,6 +77,8 @@ export function parseOptions(args) {
     return n;
   }
   const scale = integer('scale', DEFAULT_SCALE), habitat = v.habitat ?? DEFAULT_HABITAT;
+  const bodyScale = Number(v['body-scale'] ?? 1);
+  if (bodyScale !== 1 && bodyScale !== .5) throw new Error('Choose --body-scale 1 or 0.5.');
   const scales = v.webgpu ? browserScales(habitat) : headlessScales;
   if (!scales.includes(scale)) throw new Error('Choose --scale ' + scales.join(', ') + '.');
   if (!Object.hasOwn(habitats, habitat)) throw new Error('Unknown habitat.');
@@ -86,6 +88,7 @@ export function parseOptions(args) {
     parallelWater: Boolean(v['parallel-water']), auditContacts: Boolean(v['audit-contacts']),
     out: resolve(v.out), resume: v.resume && resolve(v.resume), stdin: !v['no-stdin'],
     ...(!v.resume && { controller: v.controller ?? 'adaptive' }),
+    ...(bodyScale === .5 && { bodyScale }),
     scale, habitat, seed: integer('seed', 1321), ticks: integer('ticks', Infinity),
     reportEvery: integer('report-every', 120, 1), checkpointEvery: integer('checkpoint-every', 1200),
     reviewEvery: integer('review-every', undefined, 1),
@@ -413,6 +416,7 @@ async function runLoop(w, options, inbox, emit, status, memory, review) {
   };
   await report('ready', { directory: options.directory, resume: options.resume, seed: w.seed, controller: w.controller ?? 'neural', stopAtBodies: options.stopAtBodies,
     parallelWater: w.fluid?.overlap ? true : undefined,
+    ...(w.bodyScale === .5 && {bodyScale:w.bodyScale}),
     habitat: w.habitat, rules: w.rules, scale: w.scale, width: w.width, height: w.height, backend: driver.backend, adapter: driver.adapter });
   if (contact?.change) await log('contact-change', contact.change);
   while (true) {

@@ -20,7 +20,7 @@ export function sharedSupports(w){
     for(const b of w.tipOwners??[])for(const edge of b.tipEdges.values())add(b.id,edge.key);
   }else{
     for(const b of w.population)for(const s of b.springs??[])
-      if(s.closingSite && tipSpring(b,s))add(b.id,'growth-'+s.closingSite);
+      if(s.closingSite && tipSpring(b,s,w.bodyScale))add(b.id,'growth-'+s.closingSite);
   }
   return matches;
 }
@@ -119,7 +119,7 @@ export function sharedPanel(w,b,pin,page=0){
     const nav=i?' type="button" data-site-peer="'+id+'" data-owner="'+b.id+'" data-growth-key="'+m.key+
       '" aria-label="Trace this growth site on '+m.label+' #'+id+', '+names.join(', ')+'"':'';
     return '<'+tag+nav+'><span>'+m.label+'</span><b>#'+id+'</b>'+render(m,k)+
-      (reach==null?'':'<span>Reach '+reach.toFixed(2)+'</span>')+'</'+tag+'>';
+      (reach==null?'':'<span>Reach '+(reach*(w.bodyScale ?? 1)).toFixed(2)+'</span>')+'</'+tag+'>';
   });
   const table=bodies.map(m=>{
     const roles=m.links.map(e=>m.points[e.tip].name+' ↔ '+m.points[e.neighbor].name);

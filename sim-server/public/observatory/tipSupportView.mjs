@@ -1,21 +1,21 @@
-import { CLOSING_REACH_RULES, closingSiteForTip, closingReach } from '../full-sim/js/engine/closingReach.mjs';
+import { CLOSING_REACH_RULES, closingSiteForTip, closingReach, validClosingLength } from '../full-sim/js/engine/closingReach.mjs';
 import { armColors, markSpan } from './braceView.mjs';
 import { pointRole } from './displayGeometry.mjs';
 import { tissueName } from './tissues.mjs';
 
 // Only a paid, surviving spring counts. An ordinary triangle, a branch
 // with another sprout or an unused reach allele is not a closing spring.
-export function tipSpringReach(body, edge) {
+export function tipSpringReach(body, edge, scale = 1) {
   if (!edge.closingSite || edge.detached || edge.p1 === edge.p2 || edge.p1.detached ||
       !body.massPoints.includes(edge.p1) || body.maturation?.active?.point === edge.p2) return;
   const site = closingSiteForTip(body,edge.p2);
   if (site?.id === edge.closingSite && site.closingReach === closingReach(site.closingReach) &&
-      Number.isFinite(edge.restLength) && edge.restLength >= 4 && edge.restLength <= site.closingReach)
+      validClosingLength(edge.restLength, site.closingReach, scale))
     return site.closingReach;
 }
 
-export function tipSpring(body, edge) {
-  return tipSpringReach(body,edge) !== undefined;
+export function tipSpring(body, edge, scale = 1) {
+  return tipSpringReach(body,edge,scale) !== undefined;
 }
 
 // A new point's stem ends at the point. Later buds anchored there start
@@ -26,13 +26,13 @@ function rootIndex(body, tip, edge) {
   return root < 0 ? null : root;
 }
 
-export function inspectTipSprings(body, site) {
+export function inspectTipSprings(body, site, scale = 1) {
   const reach = site.closingReach;
   if (reach !== closingReach(reach)) return;
   let supports;
   if (reach >= 4) for (let i=0; i<body.springs?.length; i++) {
     const s = body.springs[i];
-    if (s.closingSite === site.id && tipSpring(body,s)) {
+    if (s.closingSite === site.id && tipSpring(body,s,scale)) {
       (supports ??= []).push([i, body.massPoints.indexOf(s.p2), body.massPoints.indexOf(s.p1),
         rootIndex(body,s.p2,s), s.restLength]);
     }
@@ -101,7 +101,7 @@ export function checkTipDetail(view,body,sites) {
       const [index,tip,neighbor,root,length] = line, edge = edges.get(index);
       check(edge && !seen?.has(index) && edge.key === row.key && (edge.reach === undefined || edge.reach === reach) &&
         edge.tip === tip && edge.neighbor === neighbor &&
-        edge.root === root && row.cells.includes(tip) && Number.isFinite(length) && length >= 4 && length <= reach);
+        edge.root === root && row.cells.includes(tip) && validClosingLength(length,reach,view.bodyScale));
       const cell = row.pattern.find(c => c?.[3] === tip);
       check(Array.isArray(cell) && Number.isSafeInteger(cell[0]) && cell[0] >= 0 &&
         cell[0] < row.built && cell[4] === pointRole(body,tip));
@@ -112,12 +112,13 @@ export function checkTipDetail(view,body,sites) {
 }
 
 const mint = armColors[0];
-export function tipCaption(row) {
+export function tipCaption(row, scale = 1) {
   const reach = row.closingReach;
   if (!Number.isFinite(reach)) return '';
-  const status = reach < 4 ? ' · inactive below 4' : row.supports ?
+  const status = reach < 4 ? ' · inactive below '+4*scale : row.supports ?
     ' · '+row.supports.length+' added spring'+(row.supports.length === 1 ? '' : 's') : '';
-  const label = reach < 4 && reach >= 3.995 ? '&lt;4' : reach.toFixed(2);
+  const units = (reach*scale).toFixed(2);
+  const label = reach < 4 && Number(units) >= 4*scale ? '&lt;'+4*scale : units;
   return '<span class="'+(row.supports ? 'brace-count' : 'site-roles')+'">Tip reach · '+label+' units'+status+'</span>';
 }
 

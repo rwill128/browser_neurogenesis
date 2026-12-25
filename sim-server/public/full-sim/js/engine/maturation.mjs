@@ -10,7 +10,7 @@ import { diluteShell } from '../classes/shellRing.mjs';
 
 export const INDEPENDENT_BUD_RULES = 145;
 
-// World units per simulated second. Longer rods and larger cells take
+// Blueprint units per simulated second. Longer rods and larger cells take
 // longer to build. The actual endpoint moves only through spring forces,
 // constraint projection, contacts and advection after its initial placement.
 const ELONGATION = 6,
@@ -40,14 +40,14 @@ function describe(point, links, axis) {
   return { point, links, axis, along: x * ux + y * uy, across: y * ux - x * uy };
 }
 
-function placement(item) {
+function placement(item, scale) {
   const { point, links, axis, along, across } = item;
   const a = links[0].p1,
     d = axis ? length(a, axis) : 1;
   if (!(d > 1e-6)) return null;
   const ux = axis ? (axis.pos.x - a.pos.x) / d : 1,
     uy = axis ? (axis.pos.y - a.pos.y) / d : 0;
-  const radius = Math.min(point.radius, Math.max(0.3, point.radius * 0.35));
+  const radius = Math.min(point.radius, Math.max(0.3 * scale, point.radius * 0.35));
   let x = along,
     y = across;
   if (links.length === 2) {
@@ -63,12 +63,12 @@ function placement(item) {
     targetY = a.pos.y + uy * x + ux * y;
   if (links.length === 1) {
     const span = Math.hypot(x, y);
-    const factor = Math.min(1, Math.max(0.28, (a.radius + radius + 0.15) / span));
+    const factor = Math.min(1, Math.max(0.28, (a.radius + radius + 0.15 * scale) / span));
     x *= factor;
     y *= factor;
   } else {
     // Start above the base, keeping the chosen side of the brace.
-    y = Math.sign(y) * Math.min(Math.abs(y), Math.max(radius + 0.1, Math.abs(y) * 0.35));
+    y = Math.sign(y) * Math.min(Math.abs(y), Math.max(radius + 0.1 * scale, Math.abs(y) * 0.35));
   }
   return { x: a.pos.x + ux * x - uy * y, y: a.pos.y + uy * x + ux * y, radius, targetX, targetY };
 }
@@ -87,7 +87,8 @@ function supported(body, item) {
 function emerge(body, program, config, reefs, index = 0) {
   const item = program.pending[index];
   const { point, links } = item;
-  const site = placement(item);
+  const scale = config.BODY_LENGTH_SCALE ?? 1;
+  const site = placement(item, scale);
   if (!site) return false;
   const { x, y, radius, targetX, targetY } = site;
   const anchors = links.map((s) => s.p1);
@@ -107,11 +108,11 @@ function emerge(body, program, config, reefs, index = 0) {
   point.radius = radius;
   point.mass = startMass;
   point.invMass = 1 / startMass;
-  let seconds = Math.max(MIN_SECONDS, (grownRadius - radius) / RADIAL_GROWTH);
+  let seconds = Math.max(MIN_SECONDS, (grownRadius - radius) / (RADIAL_GROWTH * scale));
   const rods = links.map((s) => {
     const end = s.restLength;
     const start = (s.restLength = length(point, s.p1));
-    seconds = Math.max(seconds, Math.abs(end - start) / ELONGATION);
+    seconds = Math.max(seconds, Math.abs(end - start) / (ELONGATION * scale));
     return { s, start, end };
   });
   buildTissue([point], program.perCell);

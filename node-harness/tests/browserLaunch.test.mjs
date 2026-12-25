@@ -38,3 +38,19 @@ test('the standalone bundle and browsers without worker support keep their origi
   for (const key of Object.keys(host)) assert.equal(parallelAvailable(null, { ...host, [key]: undefined }), false);
   assert.equal(parallelAvailable(null, { ...host, navigator: {} }), false);
 });
+
+test('half-size creatures use a numeric launch option independent of habitat, seed and world size', () => {
+  const params = new URLSearchParams('habitat=tidelands&size=4&seed=1321&bodyScale=0.5');
+  const selected = browserLaunch(params);
+  assert.deepEqual(selected, { controller:'adaptive', gpu:true, parallel:true, bodyScale:.5 });
+  params.delete('bodyScale');
+  writeBrowserLaunch(params, selected);
+  assert.equal(params.get('bodyScale'), '0.5');
+  assert.deepEqual(browserLaunch(params), selected);
+  writeBrowserLaunch(params, { ...selected, bodyScale:1 });
+  assert.equal(params.toString(), 'habitat=tidelands&size=4&seed=1321');
+  for (const value of ['1', '0', '0.25', '-0.5', 'half', '0.5px']) {
+    params.set('bodyScale', value);
+    assert.equal(Object.hasOwn(browserLaunch(params), 'bodyScale'), false);
+  }
+});

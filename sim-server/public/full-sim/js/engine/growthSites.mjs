@@ -7,7 +7,7 @@ import { budClear } from './meshClearance.mjs';
 
 // The direction follows the current pose. The inherited length ratio acts
 // on the unloaded edge, so stretching a spring cannot inflate the next bud.
-export function budSite(anchor, source, plan, range) {
+export function budSite(anchor, source, plan, range, lengthScale = 1) {
   const from = source.p1 === anchor ? source.p2 : source.p1;
   const dx = anchor.pos.x - from.pos.x,
     dy = anchor.pos.y - from.pos.y;
@@ -24,6 +24,7 @@ export function budSite(anchor, source, plan, range) {
     plan.site ? { ...plan, bend: tipTurn(plan.bend, plan.site, plan.use, depth) } : plan,
     range.min,
     range.max,
+    lengthScale,
   );
   if (!tip) return null;
   const mass = anchor.mass * (tip.radius / anchor.radius) ** 2;

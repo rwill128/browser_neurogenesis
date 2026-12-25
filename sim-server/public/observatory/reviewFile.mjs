@@ -31,7 +31,7 @@ import { expand } from './reviewInflate.mjs';
 import { inspectorAt } from './reviewTrail.mjs';
 import { validBites } from './biteHistory.mjs';
 import { attachTissue, tissueField } from './recordedTissue.mjs';
-import { dimensions, hasShelves, MAX_HEADLESS_SCALE } from './dimensions.mjs';
+import { dimensions, hasShelves, MAX_HEADLESS_SCALE, validBodyScale } from './dimensions.mjs';
 import { attachFeeding, activityBytes, geometryBytes, recordedLineage, recordedParents, unpackRecording, validBiteFlow, validClaspDetail, validCoatDetail, validDyePlane, validRegionalReport, validEpochData, validateReviewGeometry } from './viewPacket.mjs';
 
 // A review is a sequence of display frames, never a physics checkpoint.
@@ -56,6 +56,7 @@ export function identity(meta, fluid) {
     meta.habitat,
     meta.rules,
     meta.scale,
+    ...(meta.bodyScale === .5 ? ['bodyScale', meta.bodyScale] : []),
     meta.width,
     meta.height,
     fluid.size,
@@ -92,6 +93,7 @@ const metaKeys = new Set([
   'width',
   'height',
   'scale',
+  'bodyScale',
   'area',
   'seed',
   'habitat',
@@ -120,6 +122,7 @@ function validate(packet, frame) {
   check(Object.keys(meta).every((k) => metaKeys.has(k)));
   check(validEpochData(meta) && validRegionalReport(packet));
   if (meta.controller !== undefined) check(usesRhythm(meta.controller) && meta.rules >= 147);
+  if (meta.bodyScale !== undefined) check(validBodyScale(meta.bodyScale, meta.rules));
   check(natural(meta.seed) && natural(meta.rules) && natural(meta.scale));
   if (meta.frameSites !== undefined) check(meta.rules >= FRAME_RULES && meta.frameSites === true);
   if (packet.bites !== undefined) check(meta.rules >= 45 && validBites(packet.bites, meta.tick));

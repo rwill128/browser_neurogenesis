@@ -22,7 +22,7 @@ import { once } from 'node:events';
 import { pipeline } from 'node:stream/promises';
 
 const defaults = {
-  out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', seed: '1321',
+  out: 'artifacts/basin.mp4', camera: 'reveal', scale: '8', 'body-scale': '1', seed: '1321',
   width: '1440', height: '1056', seconds: '12', fps: '30', start: '0', span: '150',
 };
 // Keep the capability out of argv, logs, output metadata and child environments.
@@ -46,12 +46,13 @@ const { values, tokens } = parseArgs({
 if (values.help) {
   console.log(`Usage: node scripts/record-basin.mjs [options]
   --out FILE.mp4    --metadata FILE.json    --ffmpeg PATH    --quiet
+  --body-scale 1    Creature size, 1 or 0.5 (new worlds only)
   --scale 8         --habitat ${DEFAULT_HABITAT}    --seed 1321      --cpu (fluid)
   --rules N                      Use historical simulation rules for a new world.
   --controller adaptive|genetic|neural    For new recordings. Use adaptive to match the browser. Default neural.
   --watch           Read BASIN_WATCH_URL for a paused --viewer --forever runner.
                     Capture every tick and leave it paused. Use --fps 60 for real time.
-  --resume FILE.ngz   Open a saved world instead of specifying --seed, --scale, --habitat or --cpu.
+  --resume FILE.ngz   Open a saved world instead of specifying --seed, --scale, --body-scale, --habitat or --cpu.
   --seconds 12      --fps 30                 --ticks-per-frame 2
   --width 1440      --height 1056            --start 0 (warm-up ticks)
   --camera reveal|fit|follow|fixed           --follow ID     --span 150 (close view, world units)
@@ -128,10 +129,10 @@ if (values.watch) {
   if (!token || link.username || link.password || !link.port || link.pathname !== '/observatory/' || link.search)
     throw new Error('Expected a loopback Observatory watch link.');
   origin = link.origin;
-  if (tokens.some(t => ['resume', 'seed', 'habitat', 'scale', 'cpu'].includes(t.name)))
+  if (tokens.some(t => ['resume', 'seed', 'habitat', 'scale', 'body-scale', 'cpu'].includes(t.name)))
     throw new Error('The running world already defines the seed, habitat, size and solver.');
 }
-if (values.resume && tokens.some(t => ['seed','habitat','scale','cpu'].includes(t.name)))
+if (values.resume && tokens.some(t => ['seed','habitat','scale','body-scale','cpu'].includes(t.name)))
   throw new Error('A saved world already defines the seed, habitat, size and solver.');
 if (values.resume && [values.out,values.metadata].some(path=>path && resolve(path)===resolve(values.resume)))
   throw new Error('The input checkpoint must have a separate path.');
@@ -140,6 +141,8 @@ const integer = (name, min = 1) => {
   if (!Number.isSafeInteger(n) || n < min) throw new Error('Invalid --' + name);
   return n;
 };
+const bodyScale = Number(values['body-scale']);
+if (bodyScale !== 1 && bodyScale !== .5) throw new Error('Choose --body-scale 1 or 0.5.');
 const fps = integer('fps');
 const ticksPerFrame = values['ticks-per-frame'] ? integer('ticks-per-frame') : values.watch ? 1 : 60 / fps;
 if (values.watch && ticksPerFrame !== 1) throw new Error('Linked recording captures one frame per tick.');
@@ -151,7 +154,7 @@ const options = {
   rules, brace: values.brace,
   camera: values.camera, controller: values.controller, seed: integer('seed', 0),
   habitat: values.habitat ?? defaultHabitatForRules(rules),
-  gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), span: Number(values.span),
+  gpu: !values.cpu, start: integer('start', 0), scale: integer('scale'), bodyScale, span: Number(values.span),
   width: integer('width'), height: integer('height'), follow: values.follow == null ? null : integer('follow', 0),
 };
 if (values.tip) Object.assign(options, {tip:values.tip, mature:integer('mature')});
@@ -309,7 +312,7 @@ try {
       ? await (await import('/observatory/checkpoints.mjs')).loadStream(
           document.querySelector('input').files[0].stream(), undefined, { maxScale: maxBrowserScale },
         )
-      : await createBasin({ seed, habitat, scale, gpu, controller: opts.controller, rules: opts.rules });
+      : await createBasin({ seed, habitat, scale, bodyScale: opts.bodyScale, gpu, controller: opts.controller, rules: opts.rules });
     const originTick = world.tick;
     if (opts.bearing) {
       const {enableParallelFlow}=await import('/observatory/parallelFlow.mjs');
@@ -518,7 +521,7 @@ try {
     };
     return { hardware, backend, dt: DT, worldWidth: world.width, worldHeight: world.height, bracePlan: trial?.plan,
       grid: world.fluid.size, founders: world.founders, initialPopulation: world.population.length,
-      controller: world.controller ?? 'neural', rules: world.rules, seed: world.seed, habitat: world.habitat, scale: world.scale, gpu: backend === 'WebGPU', originTick };
+      controller: world.controller ?? 'neural', rules: world.rules, seed: world.seed, habitat: world.habitat, scale: world.scale, bodyScale: world.bodyScale, gpu: backend === 'WebGPU', originTick };
   }, { ...options, token });
 
   const log = (...args) => { if (!values.quiet) console.log(...args); };

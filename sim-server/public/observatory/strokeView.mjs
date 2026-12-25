@@ -106,9 +106,9 @@ export function mountCaption(row) {
 
 // The mesh comes from this frame. Recompute the hypothetical centerlines
 // with the solver's live-rod transform, including each copy's offset.
-function jointDiagram(row, body) {
+function jointDiagram(row, body, g) {
   if (!validMountRoots(body, row)) return '';
-  const { mount, mountRoots, stroke: g } = row;
+  const { mount, mountRoots } = row;
   const cells = body.massPoints;
   const paths = mountRoots.map(([i, j], k) => mountedPath(cells[j], cells[i], g, mount, k));
   if (paths.some(path => !path)) return '';
@@ -159,15 +159,16 @@ function jointDiagram(row, body) {
   <small>Rings mark cells ${roots}. Dashed paths show possible growth from this pose. Blocked tips cannot switch joints.</small>`;
 }
 
-export function strokePanel(g, row, body) {
+export function strokePanel(g, row, body, bodyScale = 1) {
   if (!validStroke(g)) return '';
   const window = g.enabled ? 'ages ' + g.onset + '–' + (g.onset + g.duration - 1) : 'disabled';
   const preference = validMount(row?.mount);
-  const live = preference && jointDiagram(row, body);
+  const expressed = bodyScale === 1 ? g : { ...g, pitch: g.pitch * bodyScale };
+  const live = preference && jointDiagram(row, body, expressed);
   const note = preference && row.mountRoots === null
     ? 'No matching set of joints. A stroke would start on the outer edge. The white dot aligns those starts.'
     : 'Plan only. The white dot aligns the starting points. Actual cells depend on the body, space and energy.';
   return `<div class="brace-shape"><b>Inherited stroke · ${window}</b>
-    ${live || diagram(g) + '<small>' + note + '</small>'}
+    ${live || diagram(expressed) + '<small>' + note + '</small>'}
   </div>`;
 }

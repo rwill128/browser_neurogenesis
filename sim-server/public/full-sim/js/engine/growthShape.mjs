@@ -103,12 +103,13 @@ export function mutateShape(site, chance, amount, draw) {
 // original total length 2L. Handedness is relative to the chosen face:
 // reversing support order and the face sign preserves the same apex.
 export function splitBrace(span, length, height, skew, face, config) {
+  const scale = config.BODY_LENGTH_SCALE ?? 1;
   const z = skew * face;
   const first = length + z * span;
   const second = 2 * length - first;
   if (
-    Math.min(first, second) < config.GROWTH_DISTANCE_MIN ||
-    Math.max(first, second) > config.GROWTH_DISTANCE_MAX
+    Math.min(first, second) < config.GROWTH_DISTANCE_MIN * scale ||
+    Math.max(first, second) > config.GROWTH_DISTANCE_MAX * scale
   )
     return null;
   return { first, second, shift: 2 * length * z, rise: height * Math.sqrt(1 - 4 * z * z) };

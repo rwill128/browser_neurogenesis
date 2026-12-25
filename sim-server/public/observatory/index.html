@@ -25,7 +25,8 @@
       </div>
       <button id="habitat" class="subtle" title="Choose a habitat or replay a seed">
         <span><span id="habitatName">Tidelands</span><small id="controllerLabel" hidden></small></span>
-        <span id="worldScale"></span><i data-icon="down"></i>
+        <span><span id="worldScale"></span><small id="bodyScaleLabel" title="Half-size creatures" hidden>Half size</small></span>
+        <i data-icon="down"></i>
       </button>
       <div class="transport">
         <button id="play" class="icon" title="Pause (space)" aria-label="Pause">
@@ -803,19 +804,23 @@
         <p id="presetText"></p>
         <label>World size<select id="worldSize" aria-describedby="worldSizeHint"></select></label>
         <p id="worldSizeHint">Choose 4× for faster steps or 12× and up for distant islands. Life continues offscreen at every size.</p>
-        <label
-          >World seed
-          <div class="inputrow">
-            <input type="number" id="seed" required min="0" max="4294967295" step="1" /><button
-              type="button"
-              id="shuffle"
-              class="secondary"
-              title="Random seed"
-              aria-label="Random seed"
-            >
-              <i data-icon="shuffle"></i>
-            </button></div
-        ></label>
+        <div class="world-setup">
+          <div>
+            <label for="seed">World seed</label>
+            <div class="inputrow">
+              <input type="number" id="seed" required min="0" max="4294967295" step="1" />
+              <button type="button" id="shuffle" class="secondary" title="Random seed" aria-label="Random seed">
+                <i data-icon="shuffle"></i>
+              </button>
+            </div>
+          </div>
+          <label>Creature size
+            <select id="bodyScale">
+              <option value="1">Normal</option>
+              <option value="0.5">Half size</option>
+            </select>
+          </label>
+        </div>
         <label>Behavior
           <select id="controller" aria-describedby="controllerHint">
             <option value="adaptive">Adaptive rhythms</option>

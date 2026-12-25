@@ -17,8 +17,8 @@ export function validFloorRecord(floor, rules, tick) {
     floor.introduced <= PLAN_KINDS.length * Math.ceil(tick / FLOOR_INTERVAL));
 }
 
-export function initialPlanFloor() {
-  return {enabled:false, minimum:DEFAULT_MINIMUM, introduced:0};
+export function initialPlanFloor(rules, enabled) {
+  return {enabled:rules >= SEGMENT_RULES && enabled === true, minimum:DEFAULT_MINIMUM, introduced:0};
 }
 
 export function setPlanFloor(world, enabled, minimum) {

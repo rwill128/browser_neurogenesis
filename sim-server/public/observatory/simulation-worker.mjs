@@ -102,7 +102,7 @@ export function installSimulationWorker(port, recoveryOptions) {
           ({ world, result } = await recovery.restore(message.runId, progress(id), { maxScale }));
         } else {
           const next = op === 'start'
-            ? await createBasin(message.options)
+            ? await createBasin({ planFloorEnabled: true, ...message.options })
             : await loadStream(message.file.stream(), progress(id), { maxScale, startEpochs: message.startEpochs });
           if (op === 'load' && message.expected) {
             const expected = message.expected;

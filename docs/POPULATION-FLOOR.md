@@ -1,6 +1,6 @@
 # Giving rare body plans another chance
 
-Open **Environment → Population floor** to switch it on in a running world. The default is off. Choose a common minimum from 1 to 50, initially 10. The setting belongs to this world and stays with its checkpoint. Switching it off stops further introductions. Existing animals and their descendants stay in the simulation.
+New worlds start with **10 per inherited body plan**. Open **Environment → Population floor** to turn it off or set a common minimum from 1 to 50. Older saves without this setting stay off. The setting belongs to this world and stays with its checkpoint. Switching it off stops further introductions. Existing animals and their descendants stay in the simulation.
 
 The panel shows counts for four inherited plans. A segmented worm has a continuous spine with at least three centers in its inherited blueprint. A radial or bilateral plan has a hub and at least two arm bases, with signed sites identifying reflection. Freeform includes the remaining plans. A descendant can change category. A wounded animal retains its inherited category for its lifetime. Click **Segmented worms** to follow an animal with at least three connected spine cells still present.
 

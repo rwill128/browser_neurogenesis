@@ -34,6 +34,10 @@ test('headless options require an explicit output and duration, and enforce back
   const args = ['--out', 'my-worlds', '--ticks', '3'];
   assert.equal(parseOptions(args).scale, 8);
   assert.equal(parseOptions(args).controller, 'adaptive');
+  assert.equal(parseOptions(args).planFloorEnabled, true);
+  assert.equal(parseOptions([...args, '--no-floor']).planFloorEnabled, false);
+  assert.equal(parseOptions([...args, '--resume', 'old.ngz']).planFloorEnabled, undefined);
+  assert.throws(() => parseOptions([...args, '--resume', 'old.ngz', '--no-floor']), /saved population floor/);
   assert.equal(parseOptions([...args, '--controller', 'neural']).controller, 'neural');
   assert.equal(parseOptions([...args, '--resume', 'old.ngz']).controller, undefined);
   assert.equal(parseOptions(args).auditContacts, false);

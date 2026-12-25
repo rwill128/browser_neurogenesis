@@ -72,8 +72,18 @@ test('a paused floor edit reaches the worker, its save and the next frame withou
   const session = openSession(null, v => { view = v; }, e => errors.push(e));
   t.after(() => session.close());
   await session.start(options);
-  assert.equal(view.planFloor.enabled, false);
+  assert.equal(view.planFloor.enabled, true);
   assert.equal(view.planFloor.minimum, 10);
+  const fresh = await session.save();
+  view.setPlanFloor(false, 10);
+  const off = await session.save();
+  await session.load(fresh);
+  assert.equal(view.planFloor.enabled, true);
+  // The off-at-ten encoding is also the format of older saves with no floor.
+  await session.load(off);
+  assert.equal(view.planFloor.enabled, false);
+  await session.start(options);
+  assert.equal(view.planFloor.enabled, true);
   const counts = view.planFloor.counts;
   assert.equal(Object.values(counts).reduce((a,b) => a+b), view.population.length);
   view.setPlanFloor(true, 7);

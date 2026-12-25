@@ -289,6 +289,8 @@ export async function createBasin({
   resume = null,
   bodyScale = resume?.bodyScale === undefined ? 1 : resume.bodyScale,
   controller = resume?.controller ?? 'neural',
+  // Low-level experiments stay closed unless the launcher requests introductions.
+  planFloorEnabled = false,
   beforeBind,
   rules = resume ? (resume.rules ?? 1) : CURRENT_RULES,
 } = {}) {
@@ -580,7 +582,7 @@ export async function createBasin({
       // Another world may be active when this one is saved or restored.
       emissionDebt: 0,
     },
-    planFloor: initialPlanFloor(),
+    planFloor: initialPlanFloor(rules, !resume && planFloorEnabled),
     setPlanFloor(enabled, minimum) { setPlanFloor(world,enabled,minimum); },
     paintVersion: 0,
     tick: 0,

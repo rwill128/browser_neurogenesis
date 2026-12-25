@@ -13,7 +13,7 @@ The project aims to make evolution compelling to watch and investigate in enormo
 
 ## Optional population floor
 
-[Checkpoint 506](docs/POPULATION-FLOOR.md) adds a per-world switch under Environment for segmented, radial, bilateral and freeform plans. It defaults to off. The setting and total introductions survive saving and background handoff. Report introductions separately when measuring persistence, reproduction or recolonization. In a 4× removal test five introductions and five seed germinations restored ten worms. One newcomer reproduced.
+[Checkpoint 506](docs/POPULATION-FLOOR.md) adds a per-world switch under Environment for segmented, radial, bilateral and freeform plans. As of checkpoint 507, new browser and command-line worlds start at 10 per plan. Saves keep their own setting. Use `--no-floor` for a closed run from the command line. Direct experiments remain closed by default. The setting and total introductions survive saving and background handoff. Report introductions separately when measuring persistence, reproduction or recolonization. In a 4× removal test five introductions and five seed germinations restored ten worms. One newcomer reproduced.
 
 ## Pursuit by feeding fangs
 

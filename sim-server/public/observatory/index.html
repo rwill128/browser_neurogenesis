@@ -646,8 +646,8 @@
             <section id="planFloor" aria-labelledby="floorTitle" hidden>
               <div class="sectionhead">
                 <h3 id="floorTitle">Population floor</h3>
-                <label><span id="floorState">Off</span>
-                  <input id="floorEnabled" type="checkbox" role="switch" aria-labelledby="floorTitle" aria-describedby="floorHint" />
+                <label><span id="floorState">On</span>
+                  <input id="floorEnabled" type="checkbox" checked role="switch" aria-labelledby="floorTitle" aria-describedby="floorHint" />
                 </label>
               </div>
               <p id="floorHint">If a count falls below the minimum, the world gradually adds random organisms with that plan in uncrowded areas.</p>
@@ -2319,7 +2319,8 @@
       </p>
       <h3>Population floor</h3>
       <p>
-        In Environment, turn on Population floor to give rare body plans another chance.
+        New worlds start with a population floor of 10 per inherited body plan.
+        You can adjust it in Environment.
         When a count drops below the minimum, fresh organisms with that plan arrive as
         space allows. Each has a new set of genes. An extinct family stays extinct.
         The counts use the plan each living organism inherited, even if it has lost

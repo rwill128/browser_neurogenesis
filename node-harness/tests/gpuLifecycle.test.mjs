@@ -65,11 +65,6 @@ async function balance(w,loseRoot=false) {
     const raw=new Uint32Array(grown.records.buffer);
     raw[14]=raw[13];
     set('records',raw);
-    const bed=new Float32Array(scene.clock.size/4);
-    for(let i=2;i<bed.length;i+=2)bed[i]=.95;
-    set('clock',bed);
-    const deep=await step(3000);
-    bed.fill(0);set('clock',bed);
     const sea=new Float32Array(scene.flow.size/4);
     set('flow',sea);
     const poorSite=await step(3008);
@@ -78,7 +73,7 @@ async function balance(w,loseRoot=false) {
     const ids=new Uint32Array(child.records.buffer);
     const share=w.fluid.config.OFFSPRING_INITIAL_ENERGY_SHARE;
     const grant=Math.min(core*grown.records[28],(stage.end-Number(loseRoot))*grown.records[28]*share);
-    const expected=(energy(deep)-grant-grown.records[22])*(1-w.fluid.config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
+    const expected=(energy({live})-grant-grown.records[22])*(1-w.fluid.config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
     const newborn=child.live.slice(4*n);
     // The arena is full. Both funded parents must retain all their energy.
     const full=child.live.slice();
@@ -99,7 +94,7 @@ async function balance(w,loseRoot=false) {
       prices:[price(before,0),price(grown,0),price(child,n),price(reused,0)],
       parentRoot:child.live[2],childRoot:newborn[2],
       inactive:hungry.live[core*4+2],growth:energy(before)-energy(grown),cost:stage.cost,
-      deep:energy(deep)-energy({live}),poorSite:energy(poorSite)-energy(deep),grant,expected,
+      poorSite:energy(poorSite)-energy({live}),grant,expected,
       paid:energy({live:child.live.slice(0,4*n)}),received:energy({live:newborn}),
       newbornCells:newborn.filter((_,i)=>i%4===2).reduce((a,b)=>a+b,0),
       id:ids[36],parent:ids[37],mutation:ids[57],same:child.records[17]===child.records[49],
@@ -118,7 +113,6 @@ test('Paid growth, blocked nurseries and reuse of an ancestral slot on the GPU',
   const [initial,adult,hatch,reuse]=r.prices;
   assert.deepEqual([initial,hatch,reuse],[3,3,3]);
   assert.ok(adult<3 && Math.abs(adult-(1+2*Math.max(0,3*r.core/r.end-2)**2))<1e-6,log);
-  assert.equal(r.deep,0,log);
   assert.equal(r.poorSite,0,log);
   assert(Math.abs(r.paid-r.expected)<.001 && Math.abs(r.received-r.grant)<.001,log);
   assert.equal(r.newbornCells,r.core,log);

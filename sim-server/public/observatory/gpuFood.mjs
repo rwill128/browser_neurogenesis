@@ -7,6 +7,7 @@ import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
 import { grainMass, looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { CAPACITY, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { planktonFlux, PROPOSALS } from './foodLight.mjs';
+import { foodVents } from './foodVents.mjs';
 import { climateShader } from './gpuClimate.mjs';
 
 const WORD = 4294967296;
@@ -171,7 +172,12 @@ export async function createGpuFood(scene) {
   const [body, mouth] = mouthTable(scene);
   const {grains, grid, maxRadius} = packStock(world, count, bins);
   const terrain = terrainTable(scene, proposals > 0);
-  const code = foodShader(scene, {cols, rows, count, maxRadius, proposals});
+  // Vents are fixed geography. Only their moving grains belong in the save.
+  const sites = scene.foodVents = proposals>0 ? foodVents(world) : [];
+  const vents = scene.storage('Offshore vents',
+    new Float32Array(sites.flatMap(v=>[v.x,v.y,v.period,v.phase])),0,{save:false});
+  const ventStart = Math.ceil(proposals);
+  const code = foodShader(scene, {cols, rows, count, maxRadius, proposals, ventStart, vents:sites.length});
   const module = device.createShaderModule({label:'Resident food', code});
   const errors = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
   if (errors.length) throw new Error(errors.map(m => 'gpuFood ' + m.lineNum + ': ' + m.message).join('\n'));
@@ -190,12 +196,12 @@ export async function createGpuFood(scene) {
   try {
     const resources = [food, storage('Particle state', grains), storage('Food bins', grid),
       positions, live, storage('Digestion', body), storage('Mouths', mouth), cues,
-      storage('Food source', terrain), flow];
+      storage('Food source', terrain), flow, vents];
     if (scene.dynamic) await inheritMouths(scene,resources[5],resources[6]);
     // Each entry point uses at most eight storage buffers, including on
     // devices with the baseline WebGPU limits.
     const stages = await Promise.all([
-      ['openGrid', Math.max(bins, Math.ceil(proposals)), [0,1,2,8,9]],
+      ['openGrid', Math.max(bins, ventStart+sites.length), [0,1,2,8,9,10]],
       ['indexFood', Math.max(count,1), [0,1,2]],
       ['seek', bodyCount, [0,1,2,3,4,5,6,7]],
       ['feed', bodyCount, [0,1,2,3,4,5,6,8]],
@@ -222,7 +228,7 @@ export async function createGpuFood(scene) {
   } catch (error) { destroy(); throw error; }
 }
 
-function foodShader({world, width, height, fieldSize, bodies, bodyCapacity}, {cols, rows, count, maxRadius, proposals}) {
+function foodShader({world, width, height, fieldSize, bodies, bodyCapacity}, {cols, rows, count, maxRadius, proposals, ventStart, vents}) {
   const f = world.fluid, config = f.config ?? {};
   return /* wgsl */ `
 const span = vec2f(${width}, ${height});
@@ -259,6 +265,8 @@ ${digestionRecord}
 @group(0) @binding(7) var<storage, read_write> cues:array<vec4f>;
 @group(0) @binding(8) var<storage, read> terrain:array<vec4f>;
 @group(0) @binding(9) var<storage, read> flow:array<vec4f>;
+@group(0) @binding(10) var<storage, read> vents:array<vec4f>;
+const ventGrain = 2u;
 
 fn wrap(p:vec2f) -> vec2f { return p - floor(p/span)*span; }
 fn offset(p:vec2f) -> vec2f { return p - round(p/span)*span; }
@@ -306,21 +314,9 @@ fn randomBlock(counter:vec4u,key:vec2u) -> vec4u {
 
 ${climateShader(world)}
 
-@compute @workgroup_size(${LANES})
-fn openGrid(@builtin(global_invocation_id) id:vec3u) {
-  let slot = id.x;
-  if (slot < bins) { atomicStore(&grid[slot], 0u); }
-  if (slot >= u32(attempts + bitcast<f32>(atomicLoad(&grid[carry])))) { return; }
-  let now = atomicLoad(&grid[tick])+1u;
-  let key = vec2u(seed,0x504c4e4bu);
-  let a = randomBlock(vec4u(now,0u,slot,0u),key);
-  let p = wrap(vec2f(a.xy)*invWord*span);
-  // Interpolate only the weather delay. A shelf cannot leak production
-  // into an adjacent tile whose depth excludes plankton.
-  let site = idx(vec2i(floor(p/cell)));
-  let delay = u32(round(terrainAt(p).w));
-  if (f32(a.z)*invWord >= terrain[site].z * climate(now,delay,false)) { return; }
-
+// Share the finite pool and all downstream stock accounting. Vent proposals
+// have a separate counter stream so their pulses cannot move shelf proposals.
+fn emit(p:vec2f,v:vec2f,stock:f32,kind:u32,a:vec4u,b:vec4u) {
   // A successful proposal takes a vacant slot. No grain ever replaces
   // a living one, and a full sea accumulates no backlog of attempts.
   var vacant = atomicLoad(&grid[top]);
@@ -331,12 +327,51 @@ fn openGrid(@builtin(global_invocation_id) id:vec3u) {
     vacant = taken.old_value;
   }
   let j = atomicLoad(&grid[stack+vacant-1u]);
+  let radius = .5 + f32(b.z)*invWord*(f32(${MAX_PARTICLE_RADIUS})-.5);
+  grains[j] = Grain(v,1.,1.,vec2u(0),vec2u(b.x,a.w>>11u),kind,1u);
+  food[j] = vec4f(p,radius,unit*tidalMass*stock);
+}
+
+fn fountain(index:u32,now:u32) {
+  let source=vents[index];
+  let key=vec2u(seed,0x56454e54u);
+  let a=randomBlock(vec4u(now,0u,index,0u),key);
+  let phase=source.w+6.2831853*f32(now%u32(source.z))/source.z;
+  let crest=max(0.,cos(phase));
+  let rate=(.055+.49*crest*crest*crest*crest)*f32(${(world.controls?.food??100)/100});
+  let delay=u32(round(terrainAt(source.xy).w));
+  if(f32(a.z)*invWord>=rate*climate(now,delay,false)){return;}
+  let b=randomBlock(vec4u(now,0u,index,1u),key);
+  let p=wrap(source.xy+6.*(vec2f(a.xy)*invWord-.5));
+  // A jet fans out as it clears the seabed. Its bearing wanders more
+  // slowly than its pulses, leaving the ambient flow to carry the plume.
+  let turn=6.2831853*f32(now%(7u*u32(source.z)))/(7.*source.z);
+  let angle=source.w+turn+.42*sin(phase)+(f32(b.y)*invWord-.5)*1.18;
+  let v=vec2f(cos(angle),sin(angle))*(.65+2.2*f32(b.w)*invWord);
+  // This material comes from below the bed. It doesn't require dissolved
+  // nutrients in the receiving water or raise them for photosynthesis.
+  emit(p,v,.85+.5*f32(a.w)*invWord,ventGrain,a,b);
+}
+
+@compute @workgroup_size(${LANES})
+fn openGrid(@builtin(global_invocation_id) id:vec3u) {
+  let slot = id.x;
+  if (slot < bins) { atomicStore(&grid[slot], 0u); }
+  if (slot >= ${ventStart+vents}u) { return; }
+  let now = atomicLoad(&grid[tick])+1u;
+  if (slot >= ${ventStart}u) { fountain(slot-${ventStart}u,now); return; }
+  if (slot >= u32(attempts + bitcast<f32>(atomicLoad(&grid[carry])))) { return; }
+  let key = vec2u(seed,0x504c4e4bu);
+  let a = randomBlock(vec4u(now,0u,slot,0u),key);
+  let p = wrap(vec2f(a.xy)*invWord*span);
+  // Interpolate only the weather delay. A shelf cannot leak production
+  // into an adjacent tile whose depth excludes plankton.
+  let site = idx(vec2i(floor(p/cell)));
+  let delay = u32(round(terrainAt(p).w));
+  if (f32(a.z)*invWord >= terrain[site].z * climate(now,delay,false)) { return; }
   let b = randomBlock(vec4u(now,0u,slot,1u),key);
   let v = vec2f(f32(a.w),f32(b.x))*invWord*.2 - .1;
-  let nutrient = clamp(flow[site].w,.1,2.);
-  let radius = .5 + f32(b.z)*invWord*(f32(${MAX_PARTICLE_RADIUS})-.5);
-  grains[j] = Grain(v,1.,1.,vec2u(0),vec2u(b.x,a.w>>11u),1u,1u);
-  food[j] = vec4f(p,radius,unit*tidalMass*nutrient);
+  emit(p,v,clamp(flow[site].w,.1,2.),1u,a,b);
 }
 
 fn bin(q:vec2i) -> u32 {
@@ -502,7 +537,11 @@ fn drift(@builtin(global_invocation_id) id:vec3u) {
     let water = bilinear(flow[i.x].xy,flow[i.y].xy,flow[i.z].xy,flow[i.w].xy,fract(t))
                 *cell*f32(${f.referenceSize})/100.;
     let dice = vec3f(randomBlock(vec4u(g.age,0u,0x57414c4bu),g.key).xyz)*invWord;
-    var v = mix(g.v,water,f32(${config.PARTICLE_FLUID_INFLUENCE ?? .26})) + (dice.xy-.5)*.05;
+    var drag = f32(${config.PARTICLE_FLUID_INFLUENCE ?? .26});
+    if (g.plankton==ventGrain && g.age.x<60u) {
+      drag *= mix(.14,1.,smoothstep(18.,60.,f32(g.age.x)));
+    }
+    var v = mix(g.v,water,drag) + (dice.xy-.5)*.05;
     var wet = 1.;
     if (dry) { wet = max(0.,1.-2.*terrainAt(q.xy).y); v *= wet; }
     var spoil = 1.;

@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Food vents and offshore births · checkpoint 544
+
+GPU parents and offspring can now reproduce at any depth. The normal energy, material and placement checks still apply. Deep water remains dark. Isolated vents emit edible particles that drift with the currents. Pause and click **Find food vent** to watch one.
+
+[Six successive offshore births](docs/GPU-FOOD-VENTS.md) occurred in a Tidelands family whose parents had mouths and lacked living chloroplasts and fangs at each birth. At tick 4,800 the same seed had 143 offshore births with vents versus 71 without. Both runs later filled the GPU body slots. Track residence between births and capacity pressure before drawing conclusions about long-term specialization.
+
 ## Predators choose prey · checkpoint 543
 
 GPU predators now inherit tastes for feeding organs and a target profile of eight surface genes. They can decline incidental bites as well as change targets. Each hunter learns separately from captures, lunge costs and injuries. Pause and browse **Live cell types → Fangs** to compare inherited preferences and learned changes.

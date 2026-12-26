@@ -119,6 +119,27 @@ async function start() {
   let lastFrame, sampleTime, startTick, displayed = -1, canvasWidth, canvasHeight;
   let reading = false, revision = 0, busy = false;
 
+  // Vents belong to the landscape. Visiting one never reads live particles
+  // or requests a new census, and playback simply keeps the current view.
+  const vents = sim.scene.foodVents;
+  if (vents?.length) {
+    const visit = $('gpuFindVent'), count = visit.querySelector('b');
+    let index = -1;
+    visit.hidden = false;
+    count.textContent = vents.length.toLocaleString();
+    visit.onclick = e => {
+      e.preventDefault(); // Clicking the button should not toggle the summary.
+      if (!paused || !stats.census || panel.hidden || finder.focus || busy) return;
+      index = (index+1)%vents.length;
+      if (vents.length>1) visit.querySelector('span').textContent = 'Next vent';
+      count.textContent = (index+1).toLocaleString()+' / '+vents.length.toLocaleString();
+      const { w,h } = camera.view;
+      camera.frameSites([vents[index]],{maxHeight:Math.min(w,h),margin:190});
+      // On small screens keep the button visible and uncover the water.
+      if (w/2 < panel.offsetWidth+100) panel.open = false;
+    };
+  }
+
   // A population snapshot belongs to one completed pause. Panning and
   // zooming reuse it. Discard results if playback or another step began.
   async function snapshot() {
@@ -139,7 +160,7 @@ async function start() {
   // wait while the solver takes or restores the snapshot.
   async function transfer(file) {
     if (busy || !paused || !stats.census || stopped) return;
-    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button, #gpuAdditions button, #gpuCellMix button');
+    const controls = document.querySelectorAll('.transport button, #guide, #gpuCensus button');
     const hint = $('gpuFileHint');
     const enabled = [...controls].filter(button => !button.disabled);
     busy = true;

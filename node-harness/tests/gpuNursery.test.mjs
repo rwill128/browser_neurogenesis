@@ -4,10 +4,11 @@ import { startChrome } from '../../scripts/webgpu-world.mjs';
 
 // Isolate one paid action at the wrap seam. Freeze everything except the
 // real contact indices, proposals, settlement and inheritance dispatches.
-async function experiment(w) {
+async function experiment(w,offshore=false) {
   const {createScene,readScene}=await import('./observatory/gpuWorld.mjs');
   const {setupLifecycle,createLifecycle}=await import('./observatory/gpuLifecycle.mjs');
   const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
+  const {CAPACITY}=await import('./full-sim/js/classes/provisions.mjs');
   const {device}=w.fluid.solver;
   device.pushErrorScope('validation');
   const width=800,height=600,size=16,tick=8,seed=2;
@@ -36,11 +37,12 @@ async function experiment(w) {
       effectiveReproductionCooldown:id===1&&!growth?1:9999,offspringSpawnRadius:150,
       getAveragePosition:()=>({x:(xy[0][0]+xy.at(-1)[0])/2,y:(xy[0][1]+xy.at(-1)[1])/2})};
   }
-  async function trial(grow,kind,attempts=1){
+  async function trial(grow,kind,attempts=1,{energy=10,held=0,nutrients=1}={}){
     const axis=grow?[1,0]:unit(2), normal=[-axis[1],axis[0]];
     const hatch=grow?[-26,-20,20].map(d=>plus(center,axis,d)):
       [-20,20].map(d=>plus(parentCenter,[1,0],d));
     const parent=body(1,hatch,grow);
+    for(const p of parent.massPoints)p.localReserve=energy;
     // All endpoint disks clear one another. The long strut's center is
     // 70 units from the meeting point, several full grid bins away.
     const intercept=plus(center,axis,kind==='disk'?22.5:kind==='clear'?36:0);
@@ -50,10 +52,12 @@ async function experiment(w) {
     const field=new Float32Array(size*size);
     const world={width,height,seed,tick:0,rocks:[],population:[parent,barrier],controls:{mutation:0},
       fluid:{size,config,solver:{device},Vx:field,Vy:field},
-      state:{particles:[],depthField:field,lightField:field,nutrientField:field.slice().fill(1)}};
+      state:{particles:[],depthField:field.slice().fill(offshore ? .95 : 0),lightField:field,
+        nutrientField:field.slice().fill(nutrients)}};
     const s=createScene(world,{dynamic:true,expansion:3});
     setupLifecycle(s);
-    s.storage('Digestion',56*s.bodyCapacity);
+    const digestion=s.storage('Digestion',72*s.bodyCapacity);
+    device.queue.writeBuffer(digestion,11*4,Float32Array.of(held));
     if(grow){
       s.bodies[0].core=2;
       s.bodies[0].stages=[{first:2,end:3,age:1,cost:1,threshold:.5,interval:8}];
@@ -68,13 +72,27 @@ async function experiment(w) {
       device.queue.writeBuffer(s.clock,0,new Uint32Array([tick]));
       const encoder=device.createCommandEncoder(),pass=encoder.beginComputePass();
       cycle.encode(pass,tick);pass.end();device.queue.submit([encoder.finish()]);
-      const snap=await readScene(s,['records','live','positions','stats','flow']);
+      const snap=await readScene({...s,digestion},['records','live','positions','stats','flow','digestion']);
       const stats=new Uint32Array(snap.stats.buffer);
-      const index=grow?2:new Uint32Array(snap.records.buffer)[64];
+      const child=new Uint32Array(snap.records.buffer,64*4,32);
+      const index=grow?2:child[0];
       return {accepted:grow?stats[5]:stats[3], reserves:snap.live[0]+snap.live[4],
+        held:snap.digestion[11],parentId:child[5],generation:child[6],cells:child[1],
+        grant:snap.live[4*index]+snap.live[4*index+4],
         nutrient:snap.flow.filter((_,i)=>i%4===3).reduce((sum,v)=>sum+v,0),
         x:snap.positions[4*index],y:snap.positions[4*index+1]};
     }finally{contact.destroy();s.destroy();}
+  }
+  if(offshore){
+    // Every possible hatch site and both parent cells are in dark water
+    // at depth .95. Only the source of the material payment changes.
+    const hatch=options=>trial(false,'clear',1,options);
+    const funded={held:CAPACITY,nutrients:0};
+    const result={capacity:Math.fround(CAPACITY),debit:w.fluid.config.REPRO_RESOURCE_NUTRIENT_DEBIT_PER_OFFSPRING,
+      supplied:await hatch({}),packed:await hatch(funded),
+      hungry:await hatch({...funded,energy:2}),empty:await hatch({nutrients:0})};
+    result.error=(await device.popErrorScope())?.message;
+    return result;
   }
   const result={};
   for(const mode of ['hatch','grow']){
@@ -111,4 +129,23 @@ test('a hatch or bud cannot straddle a live foreign strut or cell at the world s
   assert.ok(Math.abs(r.grow.clear.x-19.5)<.01,log);
   assert.equal(r.retry.accepted,1,log);
   assert.ok(Math.abs(r.retry.y-r.hatch.clear.y)>40,log);
+});
+
+test('GPU parents can hatch offspring entirely offshore if energy and material cover birth', {
+  skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+},async t=>{
+  const host=await startChrome({seed:2,scale:4,habitat:'archipelago',controller:'genetic',dyes:false,
+    fieldOrgans:false,spawnEyes:false,planFloorEnabled:false},{intervene:experiment});
+  t.after(()=>host.dispose());
+  const r=await host.intervene(true),log=JSON.stringify(r);
+  assert.equal(r.error,undefined);
+  for(const birth of [r.supplied,r.packed]){
+    assert.deepEqual([birth.accepted,birth.parentId,birth.generation,birth.cells],[1,1,1,2],log);
+    assert.ok(birth.grant>0 && birth.reserves>0 && birth.reserves+birth.grant<20,log);
+    assert.equal(birth.held,0,log);
+  }
+  assert.ok(Math.abs(r.supplied.nutrient-(256-r.debit))<1e-6,log);
+  assert.equal(r.packed.nutrient,0,log);
+  assert.deepEqual([r.hungry.accepted,r.hungry.reserves,r.hungry.held],[0,4,r.capacity],log);
+  assert.deepEqual([r.empty.accepted,r.empty.reserves,r.empty.nutrient],[0,20,0],log);
 });

@@ -1,4 +1,3 @@
-import { DEEP_WATER } from '../full-sim/js/engine/deepPassage.mjs';
 import { candidateLayout, VIOLET_BUILD_SHARE } from './gpuMorphology.mjs';
 
 // The clearance pass must test the exact same endpoints that rebase will
@@ -241,9 +240,8 @@ struct Program { cells:array<Cell,${scene.capacity}>, reef:array<f32> }
 @group(0) @binding(2) var<storage> pose:array<vec4f>;
 @group(0) @binding(3) var<storage> edges:array<vec4f>;
 @group(0) @binding(4) var<storage> plan:Program;
-@group(0) @binding(5) var<storage> bed:array<vec2f>;
-@group(0) @binding(6) var<storage,read_write> requests:Candidates;
-@group(0) @binding(7) var<storage> shape:array<vec4f>;
+@group(0) @binding(5) var<storage,read_write> requests:Candidates;
+@group(0) @binding(6) var<storage> shape:array<vec4f>;
 ${contacts.gridWGSL}
 ${contacts.segmentWGSL}
 ${hatchEdgeWGSL}
@@ -320,7 +318,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     }
   }
   let core=job.child;
-  if(core==0u || bed[1u+tile(center)].x>=${DEEP_WATER}){return;}
+  if(core==0u){return;}
   job.edit=requests.drafts[job.parent].edit;
   job.graft=requests.drafts[job.parent].graft;
   job.motif=requests.drafts[job.parent].motif;
@@ -330,6 +328,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   if(job.graft.w==8u){job.links+=job.motif.w;}
   if(job.graft.w==9u){job.links-=job.motif.w;}
   let stores=job.seed;
+  // All depths pay the same material bill. Settlement checks the parent's
+  // local supply, the hatch site's stock and any provisions carried in.
   job.seed=tile(center);
   let grant=job.bill.z;
   let fee=grant+cost.x;
@@ -339,7 +339,6 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     let angle=6.2831853*draw(rnd+attempt*3u);
     let r=job.place.w*(.5+.5*draw(rnd+attempt*3u+1u));
     let pos=wrap(center+r*vec2f(cos(angle),sin(angle)),CONTACT_SPAN);
-    if(bed[1u+tile(pos)].x>=${DEEP_WATER}){continue;}
     let spin=6.2831853*draw(rnd+attempt*3u+2u);
     let dir=vec2f(cos(spin),sin(spin));
     var ok=true;
@@ -365,5 +364,5 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       requests.data[id.x]=job;return;
     }
   }
-}`,[contacts.grid,contacts.segments,scene.positions,scene.edges,scene.plan,scene.clock,requests,scene.traits]);
+}`,[contacts.grid,contacts.segments,scene.positions,scene.edges,scene.plan,requests,scene.traits]);
 }

@@ -224,10 +224,31 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
     window.originalMap=GPUBuffer.prototype.mapAsync;
     GPUBuffer.prototype.mapAsync=function(...args){window.maps++;return window.originalMap.apply(this,args);};
   });
+  const vent = page.locator('#gpuFindVent');
+  const sites = await page.evaluate(()=>window.gpuPreview.scene.foodVents.length);
+  assert.ok(sites>1);
+  assert.equal(await vent.locator('b').textContent(),sites.toLocaleString());
+  const atVent = i=>{
+    const { x,y } = window.gpuPreview.scene.foodVents[i];
+    const view = window.gpuPreviewStats.camera;
+    const canvas = document.querySelector('#water');
+    const span = Math.min(canvas.clientWidth,canvas.clientHeight)/view.zoom;
+    return Math.hypot(view.x-x,view.y-y)<.001 && span>=300 && span<=440 && !view.focus;
+  };
+  for (const i of [0,1]) {
+    await vent.click();
+    await page.waitForFunction(atVent,i);
+    assert.equal(await vent.locator('b').textContent(),(i+1)+' / '+sites);
+  }
+  await vent.evaluate((button,n)=>{for(let i=1;i<n;i++) button.click();},sites);
+  await page.waitForFunction(atVent,0);
+  assert.equal(await page.evaluate(()=>window.maps),0);
   const nav=page.locator('#watchNav');
   await mix.locator('button[data-role="1"]').click();
   const avoidance = nav.locator('#gpuAvoidance');
   await avoidance.waitFor();
+  await vent.evaluate(button=>button.click());
+  assert.equal(await vent.locator('b').textContent(),'1 / '+sites);
   assert.match(await avoidance.textContent(),/^Fang avoidance gene · (off|on\n\d+ units · \d+% max steering(\nNo live movement cells)?)$/);
   await page.keyboard.press('Escape');
   await mix.locator('button[data-role="0"]').click();
@@ -313,12 +334,16 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   const file = await saving;
   assert.match(file.suggestedFilename(),/\.basin-gpu$/);
   await page.locator('#speed button').last().click();
+  await vent.click();
+  await page.waitForFunction(atVent,1);
   await page.locator('#play').click();
   await page.waitForFunction(() => window.gpuPreviewStats.ticks>6);
+  assert.ok(await page.evaluate(atVent,1));
   assert.ok(await page.locator('#gpuCensus').isHidden());
   await page.locator('#play').click();
   await page.waitForFunction(() => window.gpuPreviewStats.census?.tick===window.gpuPreview.tick);
   assert.ok(await page.locator('#gpuCensus').isVisible());
+  await page.keyboard.press('0');
   const later = await page.evaluate(() => window.gpuPreviewStats.ticks);
   // Both flow planes are owned by the water solver, outside the scene's
   // storage allocator. Overwrite both so even unused scratch space matters.

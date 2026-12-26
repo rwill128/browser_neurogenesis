@@ -4782,6 +4782,21 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 }
 #gpuCensus summary { color: var(--mint); font-weight: 600; padding: 12px 15px; cursor: pointer; }
 #gpuCensus strong { float: right; font-size: 16px; line-height: 20px; }
+#gpuCensus > summary:has(#gpuFindVent:not([hidden])) { line-height: 28px; }
+#gpuCensus:has(#gpuFindVent:not([hidden])) strong { float: none; margin-left: 4px; }
+#gpuFindVent {
+  float: right;
+  height: 28px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 6px;
+  background: #382d23;
+  color: #ffd190;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#gpuFindVent:enabled:hover { background: #54402b; }
+#gpuFindVent svg { width: 15px; height: 15px; }
 #gpuCensus dl {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

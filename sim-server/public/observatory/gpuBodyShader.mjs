@@ -25,6 +25,9 @@ struct Camera {
 @group(0) @binding(15) var<storage,read_write> list:array<u32>;
 @group(0) @binding(16) var<storage,read> biteEvents:array<vec4u>;
 @group(0) @binding(17) var<storage,read> clock:array<u32>;
+@group(0) @binding(18) var<storage,read_write> biteDraw:array<atomic<u32>>;
+@group(0) @binding(19) var<storage,read_write> marked:array<u32>;
+@group(0) @binding(20) var<storage,read> recent:array<u32>;
 
 fn corner(v:u32) -> vec2f {
   return vec2f(f32(v & 1u), f32(v >> 1u)) * 2. - 1.;
@@ -342,14 +345,23 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
   return vec4f(rgb,disk(r,.986,aa)*detail);
 }
 
-// Timestamps come from the ledger, including hits between displayed
-// frames. Keep the flash attached to the moving tissue and freeze on pause.
-@vertex fn biteVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+// Test once per cell per frame, including hits between displayed frames.
+// The list stores a cell once, even if the camera spans both seams.
+fn latest(t:vec4u) -> u32 { return max(max(t.x,t.y),max(t.z,t.w)); }
+fn fresh(last:u32,now:u32) -> bool { return last>0u && last<=now && now-last<36u; }
+@compute @workgroup_size(128)
+fn listBites(@builtin(global_invocation_id) gid:vec3u) {
+  let p = gid.x;
+  if (p>=arrayLength(&live) || !fresh(latest(biteEvents[p]),clock[0]) || live[p].z<=0.) { return; }
+  let copies = u32(view.copies.x*view.copies.y);
+  marked[atomicAdd(&biteDraw[1],copies)/copies] = p;
+}
+fn biteAt(v:u32,i:u32) -> Sprite {
   let p = item(i);
   let t = biteEvents[p]; // fed, wounded, blocked, injured by own fang
-  let last = max(max(t.x,t.y),max(t.z,t.w));
+  let last = latest(t);
   let now = clock[0];
-  if (last==0u || last>now || now-last>=36u || live[p].z<=0.) { return hidden(); }
+  if (!fresh(last,now) || live[p].z<=0.) { return hidden(); }
   let age = f32(now-last)/36.;
   let radius = max(1.22,traits[p].x*view.scale);
   let scale = max(3.3,radius);
@@ -370,6 +382,14 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
   let q = corner(v)*(1.98+1./scale);
   return Sprite(clip(spriteCenter(pos[p].xy,i)+q*scale,true),q,
                 vec4f(tint,1.-smoothstep(.1,1.,age)),vec4f(scale,radius/scale,wave,0.));
+}
+@vertex fn biteVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) slot:u32) -> Sprite {
+  let copies = u32(view.copies.x*view.copies.y);
+  return biteAt(v,recent[slot/copies]*copies+slot%copies);
+}
+// Paused inspection owns a direct range of at most 64 cells.
+@vertex fn focusBiteVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+  return biteAt(v,i);
 }
 @fragment fn biteFragment(s:Sprite) -> @location(0) vec4f {
   let r = length(s.local);

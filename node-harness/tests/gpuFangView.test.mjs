@@ -28,15 +28,16 @@ async function render() {
   // Tip centre is inside the organ. Its outer limit is 1.1 * radius.
   sites.set([0,1.1,1,0, 1,0,0,0],6*4);
   const scene = {
-    device, width:1536, height:1024, fieldSize:1, points, links:[],
+    // Close enough to Fit for the renderer to emit four periodic copies.
+    device, width:720, height:320, fieldSize:1, points, links:[],
     bodies:[{massPoints:points,id:1}], world:{rocks:[],state:{},fluid:{}},
     positions:rows(x=>[x,0,0,0]), traits:rows(()=>[20,1,0,0]), live:rows(()=>[1,1,1,0]),
     edges:rows(()=>[0,0,0,0]), food:rows(()=>[0,0,0,0]), flow:rows(()=>[0,0,0,0]),
   };
   let view = await createGpuBodyView(scene,canvas);
-  async function frame() {
+  async function frame(focus) {
     const encoder = device.createCommandEncoder();
-    view.encode(encoder,{x:0,y:0,zoom:1});
+    view.encode(encoder,{x:0,y:0,zoom:1,focus});
     device.queue.submit([encoder.finish()]);
     read.drawImage(canvas,0,0);
     const pixels = read.getImageData(0,0,canvas.width,canvas.height).data;
@@ -65,9 +66,19 @@ async function render() {
   const batched = await frame();
   device.queue.writeBuffer(scene.clock,0,Uint32Array.of(136));
   const expired = await frame();
+  // Only slot 3 remains marked. Its compact index is now zero, whereas
+  // focused drawing must still use the original index of its live body.
+  events[15]=136;
+  device.queue.writeBuffer(scene.fangView.events,0,events);
+  const sparse = await frame();
+  const selected = await frame([3,1,0,0]);
+  device.queue.writeBuffer(scene.live,4*14,Float32Array.of(0));
+  const inactive = await frame();
+  device.queue.writeBuffer(scene.fangView.events,0,new Uint32Array(events.length));
+  const unmarked = await frame();
   view.destroy();
   device.destroy();
-  return {without,normal,flash,batched,expired};
+  return {without,normal,flash,batched,expired,sparse,selected,inactive,unmarked};
 }
 
 test('Resident fang reach and tissue feedback for feeding, injury, armor and self-wounds', {
@@ -85,7 +96,7 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
     return route.fulfill({contentType:'text/javascript',body:await readFile(new URL(path.slice(1),root))});
   });
   await page.goto('http://localhost/');
-  const {without,normal,flash,batched,expired}=await page.evaluate(render);
+  const {without,normal,flash,batched,expired,sparse,selected,inactive,unmarked}=await page.evaluate(render);
   assert.notDeepEqual(normal.tip,without.tip);
   assert.deepEqual(normal.beyond,without.beyond);
   assert.deepEqual(normal.gel,without.gel);
@@ -96,4 +107,8 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
   assert.ok(self[0]>self[1] && self[2]>self[1],String(self));
   for(const [i,pixel] of batched.gel.entries()) assert.notDeepEqual(pixel,normal.gel[i]);
   assert.deepEqual(expired,normal);
+  assert.deepEqual(sparse.gel.slice(0,3),normal.gel.slice(0,3));
+  assert.deepEqual(sparse.gel[3],self);
+  assert.ok(selected.gel[3][0]>selected.gel[3][1] && selected.gel[3][2]>selected.gel[3][1]);
+  assert.deepEqual(inactive,unmarked);
 });

@@ -59,6 +59,21 @@ The replay marks a pair as separated if its nearest live cell centers were at le
 
 With the other simulation paused, checkpoint 529 reached 89.5 ticks/s at 32×. Checkpoint 530 ran 5.6% slower in the paired measurement and ended with 173,886 active cells versus 168,908. These timings include the ecological changes in workload. The benchmark recorded zero GPU maps, host buffer writes or copies to readback buffers during steady playback with a fixed camera. Pauses, file transfers, camera changes and research diagnostics are separate.
 
+## Isolating the cost at checkpoint 531
+
+The 5.6% difference above includes different populations. To measure the implementation directly, I froze checkpoint 529's resident buffers on the GPU, then restored the same bytes before each timed block. The benchmark rotates the order of four conditions. These include 529, current biology with the original full bite draw, current biology with the overlay removed, and current biology with the compact draw. Each condition simulates all organisms. All render once per four ticks without the playback speed cap. Timing includes submission and GPU completion. It excludes snapshot copy, warmup and population checks.
+
+| Starting world | Running cost on 529 | Full draw | Flashes disabled | Compact draw |
+| --- | ---: | ---: | ---: | ---: |
+| 4×, 623 bodies, 8,742 cells | 2.098 ms | 2.116 ms | 2.101 ms | 2.104 ms |
+| 32×, 11,748 bodies, 168,322 cells | 10.683 ms | 11.022 ms | 10.679 ms | 10.766 ms |
+
+Entries are median milliseconds per tick. In [12 paired rounds](data/gpu-fang-cost.csv) of 48 ticks at 32×, the compact draw beat the full draw every time. The median within-round saving was 0.278 ms per tick. The median difference against disabling the flashes was 0.023 ms. Against 529 the compact build was faster six times and slower six times. In 16 rounds of 96 ticks at 4×, the median within-round difference from 529 was +0.008 ms. Short forks can diverge after the first tick. These results cannot predict the cost of the larger populations that might evolve later.
+
+The old draw submitted every reserved cell for every periodic copy. The new renderer checks timestamps once per cell and uses an indirect draw for recent marks on living cells. The GPU still draws the selected body directly during inspection. The list costs four bytes per reserved cell. Overlapping translucent marks may blend in a different order. The simulation, timing of the marks and save layout are unchanged.
+
+After the change, live 32× reached 90.8 ticks/s at 23.7 frames/s, finishing with 11,978 organisms. Live 4× sustained 240 ticks/s at 60 frames/s for 12,000 ticks with 724 organisms at pause. Both were fresh worlds. The 32× run processed more ticks and displayed fewer frames per second than the earlier 530 trial.
+
 ## Repeat the checks
 
 ```sh
@@ -68,6 +83,11 @@ node scripts/bench-gpu-hunters.mjs 16384 1321 tidelands paired 8
 BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{FangFinder,FangMeals,FangView,Hunters,TissueRole,Pursuit,Contacts,Preview,Archive}.test.mjs
 node scripts/bench-resident-gpu.mjs 4 12000
 node scripts/bench-resident-gpu.mjs 32 1450
+previous=$(mktemp -d)
+git archive fef2fa0f sim-server/public/observatory sim-server/public/full-sim | tar -x -C "$previous"
+export BASIN_PREVIOUS="$previous/sim-server/public"
+node scripts/bench-gpu-fang-cost.mjs 32 1152 48 12
+node scripts/bench-gpu-fang-cost.mjs 4 6000 96 16
 ```
 
 The audit records a GPU sample at every eight-tick lifecycle visit and retains each retiring slot's final account. It reads samples in batches for research. Normal play does not enable those accounts. The finder requests one snapshot per list on demand at a pause. Subsequent selections use cached metadata and redraw the selected GPU ranges directly.

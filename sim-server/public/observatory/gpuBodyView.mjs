@@ -36,14 +36,15 @@ export async function createGpuBodyView(scene, canvas) {
   };
   // Entry-point specific layouts keep the number of storage bindings per
   // stage small. E.g. drawing plankton requires only food and the camera.
-  function layer(name, count, slots) {
+  function layer(name, count, slots, fragment=name) {
     return device.createRenderPipelineAsync({
       label:name, layout:'auto',
       vertex:{ module, entryPoint:name+'Vertex' },
-      fragment:{ module, entryPoint:name+'Fragment', targets:[{ format, blend:name==='sea' ? undefined : blend }] },
+      fragment:{ module, entryPoint:fragment+'Fragment', targets:[{ format, blend:name==='sea' ? undefined : blend }] },
       primitive:{ topology:'triangle-strip' },
     }).then(pipeline => ({ name, pipeline, count, slots }));
   }
+  const showBites = !!(fangView?.events && scene.clock);
   const layers = await Promise.all([
     layer('sea', 1, [9,10,11]),
     layer('reef', world.rocks.length, [7]),
@@ -52,7 +53,8 @@ export async function createGpuBodyView(scene, canvas) {
     layer('membrane', cellCount, [1,2,3,4]),
     layer('tooth', fangView?.count ?? 0, [1,2,3,12]),
     layer('organ', cellCount, [1,2,3,4]),
-    layer('bite', fangView?.events && scene.clock ? cellCount : 0, [1,2,3,16,17]),
+    layer('bite', showBites ? cellCount : 0, [1,2,3,16,17,20]),
+    layer('focusBite', showBites ? cellCount : 0, [1,2,3,16,17], 'bite'),
     layer('veil', 1, []),
   ]);
   const compactor = await device.createComputePipelineAsync({
@@ -90,6 +92,21 @@ export async function createGpuBodyView(scene, canvas) {
       binding:[0,8,14,15][i],resource:{buffer},
     })),
   });
+  let listBites, biteGroup, marks, drawBites;
+  if (showBites) {
+    listBites = await device.createComputePipelineAsync({
+      label:'Recent bite marks',layout:'auto',compute:{module,entryPoint:'listBites'},
+    });
+    marks = allocate('Marked cells',4*cellCount,GPUBufferUsage.STORAGE);
+    drawBites = allocate('Bite draw command',16,GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT);
+    device.queue.writeBuffer(drawBites,0,new Uint32Array([4,0,0,0]));
+    biteGroup = device.createBindGroup({
+      layout:listBites.getBindGroupLayout(0),
+      entries:[camera,scene.live,fangView.events,scene.clock,drawBites,marks].map((buffer,i)=>({
+        binding:[0,3,16,17,18,19][i],resource:{buffer},
+      })),
+    });
+  }
   const pigments = bodies.flatMap(b => Array(b.massPoints.length).fill(formColor(b)));
   const cells = table('Cell identity', points, (p,i) => {
     const organ = p.nodeType===0 && p.thorn ? -1 : p.nodeType;
@@ -134,6 +151,7 @@ export async function createGpuBodyView(scene, canvas) {
   // Bindings 14 and 15 belong to the food compaction pass.
   bindings[16] = fangView?.events;
   bindings[17] = scene.clock;
+  bindings[20] = marks;
   for (const layer of layers) {
     if (!layer.count) continue;
     layer.group = device.createBindGroup({
@@ -160,10 +178,16 @@ export async function createGpuBodyView(scene, canvas) {
         device.queue.writeBuffer(camera, 0, params);
       }
       encoder.clearBuffer(drawFood,4,4);
+      if (showBites) encoder.clearBuffer(drawBites,4,4);
       const compute = encoder.beginComputePass();
       compute.setPipeline(compactor);
       compute.setBindGroup(0,compact);
       compute.dispatchWorkgroups(Math.ceil(scene.food.size/(16*128)));
+      if (showBites) {
+        compute.setPipeline(listBites);
+        compute.setBindGroup(0,biteGroup);
+        compute.dispatchWorkgroups(Math.ceil(cellCount/128));
+      }
       compute.end();
       const pass = encoder.beginRenderPass({
         label:'Living basin',
@@ -175,16 +199,17 @@ export async function createGpuBodyView(scene, canvas) {
       const sw = Math.min(w, Math.round(width * scale)), sh = Math.min(h, Math.round(height * scale));
       pass.setScissorRect((w-sw)>>1, (h-sh)>>1, sw, sh);
       for (const { name, pipeline, count, group } of layers) {
-        if (!count || name==='veil' && !focus) continue;
+        if (!count || name==='focusBite' || name==='veil' && !focus) continue;
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
         if (name==='plankton') pass.drawIndirect(drawFood,0);
+        else if (name==='bite') pass.drawIndirect(drawBites,0);
         else pass.draw(4, count * (name==='sea' || name==='veil' ? 1 : nx * ny));
       }
       // Only at a completed pause. In a dynamic world each cell owns
       // one tooth slot, and each body owns contiguous cells and strands.
       if (focus) for (const { name, pipeline, count, group } of layers) {
-        if (!count || name==='sea' || name==='reef' || name==='plankton' || name==='veil') continue;
+        if (!count || name==='sea' || name==='reef' || name==='plankton' || name==='veil' || name==='bite') continue;
         const k = name==='strand' ? 2 : 0;
         pass.setPipeline(pipeline);
         pass.setBindGroup(0,group);

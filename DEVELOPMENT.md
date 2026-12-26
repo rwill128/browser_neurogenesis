@@ -11,6 +11,10 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Measuring performance at checkpoint 531
+
+[Matched GPU replays](docs/GPU-HUNTING.md#isolating-the-cost-at-checkpoint-531) restore the same population and physical state before timing each build. Use a comparison like this alongside natural evolution runs when deciding what a feature costs. The GPU now builds a short list of recent bite marks before drawing them. At 32× the full draw cost about 0.300 ms per simulated tick over hiding the flashes. The new draw cost about 0.023 ms in the paired replay. Keep checking actual time per tick as the population grows.
+
 ## Fang feeding and reproduction at checkpoint 530
 
 [Open GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=tidelands&seed=1321&speed=4). Pause and choose **Find fang feeders**. Use the arrows to look through living animals. A mint flash marks actual income. The finder checks the entire plan for mouths and chloroplasts, including dormant organs. Meal times start over when a save opens.

@@ -49,6 +49,11 @@ export function createScene(world, {dynamic=false, expansion}={}) {
     const module = device.createShaderModule({ label, code });
     const pipeline = await device.createComputePipelineAsync({
       label, layout:'auto', compute:{ module, entryPoint }
+    }).catch(async error=>{
+      const {messages}=await module.getCompilationInfo();
+      const details=messages.filter(m=>m.type==='error').map(m=>m.lineNum+': '+m.message);
+      if(!details.length)throw error;
+      throw new Error(label+'\n'+details.join('\n'),{cause:error});
     });
     const group = device.createBindGroup({ label, layout:pipeline.getBindGroupLayout(0),
       entries:slots.map((buffer, binding) => ({binding,resource:{buffer}})) });

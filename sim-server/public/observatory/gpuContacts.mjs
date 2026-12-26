@@ -439,7 +439,7 @@ fn spawn(job:Birth) {
   data[job.child] = vec4f(f32(job.dst),f32(job.dst+job.n),0.,0.);
   for(var i=0u;i<job.n;i++) { wounds[job.dst+i] = 0u; }
   for(var i=0u;i<job.links;i++) {
-    data[${b+r}u+job.edgeDst+i] = data[${b+r}u+job.edgeSrc+i];
+    data[${b+r}u+job.edgeDst+i] = data[${b+r}u+sourceEdge(job,i)];
   }
 }`);
       await scene.onRetire('Clear retired contact range', [data,wounds], /* wgsl */`

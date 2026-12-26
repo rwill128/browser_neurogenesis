@@ -117,7 +117,7 @@ async function natural(w) {
   s.device.pushErrorScope('validation');
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const inspect=async()=>{
-    const snap=await readScene(s,['headers','records','traits','live','positions','edges','arena']);
+    const snap=await readScene(s,['headers','records','traits','live','positions','edges','arena','plan','pattern']);
     const stats=await sim.census();
     const h=new Uint32Array(snap.headers.buffer), a=new Uint32Array(snap.records.buffer);
     const heap=new Uint32Array(snap.arena.buffer), N=s.capacity, L=s.edgeCapacity, B=s.bodyCapacity;
@@ -137,10 +137,22 @@ async function natural(w) {
         if(a[k+26]>0 && !a[k+25])mutantChildren++;
       }
       const core=a[k+12],end=a[k+13],limit=a[k+14];
+      const founder=s.bodies[a[k+7]], delta=core-founder.core;
+      check(a[k+11]===u && a[k+15]===founder.core,'genome alias');
+      check(n<=64 && delta>=0 && founder.massPoints.length+delta===n &&
+        founder.springs.length+delta===l,'inconsistent mesh size');
       check(core>0 && core<=end && end<=limit && limit<=n,'invalid developmental state');
       for(let j=u;j<u+n;j++){
         const p=j*4;
-        check(!point[j]++ && s.bodies[a[k+7]].massPoints.length===n,'overlapping cell plans');
+        check(!point[j]++,'overlapping cell plans');
+        const off=12*j;
+        if(j-u>=core){
+          check(snap.plan[off+2]<j-u && snap.plan[off+3]<j-u,'bud needs an earlier socket');
+          check(snap.plan[off+10]>j-u && snap.plan[off+10]<=n,'bud group outside plan');
+        }else if(j-u>=founder.core){
+          const start=snap.pattern[p+3];
+          check(start>=founder.core && start<=j-u,'invalid insertion group');
+        }
         check(snap.traits[p+2]===i,'wrong ownership');
         const [x,y]=snap.positions.subarray(p,p+2);
         const [reserve,cap,on]=snap.live.subarray(p,p+3);
@@ -151,6 +163,11 @@ async function natural(w) {
       }
       for(let j=e;j<e+l;j++){
         const [x,y,rest]=snap.edges.subarray(4*j,4*j+3);
+        if(j-e>=founder.springs.length){
+          check(y===u+founder.core+(j-e-founder.springs.length) && x<y,'detached branch');
+          const length=Math.hypot(snap.plan[x*12]-snap.plan[y*12],snap.plan[x*12+1]-snap.plan[y*12+1]);
+          check(Math.abs(length-rest)<.01,'branch rest pose');
+        }
         check(!edge[j]++ && x!==y && rest>0 && x>=u && y>=u && x<u+n && y<u+n,'invalid spring');
       }
     }
@@ -191,5 +208,94 @@ test('Live Archipelago births grow, inherit and retire without stale mesh refere
   assert.equal(r.validation,undefined);
   assert(end.births>0 && end.deaths>0 && end.maxGeneration>=2,JSON.stringify(r));
   assert(end.descendantGrowth>0 && end.mutations>0,JSON.stringify(r));
+  assert(end.structuralBirths>0 && end.addedCells>0 && end.evolved>0,JSON.stringify(r));
   t.diagnostic(JSON.stringify(end));
+});
+
+// Drive only the nursery here. Refill reserves, postpone growth and keep
+// just the chosen parent between attempts to exercise both inverse edits.
+// The separate live test keeps all ordinary simulation rules and selection.
+async function subdivision(w) {
+  const {createScene,readScene}=await import('./observatory/gpuWorld.mjs');
+  const {setupLifecycle,createLifecycle}=await import('./observatory/gpuLifecycle.mjs');
+  const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
+  const {createGpuFood}=await import('./observatory/gpuFood.mjs');
+  const reach=b=>Math.max(...b.springs.filter(e=>!e.isRigid).map(e=>e.restLength-e.p1.radius-e.p2.radius));
+  const parent=w.population.reduce((a,b)=>reach(a)>reach(b)?a:b);
+  parent.offspringSpawnRadius=110;
+  const s=createScene({...w,population:[parent],rocks:[],controls:{...w.controls,mutation:100}},
+    {dynamic:true,expansion:6});
+  const {device}=s;
+  device.pushErrorScope('validation');
+  setupLifecycle(s);
+  const contacts=await createGpuContacts(s), food=await createGpuFood(s);
+  try{
+    const cycle=await createLifecycle(s,contacts);
+    const read=()=>readScene(s,['records','pattern','edges','plan','live','jobs']);
+    const put=(key,data)=>device.queue.writeBuffer(s[key],0,data);
+    put('clock',new Float32Array(s.clock.size/4));
+    const opening=await read();
+    const initial=new Uint32Array(opening.records.buffer);
+    const base=initial[12], price=opening.records[22];
+    let snap=opening, owner=0, split;
+    for(let t=8;t<=1600;t+=8){
+      const rec=new Uint32Array(snap.records.buffer.slice(0));
+      const off=32*owner;
+      rec[off+9]=0;
+      rec[off+14]=rec[off+12];
+      const pay=new Float32Array(snap.live.length);
+      for(let i=rec[off];i<rec[off]+rec[off+1];i++){
+        const k=4*i;
+        pay.set(snap.live.subarray(k,k+4),k);
+        pay[k]=pay[k+1]*pay[k+2];
+      }
+      put('records',rec);put('live',pay);
+      put('flow',new Float32Array(s.flow.size/4).fill(1));
+      put('clock',new Uint32Array([t]));
+      const encoder=device.createCommandEncoder(),pass=encoder.beginComputePass();
+      cycle.encode(pass,t);pass.end();device.queue.submit([encoder.finish()]);
+      snap=await read();
+      const job=new Uint32Array(snap.jobs.buffer);
+      if(job[0]!==1)continue;
+      const kind=job[4+27], child=job[4+1];
+      const row=child*32, a=new Uint32Array(snap.records.buffer);
+      const first=a[row], start=a[row+2];
+      if(!split && kind===4 && job[4+28]===2){
+        split={extra:a[row+12]-base,copies:job[4+31],cost:snap.records[row+22]-price};
+        for(let j=0;j<split.extra;j+=2){
+          const k=start+initial[3]+j;
+          const original=snap.pattern[4*(s.capacity+k)+3]-1;
+          const mid=first+base+j;
+          if(original<0 || snap.edges[4*(start+original)]!==mid ||
+            snap.edges[4*(start+original)+1]-first!==opening.edges[4*original+1] ||
+            snap.edges[4*k]-first!==opening.edges[4*original] ||
+            snap.edges[4*k+1]!==mid || snap.edges[4*k+4]!==mid || snap.edges[4*k+5]!==mid+1)
+            throw Error('Expected two connected halves with a side branch');
+        }
+        owner=child;
+      }else if(split && kind===5){
+        if(first===rec[off] || a[row+12]!==base || a[row+3]!==initial[3])
+          throw Error('Incorrect size or shared allocation after merge');
+        for(let k=0;k<initial[3];k++){
+          const j=4*(start+k);
+          const original=4*k;
+          if(snap.edges[j]-first!==opening.edges[original] || snap.edges[j+1]-first!==opening.edges[original+1] ||
+             (Math.max(opening.edges[original],opening.edges[original+1])<base &&
+               snap.edges[j+2]!==opening.edges[original+2]))throw Error('Bad endpoint or length after merge');
+        }
+        return {...split,error:Math.abs(snap.records[row+22]-price),attempts:t/8,
+          validation:(await device.popErrorScope())?.message};
+      }
+    }
+    throw Error(JSON.stringify({split,stats:await cycle.census(readScene)}));
+  }finally{contacts.destroy();food.destroy();s.destroy();}
+}
+
+test('A side branch splits a shaft and pruning rejoins the old spring without a residual charge',gpu,async t=>{
+  const host=await startChrome(setup,{intervene:subdivision});
+  t.after(()=>host.dispose());
+  const r=await host.intervene();
+  assert.equal(r.validation,undefined);
+  assert(r.extra===2*r.copies && r.cost>0 && r.error<.001,JSON.stringify(r));
+  t.diagnostic(JSON.stringify(r));
 });

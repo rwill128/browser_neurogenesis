@@ -2,6 +2,76 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
+import { addedAnatomy, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
+import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
+
+test('Paused anatomy finder distinguishes permanent additions from growth, unexpressed buds and retired slots', () => {
+  const records = new Uint32Array(RECORD_WORDS*5), live = new Float32Array(5*4*4);
+  const positions = live.slice(), plan = new Float32Array(live.length*3), pigments = live.slice();
+  function set(slot,id,core,original,alive,roles) {
+    const o = slot*RECORD_WORDS, first = slot*4;
+    records.set([first,4,0,0,id,101,7,0],o);
+    records.set([core,alive,4,original],o+12);
+    records[o+24] = 3;
+    for (const [j,role] of roles.entries()) {
+      const k = 4*(first+j);
+      positions[k] = j;
+      live[k+2] = +(j<alive);
+      plan[3*k+6] = 1;
+      pigments[k+3] = role;
+    }
+  }
+  set(0,8,2,2,4,[0,1,16,17]);     // Growth alone
+  set(1,10,4,2,0,[0,1,33,31]);    // Dead, pending recycling
+  set(2,20,2,1,3,[0,31,16,17]);   // Thorn beside a later bud
+  set(3,31,3,1,3,[2,33,33,16]);   // Two duplicated mouths
+  const matches = addedAnatomy({records,live,positions,plan,pigments});
+  assert.deepEqual(matches.map(m=>m.id),[31,20]);
+  const [first,second] = matches;
+  assert.equal(first.parent,101);
+  assert.equal(first.children,3);
+  assert.equal(first.generation,7);
+  assert.equal(first.added,2);
+  assert.equal(first.grown,0);
+  assert.deepEqual([...first.roles],[['Mouth',2]]);
+  assert.deepEqual([...second.roles],[['Thorn',1]]);
+  assert.equal(second.grown,1);
+  assert.equal(second.sites.length,6);
+});
+
+test('Finder puts changed parent-child layouts before matches whose birth plan was copied', () => {
+  const records = new Uint32Array(RECORD_WORDS*6), live = new Float32Array(6*3*4);
+  const positions = live.slice(), plan = new Float32Array(live.length*3), pigments = live.slice(), edges = live.slice();
+  function set(slot,id,parent,core,linkEnd=1) {
+    const first = slot*3, o = slot*RECORD_WORDS;
+    records.set([first,core,slot,1,id,parent],o);
+    records.set([core,core,3,2],o+12);
+    for (let j=0; j<core; j++) {
+      const k = 4*(first+j);
+      live[k+2] = 1;
+      plan[3*k+6] = 1;
+      pigments[k+3] = j<2 ? 2 : 33;
+      positions[k] = (slot%2 ? j : -j)+first;
+    }
+    edges.set([first,first+linkEnd,6,1],slot*4);
+  }
+  set(0,87,85,3);
+  set(1,88,87,3);
+  set(2,92,91,2);
+  set(3,96,92,3);
+  set(4,99,97,3);
+  set(5,100,99,3,2);
+  const rows = addedAnatomy({records,live,positions,plan,pigments,edges});
+  assert.equal(rows[0].id,96);
+  assert.equal(rows[0].relative.id,92);
+  assert.equal(rows[0].relative.added,0);
+  assert.equal(rows[1].id,100);
+  assert.equal(rows[1].relative.id,99);
+  assert.ok(rows.find(m=>m.id===88).rank<2);
+  // Equal counts, roles and links can still mask a moved tip.
+  plan[12*5] = .5;
+  assert.ok(addedAnatomy({records,live,positions,plan,pigments,edges}).find(m=>m.id===88).rank>=2);
+});
 
 test('Resident preview draws from GPU storage, restores a paused world and reuses its census', {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
@@ -31,6 +101,10 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   assert.equal(start.census.tick,0);
   assert.ok(await page.locator('#gpuCensus').isVisible());
   assert.equal(await page.locator('#gpuPopulation').textContent(),'176');
+  assert.ok(await page.locator('#gpuFind').isDisabled());
+  assert.equal(await page.locator('#gpuFindCount').textContent(),'0');
+  assert.equal(await page.locator('#gpuEdited').textContent(),'0');
+  assert.equal(await page.locator('#gpuPassed').textContent(),'0');
   // Move all organs and strands without ever updating a JS mass point.
   // Returning to precisely the same camera must produce different pixels.
   const area = { x:110,y:140,width:730,height:320 };
@@ -122,5 +196,101 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   await page.locator('#advance').click();
   await page.waitForFunction(() => window.gpuPreviewStats.census?.tick===2);
   assert.ok(await page.locator('#status').isHidden(),await page.locator('#status').textContent());
+  // Reach real mutations without waiting for the frame limiter. Use
+  // the production step control to refresh the paused snapshot.
+  await page.evaluate(async()=>{
+    const sim=window.gpuPreview;
+    for(let i=0;i<64;i++){
+      sim.submit(64,window.gpuPreviewStats.camera);
+      await sim.done();
+    }
+  });
+  await page.locator('#advance').click();
+  await page.waitForFunction(()=>window.gpuPreviewStats.census?.tick===4099);
+  await page.locator('#gpuFind').click();
+  await page.waitForSelector('#gpuBirthPlans');
+  assert.equal(await page.locator('#gpuNovelty').textContent(),'New pattern of connections');
+  assert.equal(await page.locator('#gpuBirthPlans canvas').count(),2);
+  const current=await page.locator('#watchKind').textContent();
+  await page.keyboard.press('ArrowRight');
+  assert.notEqual(await page.locator('#watchKind').textContent(),current);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('#watchKind').textContent(),current);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#gpuBirthPlans').isHidden());
+  assert.ok(Number(await page.locator('#gpuShapes').textContent())>0);
   assert.deepEqual(errors,[]);
+});
+
+async function spliceTrial(world) {
+  const { createScene, readScene } = await import('./observatory/gpuWorld.mjs');
+  const { setupLifecycle } = await import('./observatory/gpuLifecycle.mjs');
+  const { createGpuBodyView } = await import('./observatory/gpuBodyView.mjs');
+  const s = createScene(world,{dynamic:true});
+  const { device } = s;
+  device.pushErrorScope('validation');
+  setupLifecycle(s);
+  const view = await createGpuBodyView(s,document.createElement('canvas'));
+  try {
+    // Run the display hook by itself. Copy one active part and one bud
+    // into the inherited core, pass both on, then remove both again.
+    const original = s.bodies.find(b => b.stages.length && b.springs.length);
+    const source = s.index.get(original.massPoints[0]);
+    const edge = s.links.findIndex(l=>l.spring===original.springs[0]);
+    const n = original.massPoints.length, m = original.springs.length, core = original.core;
+    const a = s.points.length, b = s.links.length;
+    function splice(src,edgeSrc,dst,edgeDst,count,links,remove,insert) {
+      const job = new Uint32Array(36);
+      job[0] = 1;
+      job.set([src,dst,count,edgeSrc,edgeDst,links],6);
+      job.set([core,remove,insert,0,0,n,m,1,2,core,m-1,1],24);
+      device.queue.writeBuffer(s.jobs,0,job);
+      const encoder = device.createCommandEncoder(), pass = encoder.beginComputePass();
+      for (const run of s.spawnHooks) run(pass,1);
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+    }
+    splice(source,edge,a,b,n+2,m+2,0,2);
+    splice(a,b,a+64,b+128,n+2,m+2,0,0);
+    splice(a+64,b+128,a+128,b+256,n,m,2,0);
+    const { cells, strands } = await readScene({device,
+      cells:s.tracked.get('Cell identity'), strands:s.tracked.get('Strand tissue'),
+    },['cells','strands']);
+    const same = (v,x,y,len)=>v.subarray(4*x,4*(x+len)).every((val,i)=>val===v[4*y+i]);
+    const code = i => cells[4*i+3];
+    return {
+      original: same(cells,source,a,core),
+      dormant: same(cells,source+core,a+core+2,n-core),
+      gold: code(a+core)===code(source)+32 && code(a+core+1)===code(source+core)+16,
+      newEdges: strands[4*(b+m)+3]===-strands[4*edge+3] && strands[4*(b+m+1)+3]===-strands[4*(edge+m-1)+3],
+      passed: same(cells,a,a+64,n+2) && same(strands,b,b+128,m+2),
+      pruned: same(cells,source,a+128,n) && same(strands,edge,b+256,m),
+    };
+  } finally {
+    view.destroy();
+    s.destroy();
+    const error = await device.popErrorScope();
+    if (error) throw new Error(error.message);
+  }
+}
+
+test('Resident rendering distinguishes copied organs from buds through inheritance and pruning', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+}, async () => {
+  const { startChrome } = await import('../../scripts/webgpu-world.mjs');
+  const { launchFeatures } = await import('../../sim-server/public/observatory/worldFeatures.mjs');
+  const host = await startChrome({seed:1467904446,scale:4,habitat:'archipelago',...launchFeatures(),
+    controller:'genetic'}, {intervene:spliceTrial});
+  try {
+    assert.deepEqual(await host.intervene(),{
+      original:true,dormant:true,gold:true,newEdges:true,passed:true,pruned:true,
+    });
+  } finally { await host.dispose(); }
+});
+
+test('A paused tour shows each new structure once before duplicates and known forms',()=>{
+  const bodies=[1,2,3,4,5].map(id=>({id}));
+  const novel=new Map([[2,0],[3,0],[4,2],[5,3]]);
+  assert.deepEqual(orderByShape(bodies,novel).map(b=>b.id),[2,4,5,1,3]);
+  assert.deepEqual(orderByShape(bodies,new Map()),bodies);
 });

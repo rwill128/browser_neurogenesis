@@ -2,7 +2,7 @@
 // binary layout is private to this version of the preview. The two fluid
 // planes belong to the shared water solver, outside the scene allocator.
 const magic = new TextEncoder().encode('BASINGPU');
-const version = 1;
+const version = 2; // Variable inherited core and duplicated tissue markers
 const prefixSize = magic.length + 4 + 32;
 const chunkSize = 16 * 1024 * 1024;
 const digest = async data => new Uint8Array(await crypto.subtle.digest('SHA-256',data));
@@ -96,7 +96,9 @@ export function gpuArchive(scene,getTick,setTick) {
     if ((await digest(header)).some((b,i)=>prefix[magic.length+4+i]!==b)) throw corrupt();
     let manifest;
     try { manifest = JSON.parse(new TextDecoder().decode(header)); } catch { throw corrupt(); }
-    if (manifest?.version!==version) throw new Error('This GPU save uses a different format version.');
+    if (manifest?.version===1)
+      throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
+    if (manifest?.version!==version) throw new Error('This GPU save uses an unsupported file version.');
     if (JSON.stringify(manifest.settings)!==JSON.stringify(settings))
       throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
     if (JSON.stringify(manifest.shape)!==JSON.stringify(shape))

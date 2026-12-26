@@ -11,7 +11,13 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
-## GPU growth, inheritance and reproduction
+## Evolving new body plans on the GPU
+
+[Checkpoint 528](docs/GPU-BODY-PLANS.md) gives each birth a private, editable mesh. A change can divide a shaft, attach a new organ or a connected pair, repeat across matching positions, extend an earlier branch, move a tip or prune a group. [Open the 4× GPU world](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&seed=1467904446&habitat=archipelago&speed=4), pause and choose **Find added parts**. The diagrams compare birth plans at the same scale. GPU saves from this checkpoint use version 2.
+
+At tick 24,576 the saved Archipelago contained 27 distinct living hatch graphs absent from every opening plan and scheduled stage. Tidelands contained 52. The zero-mutation control produced none. Tidelands reached storage capacity, and a novel graph alone says little about its evolutionary value. Measure persistence with more storage and across independent runs. Original hatch cells and bend programs remain protected. A future operator should be able to change which ancestral parts remain essential without stranding scheduled buds.
+
+## GPU growth, inheritance and reproduction at checkpoint 527
 
 Checkpoint 527 extends the resident WebGPU preview. [Open the 4× Archipelago](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&seed=1467904446&habitat=archipelago&speed=4) or [open 32×](http://127.0.0.1:8754/observatory/?gpu=resident&size=32&seed=1467904446&habitat=archipelago&speed=4). From the ordinary Observatory, use **Worlds** and **Open GPU preview in a new tab**. White rings mark tissue grown after birth. Pause to inspect turnover, save or open a GPU world. To resume a `.basin-gpu` file, start the same preview with matching seed, habitat, world size, body settings and simulator layout. The GPU file and the ordinary simulator's saves use different formats.
 

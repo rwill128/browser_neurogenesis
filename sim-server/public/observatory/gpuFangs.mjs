@@ -10,10 +10,10 @@ import { toothReach } from '../full-sim/js/classes/livingSurface.mjs';
 import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
+import { indexSpringsWGSL } from './gpuElastic.mjs';
 
 const SCALE = 65536;
-// Adjacency is stored once per blueprint. A signed offset always lands
-// in the current body, even when its founder's slot has been recycled.
+// Every slot owns the support rows for its own live and latent teeth.
 const supportWGSL = /* wgsl */`
 fn supportPoint(p:u32,j:u32) -> u32 { return u32(i32(p)+i32(sites[j].x)); }
 `;
@@ -238,7 +238,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
     meal = wound(h.a,select(min(room,intake),intake,sameBody || thorn));
   } else {
     if (h.material.w <= 0) { return; }
-    let slot = 5u*N+u32(h.material.y+sites[OFFSET+u32(traits[h.a].z)].x);
+    let slot = 5u*N+u32(h.material.y);
     claim(slot,0,i32(SCALE*work/layer));
     if (sameBody || thorn || atomicLoad(&ledger[slot]) < 0) { return; }
     let stock = vec2f((1-h.t)*live[h.a].x*sites[h.a].z,h.t*live[h.b].x*sites[h.b].z);
@@ -293,12 +293,11 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
     adjacency[a].push(b-a,id,radius,flow);
     adjacency[b].push(a-b,id,radius,flow);
   }
-  const fangs = n + 2*links.length;
+  const fangs = n + 2*linkSlots;
   const count = scene.dynamic ? n : teeth.length/12;
   const kin = fangs + 3*count;
-  const offset = kin + 3*bodySlots;
-  const initial = offset + bodySlots;
-  const rockStart = initial + (scene.dynamic ? links.length : 0);
+  const initial = kin + 3*bodySlots;
+  const rockStart = initial + (scene.dynamic ? linkSlots : 0);
   let rockRadius = 0;
   const sites = allocate('weapons',16*(rockStart+buckets+1+rocks.length), bytes => {
     const sites = new Float32Array(bytes);
@@ -310,7 +309,10 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
     }
     if (scene.dynamic) {
       for (let j=0;j<teeth.length;j+=12) sites.set(teeth.slice(j,j+12),4*fangs+12*teeth[j]);
-      for (const [i,{spring:s}] of links.entries()) sites[4*(initial+i)] = s.coat ?? s.armor ?? 0;
+      for (const [i,{spring:s}] of links.entries()) {
+        const flow=Math.min(1,.25*linkTransport(s)*(1-(s.fray ?? 0)));
+        sites.set([s.coat ?? s.armor ?? 0,linkRadius(s,1,1),flow,+!!s.isRigid],4*(initial+i));
+      }
     } else sites.set(teeth,4*fangs);
     slot = 0;
     for (const [i,b] of bodies.entries()) {
@@ -332,37 +334,55 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
     }
   });
   if (scene.dynamic) {
-    await scene.onSpawn('Inherit fang sockets and kin markers', [sites,ledger], /* wgsl */`
-@group(0) @binding(1) var<storage,read_write> sites:array<vec4f>;
+    await scene.onSpawn('Inherit fang sockets and kin markers', [sites,ledger,scene.edges,scene.traits], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> graph:array<vec4f>;
 @group(0) @binding(2) var<storage,read_write> ledger:array<i32>;
+@group(0) @binding(3) var<storage> edges:array<vec4f>;
+@group(0) @binding(4) var<storage> traits:array<vec4f>;
+fn indexRow(i:u32)->u32{return i;}
+${indexSpringsWGSL}
 fn spawn(job:Birth) {
   let parent = ${kin}u+3u*job.parent;
   let child = ${kin}u+3u*job.child;
-  sites[child] = vec4f(f32(job.id),f32(job.parentId),-1.,sites[parent].w);
-  sites[child+1u] = sites[parent+1u];
-  sites[child+2u] = sites[parent+2u];
-  let base = i32(job.edgeSrc)-i32(sites[${offset}u+job.parent].x);
-  sites[${offset}u+job.child] = vec4f(f32(i32(job.edgeDst)-base),0.,0.,0.);
+  graph[child] = vec4f(f32(job.id),f32(job.parentId),-1.,graph[parent].w);
+  for (var i=0u;i<8u;i++){
+    let row=1u+i/4u;let j=i%4u;
+    graph[child+row][j]=clamp(vary(graph[parent+row][j],4400u+i,job.seed),0.,1.);
+  }
+  indexSprings(job,${n}u);
   for (var i=0u;i<job.links;i++) {
-    let material = sites[${initial}u+u32(base)+i].x;
-    ledger[${5*n}u+job.edgeDst+i] = -i32(material*${SCALE}.);
+    let k=job.edgeDst+i;
+    var material=graph[${initial}u+sourceEdge(job,i)];
+    if(isNewEdge(job,i)){material.w=0.;}
+    graph[${initial}u+k]=material;
+    ledger[${5*n}u+k] = -i32(material.x*${SCALE}.);
+    let e=edges[k]; let a=u32(e.x); let b=u32(e.y);
+    if(a==b){continue;}
+    let radius=material.y*min(traits[a].x,traits[b].x);
+    let flow=select(material.z,0.,material.w>0.);
+    appendSpring(a,vec4f(e.y-e.x,f32(k),radius,flow));
+    appendSpring(b,vec4f(e.x-e.y,f32(k),radius,flow));
   }
   for (var i=0u;i<job.n;i++) {
-    sites[job.dst+i] = sites[job.src+i];
-    let a = ${fangs}u+3u*(job.src+i);
+    let donor=sourcePoint(job,i);
+    graph[job.dst+i].z=graph[donor].z;
+    graph[job.dst+i].w=graph[child+1u].x;
+    let a = ${fangs}u+3u*donor;
     let b = ${fangs}u+3u*(job.dst+i);
-    let socket = sites[a];
+    let socket = graph[a];
     if (socket.y <= 0.) {
-      sites[b] = vec4f(); sites[b+1u] = vec4f(); sites[b+2u] = vec4f();
+      graph[b] = vec4f(); graph[b+1u] = vec4f(); graph[b+2u] = vec4f();
       continue;
     }
-    let rotation = sites[a+1u];
-    let strength = clamp(vary(socket.z,4100u+2u*i,job.seed),0.2/14.,1.);
-    let turn = vary(0.5,4101u+2u*i,job.seed)-0.5;
+    var rotation = graph[a+1u];
+    let locus=donor-job.src;
+    if(mutated(4300u+locus,job.seed)){rotation.z=1.-rotation.z;}
+    let strength = clamp(vary(socket.z,4100u+2u*locus,job.seed),0.2/14.,1.);
+    let turn = vary(0.5,4101u+2u*locus,job.seed)-0.5;
     let axis = rotation.xy*cos(turn)+vec2f(-rotation.y,rotation.x)*sin(turn);
-    sites[b] = vec4f(f32(job.dst+i),socket.y,strength,socket.w);
-    sites[b+1u] = vec4f(axis,rotation.zw);
-    sites[b+2u] = sites[a+2u];
+    graph[b] = vec4f(f32(job.dst+i),socket.y,strength,socket.w);
+    graph[b+1u] = vec4f(axis,rotation.zw);
+    graph[b+2u] = graph[a+2u];
   }
 }`);
     await scene.onRetire('Retire fang sockets', [sites], /* wgsl */`
@@ -378,7 +398,6 @@ ${family}`;
   const module = device.createShaderModule({label:'Fang contacts', code:`
 const N = ${n}u;
 const F = ${count}u;
-const OFFSET = ${offset}u;
 ${familyWGSL}
 const ROCKS = ${rockStart}u;
 const ROCK_RADIUS: f32 = ${rockRadius};

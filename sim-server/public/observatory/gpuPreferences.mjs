@@ -63,6 +63,9 @@ fn spawn(job:Birth) {
   }
   for (var j=0u;j<4u;j++) {
     if (mutated(1509u+j,job.seed)) { p.enabled[j]=1.-p.enabled[j]; }
+    // Share the eight surface loci with the fang's kin test.
+    p.a[j]=clamp(vary(p.a[j],4400u+j,job.seed),0.,1.);
+    p.b[j]=clamp(vary(p.b[j],4404u+j,job.seed),0.,1.);
   }
   prefs[job.child]=p;
 }`);

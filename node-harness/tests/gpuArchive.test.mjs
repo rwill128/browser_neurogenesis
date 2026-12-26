@@ -32,16 +32,24 @@ async function exercise(world) {
     };
     const wrong = { ...s,world:{...world,seed:world.seed+1} };
     const mismatch = gpuArchive(wrong,()=>tick,t=>{tick=t;});
+    // Format changes have a distinct explanation from damaged files.
+    const oldHeader = new TextEncoder().encode(JSON.stringify({version:1}));
+    const oldFile = new Blob(['BASINGPU',new Uint32Array([oldHeader.length]),
+      await crypto.subtle.digest('SHA-256',oldHeader),oldHeader]);
     const invalid = [
       [archive,await damaged(56)], [archive,await damaged(blob.size-1)],
       [archive,blob.slice(0,blob.size-1)], [mismatch,blob],
+      [archive,oldFile,'527'],
     ];
     let writes = 0, rejected = 0;
     const original = GPUQueue.prototype.writeBuffer;
     GPUQueue.prototype.writeBuffer = function(...args){ writes++; return original.apply(this,args); };
     try {
-      for (const [target,file] of invalid) {
-        try { await target.restore(file); } catch { rejected++; }
+      for (const [target,file,reason] of invalid) {
+        try { await target.restore(file); } catch (e) {
+          if (reason && !e.message.includes(reason)) throw e;
+          rejected++;
+        }
       }
     } finally { GPUQueue.prototype.writeBuffer = original; }
     const before = tick;
@@ -64,7 +72,7 @@ test('GPU save restores ordered storage and both water planes only after verifyi
     controller:'genetic' }, {intervene:exercise});
   try {
     assert.deepEqual(await host.intervene(),{
-      writes:0,rejected:4,before:91,tick:39,clock:39,state:39,temp:39,wide:true,
+      writes:0,rejected:5,before:91,tick:39,clock:39,state:39,temp:39,wide:true,
     });
   } finally { await host.dispose(); }
 });

@@ -1,6 +1,7 @@
 import { browserLaunch } from './browserLaunch.mjs';
 import { createCamera } from './camera.mjs';
-import { createGpuWorld } from './gpuWorld.mjs';
+import { createGpuWorld, readScene } from './gpuWorld.mjs';
+import { anatomyFinder } from './gpuAnatomy.mjs';
 import { icon, installIcons } from './icons.mjs';
 import { browserScales, createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, habitats } from './world.mjs';
 
@@ -80,7 +81,7 @@ function stop(error) {
   if (error) {
     console.error(error);
     status.hidden = false;
-    panel.hidden = true;
+    panel.hidden = $('watchNav').hidden = $('focus').hidden = true;
     status.textContent = 'GPU preview stopped. '+error.message;
     $('engine').textContent = '';
     $('guide').disabled = false;
@@ -99,6 +100,7 @@ async function start() {
   const camera = createCamera(canvas, { world:()=>empty, tool:()=>'inspect', unfollow(){}, select(){} }, world);
   camera.reset(true);
   sim = await createGpuWorld(world, canvas);
+  const finder = anatomyFinder(sim,camera,readScene);
   const device = sim.scene.device;
   device.lost.then(() => stop(new Error('WebGPU device lost. Restart the preview to try again.')));
   device.addEventListener('uncapturederror', e => stop(e.error));
@@ -124,6 +126,7 @@ async function start() {
       if (result.tick !== tick) throw new Error('Population snapshot did not match the paused tick.');
       stats.census = result;
       showCensus(result);
+      finder.show(result);
     } finally { reading = false; }
   }
 
@@ -132,8 +135,9 @@ async function start() {
   // wait while the solver takes or restores the snapshot.
   async function transfer(file) {
     if (busy || !paused || !stats.census || stopped) return;
-    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button');
+    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button, #gpuFind');
     const hint = $('gpuFileHint');
+    const enabled = [...controls].filter(button => !button.disabled);
     busy = true;
     for (const button of controls) button.disabled = true;
     hint.textContent = file ? 'Opening GPU save…' : 'Saving GPU world…';
@@ -158,7 +162,7 @@ async function start() {
       hint.textContent = (file ? 'Could not open file. ' : 'Could not save world. ')+error.message;
     } finally {
       busy = false;
-      if (!stopped) for (const button of controls) button.disabled = false;
+      if (!stopped) for (const button of enabled) button.disabled = false;
     }
   }
   $('gpuSave').onclick = () => transfer();
@@ -196,8 +200,9 @@ async function start() {
     revision++;
     panel.hidden = true;
     stats.census = null;
+    finder.clear();
     if (!busy) $('gpuFileHint').textContent = fileHelp;
-    $('regionHere').textContent = paused ? 'Genetic rhythms' : 'Pause for counts and saves';
+    $('regionHere').textContent = paused ? 'Genetic rhythms' : 'Pause to find new anatomy';
     resetClock();
     displayed = -1;
     play.innerHTML = icon(paused ? 'play' : 'pause');
@@ -220,7 +225,8 @@ async function start() {
   $('advance').onclick = () => { setPause(true); steps++; };
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-    if (e.key===' ' && panel.contains(e.target)) return;
+    if (finder.shortcut(e)) return;
+    if (e.key===' ' && (panel.contains(e.target) || $('watchNav').contains(e.target))) return;
     if (e.key===' ') play.click();
     else if (e.key==='.') $('advance').click();
     else if (e.key==='0') camera.reset(true);
@@ -252,6 +258,7 @@ async function start() {
       canvasWidth = canvas.width;
       canvasHeight = canvas.height;
       try {
+        if (paused && dirty) finder.draw();
         sim.submit(count,stats.camera);
         const submitted = sim.tick;
         stats.pending++;

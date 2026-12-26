@@ -41,9 +41,11 @@ export async function createGpuMotion(scene) {
   if (scene.dynamic) {
     // Cooldowns, the current motor request and the phase clock belong to
     // the individual. Its offspring inherit the oscillator, not the stroke.
-    await scene.onSpawn('Motor inheritance',[genes,scene.clock], /* wgsl */`
+    await scene.onSpawn('Motor inheritance',[genes,scene.clock,scene.positions,scene.edges], /* wgsl */`
 @group(0) @binding(1) var<storage,read_write> motors:array<vec4f>;
 @group(0) @binding(2) var<storage,read> time:array<u32>;
+@group(0) @binding(3) var<storage,read> pose:array<vec4f>;
+@group(0) @binding(4) var<storage,read> edges:array<vec4f>;
 fn spawn(job:Birth) {
   let a=4u*job.parent; let b=4u*job.child;
   let root=motors[a]; let rhythm=motors[a+1]; let aim=motors[a+2]; let carry=motors[a+3];
@@ -57,11 +59,43 @@ fn spawn(job:Birth) {
   motors[b+2]=vec4f(vary(aim.x,1204u,job.seed),clamp(vary(aim.y,1205u,job.seed),0.,3.14159265),
     clamp(vary(aim.z,1206u,job.seed),-2.,2.),vary(aim.w,1207u,job.seed));
   motors[b+3]=vec4f(clamp(vary(carry.x,1208u,job.seed),-1.,1.),carry.yz,f32(time[0]));
+  // Grafts add, move or remove soft springs. The remaining rigid count
+  // stays fixed, but its share can change even at the same mesh size.
+  let hasEdges=job.graft.z>0u;
+  var degrees:array<vec2u,64>;
+  if(hasEdges){
+    for(var k=job.edgeSrc; k<job.edgeSrc+job.graft.z; k++){
+      let ij=vec2u(edges[k].xy)-job.src;
+      if(ij.x!=ij.y){degrees[ij.x].x++;degrees[ij.y].x++;}
+    }
+    for(var k=job.edgeDst; k<job.edgeDst+job.links; k++){
+      let ij=vec2u(edges[k].xy)-job.dst;
+      if(ij.x!=ij.y){degrees[ij.x].y++;degrees[ij.y].y++;}
+    }
+  }
   for(var j=0u;j<job.n;j++) {
-    let src=${tissueStart}u+3u*(job.src+j);
+    let donor=sourcePoint(job,j);
+    let src=${tissueStart}u+3u*donor;
     let dst=${tissueStart}u+3u*(job.dst+j);
-    motors[dst]=motors[src];
-    motors[dst+1]=motors[src+1];
+    var tissue=motors[src];
+    if(hasEdges && tissue.z>0. && (isNewPoint(job,j)||degrees[donor-job.src].x!=degrees[j].y)){
+      let rods=select(round(tissue.z*f32(degrees[donor-job.src].x)),0.,isNewPoint(job,j));
+      let rigid=min(1.,rods/f32(max(1u,degrees[j].y)));
+      tissue.y*= (1.+rigid*${w.boost})/(1.+tissue.z*${w.boost});
+      tissue.z=rigid;
+    }
+    motors[dst]=tissue;
+    var site=motors[src+1];
+    if(isNewPoint(job,j)){
+      // The donor contributes the oscillator, but heading must compare
+      // against this tip's own position in the unrotated hatch plan.
+      let span=vec2f(${scene.width},${scene.height});
+      let d=pose[job.dst+j].xy-job.place.xy;
+      let r=d-span*round(d/span);
+      let axis=job.place.zw;
+      site=vec4f(dot(r,axis),dot(r,vec2f(-axis.y,axis.x)),site.zw);
+    }
+    motors[dst+1]=site;
     motors[dst+2]=vec4f(motors[src+2].x,0.,0.,0.);
   }
 }`);

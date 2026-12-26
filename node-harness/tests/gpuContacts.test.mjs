@@ -252,3 +252,90 @@ test('GPU descendants use their own joints and teeth through growth, retirement 
   assert.equal(reused.grandchild,grown.child);
   assert.ok(reused.second<5 && reused.hit2===55);
 });
+
+test('GPU branch insertions, rewiring and deletions rebuild force paths and tooth axes', chrome, async t => {
+  const page = await fixture(t);
+  const result = await page.evaluate(async () => {
+    const {createScene,readScene}=await import('/observatory/gpuWorld.mjs');
+    const {setupLifecycle}=await import('/observatory/gpuLifecycle.mjs');
+    const {createGpuContacts}=await import('/observatory/gpuContacts.mjs');
+    const {createGpuElastic}=await import('/observatory/gpuElastic.mjs');
+    const device=await (await navigator.gpu.requestAdapter()).requestDevice();
+    device.pushErrorScope('validation');
+    const cell=(x,y,overrides={})=>({nodeType:1,mass:1,invMass:1,radius:2,localReserve:5,
+      pos:{x,y},prevPos:{x,y},...overrides});
+    const cells=[cell(20,20),cell(26,20,{nodeType:0,predatorRadiusGene:7}),cell(32,20,{gpuBud:[1,0]})];
+    const springs=[0,1].map(i=>({p1:cells[i],p2:cells[i+1],restLength:6,
+      dampingFactor:1,stiffness:120,isRigid:i===0}));
+    const population=[
+      {id:1,massPoints:cells,springs,currentMaxEnergy:30,surfaceGenes:{hardness:.5}},
+      ...[120,220].map((x,i)=>({id:i+2,massPoints:[cell(x,92.24)],springs:[],currentMaxEnergy:10})),
+    ];
+    const config={PARTICLE_POPULATION_CEILING:0,RIGID_CONSTRAINT_PROJECTION_ITERATIONS:3,
+      RIGID_CONSTRAINT_MAX_RELATIVE_ERROR:.01,INTRA_BODY_REPULSION_RADIUS_FACTOR:1,
+      INTRA_BODY_REPULSION_STRENGTH:100,PHYSICS_MAX_ACCELERATION_MAGNITUDE:120000,
+      PHYSICS_MAX_IMPLICIT_VELOCITY_PER_STEP:240,EDGE_LENGTH_HARD_CAP_FACTOR:6};
+    const world={width:400,height:200,tick:0,population,state:{particles:[],lightField:[1],
+      depthField:[0],nutrientField:[1]},fluid:{solver:{device},config,size:1,Vx:[0],Vy:[0]}};
+    const scene=createScene(world,{dynamic:true,expansion:6});
+    setupLifecycle(scene);
+    const elastic=await createGpuElastic(scene), contacts=await createGpuContacts(scene);
+    const write=(buffer,slot,values,Type=Float32Array)=>
+      device.queue.writeBuffer(buffer,16*slot,new Type(values));
+    async function birth(parent,slot,src,dst,edgeSrc,edgeDst,x,anchor,edit,graft,seed=0) {
+      const added=anchor>=0,n=added?4:3;
+      const xy=[[x,80],[x+6,80],...(added?[[x+anchor*6,86]]:[]),[x+46,81]];
+      const links=[[dst,dst+1,6,120],[dst+1,dst+n-1,6,120]];
+      if(added)links.push([dst+anchor,dst+2,6,72000]);
+      write(scene.headers,slot,[dst,n,1,1],Uint32Array);
+      write(scene.positions,dst,xy.flatMap(p=>[...p,0,0]));
+      write(scene.traits,dst,xy.flatMap(()=>[2,1,slot,0]));
+      write(scene.edges,edgeDst,links.flat());
+      write(scene.live,dst,xy.flatMap((_,j)=>j===n-1?[0,10,0,0]:[4,10,1,0]));
+      write(scene.jobs,0,[1,0,0,0,parent,slot,src,dst,n,edgeSrc,edgeDst,links.length,
+        0,slot+1,parent+1,seed,...Array(8).fill(0),...edit,...graft,1,0,0,1],Uint32Array);
+      const encoder=device.createCommandEncoder(), pass=encoder.beginComputePass();
+      for(const stage of scene.spawnHooks)stage(pass,1);
+      elastic.encode(pass);
+      contacts.encode(pass);
+      pass.end();device.queue.submit([encoder.finish()]);
+      const data=await readScene({...scene,...contacts},['headers','positions','live','sites']);
+      const supports=xy.map((_,j)=>{
+        const i=dst+j, [first,end]=data.sites.subarray(4*i,4*i+2);
+        return Array.from({length:end-first},(_,r)=>[j+data.sites[4*(first+r)],data.sites[4*(first+r)+1]-edgeDst]);
+      });
+      const offset=4*(scene.fangView.first+3*(dst+2));
+      return {supports,steps:new Uint32Array(data.headers.buffer)[4*slot+2],
+        meal:data.live[4*(dst+2)],spares:data.sites[offset+6],strength:data.sites[offset+2],
+        hardness:data.sites[4*dst+3],prey:data.live[4*3],other:data.live[4*4]};
+    }
+    // Add a second copy of the jaw at right angles on the first cell.
+    // The inherited, still dormant bud moves from local index 2 to 3.
+    const branch=await birth(0,3,0,5,0,2,120,0,[2,0,1,1],[0,3,2,1],12849);
+    const moved=await birth(3,4,5,9,2,5,214,1,[0,0,0,0],[0,4,3,0]);
+    const pruned=await birth(4,5,9,13,5,8,300,-1,[2,1,0,0],[0,4,3,2]);
+    // Pull the new soft branch to twelve rest lengths. The rigid donor
+    // does not make it a rod, but the same six-length guard applies.
+    write(scene.positions,11,[220,152,0,0]);
+    write(scene.edges,7,[10,11,6,.0001]);
+    const encoder=device.createCommandEncoder(), pass=encoder.beginComputePass();
+    elastic.encode(pass); pass.end();device.queue.submit([encoder.finish()]);
+    const {positions:p}=await readScene(scene,['positions']);
+    const length=Math.hypot(p[40]-p[44],p[41]-p[45]);
+    const error=await device.popErrorScope();
+    if(error)throw Error(error.message);
+    contacts.destroy();scene.destroy();device.destroy();
+    return {branch,moved,pruned,length};
+  });
+  const {branch,moved,pruned,length}=result;
+  assert.deepEqual(branch.supports,[[[1,0],[2,2]],[[0,0],[3,1]],[[0,2]],[[1,1]]]);
+  assert.deepEqual(moved.supports,[[[1,0]],[[0,0],[3,1],[2,2]],[[1,2]],[[1,1]]]);
+  assert.deepEqual(pruned.supports,[[[1,0]],[[0,0],[2,1]],[[1,1]]]);
+  assert.ok(branch.meal>4 && branch.prey<5 && branch.other===5);
+  assert.ok(moved.meal>4 && moved.other<5);
+  assert.equal(branch.spares,1);
+  assert.ok(branch.hardness<.45 && moved.hardness===branch.hardness);
+  assert.ok(branch.strength>0 && branch.strength===moved.strength && pruned.strength===0);
+  assert.ok(branch.steps>=4 && moved.steps>=4 && pruned.steps===1);
+  assert.ok(Math.abs(length-36)<.001);
+});

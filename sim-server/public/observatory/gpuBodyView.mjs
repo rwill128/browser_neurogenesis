@@ -103,8 +103,18 @@ export async function createGpuBodyView(scene, canvas) {
     @group(0) @binding(1) var<storage,read_write> pigments:array<vec4f>;
     @group(0) @binding(2) var<storage,read_write> tissue:array<vec4f>;
     fn spawn(job:Birth) {
-      for (var j=0u; j<job.n; j++) { pigments[job.dst+j] = pigments[job.src+j]; }
-      for (var j=0u; j<job.links; j++) { tissue[job.edgeDst+j] = tissue[job.edgeSrc+j]; }
+      // Preserve the donor's organ code. The +32 marker differs from
+      // +16 for postnatal growth, and survives repeated duplication.
+      for (var j=0u; j<job.n; j++) {
+        var cell = pigments[sourcePoint(job,j)];
+        if (isNewPoint(job,j)) { cell.w = 31. + (cell.w+1.)%16.; }
+        pigments[job.dst+j] = cell;
+      }
+      for (var k=0u; k<job.links; k++) {
+        var strand = tissue[sourceEdge(job,k)];
+        if (isNewEdge(job,k)) { strand.w = -abs(strand.w); }
+        tissue[job.edgeDst+k] = strand;
+      }
     }
   `);
   const bindings = [

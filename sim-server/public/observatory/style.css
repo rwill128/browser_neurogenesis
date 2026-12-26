@@ -4800,12 +4800,91 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
   .gpu-preview #guide { white-space: nowrap; }
 }
 @media (max-width: 480px) {
-  #gpuCensus { bottom: 110px; left: 18px; }
+  #gpuCensus { bottom: 110px; left: 18px; max-height: calc(100% - 165px); overflow: auto; }
   .gpu-preview #engine { bottom: 72px; left: 18px; right: auto; }
   .gpu-preview #regionHere { font-size: 10px; letter-spacing: 0; }
   .gpu-preview .transport { gap: 4px; }
   .gpu-preview .identity { display: none; }
 }
-@media (max-height: 500px) {
+@media (max-height: 670px) and (min-width: 481px) {
   #gpuCensus { max-height: calc(100% - 86px); overflow: auto; }
+}
+
+#gpuAdditions {
+  padding: 10px 15px 12px;
+  border-top: 1px solid var(--edge);
+  font-size: 12px;
+  color: #aabbd0;
+}
+#gpuAdditions div { display: flex; justify-content: space-between; margin-bottom: 5px; }
+#gpuAdditions div b { color: var(--ink); }
+#gpuFind {
+  width: 100%;
+  margin-top: 9px;
+  padding: 9px;
+  gap: 7px;
+  border-radius: 7px;
+  justify-content: start;
+  color: var(--mint);
+  background: #152b35;
+  font-size: 13px;
+}
+#gpuFind b { margin-left: auto; }
+#gpuFind:enabled:hover { background: #20414c; }
+#gpuFind:disabled { background: #14212d; color: #aabbd0; opacity: 1; }
+.gpu-preview #watchNav {
+  align-items: center;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  padding-block: 9px;
+  line-height: 1.45;
+}
+.gpu-preview #watchNav > div:first-child { width: 224px; }
+.gpu-preview #watchNav small { display: block; color: #ffdb74; font-size: 12px; }
+@media (max-width: 860px) {
+  .gpu-preview #watchNav { bottom: 77px; }
+  .gpu-preview #ocean:has(#watchNav:not([hidden])) #engine { display: none; }
+}
+@media (max-width: 440px) {
+  .gpu-preview #watchNav { width: min(374px, 95%); font-size: 11px; gap: 5px; }
+  .gpu-preview #watchNav small { font-size: 11px; }
+  .gpu-preview #watchNav .watch-steps button { width: 28px; }
+}
+#gpuNovelty { display: block; color: #acbdd1; font-size: 12px; }
+#gpuNovelty.new { color: #86ebe2; }
+#gpuRelative {
+  padding: 4px 7px;
+  margin-top: 5px;
+  border-radius: 5px;
+  text-align: left;
+  color: var(--mint);
+  background: #183743;
+  font-size: inherit;
+}
+#gpuRelative:hover { background: #225060; }
+
+#gpuBirthPlans {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: min(342px, calc(100% - 36px));
+  z-index: 1;
+  border-radius: 12px;
+  background: #0c1623f5;
+  border: 1px solid #354758;
+  color: var(--ink);
+  font-size: 13px;
+}
+#gpuBirthPlans summary { color: var(--mint); font-weight: 560; padding: 10px 14px; cursor: pointer; }
+#gpuBirthPlans > div { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--edge); }
+#gpuBirthPlans figure { min-width: 0; margin: 0; padding: 4px 5px 10px; text-align: center; }
+#gpuBirthPlans figure + figure { border-left: 1px solid var(--edge); }
+#gpuBirthPlans canvas { display: block; width: 100%; height: auto; }
+#gpuBirthPlans figcaption { font-size: 12px; color: #b3c4d4; }
+#gpuBirthPlans .current { color: var(--mint); }
+@media (max-width: 860px) {
+  #gpuBirthPlans { top: 52px; width: min(312px, calc(100% - 36px)); }
+  #gpuBirthPlans:not([open]) { width: auto; }
 }

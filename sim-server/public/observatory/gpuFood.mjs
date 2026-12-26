@@ -42,6 +42,7 @@ function mouthTable({bodies, points, world, bodyCapacity, capacity}) {
     }
     body.set([b.tunedDepth ?? s.optimum ?? 0, .32 + .75 * (s.breadth ?? 0) ** 2,
       s.affinity ?? 0, b.provisions ? .25 * (s.packing ?? 0) : 0, b.provisions?.held ?? 0], base+7);
+    body[base+13] = s.fringe ?? 0;
     first = end;
   }
   return [body,mouth];
@@ -91,7 +92,7 @@ function terrainTable({world, fieldSize:n, width, height}, emit) {
 const digestionRecord = /* wgsl */`
 struct Body {
   first:u32, end:u32, fromMouth:u32, toMouth:u32,
-  axis:vec2f, lead:f32, tuned:f32, breadth:f32, affinity:f32, packing:f32, held:f32, sense:f32, pad:f32,
+  axis:vec2f, lead:f32, tuned:f32, breadth:f32, affinity:f32, packing:f32, held:f32, sense:f32, fringe:f32,
 }
 `;
 
@@ -104,7 +105,7 @@ fn spawn(job:Birth) {
   let source = digestion[job.parent];
   var b = source;
   b.first = job.dst; b.end = job.dst+job.n;
-  b.fromMouth = job.dst; b.toMouth = job.dst+(source.toMouth-source.fromMouth);
+  b.fromMouth = job.dst; b.toMouth = job.dst;
   b.held = 0.;
   // Same locus as membrane transport in gpuLife.
   b.tuned = clamp(vary(b.tuned,1000u,job.seed),0.,1.);
@@ -113,11 +114,23 @@ fn spawn(job:Birth) {
   b.axis.y = clamp(vary(b.axis.y,1302u,job.seed),-1.,1.);
   if (mutated(1303u,job.seed)) { b.lead = 30.*clamp(vary(b.lead/30.,1303u,job.seed),-1.,1.); }
   b.packing = .25*clamp(vary(4.*b.packing,1304u,job.seed),0.,1.);
-  for (var k=source.fromMouth; k<source.toMouth; k++) {
-    let m = mouths[k];
-    // The local radius is inherited. A parent's venom, fouling or dye
-    // load is not latent anatomy and must not disable a descendant.
-    mouths[job.dst+(k-source.fromMouth)] = vec4f(f32(job.dst+(u32(m.x)-job.src)),m.yz,1.);
+  b.fringe = clamp(vary(b.fringe,4401u,job.seed),0.,1.);
+  // A single mouth can seed several new tips. Rebuild in child order so
+  // deleted tips disappear and dormant visits shift with the hatch plan.
+  if (source.toMouth>source.fromMouth) {
+    var lookup:array<u32,64>;
+    for (var k=source.fromMouth; k<source.toMouth; k++) {
+      lookup[u32(mouths[k].x)-job.src]=k+1u;
+    }
+    for (var j=0u; j<job.n; j++) {
+      let slot=lookup[sourcePoint(job,j)-job.src];
+      if (slot==0u) { continue; }
+      // Inherit the fringe without the parent's venom or fouling load.
+      let donor=mouths[slot-1u];
+      let reach=donor.y*(1.+f32(${feedingRadius(1,1,scene.world.rules)-1})*b.fringe);
+      mouths[b.toMouth]=vec4f(f32(job.dst+j),donor.y,select(donor.z,reach,b.fringe!=source.fringe),1.);
+      b.toMouth++;
+    }
   }
   digestion[job.child]=b;
 }`);

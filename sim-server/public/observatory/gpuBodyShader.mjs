@@ -87,7 +87,8 @@ fn water(uv:vec2f) -> vec4f {
   let light = clamp(field.z,0.,1.);
   var rgb = mix(deep,shoal,smoothstep(.02,.9,1.-bed.r));
   rgb += vec3f(.105,.067,.017)*light+vec3f(.018,.047,.051)*min(1.,length(field.xy)*1.68);
-  let grit = hash(floor(point*.62))-.5;
+  // Cap the size of seabed grains in close anatomical views.
+  let grit = hash(floor(point*max(.62,round(.46*view.scale))))-.5;
   if high > -.2 || ground > 0. {
     let height = textureSampleLevel(relief,bilinear,uv+1./view.side,0.).b-
                  textureSampleLevel(relief,bilinear,uv-1./view.side,0.).b;
@@ -177,14 +178,15 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
   let along = dist/max(run,.0001);
   let across = vec2f(-along.y,along.x);
   let center = spriteCenter(a+.5*dist,i);
-  let radius = max(.76,ink.w*view.scale);
+  let radius = max(.76,abs(ink.w)*view.scale);
   let offset = corner(v)*vec2f(.5*run*view.scale,radius+.84);
   return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,vec4f(radius,0.,0.,0.));
 }
 @fragment fn strandFragment(s:Sprite) -> @location(0) vec4f {
   let y = s.local.y/s.shape.x;
   let shine = .86-.18*y+.21*disk(abs(y+.3),.11,.3);
-  return vec4f(s.ink.rgb*shine,.92*disk(abs(s.local.y),s.shape.x,.74));
+  let seam = select(0.,smoothstep(1.,3.,s.shape.x)*disk(abs(y),.23,.28),s.ink.w<0.);
+  return vec4f(mix(s.ink.rgb*shine,vec3f(1.,.84,.39),seam),.92*disk(abs(s.local.y),s.shape.x,.74));
 }
 
 fn cell(v:u32,i:u32,pad:f32) -> Sprite {
@@ -195,7 +197,7 @@ fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let q = corner(v)*(pad+.84/radius);
   let health = clamp(reserve.x/max(.001,reserve.y),0.,1.);
   var identity = cells[k];
-  let grown = step(15.,identity.w);
+  let grown = step(15.,identity.w)+step(31.,identity.w);
   identity.w -= 16.*grown;
   return Sprite(clip(spriteCenter(pos[k].xy,i)+q*radius,true),q,identity,
                 vec4f(radius,reserve.w,health,grown));
@@ -216,8 +218,12 @@ fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let specular = disk(abs(r-1.18),.085,aa)*light;
   let edge = .46+.33*light+.14*armor;
   let rgb = gel*mix(1.16,edge,detail)+rim*(.19+.46*light)+.268*specular;
-  let growthRing = s.shape.w*smoothstep(3.,7.,s.shape.x)*disk(abs(r-1.258),.046,aa);
-  return vec4f(mix(rgb,vec3f(.975,1.,1.),growthRing),disk(r,1.434,aa)*(.89+.09*armor));
+  // Keep the tissue inside its membrane visible, even in a dense family.
+  let added = s.shape.w==2.;
+  let growthRing = min(1.,s.shape.w)*smoothstep(2.,5.,s.shape.x)
+    *disk(abs(r-1.247),select(.046,.12,added),aa);
+  let hue = select(vec3f(.975,1.,1.),vec3f(1.,.79,.19),added);
+  return vec4f(mix(rgb,hue,growthRing),disk(r,1.434,aa)*(.89+.09*armor));
 }
 
 fn perp(d:vec2f) -> vec2f { return vec2f(-d.y,d.x); }

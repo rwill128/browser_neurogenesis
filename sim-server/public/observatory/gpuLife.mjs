@@ -5,6 +5,7 @@ import { membraneUpkeep } from '../full-sim/js/classes/membrane.mjs';
 import { shellUnitCost } from '../full-sim/js/classes/livingSurface.mjs';
 import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
+import { indexSpringsWGSL } from './gpuElastic.mjs';
 
 // The same four periodic, bilinear claims per leaf as solarBudget.mjs.
 // All leaves (including neighbours on the same plant) enter before payout.
@@ -17,9 +18,12 @@ export async function createGpuLife(scene) {
   // The grain is one 65536th of one cell's demand. Integer claims make
   // scarce material independent of invocation order.
   const sunlight = storage('Local light and dissolved nutrient claims',4*(nx*ny+n*n));
-  const adjacency = points.map(()=>[]);
+  const adjacency = points.map(()=>[]), transport = new Float32Array(links.length);
+  const arcs = B+3*N, edgeSlots = scene.edgeCapacity ?? links.length;
+  let edge = 0;
   for (const {a,b,spring:s} of links) {
     const conductance = linkTransport(s)*(1-(s.fray ?? 0))/8;
+    transport[edge++] = conductance;
     adjacency[a].push([b,conductance]); adjacency[b].push([a,conductance]);
   }
   const ranges = [], genes = [], channels = [];
@@ -31,9 +35,10 @@ export async function createGpuLife(scene) {
     for (const p of b.massPoints) {
       const i = genes.length/12;
       const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
+      const start = arcs+channels.length/4;
       genes.push(p.radius,p.nodeType===NodeType.PHOTOSYNTHETIC ? p.radius/5 : 0,upkeep,s.affinity,
         p.coatTarget ?? 0,shellUnitCost(s.hardness,p.radius),s.recycling,machineryCost(s.recycling),
-        channels.length/4,adjacency[i].length,0,0);
+        start,start+adjacency[i].length,s.hardness,0);
       for(const [j,g] of adjacency[i]) channels.push(j-first,
         g/Math.max(adjacency[i].length,adjacency[j].length),(p.radius+points[j].radius)**2,0);
     }
@@ -41,27 +46,58 @@ export async function createGpuLife(scene) {
   }
   const data = new Float32Array(4*B+12*N+channels.length);
   data.set(ranges); data.set(genes,4*B); data.set(channels,4*B+12*N);
-  const rates = storage('Metabolism and vascular graph',data);
+  const rates = storage('Metabolism and vascular graph',data,16*(arcs+2*edgeSlots));
   const stores = storage('Reclaimed material and surface repair',new Float32Array(points.flatMap(p=>
     [p.reclaim ?? 0,p.shell ?? 0,-100,0])),16*N);
   if (scene.dynamic) {
+    // Inherit the material of a spring, independently of how many
+    // branches once shared either endpoint's reserves.
+    const raw = storage('Vascular conductance',transport,4*edgeSlots);
     await scene.onRetire('Retire vascular range',[rates],`
 @group(0) @binding(1) var<storage,read_write> rates:array<vec4f>;
 fn retire(job:Birth){ rates[job.parent]=vec4f(0.); }`);
-    await scene.onSpawn('Inherit metabolism',[rates,stores],`
-@group(0) @binding(1) var<storage,read_write> rates:array<vec4f>;
+    await scene.onSpawn('Inherit metabolism',[rates,stores,scene.edges,raw],`
+@group(0) @binding(1) var<storage,read_write> graph:array<vec4f>;
 @group(0) @binding(2) var<storage,read_write> stores:array<vec4f>;
+@group(0) @binding(3) var<storage> edges:array<vec4f>;
+@group(0) @binding(4) var<storage,read_write> transport:array<f32>;
+fn indexRow(i:u32)->u32 {return ${B+2}u+3u*i;}
+${indexSpringsWGSL}
 fn spawn(job:Birth){
-  let p=rates[job.parent];
-  rates[job.child]=vec4f(f32(job.dst),p.y,clamp(vary(p.z,1000u,job.seed),0.,1.),p.w);
+  let p=graph[job.parent];
+  graph[job.child]=vec4f(f32(job.dst),f32(job.n),clamp(vary(p.z,1000u,job.seed),0.,1.),p.w);
   for(var j=0u;j<job.n;j++){
-    let a=${B}u+3u*(job.src+j); let b=${B}u+3u*(job.dst+j);
-    rates[b]=rates[a];
-    var shell=rates[a+1];
-    shell.x=clamp(vary(shell.x,1100u+j,job.seed),0.,1.);
-    rates[b+1]=shell;
-    rates[b+2]=rates[a+2];
+    let donor=sourcePoint(job,j);
+    let a=indexRow(donor); let b=indexRow(job.dst+j);
+    let tissue=graph[a-2u]; graph[b-2u]=tissue;
+    var shell=graph[a-1u];
+    shell.x=clamp(vary(shell.x,1100u+(donor-job.src),job.seed),0.,1.);
+    let hardness=clamp(vary(graph[a].z,4400u,job.seed),0.,1.);
+    if(hardness!=graph[a].z){shell.y=(1.25+hardness)*tissue.x*tissue.x;}
+    graph[b-1u]=shell;
+    graph[b]=vec4f(0.,0.,hardness,0.);
     stores[job.dst+j]=vec4f(0.,0.,-100.,0.);
+  }
+  indexSprings(job,${arcs}u);
+  for(var k=0u;k<job.links;k++){
+    let slot=job.edgeDst+k;
+    let endpoints=vec2u(edges[slot].xy);
+    let a=endpoints.x; let b=endpoints.y;
+    if(a==b){continue;}
+    let g=transport[sourceEdge(job,k)];
+    transport[slot]=g;
+    let r=graph[indexRow(a)-2u].x+graph[indexRow(b)-2u].x;
+    appendSpring(a,vec4f(f32(b-job.dst),g,r*r,0.));
+    appendSpring(b,vec4f(f32(a-job.dst),g,r*r,0.));
+  }
+  // Symmetric normalization keeps the two ends' withdrawals and
+  // deposits equal, including when many copied limbs share an anchor.
+  for(var i=job.dst;i<job.dst+job.n;i++){
+    let ab=vec2u(graph[indexRow(i)].xy);
+    for(var j=ab.x;j<ab.y;j++){
+      let cd=vec2u(graph[indexRow(job.dst+u32(graph[j].x))].xy);
+      graph[j].y/=f32(max(ab.y-ab.x,cd.y-cd.x));
+    }
   }
 }`);
   }
@@ -166,8 +202,8 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
   if(valid) {
     let graph=vec2u(info[row+2].xy);
     var delta=0.;
-    for(var j=0u;j<graph.y;j++) {
-      let link=info[${B+3*N}u+graph.x+j];
+    for(var j=graph.x;j<graph.y;j++) {
+      let link=info[j];
       let next=u32(link.x);
       if(!activeCell[next]){continue;}
       let d=pose[i].xy-pose[start+next].xy;

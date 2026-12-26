@@ -1,9 +1,11 @@
+import { DRAFT_BYTES, candidateLayout, variantWGSL, morphologyStorage, prepareEdits, copyPlan } from './gpuMorphology.mjs';
 import { FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { linksCost } from '../full-sim/js/engine/linkGenes.mjs';
 import { DEEP_WATER } from '../full-sim/js/engine/deepPassage.mjs';
 
 export const PERIOD = 8;
 export const RECORD_WORDS = 32;
+const JOB_BYTES=128;
 // Separate short-lived jobs from permanent organism identity. A slot
 // number (or an address in either arena) is never a parent identifier.
 const abi = /* wgsl */`
@@ -11,7 +13,33 @@ struct Birth {
   parent:u32, child:u32, src:u32, dst:u32,
   n:u32, edgeSrc:u32, edgeDst:u32, links:u32,
   founder:u32, id:u32, parentId:u32, seed:u32,
-  place:vec4f, bill:vec4f
+  place:vec4f, bill:vec4f,
+  edit:vec4u,   // splice at, removed cells, inserted cells, first donor
+  graft:vec4u,  // edge donor, parent's capacity and link count, edit kind
+  motif:vec4u,  // repeat length, distal donor, distal edge donor, copy count
+}
+fn isNewPoint(job:Birth,j:u32)->bool {
+  return j>=job.edit.x && j<job.edit.x+job.edit.z;
+}
+fn isNewEdge(job:Birth,k:u32)->bool {
+  return job.edit.z>0u && k>=job.graft.z;
+}
+// Child indices are local. Source addresses include the parent base.
+// A two-cell motif copies both tissues and both links as a unit.
+fn sourcePoint(job:Birth,j:u32)->u32 {
+  if(isNewPoint(job,j)){
+    return job.src+select(job.edit.w,job.motif.y,job.motif.x==2u && (j-job.edit.x)%2u!=0u);
+  }
+  return job.src+j+select(0u,job.edit.y-job.edit.z,j>=job.edit.x);
+}
+fn sourceEdge(job:Birth,k:u32)->u32 {
+  if(isNewEdge(job,k)){
+    return job.edgeSrc+select(job.graft.x,job.motif.z,job.motif.x==2u && (k-job.graft.z)%2u!=0u);
+  }
+  return job.edgeSrc+k;
+}
+fn childLocal(job:Birth,local:u32)->u32 {
+  return local+select(0u,job.edit.z-job.edit.y,local>=job.edit.x);
 }
 struct Batch { count:atomic<u32>, data:array<Birth> }
 fn scramble(n:u32)->u32 {
@@ -27,8 +55,8 @@ fn vary(value:f32,locus:u32,seed:u32)->f32 {
 
 export function setupLifecycle(scene) {
   const {bodyCapacity:B,storage,kernel}=scene;
-  scene.jobs=storage('Allocated offspring',16+B*80);
-  scene.lost=storage('Retired organisms',16+B*80);
+  scene.jobs=storage('Allocated offspring',16+B*JOB_BYTES);
+  scene.lost=storage('Retired organisms',16+B*JOB_BYTES);
   scene.spawnHooks=[]; scene.retireHooks=[];
   function hook(entry,list,events) {
     return async (name,buffers,code)=>{
@@ -47,13 +75,13 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
 }
 
 // Records are mutable. Instructions use local coordinates in the parent's
-// joint frame, shared even after the last founder slot has been recycled.
+// joint frame. Every birth writes an independent instruction range.
 const biology = abi+/* wgsl */`
 struct Animal {
   span:vec4u,    // cell base, reserved cells, edge base, reserved edges
-  line:vec4u,    // lifetime id, parent id, generation, instruction set
+  line:vec4u,    // lifetime id, parent id, generation, ancestral slot
   time:vec4u,    // born, next brood, next growth, instruction base
-  phase:vec4u,   // hatch size, committed size, expression limit, largest grown
+  phase:vec4u,   // hatch size, committed size, expression limit, ancestral core
   traits:vec4f,  // threshold, interbirth ticks, development rate, dispersal
   shape:vec4f,   // bud length multiplier, rigidity, link price, hatch radius
   history:vec4u, // births, last mutation, inherited mutation count, damage
@@ -70,9 +98,9 @@ fn wrap(x:vec2f,span:vec2f)->vec2f {return x-span*floor(x/span);}
 `;
 
 function lineageData(scene) {
-  const {bodies,bodyCapacity:B,points,world,storage,width,height,fieldSize:F}=scene;
+  const {bodies,bodyCapacity:B,capacity:N,world,storage,width,height,fieldSize:F}=scene;
   const raw=new Uint32Array(B*RECORD_WORDS), floats=new Float32Array(raw.buffer);
-  const plan=new Float32Array(points.length*12+4*Math.ceil(F*F/4));
+  const plan=new Float32Array(N*12+4*Math.ceil(F*F/4));
   const wrap=(d,w)=>d-w*Math.round(d/w);
   let first=0,edge=0,maxId=0;
   for(const [slot,b] of bodies.entries()) {
@@ -99,7 +127,7 @@ function lineageData(scene) {
     first+=n; edge+=b.springs.length;
   }
   // Conservative local clearance from fixed reefs at each terrain texel.
-  const reef=plan.subarray(points.length*12);
+  const reef=plan.subarray(N*12);
   reef.fill(1e6);
   for(const rock of world.rocks??[]) {
     const dx=width/F, dy=height/F, pad=Math.hypot(dx,dy)/2;
@@ -114,7 +142,7 @@ function lineageData(scene) {
     .every((v,k)=>k%RECORD_WORDS<16||Number.isFinite(v))) throw Error('Invalid growth plan');
   scene.records=storage('Genealogy and life history',raw);
   scene.plan=storage('Inherited construction plans',plan);
-  const counters=new Uint32Array(16);
+  const counters=new Uint32Array(24);
   counters.set([maxId+1,bodies.length,bodies.length]);
   scene.stats=storage('Birth and death totals',counters);
 }
@@ -162,14 +190,15 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
 function proposals(scene,contacts,requests) {
   const cfg=scene.world.fluid.config;
   return scene.kernel('Find space for buds and offspring',biology+/* wgsl */`
-struct Program { cells:array<Cell,${scene.points.length}>, reef:array<f32> }
+${candidateLayout(scene)}
+struct Program { cells:array<Cell,${scene.capacity}>, reef:array<f32> }
 @group(0) @binding(0) var<storage,read_write> grid:array<atomic<u32>>;
 @group(0) @binding(1) var<storage> pose:array<vec4f>;
 @group(0) @binding(2) var<storage> live:array<vec4f>;
 @group(0) @binding(3) var<storage> animals:array<Animal>;
 @group(0) @binding(4) var<storage> plan:Program;
 @group(0) @binding(5) var<storage> bed:array<vec2f>;
-@group(0) @binding(6) var<storage,read_write> requests:Batch;
+@group(0) @binding(6) var<storage,read_write> requests:Candidates;
 @group(0) @binding(7) var<storage> shape:array<vec4f>;
 ${contacts.gridWGSL}
 const F=${scene.fieldSize}u;
@@ -253,9 +282,16 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     }
   }
   if(now<b.time.y||total<capacity*b.traits.x||bed[1u+tile(center)].x>=${DEEP_WATER}){return;}
+  job.edit=requests.drafts[id.x].edit;
+  job.graft=requests.drafts[id.x].graft;
+  job.motif=requests.drafts[id.x].motif;
+  let cost=requests.drafts[id.x].price;
+  let core=b.phase.x+job.edit.z-job.edit.y;
+  job.n=s.y+job.edit.z-job.edit.y;
+  job.links=s.w+job.edit.z-job.edit.y;
   let payment=capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE};
-  let grant=min(payment,b.extra.x*f32(b.phase.x));
-  let fee=grant+b.shape.z;
+  let grant=min(payment,b.extra.x*f32(core));
+  let fee=grant+cost.x;
   if(total<=fee){return;}
   let rnd=scramble(b.line.x^scramble(now)^${scene.world.seed>>>0}u);
   for(var tryNo=0u;tryNo<${cfg.OFFSPRING_PLACEMENT_ATTEMPTS}u;tryNo++){
@@ -266,14 +302,16 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     let spin=6.2831853*draw(rnd+tryNo*3u+2u);
     let dir=vec2f(cos(spin),sin(spin));
     var ok=true;
-    for(var j=0u;j<b.phase.x;j++){
-      let c=plan.cells[b.time.w+j];
-      if(!clearSite(pos+turn(dir,c.rest.xy),c.arm.z+${cfg.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS})){ok=false;break;}
+    for(var j=0u;j<core;j++){
+      let c=plan.cells[sourcePoint(job,j)];
+      var xy=c.rest.xy;
+      if(moved(job,j)){xy=requests.drafts[id.x].tips[j-job.edit.x].xy;}
+      if(!clearSite(pos+turn(dir,xy-cost.zw),c.arm.z+${cfg.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS})){ok=false;break;}
     }
     if(ok){
       job.child=0xffffffffu;
       job.place=vec4f(pos,dir);
-      job.bill=vec4f(grant/f32(b.phase.x),(total-fee)*(1.-${cfg.REPRODUCTION_ADDITIONAL_COST_FACTOR})/total,fee,b.shape.w);
+      job.bill=vec4f(grant/f32(core),(total-fee)*(1.-${cfg.REPRODUCTION_ADDITIONAL_COST_FACTOR})/total,fee,cost.y);
       ask(job); return;
     }
   }
@@ -303,6 +341,7 @@ function allocator(scene,requests,growth) {
 @group(0) @binding(5) var<storage,read_write> growth:Batch;
 @group(0) @binding(6) var<storage,read_write> water:array<vec4f>;
 @group(0) @binding(7) var<storage,read_write> stomach:array<f32>;
+${variantWGSL(scene)}
 const points=${pointMap}u; const edges=${edgeMap}u;
 const none=0xffffffffu;
 fn mark(base:u32,start:u32,n:u32,on:bool){
@@ -381,9 +420,8 @@ fn main(){
     stomach[held]-=cover*${FOOD_YIELD};
     water[tile].w=max(0.,available-(debit-cover));
     heap[0]--;j.child=heap[3u+heap[0]];j.dst=dst;j.edgeDst=edge;
-    let rnd=scramble(j.id^scramble(j.parentId)^${world.seed>>>0}u);
+    j.seed=variant(j.id,j.parentId);
     j.id=stats[0];stats[0]++;
-    j.seed=select(0u,max(1u,scramble(rnd+55u)), draw(rnd)<${world.controls.mutation/100});
     if(j.seed!=0u){stats[7]++;}
     jobs.data[births]=j;births++;
   }
@@ -392,7 +430,7 @@ fn main(){
 }`,[scene.arena,scene.stats,scene.lost,requests,scene.jobs,growth,scene.flow,scene.tracked.get('Digestion')]);
 }
 
-async function settlements(scene,growth) {
+async function settlements(scene,growth,requests) {
   const {records,positions,live,plan,clock,stats,headers,traits,edges,cues,forces,previousPositions}=scene;
   const size=`const span=vec2f(${scene.width},${scene.height});`;
   await scene.onRetire('Release mesh',[headers,traits,edges,live],/* wgsl */`
@@ -432,7 +470,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   }
   if(b.history.w!=0u){atomicAdd(&stats[6],1u);b.history.w=0u;}
   else {
-    b.phase.y=job.edgeDst;b.phase.w=b.phase.y;
+    b.phase.y=job.edgeDst;
     atomicAdd(&stats[5],job.edgeDst-job.dst);
     if(b.line.z>0u){atomicAdd(&stats[12],job.edgeDst-job.dst);}
   }
@@ -441,23 +479,42 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   b.extra.z+=job.bill.z;
   animals[job.parent]=b;
 }`,[growth,records,positions,live,plan,stats,previousPositions]);
-  await scene.onSpawn('Inherit growth schedule and fund embryo',[records,positions,live,plan,clock,stats],biology.slice(abi.length)+size+/* wgsl */`
+  await copyPlan(scene,requests,biology.slice(abi.length));
+  await scene.onSpawn('Inherit growth schedule and fund embryo',[records,positions,live,plan,clock,stats,requests],biology.slice(abi.length)+candidateLayout(scene)+size+/* wgsl */`
 @group(0) @binding(1) var<storage,read_write> animals:array<Animal>;
 @group(0) @binding(2) var<storage,read_write> pose:array<vec4f>;
 @group(0) @binding(3) var<storage,read_write> live:array<vec4f>;
 @group(0) @binding(4) var<storage> plan:array<Cell>;
 @group(0) @binding(5) var<storage> clock:array<u32>;
 @group(0) @binding(6) var<storage,read_write> stats:array<atomic<u32>>;
+@group(0) @binding(7) var<storage,read_write> requests:Candidates;
 fn spawn(job:Birth) {
   var p=animals[job.parent]; let now=clock[0];
   p.history.x++;p.time.y=now+u32(p.traits.y);
   animals[job.parent]=p;
-  let core=p.phase.x;
+  let core=p.phase.x+job.edit.z-job.edit.y;
+  if(job.graft.w!=0u){
+    atomicAdd(&stats[13],1u);
+    atomicAdd(&stats[15],job.edit.z);
+    atomicAdd(&stats[16],job.edit.y);
+    if(job.motif.w>1u){atomicAdd(&stats[17],1u);}
+    if(job.graft.w==3u){atomicAdd(&stats[18],1u);}
+    if(job.graft.w==4u){atomicAdd(&stats[20],1u);}
+    if(job.graft.w==5u){atomicAdd(&stats[21],1u);}
+    if(job.edit.z>0u){
+      for(var t=0u;t<job.edit.z;t+=job.motif.x){
+        if(u32(requests.drafts[job.parent].tips[t].z)>=p.phase.w){atomicAdd(&stats[19],1u);break;}
+      }
+    }
+  }
+  if(min(core,p.phase.x)>p.phase.w){atomicAdd(&stats[14],1u);}
   var b=p;
   b.span=vec4u(job.dst,job.n,job.edgeDst,job.links);
   b.line=vec4u(job.id,job.parentId,p.line.z+1u,job.founder);
   b.history=vec4u(0u,job.seed,p.history.z+select(0u,1u,job.seed!=0u),0u);
-  b.phase.y=core;b.phase.w=core;
+  b.phase=vec4u(core,core,p.phase.z+job.edit.z-job.edit.y,p.phase.w);
+  b.time.w=job.dst;
+  b.shape=vec4f(p.shape.xy,requests.drafts[job.parent].price.xy);
   b.extra.z=0.;b.extra.w=job.bill.x*f32(core);
   if(job.seed!=0u) {
     // Perturb the inherited reproductive interval on each variant, then
@@ -480,38 +537,60 @@ fn spawn(job:Birth) {
       }
     }
   }
-  b.time=vec4u(now,now+u32(b.traits.y),now,p.time.w);
+  b.time=vec4u(now,now+u32(b.traits.y),now,job.dst);
   animals[job.child]=b;
   atomicMax(&stats[9],b.line.z);
+  for(var j=0u;j<p.span.y;j++){live[job.src+j].x*=job.bill.y;}
   for(var j=0u;j<job.n;j++){
-    let source=job.src+j;let dest=job.dst+j;
-    live[source].x*=job.bill.y;
+    let dest=job.dst+j;
     let c=plan[b.time.w+j];
     let xy=job.place.xy+turn(job.place.zw,c.rest.xy);
     pose[dest]=vec4f(wrap(xy,span),0.,0.);
     live[dest]=vec4f(select(0.,job.bill.x,j<core),b.extra.x,select(0.,1.,j<core),0.);
   }
 }`);
-  await scene.onSpawn('Rebase offspring mesh',[records,traits,edges,headers,previousPositions,positions],biology.slice(abi.length)+/* wgsl */`
+  await scene.onSpawn('Rebase offspring mesh',[records,traits,edges,headers,previousPositions,positions,requests],biology.slice(abi.length)+candidateLayout(scene)+size+/* wgsl */`
 @group(0) @binding(1) var<storage> animals:array<Animal>;
 @group(0) @binding(2) var<storage,read_write> traits:array<vec4f>;
 @group(0) @binding(3) var<storage,read_write> edges:array<vec4f>;
 @group(0) @binding(4) var<storage,read_write> headers:array<vec4u>;
 @group(0) @binding(5) var<storage,read_write> prev:array<vec4f>;
 @group(0) @binding(6) var<storage> pose:array<vec4f>;
+@group(0) @binding(7) var<storage,read_write> requests:Candidates;
 fn spawn(job:Birth){
   let p=animals[job.parent]; let b=animals[job.child];
-  headers[job.child]=vec4u(job.dst,headers[job.parent].yzw);
+  headers[job.child]=vec4u(job.dst,job.n,headers[job.parent].zw);
   for(var j=0u;j<job.n;j++){
-    let tissue=traits[job.src+j];
+    let tissue=traits[sourcePoint(job,j)];
     traits[job.dst+j]=vec4f(tissue.xy,f32(job.child),tissue.w);
     prev[job.dst+j]=pose[job.dst+j];
   }
   for(var k=0u;k<job.links;k++){
-    let edge=edges[job.edgeSrc+k];
-    let ij=vec2u(edge.xy)-job.src;
-    let ratio=select(1.,b.shape.x/p.shape.x,max(ij.x,ij.y)>=b.phase.x);
-    edges[job.edgeDst+k]=vec4f(vec2f(ij+job.dst),edge.z*ratio,edge.w*(b.shape.y/p.shape.y));
+    let edge=edges[sourceEdge(job,k)];
+    let uv=vec2u(edge.xy)-job.src;
+    var ij=vec2u(childLocal(job,uv.x),childLocal(job,uv.y));
+    var rest=edge.z*select(1.,b.shape.x/p.shape.x,max(ij.x,ij.y)>=b.phase.x);
+    if(isNewEdge(job,k) || (job.graft.w==3u && k+1u==job.links)){
+      let t=select(0u,k-job.graft.z,isNewEdge(job,k));
+      ij=vec2u(u32(requests.drafts[job.parent].tips[t].z),job.edit.x+t);
+      rest=length(delta(pose[job.dst+ij.x].xy-pose[job.dst+ij.y].xy,span));
+    }
+    // Keep the distal half in the old slot. Pruning restores both the
+    // original endpoint and the original length, even after nested edits.
+    if(job.graft.w==4u || job.graft.w==5u){
+      for(var t=0u;t<job.edit.y+job.edit.z;t++){
+        let tip=requests.drafts[job.parent].tips[t];
+        if(abs(tip.w)!=f32(k+2u)){continue;}
+        if(job.graft.w==4u){
+          ij.x=job.edit.x+t;
+          rest=length(delta(pose[job.dst+ij.x].xy-pose[job.dst+ij.y].xy,span));
+        }else{
+          ij.x=u32(tip.z);rest=tip.x;
+        }
+        break;
+      }
+    }
+    edges[job.edgeDst+k]=vec4f(vec2f(ij+job.dst),rest,edge.w*(b.shape.y/p.shape.y));
   }
 }`);
   await scene.onSpawn('Clear newborn motor signals',[cues,forces],/* wgsl */`
@@ -526,8 +605,9 @@ fn spawn(job:Birth) {
 export async function createLifecycle(scene,contacts) {
   const {storage,kernel,bodyCapacity:B,capacity:N,edgeCapacity:L}=scene;
   lineageData(scene);
-  const requests=storage('Development and brood requests',16+80*B);
-  const growth=storage('Tissue purchases',16+80*B);
+  morphologyStorage(scene);
+  const requests=storage('Development and brood requests',16+(JOB_BYTES+DRAFT_BYTES)*B);
+  const growth=storage('Tissue purchases',16+JOB_BYTES*B);
   const reset=await kernel('Reset lifecycle lists',abi+/* wgsl */`
 @group(0) @binding(0) var<storage,read_write> requests:Batch;
 @group(0) @binding(1) var<storage,read_write> lost:Batch;
@@ -535,9 +615,13 @@ export async function createLifecycle(scene,contacts) {
 fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
 `,[requests,scene.lost]);
   const reap=await retirement(scene,contacts);
+  const sketch=await prepareEdits(scene,requests,biology);
   const propose=await proposals(scene,contacts,requests);
   const allocate=await allocator(scene,requests,growth);
-  const extend=await settlements(scene,growth);
+  // Downstream hooks index the child's actual edges and pose.
+  const consumers=scene.spawnHooks.splice(0);
+  const extend=await settlements(scene,growth,requests);
+  scene.spawnHooks.push(...consumers);
   const groups=Math.ceil(B/64);
   return {
     encode(pass,tick) {
@@ -546,6 +630,7 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       reap(pass,groups);
       for(const run of scene.retireHooks)run(pass,groups);
       contacts.buildGrid(pass);
+      sketch(pass,groups);
       propose(pass,groups);
       allocate(pass,1);
       extend(pass,groups);
@@ -555,10 +640,11 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
     async census(readScene) {
       const snap=await readScene(scene,['records','stats','live','edges','clock']);
       const v=new Uint32Array(snap.stats.buffer), a=new Uint32Array(snap.records.buffer);
-      let population=0,cells=0,links=0,juveniles=0;
+      let population=0,cells=0,links=0,juveniles=0,evolved=0;
       for(let i=0;i<a.length;i+=RECORD_WORDS) {
         if(!a[i+1]||!snap.live[4*a[i]+2])continue;
         population++;
+        if(a[i+12]>a[i+15])evolved++;
         if(a[i+13]<a[i+14])juveniles++;
       }
       for(let i=2;i<snap.live.length;i+=4)cells+=snap.live[i];
@@ -569,7 +655,9 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       return {tick:new Uint32Array(snap.clock.buffer)[0], population,cells,links,juveniles,
         peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-population,grown:v[5],regrown:v[6],
         mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
-        descendantGrowth:v[12],bodyCapacity:B,cellCapacity:N,edgeCapacity:L};
+        descendantGrowth:v[12],evolved,structuralBirths:v[13],inheritedPlans:v[14],
+        addedCells:v[15],prunedCells:v[16],repeatedBirths:v[17],reattachments:v[18],
+        recursiveBirths:v[19],shaftSplits:v[20],shaftMerges:v[21],bodyCapacity:B,cellCapacity:N,edgeCapacity:L};
     }
   };
 }

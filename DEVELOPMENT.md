@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Distributed food vents · checkpoint 552
+
+GPU food vents release grains across a patch up to 288 units wide. Each pulse samples open, dark seabed tiles around its original center. The source keeps its existing energy, timing and initial velocity. Reopening a compatible save preserves particles already moving.
+
+Across four paired starts, the busiest 36-unit radius held 21.6% of nearby food, down from 36.9%. The share of mouth carriers right at the center fell from 13.6% to 7.7%. The densest groups shrank in Archipelago and grew in Tidelands, where more mouth carriers lived near the vents. Watch for sustained colonies and current-driven clusters in longer runs. [Video and measurements](docs/GPU-FOOD-VENTS.md)
+
 ## Connected chloroplasts · checkpoint 551
 
 Living chloroplasts in GPU worlds convert their own sunlight more efficiently when directly joined to other chloroplasts. The first neighbor adds 8%, the second adds another 4% and further increments halve toward a total of 16%. Existing competition for light still favors spreading out. At close range look for a green stripe along a link. Pause and select **Chloroplasts** in **Live cell types** to see the separate contributions from links and dye.

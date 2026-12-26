@@ -11,26 +11,33 @@ async function exercise(world) {
   const n = world.fluid.size, side = n*9/8, dx = world.width/n, dy = world.height/n;
   const to = new Uint32Array(n*n), flux = new Float32Array(n*n);
   const nutrientField = new Float32Array(side*side);
-  // Leave one strip empty after each eight rows and columns. Freeze all
-  // grains on dry ground so we can inspect their exact launch locations.
+  // Leave one strip empty after each eight rows and columns. Freeze
+  // shelf grains on land, with a separate open-water vent near a seam.
   const moved = i => i+Math.floor(i/8);
+  const x = 8.5*dx, y = 8.5*dy;
+  const distance = i => {
+    const a=Math.abs((i%side+.5)*dx-x), b=Math.abs((Math.floor(i/side)+.5)*dy-y);
+    return Math.hypot(Math.min(a,side*dx-a),Math.min(b,side*dy-b));
+  };
+  const land = new Float32Array(side*side);
+  for (let i=0;i<land.length;i++) land[i]=Number(distance(i)>=160);
   for (let i=0; i<n*n; i++) {
     to[i] = moved(i%n) + side*moved(Math.floor(i/n));
-    flux[i] = (i%5)/4;
+    // Leave a dry margin for bilinear interpolation at the coast.
+    flux[i] = distance(to[i])>=175 ? (i%5)/4 : 0;
     nutrientField[to[i]] = .5+(i%7)/8;
   }
-  const x = 8.5*dx, y = 8.5*dy;
   const vents = [{x,y,phase:0,period:180}];
   const position = {x:0,y:0};
   const point = {pos:position,prevPos:position,radius:1,mass:1,localReserve:5};
   const population = [{massPoints:[point],springs:[],currentMaxEnergy:10}];
   const plane = () => new Float32Array(side*side);
   // An unshifted climate would now be suppressing particle production.
-  const fluid = {...world.fluid, size:side, land:plane().fill(1), depthField:plane().fill(1),
+  const fluid = {...world.fluid, size:side, land, depthField:plane().fill(1),
     climate:{delayAtIndex:i=>nutrientField[i] ? 12000 : 0}, Vx:plane(), Vy:plane()};
   const state = {particles:[], depthField:fluid.depthField, lightField:plane(), nutrientField};
   const tick = 19000, ticks = 64;
-  const scene = createScene({...world, tick, population, state, fluid, spacing:{n,to,flux,vents},
+  const scene = createScene({...world, tick, population, state, fluid, rocks:[], spacing:{n,to,flux,vents},
     width:dx*side,height:dy*side,controls:{food:125},epochOrigin:0,regionalStart:0});
   let stage;
   try {
@@ -39,12 +46,13 @@ async function exercise(world) {
     for (let t=0; t<ticks; t++) stage.encode(pass);
     pass.end();
     device.queue.submit([encoder.finish()]);
-    const {food} = await readScene(scene,['food']);
+    const {food,grains} = await readScene({...scene,grains:scene.tracked.get('Particle state')},['food','grains']);
+    const words=new Uint32Array(grains.buffer);
     const observed = [], expected = [];
     let ventCount = 0;
     for (let j=0; j<food.length; j+=4) {
       if (!food[j+3]) continue;
-      if (Math.abs(food[j]-x)<=3 && Math.abs(food[j+1]-y)<=3) ventCount++;
+      if (words[j/4*10+8]===2) ventCount++;
       else observed.push([food[j],food[j+1],food[j+3]]);
     }
     const draws = particleDraws(world.seed);

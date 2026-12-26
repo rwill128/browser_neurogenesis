@@ -7,7 +7,7 @@ import { MAX_PARTICLE_RADIUS } from '../full-sim/js/classes/Particle.js';
 import { grainMass, looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { CAPACITY, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { planktonFlux, PROPOSALS } from './foodLight.mjs';
-import { foodVents } from './foodVents.mjs';
+import { foodVents, ventTiles } from './foodVents.mjs';
 import { climateShader } from './gpuClimate.mjs';
 
 const WORD = 4294967296;
@@ -174,13 +174,22 @@ export async function createGpuFood(scene) {
   const [body, mouth] = mouthTable(scene);
   const {grains, grid, maxRadius} = packStock(world, count, bins);
   const terrain = terrainTable(scene, proposals > 0);
-  // Vent records and the tile map are fixed geography. Keep both in one
-  // read-only binding outside the archive, with four tile indices per vec4.
+  // The vent clocks, release areas and shelf remap are fixed geography.
+  // Keep one binding outside the archive, with four tile indices per vec4.
   const sites = scene.foodVents = proposals>0 ? world.spacing?.vents ?? foodVents(world) : [];
   const to = proposals>0 && world.spacing?.to;
-  const geography = new Uint32Array(4*(sites.length + (to ? Math.ceil(to.length/4) : 0)));
-  new Float32Array(geography.buffer).set(sites.flatMap(v=>[v.x,v.y,v.period,v.phase]));
-  if (to) geography.set(to,4*sites.length);
+  const patches = sites.map(s=>ventTiles(world,s));
+  let cursor = 8*sites.length+(to ? to.length : 0);
+  const words = patches.reduce((sum,tiles)=>sum+tiles.length,cursor);
+  const geography = new Uint32Array(4*Math.ceil(words/4));
+  const centers = new Float32Array(geography.buffer);
+  if (to) geography.set(to,8*sites.length);
+  sites.forEach(({x,y,period,phase},i)=>{
+    centers.set([x,y,period,phase],4*i);
+    geography.set([cursor,patches[i].length],4*(sites.length+i));
+    geography.set(patches[i],cursor);
+    cursor+=patches[i].length;
+  });
   const vents = scene.storage('Offshore vents',geography,0,{save:false});
   const ventStart = Math.ceil(proposals);
   const code = foodShader(scene, {cols, rows, count, maxRadius, proposals, ventStart, vents:sites.length});
@@ -244,7 +253,7 @@ function foodShader({world, width, height, fieldSize, bodies, bodyCapacity}, {co
 fn movedTile(q:vec2i) -> u32 {
   let idx0=(q+vec2i(${n}))%vec2i(${n});
   let k=u32(idx0.y*${n}+idx0.x);
-  return geography[${vents}u+k/4u][k%4u];
+  return geography[${2*vents}u+k/4u][k%4u];
 }
 // A channel separates former neighbors. Interpolate the climate on
 // the original four tiles, even in a later food shortage.
@@ -380,7 +389,14 @@ fn fountain(index:u32,now:u32) {
   let delay=u32(round(terrainAt(source.xy).w));
   if(f32(a.z)*invWord>=rate*climate(now,delay,false)){return;}
   let b=randomBlock(vec4u(now,0u,index,1u),key);
-  let p=wrap(source.xy+6.*(vec2f(a.xy)*invWord-.5));
+  // Reuse only the two original position draws. One chooses a patch
+  // tile uniformly, the other supplies independent sub-tile coordinates.
+  let fieldRange=geography[${vents}u+index].xy;
+  if(fieldRange.y==0u){return;}
+  let k=fieldRange.x+min(u32(f32(a.x)*invWord*f32(fieldRange.y)),fieldRange.y-1u);
+  let tile=geography[k/4u][k%4u];
+  let jitter=(vec2f(vec2u(a.y&65535u,a.y>>16u))+.5)/65536.;
+  let p=wrap((vec2f(vec2u(tile%u32(side),tile/u32(side)))+jitter)*cell);
   // A jet fans out as it clears the seabed. Its bearing wanders more
   // slowly than its pulses, leaving the ambient flow to carry the plume.
   let turn=6.2831853*f32(now%(7u*u32(source.z)))/(7.*source.z);

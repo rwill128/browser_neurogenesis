@@ -48,13 +48,13 @@ export async function createGpuBodyView(scene, canvas) {
   }
   const showBites = !!(fangView?.events && scene.clock);
   const layers = await Promise.all([
-    layer('sea', 1, [9,10,11]),
+    layer('sea', 1, [9,10,11,22]),
     layer('reef', world.rocks.length, [7]),
     layer('plankton', scene.food.size / 16, [8,13]),
     layer('strand', linkCount, [1,3,5,6]),
     layer('membrane', cellCount, [1,2,3,4]),
     layer('tooth', fangView?.count ?? 0, [1,2,3,12]),
-    layer('organ', cellCount, [1,2,3,4,21]),
+    layer('organ', cellCount, [1,2,3,4,21,23]),
     layer('bite', showBites ? cellCount : 0, [1,2,3,16,17,20]),
     layer('focusBite', showBites ? cellCount : 0, [1,2,3,16,17], 'bite'),
     layer('veil', 1, []),
@@ -83,7 +83,7 @@ export async function createGpuBodyView(scene, canvas) {
   });
   owned.push(relief);
   device.queue.writeTexture({ texture:relief }, terrainPixels(world,side), { bytesPerRow:side*4 }, [side,side]);
-  const params = new Float32Array(12);
+  const params = new Float32Array(16);
   const camera = allocate('View', params.byteLength, GPUBufferUsage.UNIFORM);
   const foodList = allocate('Visible food indices',scene.food.size,GPUBufferUsage.STORAGE);
   const drawFood = allocate('Food draw command',16,GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT);
@@ -177,6 +177,11 @@ export async function createGpuBodyView(scene, canvas) {
   const digestion = scene.tracked?.get('Digestion');
   const gutStart = digestion ? 14*(scene.bodyCapacity ?? bodies.length) : 0;
   bindings[21] = digestion ?? scene.live;
+  // Like digestion, isolated rendering fixtures may omit one or both
+  // stages. Never infer which leaf emits from dye in the water around it.
+  const leafStart = scene.metabolism ? scene.bodyCapacity : 0;
+  bindings[22] = scene.green ?? scene.flow;
+  bindings[23] = scene.metabolism ?? scene.live;
   for (const layer of layers) {
     if (!layer.count) continue;
     layer.group = device.createBindGroup({
@@ -199,7 +204,8 @@ export async function createGpuBodyView(scene, canvas) {
       if (params[0] !== Math.fround(x) || params[1] !== Math.fround(y) ||
           params[2] !== w || params[3] !== h || params[6] !== Math.fround(scale) ||
           params[8] !== nx || params[9] !== ny) {
-        params.set([x,y,w,h,width,height,scale,side,nx,ny,fangView?.first ?? 0,gutStart]);
+        params.set([x,y,w,h,width,height,scale,side,nx,ny,fangView?.first ?? 0,gutStart,
+          +!!scene.green,leafStart]);
         device.queue.writeBuffer(camera, 0, params);
       }
       encoder.clearBuffer(drawFood,4,4);

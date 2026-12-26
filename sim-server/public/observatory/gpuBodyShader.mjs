@@ -7,6 +7,7 @@ import { DIGESTER, GUT_CAPACITY } from './gpuDigestion.mjs';
 export const bodyViewShader = /* wgsl */`
 struct Camera {
   center:vec2f, screen:vec2f, world:vec2f, scale:f32, side:f32, copies:vec2f, firstFang:f32, gutStart:f32,
+  hasGreen:f32, leafStart:f32,
 };
 @group(0) @binding(0) var<uniform> view:Camera;
 @group(0) @binding(1) var<storage,read> pos:array<vec4f>;
@@ -31,6 +32,8 @@ struct Camera {
 @group(0) @binding(19) var<storage,read_write> marked:array<u32>;
 @group(0) @binding(20) var<storage,read> recent:array<u32>;
 @group(0) @binding(21) var<storage,read> digestion:array<f32>;
+@group(0) @binding(22) var<storage,read> green:array<f32>;
+@group(0) @binding(23) var<storage,read> metabolism:array<vec4f>;
 
 fn corner(v:u32) -> vec2f {
   return vec2f(f32(v & 1u), f32(v >> 1u)) * 2. - 1.;
@@ -80,19 +83,26 @@ fn noise(p:vec2f) -> f32 {
 }
 // Interpolate the same world-space samples as the canopy and currents.
 // Static relief is sampled directly from a repeating hardware texture.
-fn water(uv:vec2f) -> vec4f {
+struct Water { field:vec4f, dye:f32 }
+fn water(uv:vec2f) -> Water {
   let n = u32(view.side);
   let p = fract(uv)*view.side-.5;
   let f = fract(p);
   let a = vec2u(floor(p)+view.side) % vec2u(n);
   let b = (a+1u) % vec2u(n);
-  return mix(mix(flow[a.x + n*a.y],flow[b.x + n*a.y],f.x),
-             mix(flow[a.x + n*b.y],flow[b.x + n*b.y],f.x),f.y);
+  let i = vec4u(a.x,b.x,a.x,b.x)+n*vec4u(a.y,a.y,b.y,b.y);
+  let field = mix(mix(flow[i.x],flow[i.y],f.x),mix(flow[i.z],flow[i.w],f.x),f.y);
+  var dye = 0.;
+  if (view.hasGreen>0.) {
+    dye = mix(mix(green[i.x],green[i.y],f.x),mix(green[i.z],green[i.w],f.x),f.y);
+  }
+  return Water(field,dye);
 }
 @fragment fn seaFragment(@builtin(position) p:vec4f) -> @location(0) vec4f {
   let point = view.center+(p.xy-.5*view.screen)/view.scale;
   let uv = point/view.world;
-  let field = water(uv);
+  let waterHere = water(uv);
+  let field = waterHere.field;
   let bed = textureSample(relief,bilinear,uv).rgb;
   let ground = bed.g;
   let high = bed.b*2.-1.;
@@ -116,6 +126,11 @@ fn water(uv:vec2f) -> vec4f {
     rgb = mix(rgb,land*(.79+.29*light),smoothstep(.44-aa,.57+aa,ground));
     rgb += vec3f(.21,.23,.185)*disk(abs(ground-.43),.053,aa);
   }
+  // Pick out dilute trails but preserve the seabed and shore even
+  // under a dense colony. This curve only controls the tint.
+  let stain = waterHere.dye/(waterHere.dye+.075);
+  let emerald = vec3f(.035,.51,.102) + vec3f(.51,.59,.42)*rgb;
+  rgb = mix(rgb,emerald,stain*(.66+.16*fog));
   rgb += .021*(hash(p.xy)-.5)+.018*grit;
   return vec4f(rgb,1.);
 }
@@ -289,6 +304,10 @@ ${fangPoseWGSL}
 
 @vertex fn organVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
   var s=cell(v,i,1.);
+  if(s.ink.w==2. && view.leafStart>0.) {
+    let k = u32(view.leafStart)+3u*item(i)+1u;
+    s.shape.y = f32(metabolism[k].x == -1.);
+  }
   if(s.ink.w==${DIGESTER}.) {
     // Every digestive cell shows the shared backlog. Reuse the membrane
     // channels for fullness and conversion in the separate organ pass.
@@ -405,6 +424,16 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
   var rgb = mix(dark,ink*lit,disk(r,.741,aa));
   rgb += vec3f(.247,.337,.391)*disk(abs(r-.951),.023,aa)*(.68-.27*(s.local.x+s.local.y));
   rgb += .535*disk(length(s.local+vec2f(.37,.429)),.09,aa);
+  if(s.ink.w==2. && s.shape.y>0.) {
+    // Two mint beads over the emitting leaf. Leave the family membrane
+    // and growth rings untouched, even when every cell is in a plume.
+    let bead = s.local-vec2f(.36,-.42);
+    let d = min(length(bead)-.22,length(s.local-vec2f(.68,-.76))-.119);
+    let rim = mix(vec3f(.01,.17,.13),vec3f(.27,1.,.65),disk(d,0.,aa));
+    let shine = disk(length(bead+vec2f(.06,.07)),.087,aa);
+    rgb = mix(rgb,rim+.66*shine,disk(d,.078,aa));
+    return vec4f(rgb,max(disk(r,.986,aa),disk(d,.078,aa))*detail);
+  }
   return vec4f(rgb,disk(r,.986,aa)*detail);
 }
 

@@ -57,7 +57,10 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     live[i].w=min(live[i].w,0.);
     stores[i]=vec4f(stores[i].x,0.,0.,stores[i].w);
     let at=indexRow(i);
-    graph[at-1u]=vec4f(0.,0.,graph[at-1u].zw);
+    // A chloroplast's green switch occupies the old target word. All
+    // historical coat targets were nonnegative, so old files start off.
+    let green=select(0.,-1.,pattern[i].z==2. && graph[at-1u].x==-1.);
+    graph[at-1u]=vec4f(green,0.,graph[at-1u].zw);
     graph[at]=vec4f(graph[at].xy,0.,select(0.,1.,pattern[i].z==0.));
   }
   priceFangs(span.x,span.y);

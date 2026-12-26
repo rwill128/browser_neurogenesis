@@ -4904,6 +4904,7 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 .gpu-preview #watchNav small.violet { color: #e6bfff; }
 #gpuDigestion { display: block; white-space: pre-line; color: #ffbd86; }
 #gpuAvoidance { display: block; white-space: pre-line; color: #aacbff; }
+#gpuGreen { display: block; white-space: pre-line; color: #95ebae; }
 @media (min-width: 550px) {
   .gpu-preview #watchNav > div:first-child:has(#gpuPrey:not([hidden])) { width: 264px; }
 }

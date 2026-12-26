@@ -1,6 +1,7 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { CELL_ROLES } from './gpuPopulation.mjs';
-import { PURSUIT_WORDS, AVOIDANCE_OFFSET } from './gpuPursuit.mjs';
+import { PURSUIT_WORDS, AVOIDANCE_OFFSET, decodeGreenResponse } from './gpuPursuit.mjs';
+import { greenInspector } from './gpuGreen.mjs';
 import { PREY_WORDS, PREY_STORAGE } from './gpuPrey.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
@@ -18,9 +19,9 @@ function cellName(kind) {
 // Build this once from the first requested finder snapshot of a pause.
 // Cell searches carry plain roles. The other finders carry render codes
 // with growth and inherited additions in the high bits.
-export function indexFeedingTraits({records,live,pattern,pigments,pursuit,preferences}) {
-  const avoidance = new Map(), prey = new Map();
-  if (!pursuit && !preferences) return {avoidance,prey};
+export function indexFeedingTraits({records,live,pattern,pigments,pursuit,preferences,dye}) {
+  const avoidance = new Map(), prey = new Map(), green = new Map();
+  if (!pursuit && !preferences && !dye) return {avoidance,prey,green};
   const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
     const first=words[o], end=first+words[o+1], id=words[o+4], slot=o/RECORD_WORDS;
@@ -37,6 +38,10 @@ export function indexFeedingTraits({records,live,pattern,pigments,pursuit,prefer
       const k=PURSUIT_WORDS*slot+AVOIDANCE_OFFSET;
       avoidance.set(id,{ enabled:pursuit[k]>0, range:pursuit[k+1], strength:pursuit[k+2], motor });
     }
+    if (dye && (fang || dye[4*slot])) {
+      const [leaves,sources,boost,response]=dye.subarray(4*slot,4*slot+4);
+      green.set(id,{leaves,sources,boost,motor,smell:fang ? decodeGreenResponse(response) : null});
+    }
     const p=PREY_WORDS*slot;
     if (fang && preferences?.[p+23]===1) {
       let mask=0, shift=0;
@@ -47,7 +52,7 @@ export function indexFeedingTraits({records,live,pattern,pigments,pursuit,prefer
       prey.set(id,{ weights:preferences.slice(p,p+4), cutoff:preferences[p+20], mask, shift });
     }
   }
-  return {avoidance,prey};
+  return {avoidance,prey,green};
 }
 
 // Build one compact index on the first cell search of a pause. Keep only
@@ -252,6 +257,9 @@ export function anatomyFinder(sim,camera,readScene) {
   const gut = document.createElement('span');
   gut.id = 'gpuDigestion';
   const avoidance = document.createElement('span');
+  const plume = document.createElement('span');
+  plume.id = 'gpuGreen';
+  plume.title = 'Mint dots mark chloroplasts that release dye. The percentage is the average increase in light conversion across all live chloroplasts here. Darkness still yields no energy. Fangs can steer toward stronger or weaker dye. The weight sets their influence on movement when the gradient is steep.';
   avoidance.id = 'gpuAvoidance';
   avoidance.title = 'A working mouth can sense nearby fangs. The closer a fang gets, the more strongly escape competes with feeding. Movement still requires a powered swimmer, jet or foot.';
   const prey = document.createElement('div');
@@ -274,10 +282,10 @@ export function anatomyFinder(sim,camera,readScene) {
   const kin = document.createElement('button');
   kin.id = 'gpuRelative';
   kin.type = 'button';
-  nav.firstElementChild.append(novelty,gut,legend,avoidance,prey,key,kin);
+  nav.firstElementChild.append(novelty,gut,legend,plume,avoidance,prey,key,kin);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
-  let compare, pause, active, novel, selected, comparing, byCell, traits;
+  let compare, pause, active, novel, selected, comparing, byCell, traits, inspectGreen;
 
   function hide() {
     nav.hidden = tag.hidden = true;
@@ -433,6 +441,19 @@ export function anatomyFinder(sim,camera,readScene) {
     if (active.role!=null) showCells(body);
     else if (active===feeders) showFeeder(body);
     else showParts(body,relative,example);
+    const dye = traits.green.get(body.id);
+    plume.hidden = !dye;
+    if (dye) {
+      const rows = [];
+      if (dye.leaves) rows.push('Green dye · '+dye.sources+'/'+dye.leaves+' emitting',
+        'Light conversion +'+(100*dye.boost).toFixed(1)+'%');
+      if (dye.smell!=null) {
+        rows.push(!dye.smell ? 'Dye scent · off' :
+          'Dye scent · seek '+(dye.smell>0?'stronger':'weaker')+' · '+Math.round(100*Math.abs(dye.smell))+'%');
+        if (dye.smell && !dye.motor) rows.push('No live movement cells');
+      }
+      plume.textContent = rows.join('\n');
+    }
     const trait = traits.avoidance.get(body.id);
     avoidance.hidden = !trait;
     if (trait) {
@@ -493,7 +514,13 @@ export function anatomyFinder(sim,camera,readScene) {
       const preferences = !traits && scene.tracked.get(PREY_STORAGE);
       if (pursuit) names.push('pursuit');
       if (preferences) names.push('preferences');
-      const snapshot = await readScene({ ...scene, pursuit, preferences, pigments:scene.tracked.get('Cell identity'),
+      let dye;
+      if (!traits && scene.green) {
+        inspectGreen ??= greenInspector(scene);
+        dye = (await inspectGreen)();
+        names.push('dye');
+      }
+      const snapshot = await readScene({ ...scene, dye, pursuit, preferences, pigments:scene.tracked.get('Cell identity'),
         events:scene.fangView?.events, digestion:scene.tracked.get('Digestion') },names);
       if (current===pause && !traits) traits=indexFeedingTraits(snapshot);
       return snapshot;

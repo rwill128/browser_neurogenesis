@@ -23,7 +23,7 @@ async function experiment(world) {
   const massPoints=Array.from({length:n},(_,i)=>{
     const pos={x:100+16*i,y:100};
     const radius=({0:3,2:4,32:2.5,33:1.5})[i] ?? 2;
-    return {pos,prevPos:pos,nodeType:roles[i] ?? N.PHOTOSYNTHETIC, radius,
+    return {pos,prevPos:pos,nodeType:roles[i] ?? N.PHOTOSYNTHETIC, radius,greenEmission:i!==5,
       mass:radius,invMass:1/radius,localReserve:50,thorn:false,spareKin:false,
       predatorRadiusGene:7,linkCount:i===0||i===n-1 ? 1 : 2,rigidLinkCount:0,
       gpuBud:i===n-1 ? [32,31] : undefined};
@@ -57,10 +57,10 @@ async function experiment(world) {
     const commands=device.createCommandEncoder(), pass=commands.beginComputePass();
     encode(pass); pass.end(); device.queue.submit([commands.finish()]);
   }
-  function hatch(parent,child,x,y,donor,changed=[]) {
+  function hatch(parent,child,x,y,donor,changed=[],seed=0) {
     const words=new Uint32Array(36);
     words[0]=1;
-    words.set([parent,child,parent*n,child*n,n,parent*links,child*links,links,0,child+1,parent+1,0],4);
+    words.set([parent,child,parent*n,child*n,n,parent*links,child*links,links,0,child+1,parent+1,seed],4);
     new Float32Array(words.buffer).set([x+16*16,y,1,0,40,1,0,0],16);
     words.set([0,n,links,changed.length ? 6 : 0,0,0,donor ?? 0,changed.length],28);
     for(const j of changed) words[32+(j>>>5)] |= 1<<(j&31);
@@ -120,6 +120,8 @@ async function experiment(world) {
         check(s.rates[rate]===original.radius && s.rates[rate+11]===Number(kind===N.PREDATOR) &&
           s.rates[rate+1]===Math.fround(kind===N.PHOTOSYNTHETIC ? original.radius/5 : 0) &&
           s.rates[rate+2]===cost,tag+' metabolism');
+        const emits=kind===N.PHOTOSYNTHETIC && j!==5;
+        check(s.rates[rate+4]===(emits ? -1 : 0),tag+' green switch');
         check(kind===N.PREDATOR ? s.sites[socket]===i && s.sites[socket+3]>0 &&
           s.sites[socket+2]===.5 : s.sites.subarray(socket,socket+12).every(v=>v===0),tag+' socket');
         if(kind===N.EATER) {
@@ -144,7 +146,31 @@ async function experiment(world) {
     // two grains. The second mouth only gains access once this cell grows.
     device.queue.writeBuffer(scene.clock,0,new Uint32Array([world.tick+480]));
     run(pass=>{cycle.encode(pass,480);food.encode(pass);});
-    const grown=await readScene(scene,['food','live']);
+    const grown=await readScene(scene,['food','live','metabolism']);
+    const bud=4*n+33;
+    check(grown.live[4*bud+2]===1 && grown.metabolism[4*B+12*bud+4]===-1,
+      'the new chloroplast bud lost its donor switch on growth');
+    // A freshly wounded, drained terminal retracts for 50 ticks. Its
+    // emission flag must still be present when the paid repair finishes.
+    device.queue.writeBuffer(scene.live,16*bud,Float32Array.of(0));
+    device.queue.writeBuffer(contacts.wounds,4*bud,Uint32Array.of(world.tick+489));
+    for(const tick of [488,544]) {
+      device.queue.writeBuffer(scene.clock,0,Uint32Array.of(world.tick+tick));
+      run(pass=>cycle.encode(pass,tick));
+      const tip=await readScene(scene,['live','metabolism']);
+      check(tip.live[4*bud+2]===Number(tick===544) && tip.metabolism[4*B+12*bud+4]===-1,
+        'green tip repair at '+tick);
+    }
+    // Reuse two rows for a variant and its clone. This seed flips only
+    // sites 5 and 6, in opposite directions, among the 34 positions.
+    hatch(2,5,100,200,0,[],104);
+    hatch(5,6,100,300);
+    const variant=await readScene(scene,['metabolism']);
+    for(const b of [5,6])for(let j=0;j<n;j++){
+      const leaf=s.pattern[4*(2*n+j)+2]===N.PHOTOSYNTHETIC;
+      const flag=variant.metabolism[4*B+12*(b*n+j)+4];
+      check(flag===(leaf && j!==6 ? -1 : 0),'green mutation or clone at '+b+' site '+j);
+    }
     const result={errors,roleBirths:stats[22],changed:stats[23],meshBirths:stats[13],
       raw:after.digestion[raw(1)],
       bite:after.live[4*n]-s.live[4*n],lost:s.live[4*32]-after.live[4*32],

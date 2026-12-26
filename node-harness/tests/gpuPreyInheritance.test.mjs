@@ -38,22 +38,32 @@ async function family(world) {
     const parent = Float32Array.of(.25,-.5,-.75,.5, .25,.5,.75,.5, .5,.75,.25,.5,
       .125,-.25,.375,-.5,.625,-.75,.875,-1, -.5,.5,.75,1);
     device.queue.writeBuffer(diets,0,parent);
-    // Reconstruct a version 3 archive with the old buffer boundaries.
-    // Loading over an existing animal must clear learned values and assign
-    // the same preferences as on a clean opening of the old world.
-    const tracked = new Map(s.tracked);
-    tracked.delete(PREY_STORAGE);
-    const old = await gpuArchive({...s,tracked},()=>sim.tick).save();
-    const headerBytes = new DataView(await old.slice(8,12).arrayBuffer()).getUint32(0,true);
-    const metadata = JSON.parse(await old.slice(44,44+headerBytes).text());
-    const header = new TextEncoder().encode(JSON.stringify({...metadata,version:3}));
-    const legacy = new Blob([old.slice(0,8),new Uint32Array([header.length]),
-      await crypto.subtle.digest('SHA-256',header),header,old.slice(44+headerBytes)]);
+    // Version 4 has learned preferences, version 3 has neither system.
+    async function previous(version) {
+      const tracked = new Map(s.tracked);
+      if(version===3)tracked.delete(PREY_STORAGE);
+      tracked.delete(s.green.label);
+      tracked.delete(s.greenResponse.label);
+      const old = await gpuArchive({...s,tracked},()=>sim.tick).save();
+      const headerBytes = new DataView(await old.slice(8,12).arrayBuffer()).getUint32(0,true);
+      const metadata = JSON.parse(await old.slice(44,44+headerBytes).text());
+      const header = new TextEncoder().encode(JSON.stringify({...metadata,version}));
+      return new Blob([old.slice(0,8),new Uint32Array([header.length]),
+        await crypto.subtle.digest('SHA-256',header),header,old.slice(44+headerBytes)]);
+    }
+    const legacy=await previous(3), withDiets=await previous(4);
     const file = await sim.save();
     const length = new DataView(await file.slice(8,12).arrayBuffer()).getUint32(0,true);
     const {version} = JSON.parse(await file.slice(44,44+length).text());
     await sim.restore(legacy);
     const migrated = await read(0);
+    device.queue.writeBuffer(s.green,0,Float32Array.of(2.5));
+    device.queue.writeBuffer(s.greenResponse,0,Float32Array.of(9));
+    await sim.restore(withDiets);
+    const {green,greenResponse}=await readScene(s,['green','greenResponse']);
+    if(green.some(x=>x!==0) || !greenResponse[0] || Math.abs(greenResponse[0])>3)
+      throw Error('An older world retained dye or scent from another world');
+    if((await read(0)).some((v,i)=>v!==parent[i]))throw Error('Version 4 lost its prey preferences');
     await sim.restore(file);
     const restored = await read(0);
     event(0,1);
@@ -86,7 +96,7 @@ test('GPU prey genes mutate and breed true while experience survives saves but s
   const r = await host.intervene();
   assert.equal(r.fresh[23],1);
   assert.deepEqual(r.fresh.slice(12,20),Array(8).fill(0));
-  assert.equal(r.version,4);
+  assert.equal(r.version,5);
   assert.deepEqual(r.migrated,r.fresh);
   assert.deepEqual(r.restored,r.parent);
   assert.deepEqual(r.original,r.parent);

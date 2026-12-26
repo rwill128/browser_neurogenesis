@@ -1,9 +1,10 @@
 import { PREY_STORAGE } from './gpuPrey.mjs';
+import { GREEN_FIELD, GREEN_RESPONSE } from './gpuGreen.mjs';
 // A GPU save captures persistent device storage at a completed tick. The
 // binary layout is private to this version of the preview. The two fluid
 // planes belong to the shared water solver, outside the scene allocator.
 const magic = new TextEncoder().encode('BASINGPU');
-const version = 4; // Inherited prey preferences and individual experience
+const version = 5; // Green concentration and inherited response
 const prefixSize = magic.length + 4 + 32;
 const chunkSize = 16 * 1024 * 1024;
 const digest = async data => new Uint8Array(await crypto.subtle.digest('SHA-256',data));
@@ -22,6 +23,10 @@ function configuration(scene) {
 // allocation even when total world storage exceeds maxBufferSize.
 function layout(scene,fileVersion=version) {
   const buffers = new Map(scene.tracked);
+  if(fileVersion<5){
+    buffers.delete(GREEN_FIELD);
+    buffers.delete(GREEN_RESPONSE);
+  }
   if(fileVersion<4)buffers.delete(PREY_STORAGE);
   const { state, temp } = scene.world.fluid.solver;
   const access = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
@@ -104,7 +109,7 @@ export function gpuArchive(scene,getTick,setTick) {
     if (manifest?.version===1)
       throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
     const legacy=manifest?.version===2;
-    if (!legacy && manifest?.version!==3 && manifest?.version!==version) throw new Error('This GPU save uses an unsupported file version.');
+    if (![2,3,4,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
     if (JSON.stringify(manifest.settings)!==JSON.stringify(settings))
       throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
     const {shape,chunks,total}=manifest.version===version ? current : layout(scene,manifest.version);
@@ -134,10 +139,12 @@ export function gpuArchive(scene,getTick,setTick) {
     }
     const digestion=scene.tracked.get('Digestion');
     const diets=scene.tracked.get(PREY_STORAGE);
-    if(manifest.version<4){
+    if(manifest.version<5){
       const clear=device.createCommandEncoder();
       if(legacy && digestion)clear.clearBuffer(digestion,56*scene.bodyCapacity);
-      if(diets)clear.clearBuffer(diets);
+      if(manifest.version<4 && diets)clear.clearBuffer(diets);
+      if(scene.green)clear.clearBuffer(scene.green);
+      if(scene.greenResponse)clear.clearBuffer(scene.greenResponse);
       device.queue.submit([clear.finish()]);
     }
     setTick(tick,legacy);

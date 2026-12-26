@@ -1,5 +1,6 @@
 import { prepareGutSeeding } from './gpuDigestion.mjs';
 import { gpuArchive } from './gpuArchive.mjs';
+import { GREEN_FIELD, GREEN_RESPONSE } from './gpuGreen.mjs';
 // A resident cohort is built once from the actual basin. No shadow JS
 // geometry is advanced. All stages, including the renderer, share storage.
 import { axialScale } from '../full-sim/js/engine/linkTissue.mjs';
@@ -108,6 +109,8 @@ export function createScene(world, {dynamic=false, expansion, auditFangs=false, 
       edges:storage('Anatomy', new Float32Array(links.flatMap(({a,b,spring:s}) =>
         [a,b,s.restLength,s.stiffness*axialScale(s)])),16*edgeCapacity),
       flow:storage('Water, light and nutrients', field), food:storage('Plankton', supply),
+      green:storage(GREEN_FIELD,4*fieldSize**2),
+      greenResponse:dynamic ? storage(GREEN_RESPONSE,4*bodyCapacity) : null,
       forces:storage('External loads', 16*capacity), cues:storage('Motion signals', 16*capacity),
       wakes:storage('Water impulses', 8*fieldSize**2), clock:storage('Clock, depth and land',bed)
     };

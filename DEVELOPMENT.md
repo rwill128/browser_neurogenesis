@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Green dye and scent · checkpoint 545
+
+A heritable switch on each chloroplast releases green dye. Leaves sharing a plume convert their share of light more efficiently. Working fangs sample its gradient and can steer toward stronger dye, toward weaker dye or ignore it. In a paused GPU world, browse Chloroplasts or Fangs to inspect these traits.
+
+[The four-way test](docs/GPU-GREEN.md) isolated scent from ordinary prey detection. Only the swimmer following stronger dye reached and bit the plant. The next question is whether that changes lifetime feeding and reproduction for naturally occurring hunters. Fresh 32× throughput fell about 1.6% in the paired run. Existing GPU files open with clear water and emission off.
+
 ## Food vents and offshore births · checkpoint 544
 
 GPU parents and offspring can now reproduce at any depth. The normal energy, material and placement checks still apply. Deep water remains dark. Isolated vents emit edible particles that drift with the currents. Pause and click **Find food vent** to watch one.

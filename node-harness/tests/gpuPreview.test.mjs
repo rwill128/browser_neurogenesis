@@ -254,10 +254,16 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   await mix.locator('button[data-role="0"]').click();
   const prey = nav.locator('#gpuPrey');
   await prey.waitFor();
+  const green = nav.locator('#gpuGreen');
+  assert.match(await green.innerText(),/Dye scent · (off|seek (stronger|weaker) · \d+%)/);
   assert.deepEqual(await prey.locator('.prey-scores span').evaluateAll(rows=>rows.map(row=>row.firstChild.textContent.trim())),
     ['Chloroplasts','Mouths','Fangs','Gene match']);
   for (const weight of await prey.locator('b').allTextContents()) assert.match(weight,/^([+−][01]\.\d{2}|≈?0)$/);
   assert.match(await prey.innerText(),/Refuses to bite below −0\.\d\d\s+No learned change from bites$/);
+  await page.keyboard.press('Escape');
+  await mix.locator('button[data-role="2"]').click();
+  await green.waitFor();
+  assert.match(await green.innerText(),/Green dye · \d+\/\d+ emitting\s+Light conversion \+0\.0%/);
   await page.keyboard.press('Escape');
   for(const [role,,bodies] of expected.filter(row=>row[2]>1).slice(0,2)) {
     const button=mix.locator('button[data-role="'+role+'"]');

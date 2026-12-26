@@ -151,7 +151,7 @@ async function natural(w) {
     const h=new Uint32Array(snap.headers.buffer), a=new Uint32Array(snap.records.buffer);
     const heap=new Uint32Array(snap.arena.buffer), N=s.capacity, L=s.edgeCapacity, B=s.bodyCapacity;
     const point=new Uint8Array(N),edge=new Uint8Array(L),slots=new Set(), ids=new Set();
-    let tissue=0,mutantChildren=0;
+    let tissue=0,mutantChildren=0,leaves=0,emitters=0;
     for(let j=0;j<heap[0];j++)slots.add(heap[j+3]);
     check(slots.size===heap[0],'duplicate free slot');
     for(let i=0;i<B;i++){
@@ -199,7 +199,10 @@ async function natural(w) {
         const [reserve,cap,on]=snap.live.subarray(p,p+3);
         check(snap.live[p+3]<=0,'ordinary cell retained a coat');
         const gene=4*B+12*j;
-        check(!snap.metabolism[gene+4] && !snap.metabolism[gene+5] && !snap.metabolism[gene+10],
+        const leaf=snap.pattern[p+2]===2, green=snap.metabolism[gene+4];
+        if(leaf)leaves++;
+        if(green===-1)emitters++;
+        check((green===0 || (leaf && green===-1)) && !snap.metabolism[gene+5] && !snap.metabolism[gene+10],
           'inherited old coating genes');
         const violet=snap.pattern[p+2]===12;
         check((snap.pattern[p+2]===11 || violet)===(cap===0),'defense storage mismatch');
@@ -244,6 +247,7 @@ async function natural(w) {
     check(ids.size===stats.population && ids.size+heap[0]===B,'body count');
     check(stats.population===s.bodies.length+stats.births-stats.deaths,'turnover');
     check(tissue===stats.cells && snap.positions.every(Number.isFinite),'geometry');
+    if(!stats.tick)check(emitters>0 && emitters<leaves,'expected both green switches in the starting population');
     return {...stats,mutantChildren};
   };
   try {
@@ -270,20 +274,26 @@ async function natural(w) {
     s.device.queue.writeBuffer(s.metabolism,0,metabolism);
     // Check a nonempty raw bank even when no successful hunt just occurred.
     const digestion=s.tracked.get('Digestion');
-    const snapshot=()=>readScene({...s,digestion},['digestion','pattern']);
+    const conserved=['digestion','pattern','green','greenResponse'];
+    const snapshot=()=>readScene({...s,digestion},conserved);
     s.device.queue.writeBuffer(digestion,56*s.bodyCapacity,Float32Array.of(87.5));
     const saved=await snapshot();
+    check(saved.green.some(v=>v>0) && saved.green.every(v=>v>=0 && v<=3),'missing or invalid plume');
     const later=await sim.save();
     await sim.restore(opening);
     check(sim.tick===0,'opening tick');
     sim.submit(8);await sim.done();
     check((await inspect()).tick===8,'restart from empty collision grid');
     await sim.restore(later);
-    const loadedStores=(await readScene(s,['recycling'])).recycling;
+    const {recycling:loadedStores,metabolism:loadedRates}=await readScene(s,['recycling','metabolism']);
+    for(let i=0;i<s.capacity;i++){
+      const flag=4*s.bodyCapacity+12*i+4;
+      check(loadedRates[flag]===(i===cell ? 0 : metabolism[flag]),'emission changed on restore');
+    }
     check(!loadedStores[4*cell+1] && !loadedStores[4*cell+2],'repair history survived import');
     check(loadedStores[4*cell]===recycling[4*cell],'lost nutrient stock on import');
     const restored=await snapshot();
-    for(const key of ['digestion','pattern']){
+    for(const key of conserved){
       const original=new Uint32Array(saved[key].buffer);
       check(new Uint32Array(restored[key].buffer).every((v,i)=>v===original[i]),'restore changed '+key);
     }

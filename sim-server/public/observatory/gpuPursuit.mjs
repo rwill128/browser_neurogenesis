@@ -3,6 +3,7 @@ import { preyReadout } from './gpuPrey.mjs';
 // attacking sockets' adjacency and kin markers. Only the remembered owner
 // changes here. Pose, reserves and the actual strike belong to other passes.
 import { createAvoidance, inheritAvoidance, hunterLayout } from './gpuAvoidance.mjs';
+import { greenGene, inheritGreen } from './gpuGreenSense.mjs';
 import { createPreferences } from './gpuPreferences.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { motionPhenotype } from '../full-sim/js/classes/geneticMotion.mjs';
@@ -13,6 +14,7 @@ import { FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 
 export const PURSUIT_WORDS = 20;
 export const AVOIDANCE_OFFSET = 17;
+export { decodeGreenResponse } from './gpuGreenSense.mjs';
 
 function pursuitTable({world,bodies,points,dynamic,bodyCapacity}) {
   const hunters = new Float32Array(PURSUIT_WORDS*(bodyCapacity ?? bodies.length));
@@ -45,14 +47,17 @@ function pursuitTable({world,bodies,points,dynamic,bodyCapacity}) {
 }
 
 async function inheritPursuit(scene, hunters) {
-  await scene.onSpawn('Pursuit inheritance',[hunters], /* wgsl */`
+  const slots=[hunters,scene.greenResponse];
+  await scene.onSpawn('Pursuit inheritance',slots, /* wgsl */`
 ${hunterLayout}
+${greenGene}
 @group(0) @binding(1) var<storage,read_write> hunters:array<Hunter>;
 fn spawn(job:Birth) {
   var h=hunters[job.parent];
   h.previous=-1.;
   ${inheritAvoidance}
-  // Bodies without hunting sockets still pass on avoidance.
+  ${inheritGreen}
+  // Bodies without hunting sockets still pass on both senses.
   if(h.span.y<=h.span.x) { hunters[job.child]=h; return; }
   h.span=vec4f(vec2f(f32(job.dst),f32(job.dst+job.n)).xyxy);
   if(mutated(1400u,job.seed)) { h.response.w=1.-h.response.w; }
@@ -63,10 +68,11 @@ fn spawn(job:Birth) {
   for (var k=0u;k<4u;k++) { h.appetite[k]=clamp(vary(h.appetite[k],1407u+k,job.seed),-1.,1.); }
   hunters[job.child]=h;
 }`);
-  await scene.onRetire('Retire pursuit',[hunters], /* wgsl */`
+  await scene.onRetire('Retire pursuit',slots, /* wgsl */`
 ${hunterLayout}
+${greenGene}
 @group(0) @binding(1) var<storage,read_write> hunters:array<Hunter>;
-fn retire(job:Birth) { hunters[job.parent]=Hunter(); }`);
+fn retire(job:Birth) { hunters[job.parent]=Hunter(); smell[job.parent]=0.; }`);
 }
 
 export async function createGpuPursuit(scene, contacts) {

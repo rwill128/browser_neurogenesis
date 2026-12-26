@@ -1,5 +1,7 @@
 import { TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
+import { createGreenTransport, greenLight, publishGreen } from './gpuGreen.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
+import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { tissueBasalRate } from '../full-sim/js/classes/weaponGenes.mjs';
 import { membraneUpkeep } from '../full-sim/js/classes/membrane.mjs';
 import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
@@ -38,6 +40,9 @@ export async function createGpuLife(scene) {
   const ranges = [], genes = [], channels = [];
   let first = 0;
   for (const b of bodies) {
+    // Independent founder stream. Include dormant leaves in the same
+    // opening draw so growth and repair never resample a cell's trait.
+    const green = mulberry32(world.seed ^ 0x47524e00 ^ Math.imul(b.id,0x9e3779b9));
     const s = b.surfaceGenes;
     const overhead = membraneUpkeep(s);
     const tissues=b.massPoints.filter(p=>!p.gpuBud && !passive(p));
@@ -51,10 +56,12 @@ export async function createGpuLife(scene) {
         continue;
       }
       const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
-      // Leave the old coating target, price and hardness slots unused so
-      // the circulation index and recycling genes keep their save offsets.
-      genes.push(p.radius,p.nodeType===NodeType.PHOTOSYNTHETIC ? p.radius/5 : 0,upkeep,s.affinity,
-        0,0,s.recycling,machineryCost(s.recycling),
+      // Negative distinguishes a green emitter from every old coating
+      // value in this word. Keep the rest of the graph at its save offsets.
+      const leaf = p.nodeType===NodeType.PHOTOSYNTHETIC;
+      const emits = leaf && (p.greenEmission ?? green()<.25);
+      genes.push(p.radius,leaf ? p.radius/5 : 0,upkeep,s.affinity,
+        emits ? -1 : 0,0,s.recycling,machineryCost(s.recycling),
         start,start+adjacency[i].length,0,feedingFang(p) ? fangFactor : 0);
       for(const [j,g] of adjacency[i]) channels.push(j-first,
         g/Math.max(adjacency[i].length,adjacency[j].length),(p.radius+points[j].radius)**2,0);
@@ -110,8 +117,15 @@ fn spawn(job:Birth){
       tissue.y=0.;
       tissue.z=f32(${cfg.BASE_NODE_EXISTENCE_COST});
     }
+    // A copied leaf carries its donor's switch, even if it replaces a
+    // different organ in place. Only variant births can flip a switch.
+    var green=0.;
+    if(tissue.y>0.){
+      let emits=graph[indexRow(organ)-1u].x<0.;
+      green=select(0.,-1.,emits!=mutated(0x47524e00u+j,job.seed));
+    }
     graph[b-2u]=tissue;
-    graph[b-1u]=vec4f(0.,0.,graph[a-1u].zw);
+    graph[b-1u]=vec4f(green,0.,graph[a-1u].zw);
     graph[b]=vec4f(0.,0.,0.,select(0.,1.,!isNewGut(job,j) && graph[indexRow(organ)].w>0.));
   }
   priceFangs(job.dst,job.n);
@@ -168,13 +182,19 @@ fn main(@builtin(global_invocation_id) id:vec3u){
 }`,[sunlight]);
   const slots = [sunlight,scene.positions,rates,scene.live];
   const collect = await kernel('Canopy demand',claims+ /* wgsl */`
+@group(0) @binding(4) var<storage> green:array<f32>;
+@group(0) @binding(5) var<storage,read_write> stores:array<vec4f>;
+${greenLight(scene)}
 @compute @workgroup_size(128)
 fn main(@builtin(global_invocation_id) id:vec3u) {
   let i=id.x;
   if(i>=${N}u || life[i].z==0.) {return;}
   let leaf=info[${B}u+3u*i].y;
-  if(leaf>0.) {harvest(pose[i].xy,leaf,true);}
-}`,slots);
+  if(leaf>0.) {
+    harvest(pose[i].xy,leaf,true);
+    stores[i].y=greenBoost(pose[i].xy);
+  }
+}`,[...slots,scene.green,stores]);
   const settle = await kernel('Local metabolism and circulation',claims+ /* wgsl */`
 @group(0) @binding(4) var<storage> field:array<vec4f>;
 @group(0) @binding(5) var<storage> bed:array<vec2f>;
@@ -213,7 +233,9 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     var income=0.;
     if(genes.y>0.) {
       let light=field[k].z*(1.-smoothstep(.47,.82,z));
-      income=harvest(p,genes.y,false)*light*${cfg.PHOTOSYNTHESIS_EFFICIENCY*cfg.globalLightMultiplier};
+      // Convert the leaf's existing share more efficiently. Neighbours
+      // still split the same light and deep water still yields zero.
+      income=harvest(p,genes.y,false)*light*${cfg.PHOTOSYNTHESIS_EFFICIENCY*cfg.globalLightMultiplier}*(1.+stores[i].y);
     }
     stores[i].w=reused;
     amount=cell.x+(income-cost)/60.-motor[i].z;
@@ -287,17 +309,21 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   if(tick[0]%${TRANSPORT_INTERVAL}u==0u){scratch[i]=stock;}
   else {field[i].w=stock;}
 }`,[sunlight,scene.flow,solver.temp,scene.clock]);
-  const publish = await kernel('Release carried nutrients', /* wgsl */`
+  const dye = await createGreenTransport(scene,rates,sunlight,nx*ny);
+  const publish = await kernel('Release carried nutrients and green dye', /* wgsl */`
 @group(0) @binding(0) var<storage,read_write> field:array<vec4f>;
 @group(0) @binding(1) var<storage> scratch:array<f32>;
 @group(0) @binding(2) var<storage> bed:array<f32>;
 @group(0) @binding(3) var<storage> tick:array<u32>;
+@group(0) @binding(4) var<storage,read_write> sources:array<u32>;
+@group(0) @binding(5) var<storage,read_write> green:array<f32>;
 @compute @workgroup_size(256)
 fn main(@builtin(global_invocation_id) id:vec3u) {
   let i=id.x; if(i>=${n*n}u){return;}
+  ${publishGreen(nx*ny)}
   let v=scratch[${n*n}u+i];
   field[i].w=select(v,mix(v,bed[i],${RECOVERY_SHARE}),tick[0]%${RECOVERY_INTERVAL}u==0u);
-}`,[scene.flow,solver.temp,bed,scene.clock]);
+}`,[scene.flow,solver.temp,bed,scene.clock,sunlight,scene.green]);
   let step = world.tick;
   return {encode(pass,tick=++step){
     clear(pass,Math.ceil(nx*ny/128));
@@ -309,6 +335,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       pass.setBindGroup(0,solver.group);
       pass.setPipeline(solver.pipelines.carry);
       pass.dispatchWorkgroups(Math.ceil(n/8),Math.ceil(n/8));
+      dye(pass);
       publish(pass,Math.ceil(n*n/256));
     }
   }};

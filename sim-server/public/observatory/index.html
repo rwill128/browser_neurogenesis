@@ -236,7 +236,15 @@
               <i data-icon="follow"></i><span id="gpuPoisonLabel">Find violet poison</span><b id="gpuPoisonCount"></b>
             </button>
           </div>
-          <p id="gpuLimits" hidden></p>
+          <details id="gpuStorage">
+            <summary>GPU storage</summary>
+            <table aria-label="GPU storage slots">
+              <thead><tr><th>Slots</th><th>Reserved</th><th>Capacity</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <p>Storage expands as needed. Body plans reserve space for parts still growing.</p>
+          </details>
+          <p id="gpuLimits" role="status" hidden></p>
           <div id="gpuFiles">
             <button class="secondary" id="gpuSave" type="button">Save world</button>
             <button class="secondary" id="gpuOpen" type="button">Open file</button>

@@ -141,10 +141,14 @@ async function natural(w) {
   const {createGpuWorld,readScene}=await import('./observatory/gpuWorld.mjs');
   const {RECORD_WORDS:R}=await import('./observatory/gpuLifecycle.mjs');
   const {fangUpkeepFactor}=await import('./observatory/gpuFangUpkeep.mjs');
-  const sim=await createGpuWorld(w), s=sim.scene;
+  // Force several expansions, including migration of holes left by deaths.
+  const sim=await createGpuWorld(w,null,{expansion:2});
+  let s=sim.scene;
   s.device.pushErrorScope('validation');
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const inspect=async()=>{
+    if(sim.growthError)throw sim.growthError;
+    s=sim.scene;
     const snap=await readScene({...s,wounds:s.tracked.get('contacts last penetrating strike')},['wounds','headers','records','traits','live','positions','edges','arena','plan','pattern','metabolism']);
     const wounds=new Uint32Array(snap.wounds.buffer);
     const stats=await sim.census();
@@ -257,6 +261,10 @@ async function natural(w) {
       sim.submit(64);await sim.done();
       if((j+1)%16===0)rows.push(await inspect());
     }
+    check(sim.expansions>=1 && rows[0].bodyCapacity<rows.at(-1).bodyCapacity &&
+      rows[0].cellCapacity<rows.at(-1).cellCapacity && rows[0].edgeCapacity<rows.at(-1).edgeCapacity,
+      'The population did not expand all three pools');
+    check(!rows.at(-1).capacityBlocked,'Births blocked during growth');
     // Older version 2 files have a zero in each vascular index's spare
     // word. Loading must restore both live factors and latent fang identity.
     const {metabolism,live,recycling}=await readScene(s,['metabolism','live','recycling']);
@@ -275,7 +283,7 @@ async function natural(w) {
     // Check a nonempty raw bank even when no successful hunt just occurred.
     const digestion=s.tracked.get('Digestion');
     const conserved=['digestion','pattern','green','greenResponse'];
-    const snapshot=()=>readScene({...s,digestion},conserved);
+    const snapshot=()=>readScene({...s,digestion:s.tracked.get('Digestion')},conserved);
     s.device.queue.writeBuffer(digestion,56*s.bodyCapacity,Float32Array.of(87.5));
     const saved=await snapshot();
     check(saved.green.some(v=>v>0) && saved.green.every(v=>v>=0 && v<=3),'missing or invalid plume');
@@ -285,6 +293,7 @@ async function natural(w) {
     sim.submit(8);await sim.done();
     check((await inspect()).tick===8,'restart from empty collision grid');
     await sim.restore(later);
+    s=sim.scene;
     const {recycling:loadedStores,metabolism:loadedRates}=await readScene(s,['recycling','metabolism']);
     for(let i=0;i<s.capacity;i++){
       const flag=4*s.bodyCapacity+12*i+4;

@@ -1,3 +1,4 @@
+import { bodyKernel } from './gpuBodyDispatch.mjs';
 import { motionPhenotype } from '../full-sim/js/classes/geneticMotion.mjs';
 import { markers } from '../full-sim/js/engine/kinRecognition.mjs';
 import { HABITAT_RANGE } from '../full-sim/js/classes/habitatCourse.mjs';
@@ -35,10 +36,9 @@ const FAR_RING = f32(${HABITAT_RANGE});
 const LIGHT = f32(${scene.world.fluid.config.globalLightMultiplier ?? 1});
 ${contacts.gridWGSL}
 ${shader}`;
-  const run = await scene.kernel('Spacing and habitat',code,[contacts.grid,scene.positions,
+  return bodyKernel(scene,count,'Spacing and habitat',code,[contacts.grid,scene.positions,
     scene.traits,scene.live,scene.cues,scene.flow,scene.clock,
     data]);
-  return pass => run(pass,count);
 }
 
 const preferenceLayout = /* wgsl */`
@@ -212,10 +212,9 @@ fn habitat(h:Preference) -> vec3f {
   return vec3f(v/max(1.,mag),min(1.,mag));
 }
 
-@compute @workgroup_size(64)
-fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u32) {
+fn updateBody(slot:u32,lane:u32) {
   if (lane==0u) {
-    var h = prefs[id.x];
+    var h = prefs[slot];
     h.span.z *= h.enabled.w;
     if (!HAS_LAND) { h.enabled.y=0.; }
     h.weight = vec4f(h.weight.xyz*h.enabled.xyz,h.weight.w);
@@ -248,7 +247,7 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
     if (lane>0u) { pos += rings[(lane-1u)%8u]*select(12.,FAR_RING,lane>8u); }
     readings[lane] = sampleAt(pos);
   }
-  if (sensors>0u) { nearest[lane] = search(id.x,lane,origin); }
+  if (sensors>0u) { nearest[lane] = search(slot,lane,origin); }
   workgroupBarrier();
   if (sensors>0u && lane<8u) {
     var winner = nearest[lane];

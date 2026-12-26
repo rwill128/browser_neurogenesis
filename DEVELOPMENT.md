@@ -17,6 +17,10 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Expanding GPU worlds · checkpoint 546
+
+The resident GPU allocator grows organism, cell and link storage during playback. Pause and expand **GPU storage** to see reservations, including cells still to grow. The [4× Tidelands run](docs/GPU-GROWTH.md) reached a peak of 4,696 with no storage refusals over 240,000 ticks. The former limit was 1,232. The number of living cells stabilized earlier than the number of organisms. Check whether the decline in inherited body size comes from changes within successful populations or shifts in which populations dominate.
+
 ## Green dye and scent · checkpoint 545
 
 A heritable switch on each chloroplast releases green dye. Leaves sharing a plume convert their share of light more efficiently. Working fangs sample its gradient and can steer toward stronger dye, toward weaker dye or ignore it. In a paused GPU world, browse Chloroplasts or Fangs to inspect these traits.

@@ -39,8 +39,22 @@ function showCensus(census) {
     return row;
   }));
   showCellMix($('gpuCellMix'),census);
-  $('gpuLimits').hidden = !capacityBlocked;
-  $('gpuLimits').textContent = 'Birth attempts blocked by GPU capacity · '+capacityBlocked.toLocaleString();
+  const rows = [
+    ['Organisms',census.reservedBodies,census.bodyCapacity],
+    ['Cells',census.reservedCells,census.cellCapacity],
+    ['Links',census.reservedLinks,census.edgeCapacity],
+  ];
+  const table = $('gpuStorage').querySelector('tbody');
+  table.replaceChildren();
+  for (const values of rows) {
+    const row = table.insertRow();
+    for (const value of values) row.insertCell().textContent = value.toLocaleString();
+  }
+  const warnings = [];
+  if (sim.growthError) warnings.push('Paused. GPU storage could not expand. Save this world before restarting. '+sim.growthError.message);
+  if (capacityBlocked) warnings.push('Birth attempts blocked by GPU capacity · '+capacityBlocked.toLocaleString());
+  $('gpuLimits').hidden = !warnings.length;
+  $('gpuLimits').textContent = warnings.join(' ');
   panel.hidden = false;
 }
 
@@ -96,7 +110,8 @@ function stop(error) {
 async function start() {
   prepare();
   if (!navigator.gpu) throw new Error('WebGPU is unavailable in this browser.');
-  world = await createBasin({ habitat, scale, seed, planKinds, bodyScale, gpu:true, controller:'genetic',
+  world = await createBasin({ habitat, scale, seed, planKinds, bodyScale, controller:'genetic',
+    gpu:{api:navigator.gpu,globals:globalThis,resident:true},
     dyes:false, spawnEyes:false, fieldOrgans:false, planFloorEnabled:false });
   // Keep the ordinary pan and pinch behaviour, without CPU hit testing
   // against positions that stopped being current at tick zero.
@@ -269,6 +284,17 @@ async function start() {
   function draw(now) {
     if (stopped) return;
     if (busy) { frame = requestAnimationFrame(draw); return; }
+    if (sim.resizing) {
+      $('engine').textContent = 'Expanding GPU storage…';
+      displayed = -1;
+      frame = requestAnimationFrame(draw);
+      return;
+    }
+    if (sim.growthError && (!paused || steps)) {
+      steps = 0;
+      setPause(true);
+      panel.open = true;
+    }
     const elapsed = Math.max(0,now-lastFrame);
     lastFrame = now;
     if (!paused) credit = Math.min(16,credit+elapsed*.06*speed);

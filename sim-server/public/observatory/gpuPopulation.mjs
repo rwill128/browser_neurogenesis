@@ -5,9 +5,9 @@ import { DIGESTER } from './gpuDigestion.mjs';
 // The morphology table uses -1 for dedicated thorns and 0 for feeding
 // fangs. Both histograms use role + 1 as their index.
 export const CELL_ROLES=Object.freeze([-1,...Object.values(NodeType),BLUE_ARMOR,VIOLET_POISON,DIGESTER]);
-// Keep the first 26 counters for population, inherited plans and defenses.
+// Keep the first 28 counters for population, inherited plans and defenses.
 // The clock and cumulative statistics follow the two live histograms.
-const CELLS=26, CARRIERS=CELLS+CELL_ROLES.length, COUNTS=CARRIERS+CELL_ROLES.length;
+const CELLS=28, CARRIERS=CELLS+CELL_ROLES.length, COUNTS=CARRIERS+CELL_ROLES.length;
 const plans=(u,i)=>({fang:u[i],mouth:u[i+1],leaf:u[i+2],mixed:u[i+3],none:u[i+4]});
 
 export async function createPopulationCensus(scene,biology) {
@@ -26,6 +26,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let b=animals[id.x];
   let s=b.span;
   if(s.y==0u){return;}
+  atomicAdd(&counts[26],s.y);
+  atomicAdd(&counts[27],s.w);
   var cells=0u;
   var links=0u;
   var mask=0u;
@@ -111,6 +113,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       descendantGrowth:v[12],structuralBirths:v[13],inheritedPlans:v[14],
       addedCells:v[15],prunedCells:v[16],repeatedBirths:v[17],reattachments:v[18],
       recursiveBirths:v[19],shaftSplits:v[20],shaftMerges:v[21],roleBirths:v[22],changedRoles:v[23],
+      reservedBodies:v[1],reservedCells:u[26],reservedLinks:u[27],
       bodyCapacity:B,cellCapacity:N,edgeCapacity:L};
   };
 }

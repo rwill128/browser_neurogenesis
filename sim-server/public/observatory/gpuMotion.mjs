@@ -1,3 +1,4 @@
+import { bodyKernel } from './gpuBodyDispatch.mjs';
 import { NodeType as N, MovementType } from '../full-sim/js/classes/constants.js';
 import { motionPhenotype, motorOffset } from '../full-sim/js/classes/geneticMotion.mjs';
 import { rigidShare, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
@@ -10,7 +11,7 @@ import { DIGESTER } from './gpuDigestion.mjs';
 // Decode inherited quantities once. Each lane then samples the live water,
 // target, local reserves and body frame without a motor command packet.
 export async function createGpuMotion(scene) {
-  const {bodies,world,storage,kernel,fieldSize:n} = scene;
+  const {bodies,world,storage,fieldSize:n} = scene;
   const cfg = world.fluid.config;
   const w = waterSettings(cfg,world.fluid,1/60);
   const jets = cfg.MAX_SWIMMER_OUTPUT_MAGNITUDE / cfg.MAX_JET_OUTPUT_MAGNITUDE *
@@ -109,7 +110,7 @@ fn spawn(job:Birth) {
 @group(0) @binding(1) var<storage,read_write> motors:array<vec4f>;
 fn retire(job:Birth) { motors[4u*job.parent]=vec4f(0.); }`);
   }
-  const run = await kernel('Propulsion and water reaction', /* wgsl */`
+  const encode = await bodyKernel(scene,bodyCount,'Propulsion and water reaction', /* wgsl */`
 @group(0) @binding(0) var<storage,read_write> pose:array<vec4f>;
 @group(0) @binding(1) var<storage,read_write> gene:array<vec4f>;
 @group(0) @binding(2) var<storage> field:array<vec4f>;
@@ -168,9 +169,8 @@ fn price(size:u32,share:f32){
   let local=(1.-share)*(1.-share);
   expense=local+(1.-local)*min(1.,motormass*invM+levers*invI);
 }
-@compute @workgroup_size(64)
-fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32) {
-  let h=group.x*4u; let body=gene[h];
+fn updateBody(slot:u32,lane:u32) {
+  let h=slot*4u; let body=gene[h];
   let size=u32(body.y); let start=u32(body.x); let i=start+lane;
   let valid=lane<size && life[i].z>0.; let tag=${tissueStart}u+3u*i;
   var p=vec4f(0);
@@ -290,5 +290,5 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     load[i]=vec4f(force+60.*mix(push,sharedPush,body.w),bill,f32(tick));
   }
 }`,[scene.positions,genes,scene.flow,scene.cues,scene.live,scene.forces,scene.wakes,scene.clock]);
-  return { encode:pass=>run(pass,bodyCount) };
+  return { encode };
 }

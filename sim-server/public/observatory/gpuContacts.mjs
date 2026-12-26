@@ -68,6 +68,11 @@ struct Hit {
 @group(0) @binding(8) var<storage,read_write> hits: array<Hit>;
 @group(0) @binding(9) var<uniform> phase: u32;
 
+// Each stage specializes this to its own padded row length. It folds
+// away for ordinary pools that fit in one row of workgroups.
+override CONTACT_STRIDE: u32;
+fn contactIndex(tid: vec3u) -> u32 { return tid.x + tid.y * CONTACT_STRIDE; }
+
 fn image(d: vec2f) -> vec2f { return d - floor(d / CONTACT_SPAN + 0.5) * CONTACT_SPAN; }
 fn perp(d: vec2f) -> vec2f { return vec2f(-d.y, d.x); }
 fn owner(p: u32) -> u32 { return u32(traits[p].z); }
@@ -84,11 +89,11 @@ fn resetHead(i: u32) {
 }
 @compute @workgroup_size(128)
 fn clearGrid(@builtin(global_invocation_id) tid: vec3u) {
-  resetHead(tid.x);
+  resetHead(contactIndex(tid));
 }
 @compute @workgroup_size(128)
 fn clearContacts(@builtin(global_invocation_id) tid: vec3u) {
-  let i = tid.x;
+  let i = contactIndex(tid);
   resetHead(i);
   if (i < 4u*(N+B)) {
     for (var j = 0u; j < 4u; j++) { atomicStore(&delta[4u*i+j], 0); }
@@ -142,11 +147,12 @@ fn insertPoint(i: u32) {
 }
 @compute @workgroup_size(64)
 fn refreshGrid(@builtin(global_invocation_id) tid: vec3u) {
-  if (tid.x < N) { insertPoint(tid.x); }
+  let i = contactIndex(tid);
+  if (i < N) { insertPoint(i); }
 }
 @compute @workgroup_size(64)
 fn buildContacts(@builtin(global_invocation_id) tid: vec3u) {
-  let i = tid.x;
+  let i = contactIndex(tid);
   if (i < N) { insertPoint(i); }
   else if (i < N+B) { motion(i-N); }
 }
@@ -307,7 +313,7 @@ fn resolve(h: Hit) {
 // geometry instead of dropping hits or growing an unbounded pair list.
 @compute @workgroup_size(64)
 fn solveContacts(@builtin(global_invocation_id) tid: vec3u) {
-  let i = tid.x;
+  let i = contactIndex(tid);
   if (i >= N+L+R) { return; }
   if (phase > 0u) {
     if (hits[i].count == 0u) { return; }
@@ -372,7 +378,7 @@ fn solveContacts(@builtin(global_invocation_id) tid: vec3u) {
 
 @compute @workgroup_size(64)
 fn applyContacts(@builtin(global_invocation_id) tid: vec3u) {
-  let i = tid.x;
+  let i = contactIndex(tid);
   if (i >= N || live[i].z <= 0 || !movable(i)) { return; }
   let b = owner(i);
   if (atomicLoad(&delta[16u*b]) == 0) { return; }
@@ -403,7 +409,10 @@ export async function createGpuContacts(scene) {
     // tick boundary. Solver impulses and constraints are disposable.
     const persistent = usage === undefined;
     usage ??= GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
-    const buffer = device.createBuffer({ label: 'contacts ' + label, size: Math.max(16,size),
+    size = Math.max(16,size);
+    if ((usage & GPUBufferUsage.STORAGE) && size > device.limits.maxStorageBufferBindingSize)
+      throw new RangeError('contacts ' + label + ' exceeds GPU storage.');
+    const buffer = device.createBuffer({ label: 'contacts ' + label, size,
       usage, mappedAtCreation: !!init });
     owned.push(buffer);
     if (init) {
@@ -478,21 +487,24 @@ ${segmentBarrier}` });
     const errors = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
     if (errors.length) throw new Error(errors.map(m => m.lineNum+' '+m.message).join('\n'));
     async function stage(entryPoint, bindings, count, block = 64, iterations = 1) {
+      const total = Math.ceil(count/block);
+      const rows = Math.max(1,Math.ceil(total/device.limits.maxComputeWorkgroupsPerDimension));
+      const columns = Math.ceil(total/rows);
+      const constants = { CONTACT_STRIDE: rows > 1 ? columns*block : 0 };
       const pipeline = await device.createComputePipelineAsync({
-        label:entryPoint, layout:'auto', compute:{ module, entryPoint },
+        label:entryPoint, layout:'auto', compute:{ module, entryPoint, constants },
       });
       const layout = pipeline.getBindGroupLayout(0);
       const groups = Array.from({ length:iterations }, (_, i) => device.createBindGroup({
         layout, entries: bindings.map(binding => ({ binding, resource: binding === 9
           ? { buffer:phases, offset:stride*i, size:4 } : { buffer:buffers[binding] } })),
       }));
-      const groupsX = Math.ceil(count/block);
       return (pass, iteration) => {
         pass.setPipeline(pipeline);
         const lo=iteration ?? 0, hi=iteration===undefined ? groups.length : lo+1;
         for (let i=lo;i<hi;i++) {
           pass.setBindGroup(0, groups[i]);
-          pass.dispatchWorkgroups(groupsX);
+          pass.dispatchWorkgroups(columns,rows);
         }
       };
     }

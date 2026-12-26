@@ -1,3 +1,4 @@
+import { bodyKernel } from './gpuBodyDispatch.mjs';
 import { TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
 import { createGreenTransport, greenLight, publishGreen } from './gpuGreen.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -195,7 +196,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     stores[i].y=greenBoost(pose[i].xy);
   }
 }`,[...slots,scene.green,stores]);
-  const settle = await kernel('Local metabolism and circulation',claims+ /* wgsl */`
+  const settle = await bodyKernel(scene,B,'Local metabolism and circulation',claims+ /* wgsl */`
 @group(0) @binding(4) var<storage> field:array<vec4f>;
 @group(0) @binding(5) var<storage> bed:array<vec2f>;
 @group(0) @binding(6) var<storage> motor:array<vec4f>;
@@ -204,9 +205,8 @@ var<workgroup> reserve:array<f32,64>;
 var<workgroup> capacity:array<f32,64>;
 var<workgroup> spill:f32;
 var<workgroup> remaining:f32;
-@compute @workgroup_size(64)
-fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32) {
-  let body=info[group.x]; let start=u32(body.x); let count=u32(body.y);
+fn updateBody(slot:u32,lane:u32) {
+  let body=info[slot]; let start=u32(body.x); let count=u32(body.y);
   let i=start+lane; let row=${B}u+3u*i;
   let valid=lane<count && life[i].z>0.;
   var amount=0.; var poison=0.; var cap=0.;
@@ -328,7 +328,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   return {encode(pass,tick=++step){
     clear(pass,Math.ceil(nx*ny/128));
     collect(pass,Math.ceil(N/128));
-    settle(pass,B);
+    settle(pass);
     deliver(pass,Math.ceil(N/128));
     debit(pass,Math.ceil(n*n/256));
     if (tick%TRANSPORT_INTERVAL===0) {

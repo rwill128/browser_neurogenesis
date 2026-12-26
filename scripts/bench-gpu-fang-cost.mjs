@@ -24,6 +24,8 @@ try{
       const hook='get tick() { return tick; }';
       if(!src.includes(hook))throw Error('Missing simulation clock');
       src=src.replace(hook,hook+', rewind(t){tick=t;pursuit.restored(t);scene.fangView?.clearHistory?.();}');
+      // The world facade owns the active scene after checkpoint 546.
+      src=src.replace('get scene(){return current.scene;}', 'get scene(){return current.scene;},rewind(t){current.rewind(t);}');
       // Compiling dormant stages can consume additional random draws.
       // Both allocators need the same capacities as well as live poses.
       if(arm==='current')src=src.replace('world.population.map(b=>compileBody(b,fluid.config))','globalThis.compiledPlans');
@@ -59,7 +61,7 @@ try{
         const canvas=document.body.appendChild(document.createElement('canvas'));
         canvas.width=3442;canvas.height=1794;
         canvas.style.cssText='position:absolute;inset:0;width:1721px;height:897px';
-        sims[arm]=await createGpuWorld(world,canvas);
+        sims[arm]=await createGpuWorld(world,canvas,{autoGrow:false});
         if(arm==='old')globalThis.compiledPlans=sims.old.scene.bodies;
       }
       for(const [key,dst] of planes(sims.current)){

@@ -19,8 +19,11 @@ export async function createGpuWater(scene) {
     region[2*i+1]=fluid.climate?.delayAtIndex(i) ?? 0;
   }
   const sky = storage('Insolation and regional delays',region);
-  solver.upload();
-  solver.configureStep(1/60,0);
+  // Replacement scenes share the live solver and its two water planes.
+  if(!scene.rebuilding){
+    solver.upload();
+    solver.configureStep(1/60,0);
+  }
   const inject = await kernel('Current sources', /* wgsl */`
 @group(0) @binding(0) var<storage> sources:array<vec4f>;
 @group(0) @binding(1) var<storage,read_write> wake:array<atomic<i32>>;

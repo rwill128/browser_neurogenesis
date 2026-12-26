@@ -4834,6 +4834,13 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
   #gpuCellMix button { gap: 4px; }
   #gpuCellMix button svg { width: 13px; height: 13px; }
 }
+#gpuStorage { font-size: 12px; border-top: 1px solid var(--edge); margin-bottom: 8px; }
+#gpuStorage summary { font-size: 13px; color: var(--ink); }
+#gpuStorage table { width: calc(100% - 30px); margin: 0 15px; border-collapse: collapse; }
+#gpuStorage th, #gpuStorage td { padding: 2px 0; text-align: right; font-weight: 500; }
+#gpuStorage tr > :first-child { text-align: left; }
+#gpuStorage thead, #gpuStorage p { color: #aabbd0; }
+#gpuStorage p { margin: 8px 15px 12px; }
 #gpuLimits { margin: 0; padding: 0 15px 12px; font-size: 12px; color: #ffd077; }
 #gpuFiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 15px 13px; }
 #gpuFiles button { font-size: 13px; padding: 7px; }

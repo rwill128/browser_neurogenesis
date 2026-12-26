@@ -1,3 +1,4 @@
+import { bodyKernel } from './gpuBodyDispatch.mjs';
 import { MovementType } from '../full-sim/js/classes/constants.js';
 
 // Each mesh owns 2*links rows. Count the actual child endpoints first,
@@ -32,7 +33,7 @@ fn appendSpring(i:u32, record:vec4f) {
 // same substep pose. Project rigid rods in spring order inside that group,
 // so the ends of one rod cannot race with a neighbour sharing a joint.
 export async function createGpuElastic(scene) {
-  const {world, bodies, points, links, index, kernel, storage} = scene;
+  const {world, bodies, points, links, index, storage} = scene;
   const bodySlots = scene.bodyCapacity ?? bodies.length;
   const cellSlots = scene.capacity ?? points.length;
   const edgeSlots = scene.edgeCapacity ?? links.length;
@@ -158,7 +159,7 @@ fn spawn(job:Birth) {
     if(motor!=0u){graph[${states}u+p]=graph[motor+3u];}
   }
 }`);
-  const run = await kernel('Elastic mesh', /* wgsl */`
+  const encode = await bodyKernel(scene,bodySlots,'Elastic mesh', /* wgsl */`
 @group(0) @binding(0) var<storage,read_write> pose: array<vec4f>;
 @group(0) @binding(1) var<storage,read_write> prior: array<vec4f>;
 @group(0) @binding(2) var<storage> shape: array<vec4f>;
@@ -280,12 +281,11 @@ fn guardStretch() {
     }
   }
 }
-@compute @workgroup_size(64)
-fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u32) {
+fn updateBody(slot:u32,lane:u32) {
   if(lane==0u) {
-    header = headers[id.x];
+    header = headers[slot];
     if(header.y>0u) {
-      plan = vec3u(adj[${slots}u+id.x].xyz);
+      plan = vec3u(adj[${slots}u+slot].xyz);
       header.w += 2u*u32(adj[${cellSlots}u+plan.z].z);
       var j=header.x;
       while(j<header.x+header.y && life[j].z<=0.){j++;}
@@ -375,5 +375,5 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
     if(range.w!=0u) { loads[i].z += cost; }
   }
 }`, [scene.positions,scene.previousPositions,scene.traits,scene.headers,scene.edges,adjacency,scene.forces,scene.live]);
-  return { encode:pass=>run(pass,bodySlots) };
+  return { encode };
 }

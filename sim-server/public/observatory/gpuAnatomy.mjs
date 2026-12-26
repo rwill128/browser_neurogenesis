@@ -238,7 +238,7 @@ export function anatomyFinder(sim,camera,readScene) {
   const $ = id => document.getElementById(id);
   const panel = $('gpuCensus'), find = $('gpuFind'), nav = $('watchNav'), tag = $('focus');
   const cellMix = $('gpuCellMix');
-  const plans = birthPlans(sim.scene,nav.parentElement);
+  const plans = birthPlans({bodies:sim.scene.bodies},nav.parentElement);
   const steps = [...nav.querySelectorAll('[data-step]')];
   const close = $('closeWatch'), details = $('watchSubject');
   const parts = { button:find, label:$('gpuFindLabel'), name:'added parts' };
@@ -285,7 +285,8 @@ export function anatomyFinder(sim,camera,readScene) {
   nav.firstElementChild.append(novelty,gut,legend,plume,avoidance,prey,key,kin);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
-  let compare, pause, active, novel, selected, comparing, byCell, traits, inspectGreen;
+  let compare, pause, active, novel, selected, comparing, byCell, traits;
+  const inspectors = new WeakMap();
 
   function hide() {
     nav.hidden = tag.hidden = true;
@@ -516,8 +517,10 @@ export function anatomyFinder(sim,camera,readScene) {
       if (preferences) names.push('preferences');
       let dye;
       if (!traits && scene.green) {
-        inspectGreen ??= greenInspector(scene);
-        dye = (await inspectGreen)();
+        if (!inspectors.has(scene)) inspectors.set(scene,greenInspector(scene));
+        const inspect = await inspectors.get(scene);
+        if (current!==pause) return;
+        dye = inspect();
         names.push('dye');
       }
       const snapshot = await readScene({ ...scene, dye, pursuit, preferences, pigments:scene.tracked.get('Cell identity'),

@@ -1,3 +1,4 @@
+import { heapLayout } from './gpuGrowth.mjs';
 import { createPreyPreferences } from './gpuPrey.mjs';
 import { prepareAvoidance } from './gpuAvoidance.mjs';
 import { vascularBinding, prepareFangRestore } from './gpuFangUpkeep.mjs';
@@ -71,7 +72,8 @@ fn sourceEdge(job:Birth,k:u32)->u32 {
 fn childLocal(job:Birth,local:u32)->u32 {
   return local+select(0u,job.edit.z-job.edit.y,local>=job.edit.x);
 }
-struct Batch { count:atomic<u32>, data:array<Birth> }
+// Use a word of existing alignment padding to remember failed allocations.
+struct Batch { count:atomic<u32>, pressure:u32, data:array<Birth> }
 fn scramble(n:u32)->u32 {
   var v=n; v=(v^(v>>16u))*0x7feb352du;
   v=(v^(v>>15u))*0x846ca68bu; return v^(v>>16u);
@@ -259,7 +261,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
 function allocator(scene,requests,growth) {
   const {capacity:N,edgeCapacity:L,bodyCapacity:B,bodies,world,storage,width,height,fieldSize:F}=scene;
   const cfg=world.fluid.config;
-  const pointMap=3+B, edgeMap=pointMap+Math.ceil(N/32), tiles=edgeMap+Math.ceil(L/32);
+  const {points:pointMap,edges:edgeMap,tiles}=heapLayout(scene);
   const cols=Math.ceil(width/16),rows=Math.ceil(height/16);
   const data=new Uint32Array(tiles+cols*rows);
   data.set([B-bodies.length,scene.points.length,scene.links.length]);
@@ -341,13 +343,14 @@ fn main(){
     let cover=max(shortfall,debit-available);
     let held=14u*j.parent+11u;
     if(stomach[held]<cover*${FOOD_YIELD}){stats[11]++;continue;}
-    if(heap[0]==0u || j.n>=noCells || j.links>=noEdges){stats[8]++;continue;}
+    if(heap[0]==0u){jobs.pressure|=1u;stats[8]++;continue;}
+    if(j.n>=noCells || j.links>=noEdges){stats[8]++;continue;}
     let dst=find(points,${N}u,heap[1],j.n);
     let edge=find(edges,${L}u,heap[2],j.links);
     // Until another retirement, only requests at least this large
     // are known to fail. A smaller embryo can still use a short hole.
-    if(dst==none){noCells=j.n;}
-    if(edge==none){noEdges=j.links;}
+    if(dst==none){noCells=j.n;jobs.pressure|=2u;}
+    if(edge==none){noEdges=j.links;jobs.pressure|=4u;}
     if(dst==none || edge==none){stats[8]++;continue;}
     mark(points,dst,j.n,true);mark(edges,edge,j.links,true);
     heap[1]=dst+j.n;heap[2]=edge+j.links;

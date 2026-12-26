@@ -22,14 +22,15 @@ export const segmentIndex = /* wgsl */`
 @group(0) @binding(10) var<storage,read_write> segments:array<atomic<u32>>;
 @compute @workgroup_size(128)
 fn clearSegments(@builtin(global_invocation_id) tid:vec3u) {
-  if(tid.x<3u*B*${RELAXATIONS}u+1u){atomicStore(&segments[SEGMENT_NEXT+2u*L+tid.x],0u);}
-  if(tid.x<=CONTACT_BUCKETS){
-    atomicStore(&segments[tid.x],select(CONTACT_NONE,0u,tid.x==0u));
+  let i=contactIndex(tid);
+  if(i<3u*B*${RELAXATIONS}u+1u){atomicStore(&segments[SEGMENT_NEXT+2u*L+i],0u);}
+  if(i<=CONTACT_BUCKETS){
+    atomicStore(&segments[i],select(CONTACT_NONE,0u,i==0u));
   }
 }
 @compute @workgroup_size(64)
 fn indexSegments(@builtin(global_invocation_id) tid:vec3u) {
-  let k=tid.x;
+  let k=contactIndex(tid);
   if(k>=L){return;}
   let ab=vec2u(edges[k].xy);
   if(ab.x==ab.y){
@@ -125,7 +126,7 @@ fn uncross(i:u32,j:u32,a:vec2u,b:vec2u,e:vec2f,d:vec2f,f:vec2f) {
 
 @compute @workgroup_size(64)
 fn findCrossings(@builtin(global_invocation_id) tid:vec3u) {
-  let i=tid.x;
+  let i=contactIndex(tid);
   if(i>=L || segmentNext(i)==CONTACT_INACTIVE){return;}
   let a=vec2u(edges[i].xy);
   if(phase>0u && !touched(owner(a.x))){return;}
@@ -160,7 +161,7 @@ fn findCrossings(@builtin(global_invocation_id) tid:vec3u) {
 
 @compute @workgroup_size(64)
 fn separateMeshes(@builtin(global_invocation_id) tid:vec3u) {
-  let body=tid.x;
+  let body=contactIndex(tid);
   if(body>=B){return;}
   let k=shiftRow(body,phase);
   let count=atomicLoad(&segments[k+2u]);

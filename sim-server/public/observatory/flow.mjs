@@ -567,10 +567,14 @@ class ComputeFlow {
 // RGB needs room for eight-float splats. Without dyes the largest
 // allocation is the four-plane scratch buffer for scalar transport.
 // Request extra capacity only where needed. Actual input storage stays sparse.
-function deviceLimits(adapter, cells, dyes) {
+function deviceLimits(adapter, cells, dyes, resident) {
   const bytes = cells * (dyes === false ? 16 : 32);
   const requiredLimits = {};
-  if (bytes > 128 * 1024 ** 2) requiredLimits.maxStorageBufferBindingSize = bytes;
+  // Negotiate once. An expanding resident world shares this device with
+  // the water solver. Its packed f32 row indices can address 256 MiB.
+  if (resident) requiredLimits.maxStorageBufferBindingSize =
+    Math.min(256*1024**2,adapter.limits.maxStorageBufferBindingSize,adapter.limits.maxBufferSize);
+  if (bytes > (requiredLimits.maxStorageBufferBindingSize ?? 128*1024**2)) requiredLimits.maxStorageBufferBindingSize = bytes;
   if (bytes > 256 * 1024 ** 2) requiredLimits.maxBufferSize = bytes;
   for (const [name, minimum] of Object.entries(requiredLimits)) {
     if (adapter.limits[name] < minimum) throw new Error(`WebGPU ${name} must be at least ${minimum} bytes.`);
@@ -598,7 +602,7 @@ export async function attachComputeFlow(field, provider, inputs) {
       if (provider.strict) throw new Error('A hardware WebGPU adapter is required.');
       return field;
     }
-    device = await adapter.requestDevice({ requiredLimits: deviceLimits(adapter, field.size ** 2, field.dyes) });
+    device = await adapter.requestDevice({ requiredLimits: deviceLimits(adapter, field.size ** 2, field.dyes, provider.resident) });
     const solver = new ComputeFlow(field, device, provider, inputs);
     device.pushErrorScope('validation');
     await solver.initialize();

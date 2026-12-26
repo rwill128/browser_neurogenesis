@@ -1,3 +1,4 @@
+import { bodyKernel } from './gpuBodyDispatch.mjs';
 import { preyReadout } from './gpuPrey.mjs';
 // One decision per hunting body, reusing the collision hash and the
 // attacking sockets' adjacency and kin markers. Only the remembered owner
@@ -116,8 +117,7 @@ ${preyReadout(scene.fangView.diets,scene.dynamic)}
 ${hunterLayout}
 ${projection}
 ${pursuitShader}`;
-  const run = await scene.kernel('Fang pursuit',code,slots);
-  return pass => run(pass,count);
+  return bodyKernel(scene,count,'Fang pursuit',code,slots,32);
 }
 
 const projection = /* wgsl */`
@@ -267,9 +267,8 @@ fn turn(h:Hunter, obs:Observation, own:Motion) -> f32 {
   return h.tracking.z*tanh(1.5*error-12.*own.spin);
 }
 
-@compute @workgroup_size(32)
-fn main(@builtin(workgroup_id) id:vec3u,@builtin(local_invocation_index) lane:u32) {
-  if(lane==0u){candidate=hunters[id.x];}
+fn updateBody(slot:u32,lane:u32) {
+  if(lane==0u){candidate=hunters[slot];}
   var h=workgroupUniformLoad(&candidate);
   let gain = length(h.response.xy);
   if(h.span.y<=h.span.x || h.response.w<=0. || gain<=0.) { return; }
@@ -293,10 +292,10 @@ fn main(@builtin(workgroup_id) id:vec3u,@builtin(local_invocation_index) lane:u3
   }
   if(lane!=0u){return;}
   let obs=choices[0].obs;
-  if (obs.victim==CONTACT_NONE) { hunters[id.x].previous=-1.; return; }
+  if (obs.victim==CONTACT_NONE) { hunters[slot].previous=-1.; return; }
   if(choices[0].score>=2.*RANGE2){
-    hunters[id.x].previous=-1.;
-    let share=preference(id.x).withdraw*h.response.w*(1.-smoothstep(0.,RANGE2,dot(obs.delta,obs.delta)));
+    hunters[slot].previous=-1.;
+    let share=preference(slot).withdraw*h.response.w*(1.-smoothstep(0.,RANGE2,dot(obs.delta,obs.delta)));
     let away=vec3f(-obs.delta/max(length(obs.delta),1e-6),0.);
     for(var j=first;j<end;j++){
       if(live[j].z<=0.){continue;}
@@ -305,7 +304,7 @@ fn main(@builtin(workgroup_id) id:vec3u,@builtin(local_invocation_index) lane:u3
     }
     return;
   }
-  hunters[id.x].previous=sites[KIN+3u*u32(traits[obs.victim].z)].x;
+  hunters[slot].previous=sites[KIN+3u*u32(traits[obs.victim].z)].x;
   let own = motion(first,end);
   let prey = aim(h,obs,own);
   let food = cues[projected[obs.socket].point];

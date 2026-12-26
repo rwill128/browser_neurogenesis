@@ -37,16 +37,26 @@ try{
     canvas.width=canvas.height=32;
     const camera={x:world.width/2,y:world.height/2,zoom:1};
     const sim=await createGpuWorld(world,canvas,{auditFangs:true});
-    const s=sim.scene,{device,capacity,fangView:{events,payments}}=s;
-    const hunters=s.tracked.get('Pursuit inclinations and memory');
-    const pigments=s.tracked.get('Cell identity');
+    const {device}=sim.scene;
     device.pushErrorScope('validation');
-    // At most one withdrawal per socket per tick. Keep the payer ID even
-    // if it dies or its storage is reallocated on this tick.
-    const size=16*(1+period*capacity);
-    if(size>device.limits.maxStorageBufferBindingSize)throw Error('Reduce replay window');
-    const log=device.createBuffer({size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST});
-    const collect=await s.kernel('Record successful withdrawals',`
+    let s,capacity,events,hunters,pigments,log,collect;
+    async function bind(){
+      await sim.done();
+      if(sim.growthError)throw sim.growthError;
+      if(sim.scene===s)return;
+      log?.destroy();
+      s=sim.scene;
+      capacity=s.capacity;
+      events=s.fangView.events;
+      const {payments}=s.fangView;
+      hunters=s.tracked.get('Pursuit inclinations and memory');
+      pigments=s.tracked.get('Cell identity');
+      // At most one withdrawal per socket per tick. Keep the payer ID even
+      // if it dies or its storage is reallocated on this tick.
+      const size=16*(1+period*capacity);
+      if(size>device.limits.maxStorageBufferBindingSize)throw Error('Reduce replay window');
+      log=device.createBuffer({size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST});
+      collect=await s.kernel('Record successful withdrawals',`
 @group(0) @binding(0) var<storage> events:array<u32>;
 @group(0) @binding(1) var<storage> clock:array<u32>;
 @group(0) @binding(2) var<storage,read_write> log:array<atomic<u32>>;
@@ -60,6 +70,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   atomicStore(&log[out+2u],events[${payments}u+4u*i]);
   atomicStore(&log[out+3u],events[${payments+1}u+4u*i]);
 }`,[events,s.clock,log]);
+    }
     const snap=()=>readScene({...s,hunters},['positions','records','live','hunters']);
     const wrap=(d,span)=>d-Math.round(d/span)*span;
     function lookup(frame,origins){
@@ -87,6 +98,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
     }
     async function trial(mute){
       await sim.restore(file);
+      await bind();
       const start=await readScene({...s,pigments,events,hunters},['records','positions','live','pigments','events','hunters']);
       const strict=fangFeeders(start,tick).filter(b=>b.strict);
       const origins=new Map(),opening=lookup(start,origins),cohort=new Map();
@@ -123,6 +135,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
           }
           pairs.get(key).paid+=paid;
         }
+        await bind();
         before=await snap();slots=lookup(before,origins);
       }
       const rows=[...cohort.values()],out=[...pairs.values()].filter(p=>cohort.has(p.attacker));
@@ -170,7 +183,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
       const error=await device.popErrorScope();
       if(error)throw Error(error.message);
       return {habitat,seed,scale,tick,ticks,normal,silenced};
-    }finally{log.destroy();sim.destroy();world.dispose();}
+    }finally{log?.destroy();sim.destroy();world.dispose();}
   },Number(steps));
   console.log(JSON.stringify(report,null,2));
 }finally{await browser.close();}

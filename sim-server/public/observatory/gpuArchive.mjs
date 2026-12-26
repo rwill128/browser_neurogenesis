@@ -1,3 +1,4 @@
+import { packedSizes } from './gpuGrowth.mjs';
 import { PREY_STORAGE } from './gpuPrey.mjs';
 import { GREEN_FIELD, GREEN_RESPONSE } from './gpuGreen.mjs';
 // A GPU save captures persistent device storage at a completed tick. The
@@ -59,6 +60,69 @@ function layout(scene,fileVersion=version) {
   return { shape,chunks,total };
 }
 
+// The file can describe a larger or smaller arena than the one currently
+// running. Check the header without allocating any replacement GPU buffers.
+async function readHeader(scene,blob) {
+  if (!(blob instanceof Blob) || blob.size<prefixSize) throw new Error('Choose a .basin-gpu file.');
+  const prefix = new Uint8Array(await blob.slice(0,prefixSize).arrayBuffer());
+  if (magic.some((b,i)=>prefix[i]!==b)) throw new Error('Choose a .basin-gpu file.');
+  const length = new DataView(prefix.buffer).getUint32(magic.length,true);
+  if (!length || length>1024*1024 || length+prefixSize>blob.size) throw corrupt();
+  const header = await blob.slice(prefixSize,prefixSize+length).arrayBuffer();
+  if ((await digest(header)).some((b,i)=>prefix[magic.length+4+i]!==b)) throw corrupt();
+  let manifest;
+  try { manifest = JSON.parse(new TextDecoder().decode(header)); } catch { throw corrupt(); }
+  if (manifest?.version===1)
+    throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
+  if (![2,3,4,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
+  const {settings,tick,shape,hashes}=manifest;
+  const {capacity,bodyCapacity,edgeCapacity}=settings ?? {};
+  const arena={capacity,bodyCapacity,edgeCapacity};
+  if (JSON.stringify(settings)!==JSON.stringify({...configuration(scene),...arena}))
+    throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
+  if (!Number.isSafeInteger(tick) || tick<0 || !Array.isArray(shape) || !Array.isArray(hashes) ||
+      !Object.values(arena).every(Number.isSafeInteger) || capacity<scene.points.length ||
+      bodyCapacity<scene.bodies.length || edgeCapacity<scene.links.length) throw corrupt();
+
+  // A position and a link each occupy one vec4. The graph tables also
+  // carry *offsets* as f32, so every stored row must be an exact integer.
+  const {maxStorageBufferBindingSize,maxBufferSize}=scene.device.limits;
+  const bound=Math.min(maxStorageBufferBindingSize,maxBufferSize);
+  const exactRows=2**24;
+  const fixed=new Map([
+    [scene.positions.label,16*capacity],
+    [scene.headers.label,16*bodyCapacity],
+    [scene.edges.label,16*Math.max(1,edgeCapacity)],
+  ]);
+  for(const [label,bytes] of packedSizes(scene,arena)) {
+    if(bytes>16*exactRows)throw new Error('This GPU cannot address the saved arena.');
+    fixed.set(label,bytes);
+  }
+  let total=0;
+  for(const row of shape) {
+    if (!Array.isArray(row) || row.length!==2) throw corrupt();
+    const [label,bytes]=row;
+    if (!Number.isSafeInteger(bytes) || bytes<=0 || bytes%4 ||
+        (fixed.has(label) && fixed.get(label)!==bytes)) throw corrupt();
+    if (bytes>bound) throw new Error('This GPU cannot address the saved arena.');
+    total+=bytes;
+  }
+  if (Math.max(capacity,bodyCapacity,edgeCapacity)>exactRows || !Number.isSafeInteger(total) ||
+      blob.size!==prefixSize+length+total || hashes.length!==Math.ceil(total/chunkSize) ||
+      hashes.some(h=>typeof h!=='string'||!/^[a-f0-9]{64}$/.test(h))) throw corrupt();
+  return {manifest,arena,offset:prefixSize+length};
+}
+
+export async function inspectGpuArchive(scene,blob) {
+  const {manifest,arena}=await readHeader(scene,blob);
+  // Names and their order depend on the format version, not capacity.
+  // Validate the exact sizes again against the rebuilt scene on restore.
+  const {shape}=layout(scene,manifest.version);
+  if (shape.length!==manifest.shape.length || shape.some(([label],i)=>label!==manifest.shape[i][0]))
+    throw new Error('The saved GPU buffer layout does not match this simulator.');
+  return arena;
+}
+
 export function gpuArchive(scene,getTick,setTick) {
   const { device } = scene;
   const current = layout(scene);
@@ -97,33 +161,21 @@ export function gpuArchive(scene,getTick,setTick) {
 
   async function restore(blob) {
     const start = getTick();
-    if (!(blob instanceof Blob) || blob.size<prefixSize) throw new Error('Choose a .basin-gpu file.');
-    const prefix = new Uint8Array(await blob.slice(0,prefixSize).arrayBuffer());
-    if (magic.some((b,i)=>prefix[i]!==b)) throw new Error('Choose a .basin-gpu file.');
-    const length = new DataView(prefix.buffer).getUint32(magic.length,true);
-    if (!length || length>1024*1024 || length+prefixSize>blob.size) throw corrupt();
-    const header = await blob.slice(prefixSize,prefixSize+length).arrayBuffer();
-    if ((await digest(header)).some((b,i)=>prefix[magic.length+4+i]!==b)) throw corrupt();
-    let manifest;
-    try { manifest = JSON.parse(new TextDecoder().decode(header)); } catch { throw corrupt(); }
-    if (manifest?.version===1)
-      throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
-    const legacy=manifest?.version===2;
-    if (![2,3,4,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
+    const header=await readHeader(scene,blob);
+    const {manifest}=header;
+    const legacy=manifest.version===2;
     if (JSON.stringify(manifest.settings)!==JSON.stringify(settings))
-      throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
-    const {shape,chunks,total}=manifest.version===version ? current : layout(scene,manifest.version);
+      throw new Error('The saved GPU arena has different dimensions.');
+    const {shape,chunks}=manifest.version===version ? current : layout(scene,manifest.version);
     if (JSON.stringify(manifest.shape)!==JSON.stringify(shape))
       throw new Error('The saved GPU buffer layout does not match this simulator.');
-    const { tick, hashes } = manifest;
-    if (!Number.isSafeInteger(tick) || tick<0 || !Array.isArray(hashes) || hashes.length!==chunks.length ||
-        blob.size!==prefixSize+length+total) throw corrupt();
+    const {tick,hashes}=manifest;
 
     // Read and check every chunk before the first queue write. Keep those
     // exact bytes until upload so a changed or unreadable file cannot leave
     // half the live world replaced.
     const data = [];
-    let offset = prefixSize+length;
+    let offset = header.offset;
     for (const [i,chunk] of chunks.entries()) {
       const bytes = await blob.slice(offset,offset+chunk.size).arrayBuffer();
       if (bytes.byteLength!==chunk.size || await checksum(bytes)!==hashes[i]) throw corrupt();

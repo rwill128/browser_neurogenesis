@@ -191,7 +191,7 @@ export async function createGpuBodyView(scene, canvas) {
       })),
     });
   }
-  context.configure({ device, format, alphaMode:'opaque' });
+  if(!scene.rebuilding)context.configure({ device, format, alphaMode:'opaque' });
   return {
     encode(encoder, { x, y, zoom, focus }) {
       const w = canvas.width, h = canvas.height;
@@ -248,9 +248,9 @@ export async function createGpuBodyView(scene, canvas) {
       }
       pass.end();
     },
-    destroy() {
+    destroy(keepCanvas) {
       for (const resource of owned) resource.destroy();
-      context.unconfigure();
+      if(!keepCanvas)context.unconfigure();
     },
   };
 }

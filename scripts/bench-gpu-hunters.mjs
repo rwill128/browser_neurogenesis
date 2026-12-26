@@ -89,6 +89,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
 }`,[scene.clock,audit,rows,scene.records,scene.tracked.get('Body frame and motor genes'),sites,scene.live]);
   const pending=[];
   return {
+    scene,
     sample(tick){
       const encoder=device.createCommandEncoder(),pass=encoder.beginComputePass();
       inspect(pass,Math.ceil(B/64));pass.end();device.queue.submit([encoder.finish()]);
@@ -250,7 +251,17 @@ async function run(page,opts){
       probe=await observer(sim.scene,readScene,NodeType,PERIOD,RECORD_WORDS,auditFangs);
       for(;;){
         const full=probe.sample(sim.tick);
-        if(full||sim.tick===opts.ticks)await probe.flush(census);
+        if(full||sim.tick===opts.ticks){
+          // Retire hooks and audit views bind to one scene. Finish this
+          // batch before replacing the observer for the next nursery.
+          await probe.flush(census);
+          await sim.done();
+          if(sim.growthError)throw sim.growthError;
+          if(probe.scene!==sim.scene && sim.tick<opts.ticks){
+            probe.destroy();
+            probe=await observer(sim.scene,readScene,NodeType,PERIOD,RECORD_WORDS,auditFangs);
+          }
+        }
         if(sim.tick===opts.ticks)break;
         sim.submit(PERIOD,camera);
       }

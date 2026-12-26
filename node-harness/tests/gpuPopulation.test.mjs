@@ -37,11 +37,15 @@ async function inspectPopulation(world) {
     const words = new Uint32Array(records.buffer);
     const empty = () => ({fang:0,mouth:0,leaf:0,mixed:0,none:0});
     const expected = { tick:sim.tick, population:0, cells:0, links:0, juveniles:0, evolved:0,
+      reservedBodies:0,reservedCells:0,reservedLinks:0,
       cellCounts:Array(15).fill(0), carrierCounts:Array(15).fill(0),
       feedingPlans:empty(), reproducingPlans:empty(), blueArmor:0, blueArmorParents:0,
       violetPoison:0, violetPoisonParents:0, violetReady:0 };
     for (let k=0;k<words.length;k+=RECORD_WORDS) {
       const start = words[k], count = words[k+1];
+      expected.reservedBodies+=Number(count>0);
+      expected.reservedCells+=count;
+      expected.reservedLinks+=words[k+3];
       if (!live.subarray(4*start,4*(start+count)).some((value,j)=>j%4===2 && value)) continue;
       expected.population++;
       if (words[k+13]<words[k+14]) expected.juveniles++;
@@ -129,8 +133,8 @@ test('GPU cell, carrier and inherited plan counts match full snapshots through s
   assert.deepEqual(allRoles.cellCounts,Array(15).fill(2));
   assert.deepEqual(allRoles.carrierCounts,Array(15).fill(1));
   for (const { census,expected,sizes } of [opening,grown,restored]) {
-    // One read for 26 counters, two role histograms, the clock and 24 stats.
-    assert.deepEqual(sizes,[4*(26+2*CELL_ROLES.length+1+24)]);
+    // One read for 28 counters, two role histograms, the clock and 24 stats.
+    assert.deepEqual(sizes,[4*(28+2*CELL_ROLES.length+1+24)]);
     assert.equal(census.cellCounts.reduce((a,b)=>a+b,0),census.cells);
     for (const key of Object.keys(expected)) assert.deepEqual(census[key],expected[key],key+' at tick '+expected.tick);
   }

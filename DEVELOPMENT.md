@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Dedicated GPU armor · checkpoint 538
+
+[The same chloroplast chain before and after removal](docs/GPU-BODY-PLANS.md#blue-armor) shows the loss of the rechargeable blue coating. New populations and older GPU saves have no ordinary cell coating, repair bill, attack protection, land discount or feeding penalties. Dedicated plates, blue links, ordinary link wear and violet poison remain. The CPU reference still uses its original surface rules.
+
+Chrome WebGPU opened two 32× Archipelago saves from seed 1467904446. At tick 64,193 the number of coated cells fell from 36,847 to zero among 245,295 active cells. At 431,660 it fell from 78,986 to zero among 185,280 cells. Six sampled organisms per save retained their position bounds, organ sequences and liquid totals. After 768 more ticks the latter world held 10,822 organisms, 176,934 cells, six blue plates, one violet gland and zero coatings. No births were blocked by capacity. The short rendered run reached 48 ticks/s with one draw submitted per six ticks. It tests migration and playability. Check longer runs for shifts in photosynthesis, predation and land survival.
+
 ## Predators digest their catch · checkpoint 537
 
 GPU fangs collect raw prey into a shared 160-unit store. Each living digestive cell can convert 0.6 per tick. Empty stores skip the tissue scan. Pause and choose **Find fang feeders** to see the raw store, working capacity and actual conversion. Gold sacs fill with stored prey and brighten during digestion. New populations and imports from version 2 trade about one in six hatch fangs for a gut if there are at least two. Version 3 saves preserve the organs and raw store exactly. Offspring can mutate either way and start empty.

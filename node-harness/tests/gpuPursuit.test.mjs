@@ -12,6 +12,7 @@ async function trials(world) {
   const {createGpuContacts} = await import('./observatory/gpuContacts.mjs');
   const {createGpuFood} = await import('./observatory/gpuFood.mjs');
   const {createGpuPursuit} = await import('./observatory/gpuPursuit.mjs');
+  const {BLUE_ARMOR} = await import('./observatory/gpuMorphology.mjs');
   const {markers} = await import('./full-sim/js/engine/kinRecognition.mjs');
   const {NodeType:N} = await import('./full-sim/js/classes/constants.js');
   const {mixMeals} = await import('./full-sim/js/classes/appetite.mjs');
@@ -92,22 +93,32 @@ async function trials(world) {
     prey(1260,y).massPoints[0].prevPos.y -= .025;
   }
 
-  function contest(name,y,energy,shell) {
+  const stale=[];
+  function contest(name,y,energy,plate=false,reserve=50) {
     const b = hunter(name,850,y,{foodSense:true,foodApproach:1,foodCross:.5,foodLead:.5,
       mealBias:.5,hungerBias:1,mealValue:.75,preyExposure:.75});
     b.massPoints[1].nodeType = N.EATER;
     b.creatureEnergy = 2*energy;
     for (const p of b.massPoints) p.localReserve = energy;
-    const target = prey(890,y).massPoints[0];
-    target.shell = shell;
+    const target = prey(890,y);
+    target.massPoints[0].localReserve = reserve;
+    if (plate) {
+      target.massPoints[0].nodeType = BLUE_ARMOR;
+      target.massPoints.push(point(910,y,N.PHOTOSYNTHETIC));
+      connect(target,0,1);
+    } else {
+      stale.push(target.massPoints[0]);
+    }
     particles.push({pos:{x:800,y},vel:{x:0,y:0}, radius:1, life:1, walkKey:24,
       walkAge:0,detritusEnergy:62});
     const g = motionPhenotype(b.motionGene);
     const food = {...foodVector(g,-40,0,2),offer:62};
-    const victim = {x:40/Math.hypot(40,2),y:0,keep:0,reserve0:50,shell0:shell};
+    // Map the physical plate to the reference mixer's fully protected endpoint.
+    const victim = {x:40/Math.hypot(40,2),y:0,keep:0,reserve0:reserve,shell0:+plate};
     return mixMeals(b,g,food,victim,1);
   }
-  const reference = [contest('hungry',100,10,0), contest('full',300,90,1)];
+  const reference = [contest('hungry',100,10), contest('full',300,90,true,0),
+    contest('emptyLeaf',1300,90,false,0)];
   world.fluid.land.fill(1);
   const source = {...world, controls:{food:0}, rocks:[], population,
     state:{...world.state,particles}};
@@ -116,6 +127,8 @@ async function trials(world) {
     if (dynamic) setupLifecycle(scene);
     const {device} = scene;
     device.pushErrorScope('validation');
+    // Old coat data must never make a leaf appear protected.
+    for (const p of stale) device.queue.writeBuffer(scene.live,16*scene.index.get(p)+12,Float32Array.of(1));
     const contacts = await createGpuContacts(scene);
     const food = await createGpuFood(scene);
     const pursuit = await createGpuPursuit(scene, contacts);
@@ -171,11 +184,12 @@ test('GPU pursuit uses live prey, remembered targets, kin, socket orientation an
     assert.ok(r.last[0]>.99);
     assert.ok(Math.abs(r.partial[1]/r.partial[0]-.068)<1e-5);
     assert.ok(Math.abs(r.whole[1]/r.whole[0]-.056)<1e-5);
-    for (const [i, cue] of [r.hungry,r.full].entries()) {
+    for (const [i, cue] of [r.hungry,r.full,r.emptyLeaf].entries()) {
       assert.ok(Math.abs(cue[0]-reference[i].x)<1e-4);
       assert.ok(Math.abs(cue[2]-reference[i].keep)<1e-4);
       assert.equal(cue[3],62);
     }
     assert.ok(r.hungry[0]>.6 && r.full[0]<-.6);
+    assert.ok(r.emptyLeaf[0]>r.full[0],'at equal prey reserves only a blue plate reduces exposure');
   }
 });

@@ -2,7 +2,6 @@ import { TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { tissueBasalRate } from '../full-sim/js/classes/weaponGenes.mjs';
 import { membraneUpkeep } from '../full-sim/js/classes/membrane.mjs';
-import { shellUnitCost } from '../full-sim/js/classes/livingSurface.mjs';
 import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
 import { fangUpkeepFactor, fangUpkeepWGSL } from './gpuFangUpkeep.mjs';
@@ -52,9 +51,11 @@ export async function createGpuLife(scene) {
         continue;
       }
       const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
+      // Leave the old coating target, price and hardness slots unused so
+      // the circulation index and recycling genes keep their save offsets.
       genes.push(p.radius,p.nodeType===NodeType.PHOTOSYNTHETIC ? p.radius/5 : 0,upkeep,s.affinity,
-        p.coatTarget ?? 0,shellUnitCost(s.hardness,p.radius),s.recycling,machineryCost(s.recycling),
-        start,start+adjacency[i].length,s.hardness,feedingFang(p) ? fangFactor : 0);
+        0,0,s.recycling,machineryCost(s.recycling),
+        start,start+adjacency[i].length,0,feedingFang(p) ? fangFactor : 0);
       for(const [j,g] of adjacency[i]) channels.push(j-first,
         g/Math.max(adjacency[i].length,adjacency[j].length),(p.radius+points[j].radius)**2,0);
     }
@@ -63,10 +64,12 @@ export async function createGpuLife(scene) {
   const data = new Float32Array(4*B+12*N+channels.length);
   data.set(ranges); data.set(genes,4*B); data.set(channels,4*B+12*N);
   const rates = storage('Metabolism and vascular graph',data,16*(arcs+2*edgeSlots));
+  // The archive identifies this buffer by its original name.
   const stores = storage('Reclaimed material and surface repair',new Float32Array(points.flatMap(p=>
-    [p.reclaim ?? 0,p.shell ?? 0,-100,0])),16*N);
+    [p.reclaim ?? 0,0,0,0])),16*N);
   if (scene.dynamic) {
     scene.metabolism=rates;
+    scene.recycling=stores;
     // Inherit the material of a spring, independently of how many
     // branches once shared either endpoint's reserves.
     const raw = storage('Vascular conductance',transport,4*edgeSlots);
@@ -88,7 +91,7 @@ fn spawn(job:Birth){
     let donor=sourcePoint(job,j);
     let a=indexRow(donor); let b=indexRow(job.dst+j);
     var tissue=graph[a-2u];
-    stores[job.dst+j]=vec4f(0.,0.,-100.,0.);
+    stores[job.dst+j]=vec4f(0.);
     // Inherited and newly sprouted defenses discard the donor's physiology.
     if(live[job.dst+j].y==0.){
       let rate=select(f32(${blueUpkeep}),f32(${violetUpkeep}),live[job.dst+j].w<0.);
@@ -108,12 +111,8 @@ fn spawn(job:Birth){
       tissue.z=f32(${cfg.BASE_NODE_EXISTENCE_COST});
     }
     graph[b-2u]=tissue;
-    var shell=graph[a-1u];
-    shell.x=clamp(vary(shell.x,1100u+(donor-job.src),job.seed),0.,1.);
-    let hardness=clamp(vary(graph[a].z,4400u,job.seed),0.,1.);
-    if(hardness!=graph[a].z){shell.y=(1.25+hardness)*tissue.x*tissue.x;}
-    graph[b-1u]=shell;
-    graph[b]=vec4f(0.,0.,hardness,select(0.,1.,!isNewGut(job,j) && graph[indexRow(organ)].w>0.));
+    graph[b-1u]=vec4f(0.,0.,graph[a-1u].zw);
+    graph[b]=vec4f(0.,0.,0.,select(0.,1.,!isNewGut(job,j) && graph[indexRow(organ)].w>0.));
   }
   priceFangs(job.dst,job.n);
   indexSprings(job,${arcs}u);
@@ -190,12 +189,12 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
   let body=info[group.x]; let start=u32(body.x); let count=u32(body.y);
   let i=start+lane; let row=${B}u+3u*i;
   let valid=lane<count && life[i].z>0.;
-  var amount=0.; var coat=0.; var cap=0.;
+  var amount=0.; var poison=0.; var cap=0.;
   if(valid && life[i].y==0.) {
     // Charge the body through the shared balance, without making a
-    // nutrient claim, repairing a coat or harvesting sunlight here.
+    // nutrient claim or harvesting sunlight here.
     amount=-info[row].z/60.;
-    coat=life[i].w;
+    poison=life[i].w;
   } else if(valid) {
     let cell=life[i]; cap=cell.y;
     let p=pose[i].xy; let genes=info[row]; let costs=info[row+1];
@@ -208,22 +207,16 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     let fit=.35+.65/(1.+offset*offset);
     let demand=1.+.25*max(0.,1.-supply)+.75*(1.-fit);
     let price=1./mix(supply*fit,max(1.,supply)/demand,smoothstep(.15,.6,z));
-    let old=stores[i]; let reused=min(60.*old.x,old.x*price/(1.+old.x*price));
-    let cost=genes.z*max(1.,info[row+2].w)*(1.+.5*land*(1.-cell.w))*(mix(price,1.,reused)+costs.w);
+    let stock=stores[i].x; let reused=min(60.*stock,stock*price/(1.+stock*price));
+    let cost=genes.z*max(1.,info[row+2].w)*(1.+.5*land)*(mix(price,1.,reused)+costs.w);
     atomicAdd(&sun[${nx*ny}u+k],u32(round((1.-reused)*65536.)));
     var income=0.;
     if(genes.y>0.) {
       let light=field[k].z*(1.-smoothstep(.47,.82,z));
-      income=harvest(p,genes.y,false)*light*${cfg.PHOTOSYNTHESIS_EFFICIENCY*cfg.globalLightMultiplier}*(1.-.28*cell.w);
+      income=harvest(p,genes.y,false)*light*${cfg.PHOTOSYNTHESIS_EFFICIENCY*cfg.globalLightMultiplier};
     }
-    let age=f32(bitcast<u32>(bed[0].x));
-    let hit=select(old.z,age,cell.w<old.y);
-    let balance=cell.x+(income-cost)/60.-motor[i].z;
-    let repair=select(0.,min(min(.005*smoothstep(.02,.30,cell.x/cap),max(0.,costs.x-cell.w)),
-      max(0.,balance)/costs.y),age-hit>24.);
-    coat=cell.w+repair;
-    stores[i]=vec4f(old.x,coat,hit,reused);
-    amount=balance-repair*costs.y;
+    stores[i].w=reused;
+    amount=cell.x+(income-cost)/60.-motor[i].z;
   }
   capacity[lane]=cap;
   reserve[lane]=amount;
@@ -255,7 +248,7 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
       let r=d-span*round(d/span);
       delta+=(reserve[next]-before)*link.y*min(1.,link.z/max(1e-8,dot(r,r)));
     }
-    life[i]=vec4f(max(0.,before+delta),cap,select(0.,1.,remaining>0.),coat);
+    life[i]=vec4f(max(0.,before+delta),cap,select(0.,1.,remaining>0.),poison);
   }
 }`,[...slots,scene.flow,scene.clock,scene.forces,stores]);
   const solver=world.fluid.solver;

@@ -84,7 +84,11 @@ async function exercise(world) {
     grain(756), grain(900), grain(1050), {...grain(1200),life:.00001}];
   const setup = {...world, controls:{food:0}, state:{...state,particles:stock}, population};
   const disable = scene => device.queue.writeBuffer(scene.live,4*16+8,new Float32Array([0]));
-  const first = await run(setup, 1, disable);
+  const first = await run(setup, 1, scene=>{
+    disable(scene);
+    // Simulate a mouth loaded with a stale positive coat value.
+    device.queue.writeBuffer(scene.live,16*scene.index.get(population[8].massPoints[0])+12,Float32Array.of(.5));
+  });
   const second = await run(setup, 2, disable);
   const expected = foodVector({foodApproach:1,foodCross:.5},-2,1,2);
   const error = await device.popErrorScope();
@@ -108,8 +112,8 @@ test('GPU mouths share one opening grid, consume finite stock and follow moving 
   assert.ok(r.driftError<.02, 'drift error '+r.driftError);
   assert.ok(r.advancing);
   assert.ok(r.active>r.initial, 'ambient supply must emit new stock under this seed');
-  assert.deepEqual(r.opening, [50,50,100,10,10,1,60,60,57.5,58.5]);
-  assert.deepEqual(r.after, [56,50,100,10,10,1,60,60,57.5,58.5]);
+  assert.deepEqual(r.opening, [50,50,100,10,10,1,60,60,57.5,60]);
+  assert.deepEqual(r.after, [56,50,100,10,10,1,60,60,57.5,60]);
   close(r.scrap[2], Math.sqrt(.6));
   close(r.scrap[3], 6);
   assert.equal(r.remainder, 0);

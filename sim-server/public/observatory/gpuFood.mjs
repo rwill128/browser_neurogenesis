@@ -434,7 +434,7 @@ fn feed(@builtin(global_invocation_id) id:vec3u) {
     let search = bounds(p, m.z+f32(${maxRadius}));
     let depth = terrain[idx(vec2i(floor(p/cell)))].x;
     let pressure = (depth-b.tuned)/b.breadth;
-    let uptake = (.35+.65/(1.+pressure*pressure))*(1.-.3*live[point].w);
+    let uptake = .35+.65/(1.+pressure*pressure);
     for (var y=search.y; y<search.w && room>0.; y++) {
       for (var x=search.x; x<search.z && room>0.; x++) {
         var next = atomicLoad(&grid[bin(vec2i(x,y))]);

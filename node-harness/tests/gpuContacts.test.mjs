@@ -91,7 +91,7 @@ test('GPU swept contacts move real disks and spring spans, including across the 
   assert.ok(Math.abs(Math.hypot(rows[20][0]-rows[21][0],rows[20][1]-rows[21][1])-16)<1e-4);
 });
 
-test('GPU fang contacts respect aperture, armor and kin while conserving contested meals', chrome, async t => {
+test('GPU fang contacts ignore legacy coats and respect aperture and kin while conserving contested meals', chrome, async t => {
   const page = await fixture(t);
   const rows = await page.evaluate(async () => {
     const { createGpuContacts } = await import('/observatory/gpuContacts.mjs');
@@ -113,7 +113,9 @@ test('GPU fang contacts respect aperture, armor and kin while conserving contest
     }
     for (let i=0; i<7; i++) {
       const y = 30+50*i;
-      const id = body([[44,y],[50,y,{nodeType:0,spareKin:i===2,fangExtension:i===3?0:1,
+      // The second pair carries stale coating values in both live GPU
+      // records. Neither bite yield nor the victim's exposure should change.
+      const id = body([[44,y],[50,y,{nodeType:0,shell:i===1?1:0,spareKin:i===2,fangExtension:i===3?0:1,
         fangAngle:i===4?Math.PI/2:0}]]);
       body(i===5 ? [[55,y-13],[55,y+13]] : [[56.24,y,{shell:i===1?1:0}]],i===2?id:undefined);
       if (i===6) body([[68.48,y],[62.48,y,{nodeType:0}]]);
@@ -150,14 +152,14 @@ test('GPU fang contacts respect aperture, armor and kin while conserving contest
     if (error) throw new Error(error.message);
     await readback.mapAsync(GPUMapMode.READ);
     const data = new Float32Array(readback.getMappedRange());
-    const result = points.map((_,i)=>({energy:data[4*i],armor:data[4*i+3],
+    const result = points.map((_,i)=>({energy:data[4*i],
       vx:data[energy.length+4*i+2],raw:data[2*energy.length+4*traits[4*i+2]]}));
     readback.unmap(); contacts.destroy(); device.destroy();
     return result;
   });
   assert.ok(rows[1].raw>0 && rows[1].energy<4 && rows[2].energy<5, 'bare prey feeds a supported fang');
   assert.ok(rows[1].vx<0 && rows[2].vx>0, 'opposite recoil');
-  assert.ok(rows[4].energy<4 && rows[5].energy===5 && rows[5].armor<1, 'armor absorbs paid work');
+  assert.deepEqual(rows.slice(3,6),rows.slice(0,3),'old coatings cannot change debits, intake or recoil');
   for (const fang of [7,10,13]) {
     assert.equal(rows[fang].energy,4);
     assert.equal(rows[fang+1].energy,5);

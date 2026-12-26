@@ -64,6 +64,7 @@ async function impacts(world) {
   encounter('link',N.PHOTOSYNTHETIC,{span:true});
   encounter('occluded',N.EATER,{block:true});
   encounter('mouth',N.EATER);
+  encounter('coatedMouth',N.EATER,{shell:1});
   encounter('fang',N.PREDATOR);
   encounter('coatedFang',N.PREDATOR,{shell:1});
   encounter('rest',N.EATER,{speed:0});
@@ -154,7 +155,7 @@ test('GPU thorns selectively injure feeding cells and blue tissue stops both wea
   for(const key of ['leaf','coatedLeaf','thornyLeaf','thornyMouth','thorn','coatedThorn','swimmer','gut','link','occluded','rest']) {
     const row=r[key];
     assert.equal(row.lost,0,key);
-    assert.equal(row.shell,key.startsWith('coated')?1:0,key);
+    assert.equal(row.shell,0,key);
     assert.deepEqual(row.wounds,key==='link'||key==='occluded'?[0,0]:[0],key);
     assert.deepEqual(row.marks,[0,0,0,0],key);
   }
@@ -165,8 +166,7 @@ test('GPU thorns selectively injure feeding cells and blue tissue stops both wea
     assert.deepEqual(victim.marks,[0,42,0,0]);
     assert.deepEqual(victim.wounds,[43]);
   }
-  assert.equal(r.coatedFang.lost,0);
-  assert.ok(r.coatedFang.shell<1);
-  assert.deepEqual(r.coatedFang.marks,[0,0,42,0]);
+  assert.deepEqual(r.coatedFang,r.fang);
+  assert.deepEqual(r.coatedMouth,r.mouth);
   assert.ok(r.bite.lost>0 && r.bite.change<0 && r.bite.paid===42);
 });

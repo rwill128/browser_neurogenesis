@@ -12,6 +12,7 @@ async function encounters() {
   const { createGpuContacts }=await import('/observatory/gpuContacts.mjs');
   const { createGpuFood }=await import('/observatory/gpuFood.mjs');
   const { DIGESTER,DIGEST_RATE,GUT_CAPACITY }=await import('/observatory/gpuDigestion.mjs');
+  const { BLUE_ARMOR }=await import('/observatory/gpuMorphology.mjs');
   const { CAPACITY }=await import('/full-sim/js/classes/provisions.mjs');
   const device=await (await navigator.gpu.requestAdapter()).requestDevice();
   const population=[];
@@ -41,7 +42,7 @@ async function encounters() {
   add('right',[cell(56.24,110)]);
 
   add('blocked',[cell(44,150),fang(50,150)],[[0,1]]);
-  add('coated',[cell(56.24,150,5,{shell:1})]);
+  add('plate',[cell(56.24,150,0,{nodeType:BLUE_ARMOR}),cell(56.24,138)],[[0,1]]);
   // Same inward-facing anatomy, once motionless and once folding at the tip.
   for (const [name,y,vx] of [['rest',190,0],['fold',230,-.75]]) {
     add(name,[cell(44,y),fang(50,y),cell(44,y+12),cell(56.24,y+12),
@@ -64,7 +65,9 @@ async function encounters() {
   add('full',[gut(90,350,10)],[],0,0,stock);
   add('limited',[gut(110,350,10-DIGEST_RATE/4)],[],0,0,stock);
   add('packed',[gut(130,350)],[],1,CAPACITY-DIGEST_RATE/8,stock);
-  const world={width:160,height:390,seed:101,tick:42,population,rules:223,
+  add('legacyHunter',[gut(44,390,2),fang(50,390)],[[0,1]],1,2);
+  add('legacyLeaf',[cell(56.24,390,5,{shell:1,coatTarget:1,reactionArmor:1})]);
+  const world={width:160,height:430,seed:101,tick:42,population,rules:223,
     state:{particles:[],lightField:[1],depthField:[0],nutrientField:[1]},
     fluid:{solver:{device},config:{PARTICLE_POPULATION_CEILING:1},size:1,referenceSize:1,Vx:[0],Vy:[0]}};
   async function run(disableFangFeeding,auditFangs) {
@@ -172,7 +175,7 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
     close(r.sated.raw,bankCap);
     assert.equal(r.spared.change,0);
     assert.deepEqual(r.spared.marks,[none]);
-    for(const name of ['hunter','later','prey','rest','fold','blocked','coated','packed','two']) {
+    for(const name of ['hunter','later','prey','rest','fold','blocked','plate','legacyHunter','legacyLeaf','packed','two']) {
       for(const [key,value] of Object.entries(plain[name])) assert.deepEqual(r[name][key],value);
     }
   });
@@ -222,14 +225,19 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
     assert.deepEqual([h.captured,h.feeds,h.saved,h.held],[0,0,0,2]);
     assert.deepEqual(h.marks,[none,none]);
   });
-  await t.test('Armor and pierced spans mark the tissue that actually lost coating or reserves',()=>{
-    assert.ok(r.coated.shell<1 && r.blocked.cost>0);
+  await t.test('A legacy chloroplast loses reserves like bare tissue while a blue plate stops a bite',()=>{
+    assert.deepEqual(r.legacyHunter,r.hunter);
+    assert.deepEqual(r.legacyLeaf,r.prey);
+    assert.equal(r.legacyLeaf.shell,0);
+    assert.ok(r.blocked.cost>0);
     assert.equal(r.blocked.blocks,1);
     assert.equal(r.blocked.captured,0);
-    assert.equal(r.coated.change,0);
-    assert.deepEqual(r.coated.wounds,[0]);
-    assert.deepEqual(r.coated.marks,[[0,0,42,0]]);
+    assert.equal(r.plate.change,0);
+    assert.deepEqual(r.plate.wounds,[0,0]);
+    assert.deepEqual(r.plate.marks,[[0,0,42,0],none]);
     assert.deepEqual(r.blocked.marks,[none,none]);
+  });
+  await t.test('A pierced span marks the endpoints that lost reserves',()=>{
     assert.ok(r.onLink.captured>0);
     close(r.onLink.captured,-r.strut.change);
     close(r.onLink.raw,r.onLink.captured);

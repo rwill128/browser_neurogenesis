@@ -38,7 +38,13 @@ The hardware tests cover contested doses, kin and self contact, a second predato
 
 ## Blue armor
 
-Pause the GPU preview and select **Find blue armor**. Use the arrows to cycle between bodies. The finder prioritizes distinct shapes and shows how many plates and blue links each body has. When a relative is alive you can compare their inherited layouts. A plate is a solid blue hexagon inside a round cell. The blue rim on an ordinary organ is its separate, rechargeable coating.
+Pause the GPU preview and select **Find blue armor**. Use the arrows to cycle between bodies. The finder prioritizes distinct shapes and shows how many plates and blue links each body has. When a relative is alive you can compare their inherited layouts. A plate is a solid blue hexagon inside a round cell. Since checkpoint 538, ordinary cells have no rechargeable coating. A naturally blue membrane or circular jet outlet gives no protection. Blue links attached to armor plates protect their own span. Ordinary joints retain their separate, finite resistance to cutting.
+
+| #106553 at tick 64,193 · checkpoint 537 | Same animal in checkpoint 538 |
+| --- | --- |
+| ![A curved row of chloroplasts with rechargeable blue rims.](images/gpu-106553-coated.jpg) | ![The same row with its ordinary yellow-green membranes. The blue jet outlet remains at the top.](images/gpu-106553-exposed.jpg) |
+
+The GPU no longer grows or repairs a coating on ordinary cells. Exposed cells take the full effect of an eligible hit. The old reductions in light capture, feeding and land upkeep are gone. When an omnivore weighs prey exposure against a particle meal, passive plates and poison glands count as protected. A spent ordinary cell still counts as exposed even if it has no energy to take.
 
 A plate or blue link stops a fang or thorn at first contact. The strike still transfers momentum. The attacker cannot cut through, eat the plate or drain the chloroplast through that link. A direct strike on the chloroplast still works. A moving gap between plates can expose a different cell behind them.
 

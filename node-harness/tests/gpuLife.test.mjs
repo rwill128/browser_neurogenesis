@@ -60,6 +60,13 @@ async function exercise(w) {
     body(...Array.from({length:8},fang),root(),cell(680,BLUE_ARMOR),cell(680,VIOLET_POISON)),
   ];
   population.push(...samples);
+  // A former coat must neither shade an isolated leaf nor reduce the
+  // cost of living on land. A bare cell must never pay to rebuild it.
+  const oldLeaf={...leaf(760),shell:1,coatTarget:1};
+  const oldLand={...passive(840),shell:1,coatTarget:1};
+  const plainLand=passive(920);
+  const damaged={...passive(1000),shell:0,coatTarget:1};
+  population.push(body(oldLeaf),body(oldLand),body(plainLand),body(damaged));
   state.lightField.fill(1);
   state.nutrientField.fill(1);
   state.depthField.fill(.1);
@@ -69,6 +76,14 @@ async function exercise(w) {
   const s=createScene(source);
   const water=await createGpuWater(s);
   const life=await createGpuLife(s);
+  const offset=p=>4*s.index.get(p);
+  for(const p of [oldLand,plainLand]){
+    device.queue.writeBuffer(s.clock,4*(3+2*ix(p.pos.x)),Float32Array.of(1));
+  }
+  // Even stale GPU state injected after initialization must be inert.
+  for(const p of [oldLeaf,oldLand]){
+    device.queue.writeBuffer(s.live,4*(offset(p)+3),Float32Array.of(1));
+  }
   const cost=new Float32Array(s.capacity*4);
   cost[8*4+2]=.25;
   device.queue.writeBuffer(s.forces,0,cost);
@@ -91,6 +106,9 @@ async function exercise(w) {
       a[44]-a[8]+.4*fluid.config.BASE_NODE_EXISTENCE_COST/60,
       a[48],a[49],a[50]-1,a[51]+1,f[ix(560)*4+3]-(1-exchange),
       f[ix(40)*4+3]-(1-2*exchange),f[ix(120)*4+3]-(1-exchange)];
+    errors.push(a[offset(oldLeaf)]-a[8],a[offset(oldLand)]-a[offset(plainLand)],
+      a[offset(damaged)]-a[12],a[offset(oldLeaf)+3],a[offset(oldLand)+3],a[offset(damaged)+3]);
+    if(!(a[offset(plainLand)]<a[12]))throw Error('Missing land upkeep');
     const loss=p=>4-a[4*s.index.get(p)];
     const standard=loss(samples[0].massPoints[0]);
     if(!(standard>0))throw Error('Uncharged fang');

@@ -1,12 +1,11 @@
 // Project inherited sockets from the live, deformed spring
 // mesh. The common post-impact pose stays read-only until all teeth have
-// submitted withdrawals, local recoil and coat damage.
+// submitted withdrawals, local recoil and damage to links.
 import { DIGESTER, DIGEST_RATE, GUT_CAPACITY } from './gpuDigestion.mjs';
 import { CAPACITY } from '../full-sim/js/classes/provisions.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { feedingActivity, tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
-import { surfaceOpenness } from '../full-sim/js/classes/claspGenes.mjs';
 import { markers } from '../full-sim/js/engine/kinRecognition.mjs';
 import { toothReach } from '../full-sim/js/classes/livingSurface.mjs';
 import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
@@ -68,7 +67,7 @@ const shader = /* wgsl */`
 @group(0) @binding(2) var<storage,read> traits: array<vec4f>;
 @group(0) @binding(3) var<storage,read_write> live: array<vec4f>;
 @group(0) @binding(4) var<storage,read> sites: array<vec4f>;
-// Per cell: debit, income, coating loss, impulse x and y. Per link:
+// Per cell: debit, income, poison discharge, impulse x and y. Per link:
 // remaining armor. Only the debit side can spend opening reserves.
 @group(0) @binding(5) var<storage,read_write> ledger: array<atomic<i32>>;
 @group(0) @binding(6) var<storage,read_write> wounds: array<atomic<u32>>;
@@ -156,7 +155,7 @@ fn claim(slot: u32, cap: i32, request: i32) -> i32 {
 fn debit(p: u32, amount: f32) -> i32 {
   return claim(p*5u,i32(live[p].x*SCALE),i32(amount*SCALE));
 }
-// A powered socket or an abraded coat alone isn't evidence of injury.
+// A powered socket alone isn't evidence of injury.
 // Zero denotes no previous penetration in this cell's lifetime.
 fn wound(p: u32, amount: f32) -> i32 {
   let taken = debit(p,amount);
@@ -274,8 +273,8 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   if (!poison && rotation.z > 0 && family(u32(traits[p].z),u32(traits[h.a].z))) { return; }
   if (ROCK_RADIUS > 0 && reefBlocks(pos[p].xy,axis,h.first,tip)) { return; }
   if (poison) {
-    // A violet tip and its stalk share a single dose. Reserve the unused
-    // coating row with a negative value. Later contenders cannot overwrite
+    // A violet tip and its stalk share a single dose. Reserve the
+    // discharge slot with a negative value. Later contenders cannot overwrite
     // the winner's choice of repair, even across different workgroups.
     let q = select(h.b,h.a,live[h.a].w==-1.);
     let slot = 5u*q+2u;
@@ -342,25 +341,17 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
     if(susceptibility==0.){return;}
   }
   let work = (0.5*impulse*approach+friction*(slide-0.5*friction*inv))*activity.y;
-  let layer = 2*tip*0.015*(1+3*sites[h.a].w);
-  let rate = power*(1-0.3*live[p].w)*select((1+1.7*fang.z)/2.7,1.0,thorn);
+  let rate = power*select((1+1.7*fang.z)/2.7,1.0,thorn);
   let attacker=u32(traits[p].z);
   let victim=u32(traits[h.a].z);
   var meal=0u;
   var space=0u;
   if (h.a == h.b) {
-    let armor = i32(live[h.a].w*SCALE);
-    let removed = claim(5u*h.a+2u,armor,i32(SCALE*work/layer));
-    let penetration = max(0.0,work-layer*f32(removed)/SCALE);
-    if (atomicLoad(&ledger[5u*h.a+2u]) < armor || penetration <= 0) {
-      if(removed>0){mark(h.a,2u);if(!thorn && !sameBody){note(attacker,4u,1u);}}
-      return;
-    }
-    let intake = live[h.a].x*sites[h.a].z*rate*(1-exp(-penetration/(0.0005*tip)))*susceptibility;
+    if(work<=0.){return;}
+    let intake = live[h.a].x*rate*(1-exp(-work/(0.0005*tip)))*susceptibility;
     if(sameBody){
-      // An inward-facing tooth still collides. Only passive work beyond
-      // the coat can injure its owner, without any powered extraction.
-      let loss=debit(h.a,min(penetration,intake));
+      // Inward-facing teeth can still injure their owner on impact.
+      let loss=debit(h.a,min(work,intake));
       if(loss>0){
         atomicStore(&wounds[h.a],atomicLoad(&pulse[TIME])+1u);
         mark(h.a,3u);
@@ -373,6 +364,8 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
     meal=u32(wound(h.a,f32(space)/SCALE));
   } else {
     if (h.material.w <= 0) { return; }
+    // Ordinary connecting tissue has its own finite resistance to cutting.
+    let layer = 2*tip*0.015*(1+3*sites[h.a].w);
     let slot = 5u*N+u32(h.material.y);
     let removed=claim(slot,0,i32(SCALE*work/layer));
     if (atomicLoad(&ledger[slot]) < 0) {
@@ -383,7 +376,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
       return;
     }
     if (sameBody) { return; }
-    let stock = vec2f((1-h.t)*live[h.a].x*sites[h.a].z,h.t*live[h.b].x*sites[h.b].z);
+    let stock = vec2f((1-h.t)*live[h.a].x,h.t*live[h.b].x);
     let sum=stock.x+stock.y;
     space=reserveMeal(attacker,sum*rate*h.material.w);
     let a=min(space,u32(f32(space)*stock.x/max(sum,1e-10)));
@@ -442,7 +435,6 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
     if(perGut>0. && atomicLoad(&pulse[TARGETS+i])==GUT){balance+=perGut;}
     if(credit>0){gross+=f32(credit)/SCALE;feeds+=1.;}
     if(balance!=0.){live[i].x=max(0.,live[i].x+balance);}
-    if(damage>0){live[i].w=max(0.,live[i].w-f32(damage)/SCALE);}
     if(any(impulse!=vec2f())){pos[i]+=vec4f(0,0,impulse*(im(i)/SCALE));}
   }
   // Retire after all simultaneous claims and impulses have been drained.
@@ -534,7 +526,7 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
     let slot = n;
     for (const [i,row] of adjacency.entries()) {
       sites.set(row,4*slot);
-      sites.set([slot,slot+row.length/4,surfaceOpenness(points[i])],4*i);
+      sites.set([slot,slot+row.length/4],4*i);
       slot += row.length/4;
     }
     if (scene.dynamic) {
@@ -608,7 +600,7 @@ fn spawn(job:Birth) {
   }
   for (var i=0u;i<job.n;i++) {
     let donor=sourcePoint(job,i);
-    graph[job.dst+i].z=graph[donor].z;
+    graph[job.dst+i].z=0.;
     graph[job.dst+i].w=graph[child+1u].x;
     let a = ${fangs}u+3u*sourceTissue(job,i);
     let b = ${fangs}u+3u*(job.dst+i);

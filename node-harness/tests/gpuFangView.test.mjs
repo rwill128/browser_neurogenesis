@@ -9,6 +9,7 @@ import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
 async function render() {
   const { createGpuBodyView } = await import('/observatory/gpuBodyView.mjs');
   const { DIGESTER, GUT_CAPACITY } = await import('/observatory/gpuDigestion.mjs');
+  const { BLUE_ARMOR } = await import('/observatory/gpuMorphology.mjs');
   const device = await (await navigator.gpu.requestAdapter()).requestDevice();
   device.pushErrorScope('validation');
   const canvas = document.createElement('canvas');
@@ -22,7 +23,7 @@ async function render() {
   }
   const xs = [-192,-64,64,192,-300];
   const rows = fn => storage(new Float32Array(xs.flatMap(fn)));
-  const points = xs.map((x,i)=>({nodeType:i===0 ? 0 : i===1 ? DIGESTER : 2,radius:20}));
+  const points = [0,DIGESTER,BLUE_ARMOR,2,2].map(nodeType=>({nodeType,radius:20}));
   const sites = new Float32Array(9*4);
   sites.set([5,6,0,0]);
   sites.set([4,0,0,0],5*4);
@@ -32,7 +33,8 @@ async function render() {
     // Close enough to Fit for the renderer to emit four periodic copies.
     device, width:720, height:320, fieldSize:1, points, links:[],
     bodies:[{massPoints:points,id:1}], world:{rocks:[],state:{},fluid:{}},
-    positions:rows(x=>[x,0,0,0]), traits:rows(()=>[20,1,0,0]), live:rows(()=>[1,1,1,0]),
+    positions:rows(x=>[x,0,0,0]), traits:rows(()=>[20,1,0,0]),
+    live:rows((x,i)=>points[i].nodeType===BLUE_ARMOR ? [0,0,1,0] : [1,1,1,0]),
     edges:rows(()=>[0,0,0,0]), food:rows(()=>[0,0,0,0]), flow:rows(()=>[0,0,0,0]),
   };
   let view = await createGpuBodyView(scene,canvas);
@@ -49,7 +51,8 @@ async function render() {
     const error = await device.popErrorScope();
     if (error) throw new Error(error.message);
     device.pushErrorScope('validation');
-    return { tip:at(0,21), beyond:at(0,24), gut:at(1,0), gel:[at(0,31),at(1,22),at(2,27),at(3,22)] };
+    return { tip:at(0,21), beyond:at(0,24), gut:at(1,0), plate:at(2,0),
+      leaf:[at(3,0),at(3,21),at(3,24),at(3,27)], gel:[at(0,31),at(1,22),at(2,27),at(3,22)] };
   }
   const without = await frame();
   view.destroy();
@@ -63,6 +66,12 @@ async function render() {
   sites[6*4+3]=1;
   device.queue.writeBuffer(scene.fangView.sites,0,sites);
   const normal = await frame();
+  // Inject an old save's full shell directly into the chloroplast's state.
+  // Compare its center and gel before any simulation step can clear it.
+  const leafState = 4*(4*3+3);
+  device.queue.writeBuffer(scene.live,leafState,Float32Array.of(1));
+  const legacy = await frame();
+  device.queue.writeBuffer(scene.live,leafState,Float32Array.of(0));
   device.queue.writeBuffer(digestion,14*4,Float32Array.of(GUT_CAPACITY));
   const full = await frame();
   device.queue.writeBuffer(digestion,14*4,Float32Array.of(0));
@@ -84,7 +93,7 @@ async function render() {
   const unmarked = await frame();
   view.destroy();
   device.destroy();
-  return {without,normal,full,flash,batched,expired,sparse,selected,inactive,unmarked};
+  return {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,unmarked};
 }
 
 test('Resident fang reach and tissue feedback for feeding, injury, armor and self-wounds', {
@@ -102,7 +111,13 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
     return route.fulfill({contentType:'text/javascript',body:await readFile(new URL(path.slice(1),root))});
   });
   await page.goto('http://localhost/');
-  const {without,normal,full,flash,batched,expired,sparse,selected,inactive,unmarked}=await page.evaluate(render);
+  const {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,unmarked}=await page.evaluate(render);
+  assert.deepEqual(legacy.leaf,normal.leaf,'an old shell cannot tint ordinary tissue');
+  const [core,rim]=normal.leaf;
+  assert.ok(core[1]>core[0] && core[1]>core[2],'the chloroplast is green');
+  assert.ok(rim[0]>rim[1] && rim[0]>rim[2],'the membrane retains this family’s coral color');
+  const [red,green,blue]=normal.plate;
+  assert.ok(blue>green && green>red,'the dedicated armor plate stays blue between hits');
   assert.deepEqual(without.gut,normal.gut);
   assert.ok(full.gut[0]>normal.gut[0]+100 && full.gut[1]>normal.gut[1]+40);
   assert.notDeepEqual(normal.tip,without.tip);

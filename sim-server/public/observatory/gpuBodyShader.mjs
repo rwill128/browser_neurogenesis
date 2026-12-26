@@ -228,7 +228,7 @@ fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let grown = step(15.,identity.w)+step(31.,identity.w);
   identity.w -= 16.*grown;
   return Sprite(clip(spriteCenter(pos[k].xy,i)+q*radius,true),q,identity,
-                vec4f(radius,reserve.w,health,grown));
+                vec4f(radius,0.,health,grown));
 }
 // Draw all membranes before all organs. A neighbour's gel can overlap
 // without concealing the cell underneath it.
@@ -239,21 +239,19 @@ fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let r = length(s.local);
   let aa = .76/s.shape.x;
   let detail = smoothstep(1.5,6.,s.shape.x);
-  let armor = smoothstep(.002,.48,s.shape.y)*detail;
   let light = .5-.24*(s.local.x+s.local.y);
-  var gel = select(mix(s.ink.rgb,vec3f(.058,.33,1.),armor*.88),
-    vec3f(.036,.32,1.),s.ink.w==${BLUE_ARMOR}.);
+  var gel = select(s.ink.rgb,vec3f(.036,.32,1.),s.ink.w==${BLUE_ARMOR}.);
   if (s.ink.w==${VIOLET_POISON}.) {gel=vec3f(.72,.20,1.);}
   let rim = disk(abs(r-1.346),.059,aa);
   let specular = disk(abs(r-1.18),.085,aa)*light;
-  let edge = .46+.33*light+.14*armor;
+  let edge = .46+.33*light;
   let rgb = gel*mix(1.16,edge,detail)+rim*(.19+.46*light)+.268*specular;
   // Keep the tissue inside its membrane visible, even in a dense family.
   let added = s.shape.w==2.;
   let growthRing = min(1.,s.shape.w)*smoothstep(2.,5.,s.shape.x)
     *disk(abs(r-1.247),select(.046,.12,added),aa);
   let hue = select(vec3f(.975,1.,1.),vec3f(1.,.79,.19),added);
-  return vec4f(mix(rgb,hue,growthRing),disk(r,1.434,aa)*(.89+.09*armor));
+  return vec4f(mix(rgb,hue,growthRing),disk(r,1.434,aa)*.89);
 }
 
 fn perp(d:vec2f) -> vec2f { return vec2f(-d.y,d.x); }
@@ -294,7 +292,6 @@ ${fangPoseWGSL}
   if(s.ink.w==${DIGESTER}.) {
     // Every digestive cell shows the shared backlog. Reuse the membrane
     // channels for fullness and conversion in the separate organ pass.
-    s.shape.y=0.;
     s.shape.w=0.;
     if(view.gutStart>0.) {
       let k=u32(view.gutStart)+4u*u32(traits[item(i)].z);
@@ -364,8 +361,7 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
   let r = length(s.local);
   let aa = .73/s.shape.x;
   let detail = smoothstep(1.4,4.1,s.shape.x);
-  // A solid, faceted plate distinguishes permanent blue armor from the
-  // circular jet outlet and the thin, rechargeable coat of normal cells.
+  // A solid, faceted plate distinguishes blue armor from the circular jet outlet.
   // Plates have no reserves, so the usual energy dimming does not apply.
   if (s.ink.w==${BLUE_ARMOR}.) {
     let q=abs(s.local);
@@ -442,7 +438,7 @@ fn biteAt(v:u32,i:u32) -> Sprite {
     return Sprite(clip(spriteCenter(pos[p].xy,i)+q*scale,true),q,
       vec4f(.76,.21,1.,1.-smoothstep(.17,1.,age)),vec4f(scale,radius/scale,.61+1.61*sqrt(age),1.));
   }
-  // A block lights the existing shell. Energy drains flare outwards and
+  // A block lights the impact site. Energy drains flare outwards and
   // credits contract into the fang. Self-wounds override a simultaneous hit.
   var tint = vec3f(.075,.58,1.);
   var wave = 1.36;

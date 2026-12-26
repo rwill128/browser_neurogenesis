@@ -182,6 +182,10 @@ async function natural(w) {
         check(snap.traits[p+2]===i,'wrong ownership');
         const [x,y]=snap.positions.subarray(p,p+2);
         const [reserve,cap,on]=snap.live.subarray(p,p+3);
+        check(snap.live[p+3]<=0,'ordinary cell retained a coat');
+        const gene=4*B+12*j;
+        check(!snap.metabolism[gene+4] && !snap.metabolism[gene+5] && !snap.metabolism[gene+10],
+          'inherited old coating genes');
         const violet=snap.pattern[p+2]===12;
         check((snap.pattern[p+2]===11 || violet)===(cap===0),'defense storage mismatch');
         check(violet===(snap.live[p+3]<0),'poison marker mismatch');
@@ -228,8 +232,18 @@ async function natural(w) {
     }
     // Older version 2 files have a zero in each vascular index's spare
     // word. Loading must restore both live factors and latent fang identity.
-    const {metabolism}=await readScene(s,['metabolism']);
+    const {metabolism,live,recycling}=await readScene(s,['metabolism','live','recycling']);
     for(let i=0;i<s.capacity;i++)metabolism[4*s.bodyCapacity+12*i+11]=0;
+    // Import a fully coated ordinary cell with a pending repair in an
+    // otherwise current archive. Opening must strip it even while paused.
+    const cell=(live.findIndex((v,i)=>i%4===1 && v>0 && live[i+1]===1)-1)/4;
+    check(cell>=0,'need a living cell to exercise archive migration');
+    const site=4*s.bodyCapacity+12*cell;
+    metabolism[site+4]=1;metabolism[site+5]=7;metabolism[site+10]=.75;
+    live[4*cell+3]=1;
+    recycling.set([1,4095],4*cell+1);
+    s.device.queue.writeBuffer(s.live,0,live);
+    s.device.queue.writeBuffer(s.recycling,0,recycling);
     s.device.queue.writeBuffer(s.metabolism,0,metabolism);
     // Check a nonempty raw bank even when no successful hunt just occurred.
     const digestion=s.tracked.get('Digestion');
@@ -242,6 +256,9 @@ async function natural(w) {
     sim.submit(8);await sim.done();
     check((await inspect()).tick===8,'restart from empty collision grid');
     await sim.restore(later);
+    const loadedStores=(await readScene(s,['recycling'])).recycling;
+    check(!loadedStores[4*cell+1] && !loadedStores[4*cell+2],'repair history survived import');
+    check(loadedStores[4*cell]===recycling[4*cell],'lost nutrient stock on import');
     const restored=await snapshot();
     for(const key of ['digestion','pattern']){
       const original=new Uint32Array(saved[key].buffer);

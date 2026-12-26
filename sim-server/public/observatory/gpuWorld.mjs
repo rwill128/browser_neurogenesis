@@ -77,12 +77,12 @@ export function createScene(world, {dynamic=false, expansion, auditFangs=false, 
           p.pos.x-p.prevPos.x, p.pos.y-p.prevPos.y);
         shape.push(p.radius, p.mass, id, +!!p.isFixed);
         const count = b.core ?? n;
-        // Passive surfaces have zero storage. Violet uses the unused coat
+        // Passive surfaces have zero storage. Only violet uses the last
         // field for armed (-1), missing tip (-2) or missing stem (-3).
         if (p.nodeType===VIOLET_POISON) energy.push(0,0,1,-1);
         else if (p.nodeType===BLUE_ARMOR) energy.push(0,0,p.gpuBud ? 0 : 1,0);
         else energy.push(p.gpuBud ? 0 : p.localReserve ?? b.creatureEnergy/count,
-          b.currentMaxEnergy/count, p.gpuBud ? 0 : 1, p.gpuBud ? 0 : p.shell ?? 0);
+          b.currentMaxEnergy/count, p.gpuBud ? 0 : 1, 0);
       }
     }
     // The first word is the GPU clock. The fixed bed follows in cell order.

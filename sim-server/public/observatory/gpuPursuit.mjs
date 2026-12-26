@@ -281,7 +281,9 @@ fn main(@builtin(workgroup_id) id:vec3u,@builtin(local_invocation_index) lane:u3
   if (f>0.) {
     if (h.tracking.w>0.) {
       let targetState = live[obs.victim];
-      let exposure = 1.-clamp(targetState.w,0.,1.);
+      // Only a living energy-bearing target can be bitten for food.
+      // The zero-capacity surfaces are solid armor and poison glands.
+      let exposure = f32(targetState.y>0.);
       let shift = dot(h.appetite,vec4f(1., 2.*own.hunger-1.,
         meal(targetState.x)-meal(food.w), 2.*exposure-1.));
       let tilt = exp(2.*shift);

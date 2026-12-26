@@ -4777,6 +4777,30 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 #gpuTypeFinder .search-row { margin: 7px 0 0; }
 #gpuTypeStatus { display: block; margin-top: 6px; color: #ffd190; font-size: 12px; }
 #gpuTypeGo:disabled { opacity: .45; }
+#gpuSeeds {
+  padding: 8px 15px;
+  border-top: 1px solid var(--edge);
+  color: #aabbd0;
+  font-size: 12px;
+}
+#gpuSeeds > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+#gpuSeeds > div + div { margin-top: 5px; }
+#gpuSeeds b { color: var(--ink); }
+#gpuSeedTitle { color: var(--ink); font-size: 13px; font-weight: 600; }
+#gpuSeedCount { margin-left: 3px; }
+#gpuFindSeed {
+  padding: 0 8px;
+  height: 28px;
+  gap: 6px;
+  color: #98ffc2;
+  background: #13332d;
+  border-radius: 6px;
+  font-size: 12px;
+}
+#gpuFindSeed svg { width: 15px; height: 15px; }
+#gpuFindSeed:enabled:hover { background: #205245; }
+#gpuFindSeed:disabled { color: #aabbd0; background: #14212d; }
+#gpuSeedStatus { display: block; margin-top: 7px; color: #98ffc2; font-size: 12px; line-height: 1.5; white-space: pre-line; }
 #gpuCensus {
   position: absolute;
   right: 20px;

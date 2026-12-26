@@ -1,4 +1,5 @@
 import { candidateLayout, VIOLET_BUILD_SHARE } from './gpuMorphology.mjs';
+import { seedRadius, seedWGSL } from './gpuSeeds.mjs';
 
 // The clearance pass must test the exact same endpoints that rebase will
 // install. A split redirects the distal half in its old slot, pruning can
@@ -48,12 +49,13 @@ export function collectCandidates(scene,requests,biology,wounds,period) {
 @group(0) @binding(4) var<storage> clock:array<u32>;
 @group(0) @binding(5) var<storage,read_write> requests:Candidates;
 @group(0) @binding(6) var<storage> wounds:array<u32>;
+${scene.seeds ? seedWGSL+'@group(0) @binding(7) var<storage> bank:array<Seed>;' : ''}
 const span=vec2f(${scene.width},${scene.height});
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u) {
   if(id.x>=arrayLength(&animals)){return;}
   let b=animals[id.x];let s=b.span;
-  if(s.y==0u){return;}
+  if(s.y==0u || b.phase.y==0u){return;}
   let now=clock[0];
   let repair=b.history.w!=0u;
   let next=select(b.phase.y,b.history.w-1u,repair);
@@ -150,12 +152,15 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       job.child=core;
       job.seed=core-passive; // reserve-bearing cells until placement
       job.bill.z=grant;
+      ${scene.seeds ? `// One draw per brood, so a crowded site cannot reroll the route.
+      let roll=draw(scramble(b.line.x)^scramble(b.history.x+1u)^${scene.world.seed>>>0}u);
+      job.motif.w=u32(roll<bank[id.x].genes.x);` : ''}
     }
   }
   if(job.child>0u || job.edgeDst>job.dst){
     requests.data[atomicAdd(&requests.count,1u)]=job;
   }
-}`,[scene.records,scene.positions,scene.live,scene.plan,scene.clock,requests,wounds]);
+}`,[scene.records,scene.positions,scene.live,scene.plan,scene.clock,requests,wounds,scene.seeds].filter(Boolean));
 }
 
 const geometryWGSL = /* wgsl */`
@@ -259,6 +264,24 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   // space is debited until all geometry tests and reservations succeed.
   requests.data[id.x].n=0u;
   let center=job.place.xy;
+  if(job.child==SPROUT){
+    // A folded seed needs room for the whole hatch mesh, including
+    // connecting struts. Rejection leaves the same embryo in the current.
+    for(var j=0u;j<job.dst;j++){
+      let c=plan.cells[job.src+j];
+      let p=center+turn(job.place.zw,c.rest.xy);
+      if(!clearSite(p,c.arm.z+${cfg.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS})){return;}
+    }
+    for(var k=job.edgeSrc;k<job.edgeSrc+job.links;k++){
+      let ij=vec2u(edges[k].xy);
+      if(ij.x==ij.y || max(ij.x,ij.y)>=job.src+job.dst){continue;}
+      let a=center+turn(job.place.zw,plan.cells[ij.x].rest.xy);
+      let b=center+turn(job.place.zw,plan.cells[ij.y].rest.xy);
+      if(!clearSpan(a,b,segmentRadius(k),CONTACT_NONE)){return;}
+    }
+    job.graft.w=SPROUT;job.child=job.parent;
+    requests.data[id.x]=job;return;
+  }
   let total=job.bill.x;let count=job.bill.y;
   let next=job.dst;let end=job.edgeDst;
   if(end>next && job.graft.w==10u){
@@ -319,6 +342,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   }
   let core=job.child;
   if(core==0u){return;}
+  let release=job.motif.w!=0u;
   job.edit=requests.drafts[job.parent].edit;
   job.graft=requests.drafts[job.parent].graft;
   job.motif=requests.drafts[job.parent].motif;
@@ -341,6 +365,14 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     let pos=wrap(center+r*vec2f(cos(angle),sin(angle)),CONTACT_SPAN);
     let spin=6.2831853*draw(rnd+attempt*3u+2u);
     let dir=vec2f(cos(spin),sin(spin));
+    if(release){
+      let rSeed=f32(${seedRadius(scene)});
+      if(!clearSite(pos,rSeed)){continue;}
+      job.child=RELEASE;
+      job.place=vec4f(pos,dir);
+      job.bill=vec4f(grant/f32(stores),(total-fee)*(1.-${cfg.REPRODUCTION_ADDITIONAL_COST_FACTOR})/total,fee,rSeed);
+      requests.data[id.x]=job;return;
+    }
     var ok=true;
     for(var j=0u;j<core;j++){
       let c=plan.cells[sourcePoint(job,j)];

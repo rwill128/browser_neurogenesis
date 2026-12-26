@@ -1,4 +1,6 @@
 import { heapLayout } from './gpuGrowth.mjs';
+import { setupSeeds, createSeeds, seedJobsWGSL } from './gpuSeeds.mjs';
+import { createSeedFeeding } from './gpuSeedFeeding.mjs';
 import { createPreyPreferences } from './gpuPrey.mjs';
 import { prepareAvoidance } from './gpuAvoidance.mjs';
 import { vascularBinding, prepareFangRestore } from './gpuFangUpkeep.mjs';
@@ -13,7 +15,7 @@ export const RECORD_WORDS = 32;
 const JOB_BYTES=128;
 // Separate short-lived jobs from permanent organism identity. A slot
 // number (or an address in either arena) is never a parent identifier.
-const abi = /* wgsl */`
+const abi = seedJobsWGSL+/* wgsl */`
 struct Birth {
   parent:u32, child:u32, src:u32, dst:u32,
   n:u32, edgeSrc:u32, edgeDst:u32, links:u32,
@@ -91,6 +93,7 @@ fn vary(value:f32,locus:u32,seed:u32)->f32 {
 
 export function setupLifecycle(scene) {
   const {bodyCapacity:B,storage,kernel}=scene;
+  if(scene.seedDispersal)setupSeeds(scene);
   scene.jobs=storage('Allocated offspring',16+B*JOB_BYTES);
   scene.lost=storage('Retired organisms',16+B*JOB_BYTES);
   scene.spawnHooks=[]; scene.retireHooks=[];
@@ -211,7 +214,7 @@ ${vascularBinding(scene)}
 fn main(@builtin(global_invocation_id) id:vec3u) {
   let slot=id.x; if(slot>=arrayLength(&animals)){return;}
   let b=animals[slot]; let s=b.span;
-  if(s.y==0u){return;}
+  if(s.y==0u || b.phase.y==0u){return;}
   // A pending bud repair cannot use a joint lost in a later bite.
   // Release its place in the queue for growth on surviving branches.
   var repair=b.history.w;
@@ -326,17 +329,20 @@ fn reserve(job:Birth, commit:bool)->bool {
 @compute @workgroup_size(1)
 fn main(){
   let retired=atomicLoad(&lost.count);
+  var eaten=0u;
   for(var i=0u;i<retired;i++){
     let j=lost.data[i]; mark(points,j.src,j.n,false);mark(edges,j.edgeSrc,j.links,false);
+    eaten+=u32(j.child==RELEASE);
     heap[3u+heap[0]]=j.parent;heap[0]++;
   }
-  stats[1]-=retired;stats[4]+=retired;
+  stats[1]-=retired;stats[4]+=retired-eaten;
   var births=0u;var grown=0u;var noCells=none;var noEdges=none;
   let count=atomicLoad(&proposals.count);
   for(var i=0u;i<count;i++){
     var j=proposals.data[i];
     if(j.n==0u || !reserve(j,false)){continue;}
     if(j.child==j.parent){
+      if(j.graft.w==SPROUT){stats[3]++;}
       reserve(j,true);growth.data[grown]=j;grown++;
       continue;
     }
@@ -359,6 +365,9 @@ fn main(){
     mark(points,dst,j.n,true);mark(edges,edge,j.links,true);
     heap[1]=dst+j.n;heap[2]=edge+j.links;
     reserve(j,true);
+    // Preserve the route through slot assignment. The release clearance
+    // radius is no longer needed by the inheritance hooks.
+    if(j.child==RELEASE){j.bill.w=-1.;}else{stats[3]++;}
     stomach[held]-=cover*${FOOD_YIELD};
     water[tile].w=max(0.,available-(debit-cover));
     heap[0]--;j.child=heap[3u+heap[0]];j.dst=dst;j.edgeDst=edge;
@@ -367,7 +376,8 @@ fn main(){
     if(j.seed!=0u){stats[7]++;}
     jobs.data[births]=j;births++;
   }
-  stats[1]+=births;stats[2]=max(stats[1],stats[2]);stats[3]+=births;
+  stats[1]+=births;
+  ${scene.seeds ? '' : 'stats[2]=max(stats[1],stats[2]);'}
   atomicStore(&jobs.count,births);atomicStore(&growth.count,grown);
 }`,[scene.arena,scene.stats,scene.lost,requests,scene.jobs,growth,scene.flow,scene.tracked.get('Digestion')]);
 }
@@ -400,6 +410,28 @@ ${vascularBinding(scene)}
 fn main(@builtin(global_invocation_id) id:vec3u){
   if(id.x>=atomicLoad(&growth.count)){return;}
   let job=growth.data[id.x];var b=animals[job.parent];
+  if(job.graft.w==SPROUT){
+    // Paid for at conception. Only the remaining reserve opens with
+    // the seed. Passive armor and poison never acquire an energy share.
+    var stores=0u;
+    for(var j=0u;j<b.phase.x;j++){stores+=u32(live[job.src+j].y>0.);}
+    let grant=job.bill.x/f32(max(1u,stores));
+    for(var j=0u;j<job.n;j++){
+      let k=job.src+j;
+      pose[k]=vec4f(wrap(job.place.xy+turn(job.place.zw,plan[k].rest.xy),span),0.,0.);
+      prior[k]=pose[k];
+      if(j<b.phase.x){
+        live[k].x=select(0.,grant,live[k].y>0.);
+        live[k].z=1.;
+      }
+    }
+    b.extra.w=job.bill.x;
+    b.phase.y=b.phase.x;
+    b.time=vec4u(job.id,job.id+u32(b.traits.y),job.id,job.src);
+    animals[job.parent]=b;
+    priceFangs(job.src,job.n);
+    return;
+  }
   for(var j=0u;j<b.phase.y;j++){live[job.src+j].x*=job.bill.y;}
   // Repair reopens one terminal in the pose approved by the nursery.
   // The ordinary growth schedule and any pending bud repair stay intact.
@@ -572,13 +604,17 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
   const consumers=scene.spawnHooks.splice(0);
   const extend=await settlements(scene,growth,requests);
   scene.spawnHooks.push(...consumers);
+  const seeds=scene.seeds && await createSeeds(scene,biology,requests,growth);
+  const feed=scene.seedSight && await createSeedFeeding(scene);
   const groups=Math.ceil(B/64);
   const seedAvoidance=await prepareAvoidance(scene,biology);
   const restoreFangs=await prepareFangRestore(scene);
   return {
     encode(pass,tick) {
-      if(tick%PERIOD)return;
+      if(tick%PERIOD){seeds?.drift(pass);return;}
       reset(pass,1);
+      feed?.(pass);
+      seeds?.inspect(pass);
       reap(pass,groups);
       for(const run of scene.retireHooks)run(pass,groups);
       contacts.buildGrid(pass);
@@ -589,10 +625,15 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       allocate(pass,1);
       extend(pass,groups);
       for(const run of scene.spawnHooks)run(pass,groups);
+      seeds?.finish(pass);
+      seeds?.drift(pass);
       contacts.buildGrid(pass);
     },
     prey,
-    restored(){ restoreFangs?.(); seedAvoidance?.(); prey?.restored(); },
+    restored(needsSeedGenes=false){
+      restoreFangs?.(); seedAvoidance?.(); prey?.restored();
+      if(needsSeedGenes)seeds?.backfill();
+    },
     census:await createPopulationCensus(scene,biology),
   };
 }

@@ -213,6 +213,23 @@
             </div>
             <small id="gpuTypeStatus" role="status" hidden></small>
           </div>
+          <section id="gpuSeeds" aria-labelledby="gpuSeedTitle">
+            <div>
+              <span id="gpuSeedTitle" title="Mint ovals hold dormant offspring. The color inside shows the seed coat. Only mouths with a compatible diet can eat it.">Dormant seeds <b id="gpuSeedCount"></b></span>
+              <button id="gpuFindSeed" type="button" disabled title="Browse seeds, starting with the farthest from its release site. A mint ring marks the selected seed.">
+                <i data-icon="follow"></i><span>Find seed</span>
+              </button>
+            </div>
+            <div id="gpuSeedTotals" hidden>
+              <span>Released <b id="gpuSeedReleased"></b></span>
+              <span>Sprouted <b id="gpuSeedSprouted"></b></span>
+              <span>Eaten <b id="gpuSeedEaten"></b></span>
+            </div>
+            <div id="gpuSeedRange" hidden title="Shortest distance from release to sprouting, including across the map edges.">
+              Sprouted 100+ units from release <b id="gpuSeedDispersed"></b>
+            </div>
+            <small id="gpuSeedStatus" role="status" hidden></small>
+          </section>
           <details id="gpuCellMix" open>
             <summary>Live cell types</summary>
             <div class="cellBar" aria-hidden="true"></div>
@@ -230,7 +247,7 @@
             <p id="gpuCellHint"></p>
           </details>
           <div id="gpuAdditions">
-            <div title="Births that added, removed or reattached parts">Births with a body edit <b id="gpuEdited"></b></div>
+            <div title="Offspring that added, removed or reattached parts, including dormant seeds">Offspring with a body edit <b id="gpuEdited"></b></div>
             <div title="Children that kept at least one added part from a parent">Children inheriting additions <b id="gpuPassed"></b></div>
             <div id="gpuCountNovel" hidden title="Living patterns of connections absent from every starting plan and its programmed growth stages. The finder shows one of each first.">Distinct new shapes <b id="gpuShapes"></b></div>
             <div id="gpuEaten" hidden>Fang kills since opening <b></b></div>
@@ -257,7 +274,7 @@
               <thead><tr><th>Slots</th><th>Reserved</th><th>Capacity</th></tr></thead>
               <tbody></tbody>
             </table>
-            <p>Storage expands as needed. Body plans reserve space for parts still growing.</p>
+            <p>Storage expands as needed. Dormant seeds and developing organs reserve space for growth.</p>
           </details>
           <p id="gpuLimits" role="status" hidden></p>
           <div id="gpuFiles">

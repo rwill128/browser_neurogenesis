@@ -2,6 +2,7 @@ import { fangPoseWGSL } from './gpuFangs.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { DIGESTER, GUT_STORAGE } from './gpuDigestion.mjs';
 import { SWIVEL, SWIVEL_ROWS, EXTENSOR_ROWS } from './gpuSwivel.mjs';
+import { seedWGSL } from './gpuSeeds.mjs';
 
 // All sprite positions, including both ends of each spring, are pulled
 // directly from the buffers written by the solver earlier in the encoder.
@@ -9,6 +10,7 @@ export const bodyViewShader = /* wgsl */`
 struct Camera {
   center:vec2f, screen:vec2f, world:vec2f, scale:f32, side:f32, copies:vec2f, firstFang:f32, gutStart:f32,
   hasGreen:f32, leafStart:f32, hasSwivels:f32, hasExtensors:f32,
+  seedRadius:f32, selectedSeed:u32, seedRelease:u32,
 };
 @group(0) @binding(0) var<uniform> view:Camera;
 @group(0) @binding(1) var<storage,read> pos:array<vec4f>;
@@ -38,6 +40,8 @@ struct Camera {
 @group(0) @binding(24) var<storage,read> bearings:array<vec4f>;
 @group(0) @binding(25) var<storage,read> bodies:array<vec4u>;
 @group(0) @binding(26) var<storage,read> sleeves:array<vec4f>;
+${seedWGSL}
+@group(0) @binding(27) var<storage,read> seeds:array<Seed>;
 
 fn corner(v:u32) -> vec2f {
   return vec2f(f32(v & 1u), f32(v >> 1u)) * 2. - 1.;
@@ -202,6 +206,55 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
   let rgb = mix(vec3f(1.,.55,.136),vec3f(1.,.95,.64),core);
   let glow = .42*disk(r,.75,1.2);
   return vec4f(rgb,(core*.68+glow)*min(1.,s.shape.x*.82));
+}
+
+// A seed has one visible coat. Its unexpressed mesh remains invisible.
+// Match both slot and release tick so a reused slot loses the locator.
+@vertex fn seedVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+  let slot=item(i);
+  let s=seeds[slot];
+  if(s.state!=1u){return hidden();}
+  let selected=slot+1u==view.selectedSeed && s.released==view.seedRelease;
+  let r=max(1.16,view.scale*view.seedRadius);
+  let ring=select(0.,max(15.,r+8.),selected);
+  let halfSide=max(1.45*r+.8,ring+3.);
+  let center=spriteCenter(s.motion.xy,i);
+  if(any(abs(center)>view.screen*.5+halfSide)){return hidden();}
+  let point=corner(v)*halfSide;
+  let dir=select(s.motion.zw,vec2f(.8,-.6),dot(s.motion.zw,s.motion.zw)<1e-10);
+  let axis=normalize(dir);
+  let local=vec2f(dot(point,axis),dot(point,vec2f(-axis.y,axis.x)));
+  // Use the coat chemistry wheel from seedPigment.mjs.
+  let angle=s.genes.w*6.2831853;
+  let x=.45*cos(angle);
+  let y=.38971143*sin(angle);
+  let coat=vec3f(.55+x,.55-.5*x+y,.55-.5*x-y);
+  return Sprite(clip(center+point,true),local,vec4f(coat,1.),vec4f(r,ring,0.,0.));
+}
+@fragment fn seedFragment(s:Sprite) -> @location(0) vec4f {
+  let r=s.shape.x;
+  let local=s.local/r;
+  let aa=.72/r;
+  let mint=vec3f(.57,1.,.77);
+  let deep=vec3f(.016,.078,.106);
+  let q=length(vec2f(local.x,local.y*(1.28-.22*local.x)));
+  if(r<2.4 && s.shape.y==0.){return vec4f(mint,.87*disk(q,1.,aa));}
+  let shell=disk(q,.84,aa);
+  let seedling=disk(length((vec2f(local.x,abs(local.y))-vec2f(.08,.144))*
+    vec2f(1.9,8.)),1.,3.*aa);
+  var rgb=mix(mint,deep,shell);
+  rgb=mix(rgb,s.ink.rgb*(1.-.45*local.y),disk(q,.69,aa));
+  rgb=mix(rgb,vec3f(1.,.99,.80),.94*seedling);
+  let body=disk(q,1.,aa);
+  rgb=mix(mint,rgb,body*smoothstep(2.4,6.,r));
+  var alpha=body+.25*disk(q,1.14,.32)*(1.-body);
+  if(s.shape.y>0.){
+    let d=abs(length(s.local)-s.shape.y);
+    let outline=disk(d,2.,.6);
+    rgb=mix(rgb,mix(deep,mint,disk(d,.86,.65)),outline);
+    alpha=max(alpha,outline);
+  }
+  return vec4f(rgb,alpha);
 }
 
 @vertex fn strandVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {

@@ -100,3 +100,44 @@ test('GPU pools can grow separately, queued frames survive, and a failed resize 
   assert.ok(r.covered);
   assert.equal(r.tick,269);
 });
+
+async function migrateSeeds(world) {
+  const {createGpuWorld,readScene}=await import('./observatory/gpuWorld.mjs');
+  const {migrate}=await import('./observatory/gpuGrowth.mjs');
+  const source={...world,population:world.population.slice(0,8)};
+  const first=await createGpuWorld(source,null,{expansion:2,autoGrow:false});
+  let next;
+  try {
+    const s=first.scene;
+    const words=new Uint32Array(s.seeds.size/4), data=new Float32Array(words.buffer);
+    // A dormant embryo in the last slot exercises the full old range.
+    // Only migration runs, so no part of this fixture enters the nursery.
+    const base=words.length-16;
+    data.set([.75,.375,.25,.5,102,211,-.3,.7,94,140],base);
+    words.set([938,1],base+10);
+    const totals=Uint32Array.of(19,15,3,7);
+    s.device.queue.writeBuffer(s.seeds,0,words);
+    s.device.queue.writeBuffer(s.seedStats,0,totals);
+    next=await createGpuWorld(source,null,{expansion:4,autoGrow:false});
+    await migrate(s,next.scene);
+    const saved=await readScene(next.scene,['seeds','seedStats']);
+    const expanded=new Uint32Array(saved.seeds.buffer);
+    return {
+      exact:words.every((v,i)=>expanded[i]===v),
+      empty:expanded.length>words.length && expanded.subarray(words.length).every(v=>v===0),
+      totals:Array.from(new Uint32Array(saved.seedStats.buffer,0,4)),
+    };
+  } finally {
+    next?.destroy();
+    first.destroy();
+  }
+}
+
+test('Expanding GPU storage preserves drifting seed slots and leaves new slots empty', {
+  skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+},async t=>{
+  const host=await startChrome({scale:4,habitat:'tidelands',seed:1467904446,controller:'genetic',
+    dyes:false,spawnEyes:false,fieldOrgans:false,planFloorEnabled:false},{intervene:migrateSeeds});
+  t.after(()=>host.dispose());
+  assert.deepEqual(await host.intervene(),{exact:true,empty:true,totals:[19,15,3,7]});
+});

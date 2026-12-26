@@ -34,12 +34,13 @@ async function inspectPopulation(world) {
     try { census = await sim.census(); }
     finally { GPUBuffer.prototype.mapAsync = map; }
 
-    const { records,live,edges,pigments,extensors } = await readScene(
-      { ...scene, pigments:scene.tracked.get('Cell identity') },['records','live','edges','pigments','extensors']);
+    const { records,live,edges,pigments,extensors,seeds } = await readScene(
+      { ...scene, pigments:scene.tracked.get('Cell identity') },['records','live','edges','pigments','extensors','seeds']);
     const words = new Uint32Array(records.buffer);
+    const seedWords = new Uint32Array(seeds.buffer);
     const empty = () => ({fang:0,mouth:0,leaf:0,mixed:0,none:0});
     const expected = { tick:sim.tick, population:0, cells:0, links:0, juveniles:0, evolved:0,
-      reservedBodies:0,reservedCells:0,reservedLinks:0,
+      reservedBodies:0,reservedCells:0,reservedLinks:0,seeds:0,
       cellCounts:Array(CELL_ROLES.length).fill(0), carrierCounts:Array(CELL_ROLES.length).fill(0),
       extensibleLinks:0,extensibleBodies:0,
       feedingPlans:empty(), reproducingPlans:empty(), blueArmor:0, blueArmorParents:0,
@@ -49,6 +50,11 @@ async function inspectPopulation(world) {
       expected.reservedBodies+=Number(count>0);
       expected.reservedCells+=count;
       expected.reservedLinks+=words[k+3];
+      if(seedWords[16*(k/RECORD_WORDS)+11]===1){
+        if(!count || live.subarray(4*start,4*(start+count)).some((value,j)=>j%4===2 && value))
+          throw Error('Drifting embryo needs its own dormant mesh');
+        expected.seeds++;
+      }
       if (!live.subarray(4*start,4*(start+count)).some((value,j)=>j%4===2 && value)) continue;
       expected.population++;
       let extensible=0;
@@ -160,8 +166,11 @@ test('GPU cell, carrier and inherited plan counts match full snapshots through s
   assert.deepEqual([allRoles.extensibleLinks,allRoles.extensibleBodies],[2,1]);
   assert.deepEqual(jointSummary,[1,2,.25,.5]);
   for (const { census,expected,sizes } of [opening,grown,restored]) {
-    // One read for 30 counters, two role histograms, the clock and 24 stats.
-    assert.deepEqual(sizes,[4*(30+2*CELL_ROLES.length+1+24)]);
+    // One read for 30 counters, two role histograms, clock, life and seed totals.
+    assert.deepEqual(sizes,[4*(30+2*CELL_ROLES.length+1+24+4)]);
+    assert.equal(census.population,opening.census.population+census.births-census.deaths);
+    assert.equal(census.seedsReleased,census.seeds+census.seedsSprouted+census.seedsEaten);
+    assert.ok(census.seedsDispersed<=census.seedsSprouted);
     assert.equal(census.cellCounts.reduce((a,b)=>a+b,0),census.cells);
     for (const key of Object.keys(expected)) assert.deepEqual(census[key],expected[key],key+' at tick '+expected.tick);
   }

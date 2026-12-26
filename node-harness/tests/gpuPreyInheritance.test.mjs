@@ -48,8 +48,12 @@ async function family(world) {
         tracked.delete(s.green.label);
         tracked.delete(s.greenResponse.label);
       }
-      tracked.delete(s.swivels.label);
-      tracked.delete(s.extensors.label);
+      if(version<6){
+        tracked.delete(s.swivels.label);
+        tracked.delete(s.extensors.label);
+      }
+      tracked.delete(s.seeds.label);
+      tracked.delete(s.seedStats.label);
       const old = await gpuArchive({...s,tracked},()=>sim.tick).save();
       const headerBytes = new DataView(await old.slice(8,12).arrayBuffer()).getUint32(0,true);
       const metadata = JSON.parse(await old.slice(44,44+headerBytes).text());
@@ -58,9 +62,16 @@ async function family(world) {
         await crypto.subtle.digest('SHA-256',header),header,old.slice(44+headerBytes)]);
     }
     const legacy=await previous(3), withDiets=await previous(4), withMarker=await previous(5);
+    // Even a founder without an active swivel must exercise the version
+    // boundary. A dormant motor gene may not be cleared with the seeds.
+    device.queue.writeBuffer(s.swivels,0,Float32Array.of(.75));
+    const withMotors=await previous(6);
+    const motors=await readScene(s,['swivels','extensors']);
     // Outside the starter range so reseeding on restore cannot pass.
     parent[23]=110;
     device.queue.writeBuffer(diets,0,parent);
+    // All zeroes are valid, including a zero chance of dispersal.
+    device.queue.writeBuffer(s.seeds,0,new Float32Array(16));
     const file = await sim.save();
     const length = new DataView(await file.slice(8,12).arrayBuffer()).getUint32(0,true);
     const {version} = JSON.parse(await file.slice(44,44+length).text());
@@ -78,7 +89,18 @@ async function family(world) {
     const old=await readScene(s,['swivels','extensors']);
     if(s.swivelFounders || old.swivels.some(Boolean) || old.extensors.some(Boolean))
       throw Error('Legacy archive retained a motor from an unrelated world');
+    device.queue.writeBuffer(s.seeds,64+4*11,Uint32Array.of(1));
+    device.queue.writeBuffer(s.seedStats,0,Uint32Array.of(1));
+    await sim.restore(withMotors);
+    const from6=await readScene(s,['swivels','extensors','seeds','seedStats']);
+    if(!s.swivelFounders || ['swivels','extensors'].some(k=>from6[k].some((x,i)=>x!==motors[k][i])))
+      throw Error('Version 6 lost its original motor state');
+    if(new Uint32Array(from6.seeds.buffer)[16+11] || from6.seedStats.some(Boolean))
+      throw Error('Version 6 inherited another world’s drifting seeds');
+    if(!from6.seeds.slice(0,16).some(Boolean))throw Error('Missing seed genes in older world');
     await sim.restore(file);
+    if((await readScene(s,['seeds'])).seeds.slice(0,16).some(Boolean))
+      throw Error('A saved dispersal genotype was replaced');
     const restored = await read(0);
     event(0,1);
     const clone = await read(1);
@@ -116,7 +138,7 @@ test('GPU prey preferences and appetite mutate, survive saves and breed true wit
   const r = await host.intervene();
   assert.ok(Number.isInteger(r.fresh[23]) && r.fresh[23]>=30 && r.fresh[23]<=90);
   assert.deepEqual(r.fresh.slice(12,20),Array(8).fill(0));
-  assert.equal(r.version,6);
+  assert.equal(r.version,7);
   assert.deepEqual(r.migrated,r.fresh);
   for(const migrated of [r.from4,r.from5]){
     assert.deepEqual(migrated.slice(0,23),r.parent.slice(0,23));

@@ -13,7 +13,8 @@ const plans=(u,i)=>({fang:u[i],mouth:u[i+1],leaf:u[i+2],mixed:u[i+3],none:u[i+4]
 
 export async function createPopulationCensus(scene,biology) {
   const {device,bodyCapacity:B,capacity:N,edgeCapacity:L,stats}=scene;
-  const summary=scene.storage('Paused population',4*(COUNTS+1)+stats.size,0,{save:false});
+  const seedOffset=4*(COUNTS+1)+stats.size;
+  const summary=scene.storage('Paused population',seedOffset+16,0,{save:false});
   // Only the paused cell finder reads these four words per organism. Never
   // transfer the two complete actuator tables for a tissue search.
   const joints=scene.swivels && scene.extensors;
@@ -121,6 +122,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     if(view?.poison!=null)encoder.copyBufferToBuffer(view.events,4*view.poison,summary,4*20,24);
     encoder.copyBufferToBuffer(scene.clock,0,summary,4*COUNTS,4);
     encoder.copyBufferToBuffer(stats,0,summary,4*(COUNTS+1),stats.size);
+    if(scene.seedStats)encoder.copyBufferToBuffer(scene.seedStats,0,summary,seedOffset,16);
     const pass=encoder.beginComputePass();
     count(pass,Math.ceil(B/64));
     pass.end();
@@ -129,7 +131,13 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     const u=new Uint32Array(data.summary.buffer,data.summary.byteOffset,data.summary.length);
     const [population,cells,links,juveniles,evolved]=u;
     const v=u.subarray(COUNTS+1);
+    const [seedsReleased,seedsSprouted,seedsEaten,seedsDispersed]=u.subarray(seedOffset/4);
+    // Count only active bodies as living. Seeds already hold their own
+    // mesh slots, so subtract them from the gap between reservations and
+    // living bodies before counting deaths pending the next cleanup.
+    const seeds=(seedsReleased-seedsSprouted-seedsEaten)>>>0;
     return {tick:u[COUNTS],population,cells,links,juveniles,evolved,
+      seeds,seedsReleased,seedsSprouted,seedsEaten,seedsDispersed,
       cellCounts:Array.from(u.subarray(CELLS,CARRIERS)),
       carrierCounts:Array.from(u.subarray(CARRIERS,COUNTS)),
       feedingPlans:plans(u,5),reproducingPlans:plans(u,10),
@@ -137,7 +145,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       violetPoison:u[17],violetPoisonParents:u[18],violetReady:u[19],
       violetTipHits:u[20],violetStemHits:u[21],poisonDeaths:u[22],
       preyEaten:u[23],cellsEaten:u[24],linkKills:u[25],
-      peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-population,grown:v[5],regrown:v[6],
+      peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-seeds-population,grown:v[5],regrown:v[6],
       mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
       descendantGrowth:v[12],structuralBirths:v[13],inheritedPlans:v[14],
       addedCells:v[15],prunedCells:v[16],repeatedBirths:v[17],reattachments:v[18],

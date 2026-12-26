@@ -14,7 +14,7 @@ import { compileBody } from './gpuBlueprint.mjs';
 import { setupLifecycle, createLifecycle } from './gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
-export function createScene(world, {dynamic=false, expansion, arena, founders, seedSwivelNodes=true, auditFangs=false, disableFangFeeding=false}={}) {
+export function createScene(world, {dynamic=false, expansion, arena, founders, seedSwivelNodes=true, seedDispersal=false, auditFangs=false, disableFangFeeding=false}={}) {
   const device = world.fluid.solver?.device;
   if (!device) throw new Error('Resident physics needs WebGPU on the same device as the fluid solver.');
 
@@ -115,6 +115,7 @@ export function createScene(world, {dynamic=false, expansion, arena, founders, s
       supply.set([p.pos.x, p.pos.y, p.radius, looseStock(p) ?? 0], 4*i);
     return { device, world, points, bodies, links, capacity, width, height, fieldSize,
       storage, kernel, destroy, index, dynamic, rebuilding, bodyCapacity, edgeCapacity, track, tracked, seedSwivelNodes, swivelFounders:seedSwivelNodes, auditFangs, disableFangFeeding,
+      seedDispersal,
       positions:storage('Position and displacement', new Float32Array(pose),16*capacity),
       previousPositions:storage('Opening pose', new Float32Array(pose),16*capacity),
       traits:storage('Tissue geometry', new Float32Array(shape),16*capacity),
@@ -198,18 +199,18 @@ async function buildWorld(world, canvas, options) {
     const cycle = await createLifecycle(scene,contacts);
     const joints=await createGpuJoints(scene,contacts,options.lockJoints);
     const seedGuts=await prepareGutSeeding(scene);
-    function restoreAnatomy(legacy) {
+    function restoreAnatomy(legacy,needsSeedGenes=false) {
       if(legacy)seedGuts?.();
-      cycle.restored();
+      cycle.restored(needsSeedGenes);
       scene.fangView?.clearHistory();
     }
     if(seedGuts && !scene.rebuilding)restoreAnatomy(true);
     const pressure=options.autoGrow && await watchStorage(scene);
     if(pressure)resources.push(pressure);
     return {
-      ...gpuArchive(scene,()=>tick,(t,legacy)=>{
+      ...gpuArchive(scene,()=>tick,(t,legacy,needsSeedGenes)=>{
         tick=t;
-        restoreAnatomy(legacy);
+        restoreAnatomy(legacy,needsSeedGenes);
         pursuit.restored(t);
         joints.restored();
       }),
@@ -249,7 +250,7 @@ async function buildWorld(world, canvas, options) {
 
 // Keep the public world stable while pipelines and bind groups change.
 export async function createGpuWorld(world,canvas,options={}) {
-  const settings={autoGrow:true,...options};
+  const settings={autoGrow:true,seedDispersal:true,...options};
   let current=await buildWorld(world,canvas,settings);
   const {device,bodies,points,links,index}=current.scene;
   const founders={bodies,points,links,index};

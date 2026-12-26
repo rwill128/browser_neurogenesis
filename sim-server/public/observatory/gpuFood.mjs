@@ -9,6 +9,7 @@ import { CAPACITY, FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { planktonFlux, PROPOSALS } from './foodLight.mjs';
 import { foodVents, ventTiles } from './foodVents.mjs';
 import { climateShader } from './gpuClimate.mjs';
+import { seedSight } from './gpuSeedFeeding.mjs';
 
 const WORD = 4294967296;
 const LANES = 64;
@@ -192,7 +193,8 @@ export async function createGpuFood(scene) {
   });
   const vents = scene.storage('Offshore vents',geography,0,{save:false});
   const ventStart = Math.ceil(proposals);
-  const code = foodShader(scene, {cols, rows, count, maxRadius, proposals, ventStart, vents:sites.length});
+  const sight = scene.seeds && seedSight(scene,bins,count,digestionRecord);
+  const code = foodShader(scene, {cols, rows, count, maxRadius, proposals, ventStart, vents:sites.length, sight});
   const module = device.createShaderModule({label:'Resident food', code});
   const errors = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
   if (errors.length) throw new Error(errors.map(m => 'gpuFood ' + m.lineNum + ': ' + m.message).join('\n'));
@@ -211,15 +213,15 @@ export async function createGpuFood(scene) {
   try {
     const resources = [food, storage('Particle state', grains), storage('Food bins', grid),
       positions, live, storage('Digestion', body), storage('Mouths', mouth), cues,
-      storage('Food source', terrain), flow, vents];
+      storage('Food source', terrain), flow, vents, scene.seedSight?.buffer, scene.seeds];
     scene.foodGrid = resources[2];
     if (scene.dynamic) await inheritMouths(scene,resources[5],resources[6]);
     // Each entry point uses at most eight storage buffers, including on
     // devices with the baseline WebGPU limits.
     const stages = await Promise.all([
-      ['openGrid', Math.max(bins, ventStart+sites.length), [0,1,2,8,9,10]],
-      ['indexFood', Math.max(count,1), [0,1,2]],
-      ['seek', bodyCount, [0,1,2,3,4,5,6,7]],
+      ['openGrid', Math.max(bins, ventStart+sites.length), sight ? [0,1,2,8,9,10,11] : [0,1,2,8,9,10]],
+      ['indexFood', Math.max(count,sight ? bodyCount : 1), sight ? [0,1,2,11,12] : [0,1,2]],
+      ['seek', bodyCount, sight ? [0,2,3,4,5,6,7,11] : [0,1,2,3,4,5,6,7]],
       ['feed', bodyCount, [0,1,2,3,4,5,6,8]],
       ['drift', count, [0,1,2,8,9]],
     ].map(async ([entryPoint, n, bindings]) => {
@@ -244,7 +246,7 @@ export async function createGpuFood(scene) {
   } catch (error) { destroy(); throw error; }
 }
 
-function foodShader({world, width, height, fieldSize, bodies, bodyCapacity}, {cols, rows, count, maxRadius, proposals, ventStart, vents}) {
+function foodShader({world, width, height, fieldSize, bodies, bodyCapacity}, {cols, rows, count, maxRadius, proposals, ventStart, vents, sight}) {
   const f = world.fluid, config = f.config ?? {};
   const n = world.spacing?.n;
   // Keep the original random position within each source tile. A proposal
@@ -313,6 +315,7 @@ ${digestionRecord}
 @group(0) @binding(9) var<storage, read> flow:array<vec4f>;
 @group(0) @binding(10) var<storage, read> geography:array<vec4u>;
 const ventGrain = 2u;
+${sight?.declarations ?? ''}
 
 fn wrap(p:vec2f) -> vec2f { return p - floor(p/span)*span; }
 fn offset(p:vec2f) -> vec2f { return p - round(p/span)*span; }
@@ -410,6 +413,7 @@ fn fountain(index:u32,now:u32) {
 @compute @workgroup_size(${LANES})
 fn openGrid(@builtin(global_invocation_id) id:vec3u) {
   let slot = id.x;
+  ${sight?.clear ?? ''}
   if (slot < bins) { atomicStore(&grid[slot], 0u); }
   if (slot >= ${ventStart+vents}u) { return; }
   let now = atomicLoad(&grid[tick])+1u;
@@ -433,12 +437,14 @@ fn bin(q:vec2i) -> u32 {
 @compute @workgroup_size(${LANES})
 fn indexFood(@builtin(global_invocation_id) id:vec3u) {
   let j = id.x;
+  ${sight?.index ?? ''}
   if (j == 0u) {
     atomicAdd(&grid[tick], 1u);
     let debt = bitcast<f32>(atomicLoad(&grid[carry])) + attempts;
     atomicStore(&grid[carry],bitcast<u32>(fract(debt)));
   }
   if (j >= count || grains[j].occupied == 0u || food[j].w <= 0.) { return; }
+  ${sight ? 'sight.velocities[j]=grains[j].v;' : ''}
   let h = bin(vec2i(floor(food[j].xy/scale)));
   atomicStore(&grid[claims+j],0u);
   atomicStore(&grid[bins+j],atomicExchange(&grid[h],j+1u));
@@ -457,6 +463,11 @@ fn bounds(pos:vec2f, reach:f32) -> vec4i {
   let low = vec2i(floor((pos-reach)/scale));
   let high = vec2i(floor((pos+reach)/scale)) + vec2i(1);
   return vec4i(low,min(low+dim,high));
+}
+fn bearing(delta:vec2f,velocity:vec2f,axis:vec2f,lead:f32,radius:f32,gain:f32,meal:f32)->vec4f {
+  let v = delta + velocity*step*lead;
+  let direction = (v*axis.x + vec2f(-v.y,v.x)*axis.y)*inverseSqrt(radius*radius+dot(v,v));
+  return vec4f(direction,1.-min(1.,gain),meal);
 }
 
 // Sensing and claims use one immutable opening snapshot. A lower-ranked
@@ -477,14 +488,18 @@ fn seek(@builtin(global_invocation_id) id:vec3u) {
   var winning = b.toMouth;
   let idle = vec4f(0.,0.,1.,0.);
   var cue = idle;
+  ${sight ? 'var bite=Bite(nBodies,0u,0.,1e20);' : ''}
   for (var k=b.fromMouth; k<b.toMouth; k++) {
     let m = mouths[k];
-    if (activity(b,m) <= 0.) { continue; }
+    let power=activity(b,m);
+    if (power <= 0.) { continue; }
     let p = pose[u32(m.x)].xy;
-    let search = bounds(p,max(m.z+f32(${maxRadius}),select(0.,sqrt(distance2),sense)));
+    let reach= ${sight ? 'max(m.y+husk,m.z+f32('+maxRadius+'))' : 'm.z+f32('+maxRadius+')'};
+    let search = bounds(p,max(reach,select(0.,sqrt(distance2),sense)));
     for (var y=search.y; y<search.w; y++) {
       for (var x=search.x; x<search.z; x++) {
-        var next = atomicLoad(&grid[bin(vec2i(x,y))]);
+        let h=bin(vec2i(x,y));
+        var next = atomicLoad(&grid[h]);
         while (next != 0u) {
           let j = next - 1u;
           next = atomicLoad(&grid[bins+j]);
@@ -494,15 +509,14 @@ fn seek(@builtin(global_invocation_id) id:vec3u) {
           if (hungry && d <= (q.z+m.z)*(q.z+m.z)) { atomicMax(&grid[claims+j], i+1u); }
           if (sense && (d < distance2 || (k == winning && d == distance2 && j < choice))) {
             choice = j; winning = k; distance2 = d;
-            let velocity = grains[j].v * step;
-            let v = delta + velocity*b.lead;
-            let direction = (v*axis.x + vec2f(-v.y,v.x)*axis.y)*inverseSqrt(m.y*m.y+dot(v,v));
-            cue = vec4f(direction, 1.-min(1.,gain), q.w);
+            cue = bearing(delta,${sight ? 'sight.velocities[j]' : 'grains[j].v'},axis,b.lead,m.y,gain,q.w);
           }
         }
+        ${sight?.search ?? ''}
       }
     }
   }
+  ${sight?.claim ?? ''}
   for (var j=b.first; j<b.end; j++) {
     cues[j] = select(idle,cue,live[j].z>0.);
   }

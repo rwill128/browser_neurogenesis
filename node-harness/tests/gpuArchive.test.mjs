@@ -82,6 +82,10 @@ async function inspect(world) {
   const { gpuArchive, inspectGpuArchive, usesAlternateMap } = await import('./observatory/gpuArchive.mjs');
   const small=createScene(world,{dynamic:true,expansion:2});
   const large=createScene(world,{dynamic:true,expansion:4});
+  for(const scene of [small,large]){
+    scene.seeds=scene.storage('Seed dispersal',64*scene.bodyCapacity);
+    scene.seedStats=scene.storage('Seed totals',64);
+  }
   const save=scene=>gpuArchive(scene,()=>world.tick).save();
   try {
     const file=await save(large);
@@ -125,6 +129,11 @@ async function inspect(world) {
       h=>h.settings.bodyCapacity*=1e12,
       h=>h.shape[0][0]='Unknown table',
       h=>h.shape[0][1]+=16,
+      h=>{
+        // Keep the total unchanged but lie about the size of each table.
+        h.shape.find(([name])=>name===large.seeds.label)[1]-=16;
+        h.shape.find(([name])=>name===large.seedStats.label)[1]+=16;
+      },
       h=>h.hashes.pop(),
     ];
     let rejected=0;
@@ -145,7 +154,7 @@ test('A GPU archive can request larger or smaller storage only for a matching wo
   const host=await startChrome({seed:1467904446,scale:4,habitat:'tidelands',...launchFeatures(),
     controller:'genetic'},{intervene:inspect});
   try {
-    assert.deepEqual(await host.intervene(),{grow:true,shrink:true,rejected:9});
+    assert.deepEqual(await host.intervene(),{grow:true,shrink:true,rejected:10});
   }finally{await host.dispose();}
 });
 
@@ -157,7 +166,7 @@ async function reopen(world) {
   async function snapshot(){
     const s=sim.scene;
     const arrays=await readScene({...s,state,temp},
-      ['positions','live','edges','records','arena','clock','green','greenResponse','state','temp']);
+      ['positions','live','edges','records','arena','clock','green','greenResponse','state','temp','seeds','seedStats']);
     return {tick:sim.tick,slots:[s.bodyCapacity,s.capacity,s.edgeCapacity],arrays};
   }
   async function compare(saved) {

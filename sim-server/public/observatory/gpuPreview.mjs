@@ -7,6 +7,7 @@ import { createResidentBasin, WATER_SCALE } from './gpuSpacing.mjs';
 import { showCellMix } from './gpuCellMix.mjs';
 import { GUT_STORAGE } from './gpuDigestion.mjs';
 import { anatomyFinder } from './gpuAnatomy.mjs';
+import { seedFinder } from './gpuSeedView.mjs';
 import { icon, installIcons } from './icons.mjs';
 import { browserScales, dimensions, DEFAULT_HABITAT, DEFAULT_SCALE, habitats } from './world.mjs';
 
@@ -38,6 +39,8 @@ function showCensus(census) {
     const term = document.createElement('dt');
     term.textContent = label;
     if (label==='New cells') row.title = 'At close zoom, white rings mark cells grown after birth.';
+    if (label==='Births') row.title = 'Direct births and sprouted seeds. Dormant seeds are counted separately.';
+    if (label==='Mutations') row.title = 'Includes mutations in dormant seeds.';
     const amount = document.createElement('dd');
     amount.textContent = value.toLocaleString();
     row.append(term,amount);
@@ -143,7 +146,8 @@ async function start() {
   // Keep the ordinary pan and pinch behaviour, without CPU hit testing
   // against positions that stopped being current at tick zero.
   const empty = { population:[] };
-  const camera = createCamera(canvas, { world:()=>empty, tool:()=>'inspect', unfollow(){}, select(){} }, world);
+  let seeds;
+  const camera = createCamera(canvas, { world:()=>empty, tool:()=>'inspect', unfollow(){seeds?.deselect();}, select(){} }, world);
   camera.reset(true);
   sim = await createGpuWorld(world, canvas);
   const finder = anatomyFinder(sim,camera,readScene);
@@ -155,6 +159,8 @@ async function start() {
   let paused, speed, steps = 0, credit = 0, batchLimit = 6;
   let lastFrame, sampleTime, startTick, displayed = -1, canvasWidth, canvasHeight;
   let reading = false, revision = 0, busy = false;
+  seeds = seedFinder(camera,()=>sim.scene,readScene,()=>
+    paused && !panel.hidden && !finder.focus && !busy && !stopped && !dialog.open);
 
   // Vents belong to the landscape. Visiting one never reads live particles
   // or requests a new census, and playback simply keeps the current view.
@@ -239,6 +245,7 @@ async function start() {
       stats.census = result;
       showCensus(result);
       finder.show(result);
+      seeds.show(result);
     } finally { reading = false; }
   }
 
@@ -316,6 +323,7 @@ async function start() {
     panel.hidden = true;
     stats.census = null;
     finder.clear();
+    seeds.clear(!paused);
     if (!busy) $('gpuFileHint').textContent = fileHelp;
     $('regionHere').textContent = paused ? 'Genetic rhythms' : 'Pause to browse organisms';
     resetClock();
@@ -418,14 +426,14 @@ async function start() {
     const count = steps ? 1 : Math.min(batchLimit, Math.floor(credit));
     const { x, y, z } = camera.view;
     const prior = stats.camera;
-    const dirty = !prior || prior.focus!==finder.focus || x!==prior.x || y!==prior.y || z!==prior.zoom ||
+    const dirty = !prior || prior.focus!==finder.focus || prior.seed!==seeds.selected || x!==prior.x || y!==prior.y || z!==prior.zoom ||
       canvasWidth!==canvas.width || canvasHeight!==canvas.height;
     if (stats.pending < 2 && (dirty || count)) {
       if (steps) steps--;
       else credit -= count;
       try {
         if (paused && dirty) finder.draw();
-        stats.camera = { x:camera.view.x, y:camera.view.y, zoom:camera.view.z, focus:finder.focus };
+        stats.camera = { x:camera.view.x, y:camera.view.y, zoom:camera.view.z, focus:finder.focus, seed:seeds.selected };
         canvasWidth = canvas.width;
         canvasHeight = canvas.height;
         sim.submit(count,stats.camera);

@@ -5,6 +5,7 @@ import { bodyViewShader } from './gpuBodyShader.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { DIGESTER } from './gpuDigestion.mjs';
 import { SWIVEL } from './gpuSwivel.mjs';
+import { seedRadius } from './gpuSeeds.mjs';
 
 // The device owns motion, birth slots and reserves. JS supplies the opening
 // pigments, including those of dormant cells, once per world.
@@ -80,6 +81,7 @@ export async function createGpuBodyView(scene, canvas) {
     layer('membrane', cellCount, [1,2,3,4]),
     layer('tooth', fangView?.count ?? 0, [1,2,3,12]),
     layer('organ', cellCount, [1,2,3,4,21,23,24,25]),
+    layer('seed', scene.seeds ? scene.bodyCapacity : 0, [27]),
     layer('bite', showBites ? cellCount : 0, [1,2,3,16,17,20]),
     layer('focusBite', showBites ? cellCount : 0, [1,2,3,16,17], 'bite'),
     layer('veil', 1, []),
@@ -108,7 +110,9 @@ export async function createGpuBodyView(scene, canvas) {
   });
   owned.push(relief);
   device.queue.writeTexture({ texture:relief }, terrainPixels(world,side), { bytesPerRow:side*4 }, [side,side]);
-  const params = new Float32Array(16);
+  const params = new Float32Array(20);
+  params[16] = seedRadius(scene);
+  const selection = new Uint32Array(params.buffer,17*4,2);
   const camera = allocate('View', params.byteLength, GPUBufferUsage.UNIFORM);
   const foodList = allocate('Visible food indices',scene.food.size,GPUBufferUsage.STORAGE);
   const drawFood = allocate('Food draw command',16,GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT);
@@ -213,6 +217,7 @@ export async function createGpuBodyView(scene, canvas) {
   // aren't allocated until after the renderer registers its birth hook.
   bindings[25] = scene.headers ?? scene.live;
   bindings[26] = scene.extensors ?? scene.live;
+  bindings[27] = scene.seeds;
   for (const layer of layers) {
     if (!layer.count) continue;
     layer.group = device.createBindGroup({
@@ -224,7 +229,7 @@ export async function createGpuBodyView(scene, canvas) {
   }
   if(!scene.rebuilding)context.configure({ device, format, alphaMode:'opaque' });
   return {
-    encode(encoder, { x, y, zoom, focus }) {
+    encode(encoder, { x, y, zoom, focus, seed }) {
       const w = canvas.width, h = canvas.height;
       const scale = zoom * w / (canvas.clientWidth || w);
       // One period at most, centered on the camera. A close view needs
@@ -234,9 +239,11 @@ export async function createGpuBodyView(scene, canvas) {
       const ny = height * scale < h + 256 * scale + 8 ? 2 : 1;
       if (params[0] !== Math.fround(x) || params[1] !== Math.fround(y) ||
           params[2] !== w || params[3] !== h || params[6] !== Math.fround(scale) ||
-          params[8] !== nx || params[9] !== ny) {
+          params[8] !== nx || params[9] !== ny ||
+          selection[0] !== (seed ? seed.slot+1 : 0) || selection[1] !== (seed?.released ?? 0)) {
         params.set([x,y,w,h,width,height,scale,side,nx,ny,fangView?.first ?? 0,gutStart,
           +!!scene.green,leafStart,+!!(scene.swivels && scene.headers),+!!scene.extensors]);
+        selection.set([seed ? seed.slot+1 : 0, seed?.released ?? 0]);
         device.queue.writeBuffer(camera, 0, params);
       }
       encoder.clearBuffer(drawFood,4,4);
@@ -271,7 +278,7 @@ export async function createGpuBodyView(scene, canvas) {
       // Only at a completed pause. In a dynamic world each cell owns
       // one tooth slot, and each body owns contiguous cells and strands.
       if (focus) for (const { name, pipeline, count, group } of layers) {
-        if (!count || name==='sea' || name==='reef' || name==='plankton' || name==='veil' || name==='bite') continue;
+        if (!count || name==='sea' || name==='reef' || name==='plankton' || name==='seed' || name==='veil' || name==='bite') continue;
         const k = name==='strand' ? 2 : 0;
         pass.setPipeline(pipeline);
         pass.setBindGroup(0,group);

@@ -6,7 +6,7 @@ import { GREEN_FIELD, GREEN_RESPONSE } from './gpuGreen.mjs';
 // binary layout is private to this version of the preview. The two fluid
 // planes belong to the shared water solver, outside the scene allocator.
 const magic = new TextEncoder().encode('BASINGPU');
-const version = 6; // Motor genes and the phase of each articulated limb
+const version = 7; // Seed genes, drifting embryos and dispersal totals
 const prefixSize = magic.length + 4 + 32;
 const chunkSize = 16 * 1024 * 1024;
 const digest = async data => new Uint8Array(await crypto.subtle.digest('SHA-256',data));
@@ -25,6 +25,10 @@ function configuration(scene) {
 // allocation even when total world storage exceeds maxBufferSize.
 function layout(scene,fileVersion=version) {
   const buffers = new Map(scene.tracked);
+  if(fileVersion<7){
+    buffers.delete(scene.seeds?.label);
+    buffers.delete(scene.seedStats?.label);
+  }
   if(fileVersion<6){
     buffers.delete(SWIVEL_STORAGE);
     buffers.delete(EXTENSOR_STORAGE);
@@ -77,7 +81,7 @@ async function readManifest(blob) {
   try { manifest = JSON.parse(new TextDecoder().decode(header)); } catch { throw corrupt(); }
   if (manifest?.version===1)
     throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
-  if (![2,3,4,5,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
+  if (![2,3,4,5,6,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
   return {manifest,offset:prefixSize+length};
 }
 
@@ -123,6 +127,8 @@ async function readHeader(scene,blob) {
     [scene.headers.label,16*bodyCapacity],
     [scene.edges.label,16*Math.max(1,edgeCapacity)],
   ]);
+  if(scene.seeds)fixed.set(scene.seeds.label,scene.seeds.size/scene.bodyCapacity*bodyCapacity);
+  if(scene.seedStats)fixed.set(scene.seedStats.label,scene.seedStats.size);
   for(const [label,bytes] of packedSizes(scene,arena)) {
     if(bytes>16*exactRows)throw new Error('This GPU cannot address the saved arena.');
     fixed.set(label,bytes);
@@ -220,18 +226,22 @@ export function gpuArchive(scene,getTick,setTick) {
     }
     const digestion=scene.tracked.get('Digestion');
     const diets=scene.tracked.get(PREY_STORAGE);
-    if(manifest.version<6){
+    if(manifest.version<7){
       const clear=device.createCommandEncoder();
+      // A pre-seed save owns no dormant embryos. In particular, don't
+      // attach a previous world's seeds to its re-used body slots.
+      if(scene.seeds)clear.clearBuffer(scene.seeds);
+      if(scene.seedStats)clear.clearBuffer(scene.seedStats);
       if(legacy && digestion)clear.clearBuffer(digestion,56*scene.bodyCapacity);
       if(manifest.version<4 && diets)clear.clearBuffer(diets);
-      if(scene.swivels)clear.clearBuffer(scene.swivels);
-      if(scene.extensors)clear.clearBuffer(scene.extensors);
+      if(manifest.version<6 && scene.swivels)clear.clearBuffer(scene.swivels);
+      if(manifest.version<6 && scene.extensors)clear.clearBuffer(scene.extensors);
       if(manifest.version<5 && scene.green)clear.clearBuffer(scene.green);
       if(manifest.version<5 && scene.greenResponse)clear.clearBuffer(scene.greenResponse);
       device.queue.submit([clear.finish()]);
     }
     scene.swivelFounders=manifest.version>=6 && manifest.swivelFounders===true;
-    setTick(tick,legacy);
+    setTick(tick,legacy,manifest.version<7);
     await device.queue.onSubmittedWorkDone();
     return {legacy};
   }

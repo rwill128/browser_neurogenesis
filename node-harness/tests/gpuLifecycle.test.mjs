@@ -150,18 +150,24 @@ async function natural(w) {
   const inspect=async()=>{
     if(sim.growthError)throw sim.growthError;
     s=sim.scene;
-    const snap=await readScene({...s,wounds:s.tracked.get('contacts last penetrating strike')},['wounds','headers','records','traits','live','positions','edges','arena','plan','pattern','metabolism']);
+    const snap=await readScene({...s,wounds:s.tracked.get('contacts last penetrating strike')},['wounds','headers','records','traits','live','positions','edges','arena','plan','pattern','metabolism','seeds']);
+    const bank=new Uint32Array(snap.seeds.buffer);
     const wounds=new Uint32Array(snap.wounds.buffer);
     const stats=await sim.census();
     const h=new Uint32Array(snap.headers.buffer), a=new Uint32Array(snap.records.buffer);
     const heap=new Uint32Array(snap.arena.buffer), N=s.capacity, L=s.edgeCapacity, B=s.bodyCapacity;
     const point=new Uint8Array(N),edge=new Uint8Array(L),slots=new Set(), ids=new Set();
-    let tissue=0,mutantChildren=0,leaves=0,emitters=0;
+    let tissue=0,mutantChildren=0,leaves=0,emitters=0,dormant=0;
     for(let j=0;j<heap[0];j++)slots.add(heap[j+3]);
     check(slots.size===heap[0],'duplicate free slot');
     for(let i=0;i<B;i++){
       const k=R*i,[u,n,e,l]=a.subarray(k,k+4);
-      check(h[4*i+1]===n && slots.has(i)===!n,'range mismatch');
+      const seed=bank[16*i+11]===1;
+      check(h[4*i+1]===(seed?0:n) && slots.has(i)===!n,'range mismatch');
+      if(seed){
+        dormant++;
+        check(n && snap.seeds[16*i+12]>0 && a[k+13]===0,'missing folded embryo');
+      }
       if(!n)continue;
       check(h[4*i]===u && u+n<=N && e+l<=L,'out of arena');
       check(!ids.has(a[k+4]),'lifetime id reused');
@@ -174,7 +180,7 @@ async function natural(w) {
       const founder=s.bodies[a[k+7]], delta=core-founder.core;
       check(a[k+11]===u && a[k+15]===founder.core,'genome alias');
       check(n<=64 && delta>=0 && founder.massPoints.length+delta===n,'inconsistent mesh size');
-      check(core>0 && core<=end && end<=limit && limit<=n,'invalid developmental state');
+      check(core>0 && (seed?core<=limit:core<=end) && end<=limit && limit<=n,'invalid developmental state');
       let active=0, fangs=0, bitten=false;
       for(let j=u;j<u+n;j++){
         const p=j*4;
@@ -249,7 +255,8 @@ async function natural(w) {
       for(let i=0;i<mask.length;i++)check(mask[i]===((heap[base+(i>>5)]>>>(i&31))&1),'bitmap mismatch');
     }
     for(let i=0;i<L;i++)if(!edge[i])check(snap.edges[4*i]===snap.edges[4*i+1],'ghost edge');
-    check(ids.size===stats.population && ids.size+heap[0]===B,'body count');
+    check(dormant===stats.seeds && dormant+stats.seedsEaten+stats.seedsSprouted===stats.seedsReleased,'seed count');
+    check(ids.size===stats.population+dormant && ids.size+heap[0]===B,'body count');
     check(stats.population===s.bodies.length+stats.births-stats.deaths,'turnover');
     check(stats.preyEaten<=stats.deaths && stats.cellsEaten>=stats.preyEaten &&
       stats.linkKills<=stats.preyEaten,'a retired slot cannot count as fresh prey');
@@ -286,7 +293,7 @@ async function natural(w) {
     // Choose by living anatomy. Slot zero can be retired or lack a gut.
     // Save both a legal meal and excess stock from the old uncapped rules.
     const digestion=s.tracked.get('Digestion');
-    const conserved=['digestion','pattern','green','greenResponse'];
+    const conserved=['digestion','pattern','green','greenResponse','seeds','seedStats'];
     const snapshot=()=>readScene({...s,digestion:s.tracked.get('Digestion')},conserved);
     const saved=await snapshot();
     const spans=new Uint32Array(records.buffer),withGut=[],withoutGut=[];

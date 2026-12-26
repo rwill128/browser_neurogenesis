@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fangUpkeepFactor } from '../../sim-server/public/observatory/gpuFangUpkeep.mjs';
 import { startChrome } from '../../scripts/webgpu-world.mjs';
+
+test('Only a feeding fang share above two-thirds raises fang upkeep',()=>{
+  assert.equal(fangUpkeepFactor(0,0),1);
+  assert.equal(fangUpkeepFactor(1,9),1);
+  assert.equal(fangUpkeepFactor(2,3),1);
+  assert.equal(fangUpkeepFactor(3,4),1.125);
+  assert.equal(fangUpkeepFactor(8,9),1+8/9);
+  assert.equal(fangUpkeepFactor(12,13),1+200/169);
+  assert.equal(fangUpkeepFactor(64,64),3);
+});
 
 async function exercise(w) {
   const {createScene,readScene} = await import('./observatory/gpuWorld.mjs');
@@ -36,6 +47,19 @@ async function exercise(w) {
   // leaf sees a full site. The shadowed leaf has deep open water.
   const population=[body(leaf(40),leaf(40)),body(leaf(120)),body(passive(160)),pair,
     body(leaf(320)),body(passive(360,.0001)),body(passive(400)),armored,toxic];
+  // Measure withdrawals in the same patch with identical teeth. Neither
+  // passive defenses nor a future nonfang bud may dilute the price.
+  const fang=()=>cell(680,N.PREDATOR,5,4);
+  const root=()=>cell(680,N.SWIMMER,5,4);
+  const samples=[
+    body(fang(),fang(),root()),
+    body(...Array.from({length:8},fang),root()),
+    body(...Array.from({length:12},fang),root()),
+    body(fang(),{...root(),gpuBud:true}),
+    body(fang(),fang(),{...fang(),thorn:true}),
+    body(...Array.from({length:8},fang),root(),cell(680,BLUE_ARMOR),cell(680,VIOLET_POISON)),
+  ];
+  population.push(...samples);
   state.lightField.fill(1);
   state.nutrientField.fill(1);
   state.depthField.fill(.1);
@@ -67,6 +91,19 @@ async function exercise(w) {
       a[44]-a[8]+.4*fluid.config.BASE_NODE_EXISTENCE_COST/60,
       a[48],a[49],a[50]-1,a[51]+1,f[ix(560)*4+3]-(1-exchange),
       f[ix(40)*4+3]-(1-2*exchange),f[ix(120)*4+3]-(1-exchange)];
+    const loss=p=>4-a[4*s.index.get(p)];
+    const standard=loss(samples[0].massPoints[0]);
+    if(!(standard>0))throw Error('Uncharged fang');
+    for(const [k,factor] of [1,1+8/9,1+200/169,3,1].entries()){
+      for(const p of samples[k].massPoints){
+        if(p.nodeType===N.PREDATOR && !p.thorn)errors.push(loss(p)-factor*standard);
+        if(p.nodeType===N.SWIMMER && !p.gpuBud)errors.push(loss(p)-loss(samples[0].massPoints[2]));
+      }
+    }
+    // Blue and violet draw their own upkeep proportionally from the
+    // whole balance. Compare totals with the same unarmored 8/9 body.
+    const bill=b=>b.massPoints.slice(0,9).reduce((total,p)=>total+loss(p),0);
+    errors.push(bill(samples[5])-bill(samples[1])-.5*fluid.config.BASE_NODE_EXISTENCE_COST/60);
     advance(2);
     const before=await readScene(s,['flow']);
     advance(1);

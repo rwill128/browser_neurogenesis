@@ -1,6 +1,7 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
+import { fangUpkeepFactor } from './gpuFangUpkeep.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
@@ -115,16 +116,19 @@ export function fangFeeders({records,positions,live,pigments,events},tick) {
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
     const first = words[o], count = words[o+1];
     if (!count || !live[4*first+2]) continue;
-    let fangs = 0, lastMeal = 0, mouth = false, leaf = false;
+    let fangs = 0, activeTissues = 0, lastMeal = 0, mouth = false, leaf = false;
     for (let j=first; j<first+count; j++) {
       const k = 4*j;
       // Strip growth (+16) and inherited addition (+32) markers while
       // preserving the distinct thorn code (-1).
       const organ = (pigments[k+3]+1)%16-1;
+      // Only living, energy-storing cells count toward the upkeep threshold.
+      const active = live[k+2]>0 && live[k+1]>0;
+      if (active) activeTissues++;
       if (organ===NodeType.EATER) mouth = true;
       if (organ===NodeType.PHOTOSYNTHETIC) leaf = true;
       if (organ!==NodeType.PREDATOR) continue;
-      if (live[k+2]) fangs++;
+      if (active) fangs++;
       if (pulse[k]>words[o+8] && pulse[k]<=tick) lastMeal = Math.max(lastMeal,pulse[k]);
     }
     if (!fangs) continue;
@@ -134,7 +138,7 @@ export function fangFeeders({records,positions,live,pigments,events},tick) {
       if (live[k+2]) sites.push({x:positions[k],y:positions[k+1]});
     }
     matches.push({id:words[o+4], generation:words[o+6], children:words[o+24], sites,
-      fangs, mouth, leaf, strict:!mouth && !leaf, lastMeal, span:words.slice(o,o+4)});
+      fangs, activeTissues, mouth, leaf, strict:!mouth && !leaf, lastMeal, span:words.slice(o,o+4)});
   }
   return matches.sort((a,b)=>b.strict-a.strict || b.lastMeal-a.lastMeal || a.id-b.id);
 }
@@ -261,6 +265,10 @@ export function anatomyFinder(sim,camera,readScene) {
       body.mouth && body.leaf ? 'Mouth and chloroplast' : body.mouth ? 'Mouth in plan' : 'Chloroplast in plan';
     details.title = 'Other food sources include dormant cells in the inherited plan.';
     details.textContent = body.fangs+(body.fangs===1 ? ' fang' : ' fangs')+' · '+diet;
+    const factor = fangUpkeepFactor(body.fangs,body.activeTissues);
+    legend.classList.remove('blue','violet');
+    legend.textContent = 'Fang upkeep '+factor.toFixed(2)+'× · '+body.fangs+'/'+body.activeTissues+' cells';
+    legend.title = 'Fangs cost more to maintain above two-thirds of active cells. Armor, poison and dormant buds are excluded.';
     const age = pause.tick-body.lastMeal;
     novelty.textContent = !body.lastMeal ? 'No fang meal recorded' : age===0 ? 'Fed by fang this tick' :
       'Last fang meal '+age.toLocaleString()+(age===1 ? ' tick ago' : ' ticks ago');
@@ -376,7 +384,6 @@ export function anatomyFinder(sim,camera,readScene) {
     }
     active = list;
     key.hidden = list!==feeders;
-    legend.hidden = list===feeders;
     const subject = list===feeders ? 'with fangs' : 'with '+list.name;
     nav.setAttribute('aria-label','Browse organisms '+subject);
     for (const b of steps) {

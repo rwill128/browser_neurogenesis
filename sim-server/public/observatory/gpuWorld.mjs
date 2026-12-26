@@ -178,7 +178,7 @@ export async function createGpuWorld(world, canvas, options={}) {
     if (view) resources.push(view);
     const cycle = await createLifecycle(scene,contacts);
     return {
-      ...gpuArchive(scene,()=>tick,t=>{tick=t;pursuit.restored(t);scene.fangView?.clearHistory();}),
+      ...gpuArchive(scene,()=>tick,t=>{tick=t;cycle.restored();pursuit.restored(t);scene.fangView?.clearHistory();}),
       scene, destroy, get tick() { return tick; },
       census:()=>cycle.census(readScene),
       done:()=>device.queue.onSubmittedWorkDone(),

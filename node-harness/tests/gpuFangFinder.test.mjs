@@ -4,6 +4,8 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
 import { fangFeeders } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
+import { fangUpkeepFactor } from '../../sim-server/public/observatory/gpuFangUpkeep.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
 import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
 
 test('Fang finder checks lifetime diets, active fangs and credits since birth', () => {
@@ -15,6 +17,7 @@ test('Fang finder checks lifetime diets, active fangs and credits since birth', 
     roles.forEach((role,j) => {
       const p = k+4*j;
       pigments[p+3] = role;
+      live[p+1] = [BLUE_ARMOR,VIOLET_POISON].includes(role%16) ? 0 : 1;
       live[p+2] = Number(j<active);
       pulse.set([meals[j]??0,99,99,99],p);
       positions[p] = p;
@@ -28,7 +31,7 @@ test('Fang finder checks lifetime diets, active fangs and credits since birth', 
   body(6,[0],1,[91],92); // stale timestamp
   body(7,[0,16],2,[82,88]);
   body(8,[0,2,33],3,[100]);
-  body(9,[32],1,[74]);
+  body(9,[32,32+BLUE_ARMOR,32+VIOLET_POISON,-1],4,[74]); // only fang and thorn store energy
   body(10,[0],1,[101]);
   const matches = fangFeeders({records:new Float32Array(records.buffer),positions,live,pigments,
     events:new Float32Array(pulse.buffer)},100);
@@ -37,6 +40,7 @@ test('Fang finder checks lifetime diets, active fangs and credits since birth', 
     [8,false,1,100],[3,false,1,96],[2,false,1,95],
   ]);
   assert.equal(matches.at(-1).sites.length,1);
+  assert.deepEqual(matches.map(b=>b.activeTissues),[2,2,1,1,3,1,1]);
   assert.deepEqual([...matches[0].span],[28,2,0,0]);
 });
 
@@ -76,6 +80,10 @@ test('Fang finder shares paused navigation, reuses one read and reports actual f
   await page.waitForFunction(()=>window.gpuPreviewStats.camera?.focus?.[1]>0);
   assert.equal(await page.locator('#gpuNovelty').textContent(),'No fang meal recorded');
   assert.match(await page.locator('#watchSubject').textContent(),/fangs? · /);
+  const upkeep = nav.locator('small');
+  assert.ok(await upkeep.isVisible());
+  const [,factor,fangs,cells] = (await upkeep.textContent()).match(/^Fang upkeep (\d\.\d{2})× · (\d+)\/(\d+) cells$/);
+  assert.equal(factor,fangUpkeepFactor(Number(fangs),Number(cells)).toFixed(2));
   assert.ok(await page.locator('#gpuBirthPlans').isHidden());
   assert.ok(await page.locator('#gpuBiteKey').isVisible());
   assert.deepEqual(await page.locator('#gpuBiteKey span').allTextContents(),['Fed','Injured','Blocked','Self-injury']);

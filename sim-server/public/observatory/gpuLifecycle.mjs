@@ -1,3 +1,4 @@
+import { vascularBinding, prepareFangRestore } from './gpuFangUpkeep.mjs';
 import { createPopulationCensus } from './gpuPopulation.mjs';
 import { DRAFT_BYTES, candidateLayout, variantWGSL, morphologyStorage, prepareEdits, copyPlan, VIOLET_POISON } from './gpuMorphology.mjs';
 import { FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
@@ -187,6 +188,7 @@ function retirement(scene,contacts) {
 @group(0) @binding(4) var<storage> clock:array<u32>;
 @group(0) @binding(5) var<storage> plan:array<Cell>;
 @group(0) @binding(6) var<storage,read_write> stats:array<atomic<u32>>;
+${vascularBinding(scene)}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u) {
   let slot=id.x; if(slot>=arrayLength(&animals)){return;}
@@ -208,12 +210,13 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     }
     if(terminal){
       live[i]=vec4f(0.,live[i].y,0.,0.);
+      priceFangs(s.x,s.y);
       animals[slot].history.w=j+1u;
       animals[slot].time.z=clock[0]+u32(plan[b.time.w+j].arm.w);
       atomicAdd(&stats[10],1u); break;
     }
   }
-}`,[scene.records,scene.live,scene.lost,contacts.wounds,scene.clock,scene.plan,scene.stats]);
+}`,[scene.records,scene.live,scene.lost,contacts.wounds,scene.clock,scene.plan,scene.stats,scene.metabolism].filter(Boolean));
 }
 
 // Allocation processes only compacted requests. Keep the free body stack,
@@ -351,6 +354,7 @@ fn retire(job:Birth) {
 @group(0) @binding(4) var<storage> plan:array<Cell>;
 @group(0) @binding(5) var<storage,read_write> stats:array<atomic<u32>>;
 @group(0) @binding(6) var<storage,read_write> prior:array<vec4f>;
+${vascularBinding(scene)}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u){
   if(id.x>=atomicLoad(&growth.count)){return;}
@@ -378,6 +382,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
     prior[job.src+j]=pose[job.src+j];
     live[job.src+j]=vec4f(job.bill.x,b.extra.x,1.,0.);
   }
+  priceFangs(job.src,b.span.y);
   if(b.history.w!=0u){atomicAdd(&stats[6],1u);b.history.w=0u;}
   else {
     b.phase.y=job.edgeDst;
@@ -387,7 +392,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   b.time.z=job.id+u32(plan[b.time.w+job.dst].arm.w);
   b.extra.z+=job.bill.z;
   animals[job.parent]=b;
-}`,[growth,records,positions,live,plan,stats,previousPositions]);
+}`,[growth,records,positions,live,plan,stats,previousPositions,scene.metabolism].filter(Boolean));
   await copyPlan(scene,requests,biology.slice(abi.length));
   await scene.onSpawn('Inherit growth schedule and fund embryo',[records,positions,live,plan,clock,stats,requests],biology.slice(abi.length)+candidateLayout(scene)+size+/* wgsl */`
 @group(0) @binding(1) var<storage,read_write> animals:array<Animal>;
@@ -542,6 +547,7 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       for(const run of scene.spawnHooks)run(pass,groups);
       contacts.buildGrid(pass);
     },
+    restored:await prepareFangRestore(scene),
     census:await createPopulationCensus(scene,biology),
   };
 }

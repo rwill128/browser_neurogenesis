@@ -13,18 +13,28 @@ async function balance(w) {
   const {setupLifecycle,createLifecycle}=await import('./observatory/gpuLifecycle.mjs');
   const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
   const {createGpuFood}=await import('./observatory/gpuFood.mjs');
+  const {createGpuLife}=await import('./observatory/gpuLife.mjs');
+  const {NodeType}=await import('./full-sim/js/classes/constants.js');
   const parent=w.population[0];
   parent.offspringSpawnRadius=120;
   const source={...w,population:[parent],rocks:[],controls:{...w.controls,mutation:0}};
   const scene=createScene(source,{dynamic:true,expansion:2});
+  // A fang-only core grows a nonfeeding whorl. Clones hatch without the
+  // whorl, even when a grandchild reuses the original adult's slot.
+  for(const p of scene.points){
+    p.nodeType=p.gpuBud ? NodeType.SWIMMER : NodeType.PREDATOR;
+    p.thorn=false;
+  }
   const {device}=scene;
   device.pushErrorScope('validation');
   setupLifecycle(scene);
   const contacts=await createGpuContacts(scene), food=await createGpuFood(scene);
   try {
+    await createGpuLife(scene);
     const cycle=await createLifecycle(scene,contacts);
     const [stage]=scene.bodies[0].stages;
-    const read=()=>readScene(scene,['live','records','edges','positions','headers']);
+    const read=()=>readScene(scene,['live','records','edges','positions','headers','metabolism']);
+    const price=(snapshot,i)=>snapshot.metabolism[4*scene.bodyCapacity+12*i+11];
     const set=(key,v)=>device.queue.writeBuffer(scene[key],0,v);
     const step=async t=>{
       set('clock',new Uint32Array([t]));
@@ -80,6 +90,7 @@ async function balance(w) {
     const reused=await step(8008);
     const grand=new Uint32Array(reused.records.buffer);
     return {validation:(await device.popErrorScope())?.message,core,end:stage.end,
+      prices:[price(before,0),price(grown,0),price(child,n),price(reused,0)],
       inactive:hungry.live[core*4+2],growth:energy(before)-energy(grown),cost:stage.cost,
       deep:energy(deep)-energy({live}),poorSite:energy(poorSite)-energy(deep),grant,expected,
       paid:energy({live:child.live.slice(0,4*n)}),received:energy({live:newborn}),
@@ -97,6 +108,9 @@ test('Paid growth, blocked nurseries and reuse of an ancestral slot on the GPU',
   const log=JSON.stringify(r);
   assert.equal(r.validation,undefined);
   assert(r.end>r.core && !r.inactive && Math.abs(r.growth-r.cost)<.001,log);
+  const [initial,adult,hatch,reuse]=r.prices;
+  assert.deepEqual([initial,hatch,reuse],[3,3,3]);
+  assert.ok(adult<3 && Math.abs(adult-(1+2*Math.max(0,3*r.core/r.end-2)**2))<1e-6,log);
   assert.equal(r.deep,0,log);
   assert.equal(r.poorSite,0,log);
   assert(Math.abs(r.paid-r.expected)<.001 && Math.abs(r.received-r.grant)<.001,log);
@@ -113,11 +127,12 @@ test('Paid growth, blocked nurseries and reuse of an ancestral slot on the GPU',
 async function natural(w) {
   const {createGpuWorld,readScene}=await import('./observatory/gpuWorld.mjs');
   const {RECORD_WORDS:R}=await import('./observatory/gpuLifecycle.mjs');
+  const {fangUpkeepFactor}=await import('./observatory/gpuFangUpkeep.mjs');
   const sim=await createGpuWorld(w), s=sim.scene;
   s.device.pushErrorScope('validation');
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const inspect=async()=>{
-    const snap=await readScene(s,['headers','records','traits','live','positions','edges','arena','plan','pattern']);
+    const snap=await readScene(s,['headers','records','traits','live','positions','edges','arena','plan','pattern','metabolism']);
     const stats=await sim.census();
     const h=new Uint32Array(snap.headers.buffer), a=new Uint32Array(snap.records.buffer);
     const heap=new Uint32Array(snap.arena.buffer), N=s.capacity, L=s.edgeCapacity, B=s.bodyCapacity;
@@ -141,8 +156,20 @@ async function natural(w) {
       check(a[k+11]===u && a[k+15]===founder.core,'genome alias');
       check(n<=64 && delta>=0 && founder.massPoints.length+delta===n,'inconsistent mesh size');
       check(core>0 && core<=end && end<=limit && limit<=n,'invalid developmental state');
+      let active=0, fangs=0;
       for(let j=u;j<u+n;j++){
         const p=j*4;
+        if(snap.live[p+2] && snap.live[p+1]){
+          active++;
+          if(snap.pattern[p+2]===0)fangs++;
+        }
+      }
+      const factor=fangUpkeepFactor(fangs,active);
+      for(let j=u;j<u+n;j++){
+        const p=j*4;
+        const rate=snap.metabolism[4*B+12*j+11];
+        check((rate>0)===(snap.pattern[p+2]===0),'wrong fang identity');
+        if(rate && snap.live[p+2])check(Math.abs(rate-factor)<1e-6,'stale fang upkeep');
         check(!point[j]++,'overlapping cell plans');
         const off=12*j;
         if(j-u>=core){
@@ -199,6 +226,11 @@ async function natural(w) {
       sim.submit(64);await sim.done();
       if((j+1)%16===0)rows.push(await inspect());
     }
+    // Older version 2 files have a zero in each vascular index's spare
+    // word. Loading must restore both live factors and latent fang identity.
+    const {metabolism}=await readScene(s,['metabolism']);
+    for(let i=0;i<s.capacity;i++)metabolism[4*s.bodyCapacity+12*i+11]=0;
+    s.device.queue.writeBuffer(s.metabolism,0,metabolism);
     const later=await sim.save();
     await sim.restore(opening);
     check(sim.tick===0,'opening tick');

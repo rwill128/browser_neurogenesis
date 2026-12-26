@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Fang upkeep in the GPU world · checkpoint 536
+
+Pause and choose **Find fang feeders** to see the fang fraction and maintenance multiplier. Above two-thirds of active, energy-storing tissue the cost of maintaining each fang rises quadratically. Fang-to-fang joints remain possible. Existing GPU archives adopt the new cost on load. [The comparison and two surviving designs](docs/GPU-HUNTING.md#fang-upkeep) cover the Archipelago saved at tick 431,660.
+
+After 2,496 ticks the old build held 3,431 animals with over 90% fangs and the new build held 2,203. A separate 9,600-tick run with the new rule ended with 10,845 organisms, 170,256 active cells and zero births blocked by capacity. Among surviving animals born during that run, 806 had fangs as their sole feeding organ, gained energy from biting and reproduced. Specialist numbers were still falling. Track that decline, the rarity of mouth specialists and the prospects for lower fang fractions across seeds before raising costs further.
+
 ## Violet poison in the GPU world · checkpoint 535
 
 Pause and choose **Find violet poison**. A tip and its stem share a lethal dose. A fang hit opens a physical gap until the defender has the time, energy and space to replace the lost part. The GPU tracks tip hits, stem hits and unique deaths since opening. [Rules and an evolved specimen](docs/GPU-BODY-PLANS.md#violet-poison) show the first 32× results.

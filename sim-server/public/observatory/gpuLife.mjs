@@ -5,11 +5,13 @@ import { membraneUpkeep } from '../full-sim/js/classes/membrane.mjs';
 import { shellUnitCost } from '../full-sim/js/classes/livingSurface.mjs';
 import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
+import { fangUpkeepFactor, fangUpkeepWGSL } from './gpuFangUpkeep.mjs';
 import { indexSpringsWGSL } from './gpuElastic.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
 // Each passive tip and its attached strut draw one combined upkeep bill.
 const BLUE_UPKEEP_SHARE = .1, VIOLET_UPKEEP_SHARE = .4;
+const feedingFang = p => p.nodeType===NodeType.PREDATOR && !p.thorn;
 const passive = p => p.nodeType===BLUE_ARMOR || p.nodeType===VIOLET_POISON;
 
 // The same four periodic, bilinear claims per leaf as solarBudget.mjs.
@@ -39,6 +41,8 @@ export async function createGpuLife(scene) {
   for (const b of bodies) {
     const s = b.surfaceGenes;
     const overhead = membraneUpkeep(s);
+    const tissues=b.massPoints.filter(p=>!p.gpuBud && !passive(p));
+    const fangFactor=fangUpkeepFactor(tissues.filter(feedingFang).length,tissues.length);
     ranges.push(first,b.massPoints.length,b.tunedDepth ?? s.optimum,.32+.75*s.breadth**2);
     for (const p of b.massPoints) {
       const i = genes.length/12;
@@ -50,7 +54,7 @@ export async function createGpuLife(scene) {
       const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
       genes.push(p.radius,p.nodeType===NodeType.PHOTOSYNTHETIC ? p.radius/5 : 0,upkeep,s.affinity,
         p.coatTarget ?? 0,shellUnitCost(s.hardness,p.radius),s.recycling,machineryCost(s.recycling),
-        start,start+adjacency[i].length,s.hardness,0);
+        start,start+adjacency[i].length,s.hardness,feedingFang(p) ? fangFactor : 0);
       for(const [j,g] of adjacency[i]) channels.push(j-first,
         g/Math.max(adjacency[i].length,adjacency[j].length),(p.radius+points[j].radius)**2,0);
     }
@@ -62,6 +66,7 @@ export async function createGpuLife(scene) {
   const stores = storage('Reclaimed material and surface repair',new Float32Array(points.flatMap(p=>
     [p.reclaim ?? 0,p.shell ?? 0,-100,0])),16*N);
   if (scene.dynamic) {
+    scene.metabolism=rates;
     // Inherit the material of a spring, independently of how many
     // branches once shared either endpoint's reserves.
     const raw = storage('Vascular conductance',transport,4*edgeSlots);
@@ -74,7 +79,7 @@ fn retire(job:Birth){ rates[job.parent]=vec4f(0.); }`);
 @group(0) @binding(3) var<storage> edges:array<vec4f>;
 @group(0) @binding(4) var<storage,read_write> transport:array<f32>;
 @group(0) @binding(5) var<storage> live:array<vec4f>;
-fn indexRow(i:u32)->u32 {return ${B+2}u+3u*i;}
+${fangUpkeepWGSL(B)}
 ${indexSpringsWGSL}
 fn spawn(job:Birth){
   let p=graph[job.parent];
@@ -104,8 +109,9 @@ fn spawn(job:Birth){
     let hardness=clamp(vary(graph[a].z,4400u,job.seed),0.,1.);
     if(hardness!=graph[a].z){shell.y=(1.25+hardness)*tissue.x*tissue.x;}
     graph[b-1u]=shell;
-    graph[b]=vec4f(0.,0.,hardness,0.);
+    graph[b]=vec4f(0.,0.,hardness,select(0.,1.,graph[indexRow(organ)].w>0.));
   }
+  priceFangs(job.dst,job.n);
   indexSprings(job,${arcs}u);
   for(var k=0u;k<job.links;k++){
     let slot=job.edgeDst+k;
@@ -199,7 +205,7 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     let demand=1.+.25*max(0.,1.-supply)+.75*(1.-fit);
     let price=1./mix(supply*fit,max(1.,supply)/demand,smoothstep(.15,.6,z));
     let old=stores[i]; let reused=min(60.*old.x,old.x*price/(1.+old.x*price));
-    let cost=genes.z*(1.+.5*land*(1.-cell.w))*(mix(price,1.,reused)+costs.w);
+    let cost=genes.z*max(1.,info[row+2].w)*(1.+.5*land*(1.-cell.w))*(mix(price,1.,reused)+costs.w);
     atomicAdd(&sun[${nx*ny}u+k],u32(round((1.-reused)*65536.)));
     var income=0.;
     if(genes.y>0.) {

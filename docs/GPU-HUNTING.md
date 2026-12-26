@@ -10,6 +10,44 @@ Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&siz
 
 Mint contracts into a feeding fang. Orange marks drained tissue. Blue shows a coating absorbing a blow. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
 
+## Fang upkeep
+
+In the GPU world, pause and choose **Find fang feeders**. The gold line shows what each feeding fang costs to maintain relative to the same fang on a body with at most two-thirds fangs. For example, a six-arm swimmer with 12 feeding fangs and one swimmer cell pays 2.18× the usual upkeep on each fang. The swimmer cell still pays its ordinary rate. Teeth can still branch from teeth.
+
+The share `s` counts live feeding fangs divided by all living cells with energy storage. This includes a temporarily depleted cell and excludes dormant buds, lost tips, passive blue armor and violet poison. A thorn contributes a living cell without counting as a feeding fang. Links can be bitten but cannot feed as fangs themselves. The multiplier is `1 + 2 × max(0, 3s − 2)²`. It reaches 3× on an all-fang body. Reach, damage, bite yield, mass and construction cost stay the same.
+
+The GPU stores the multiplier beside each cell's existing circulation index. Birth, growth, loss and repair recalculate it for the affected body. The inherited basal rate stays separate. Loading a version 2 save rebuilds the multiplier from the stored anatomy before play resumes. No extra simulation pass or host readback runs each tick.
+
+### Archipelago at tick 431,660
+
+The 32× save from seed 1467904446 held 11,320 organisms. Of the 1,289 with at least one fang and at most half of their cells bearing fangs, 836 already had a direct fang-to-fang connection. A ban on those connections would restrict many other designs too.
+
+The same saved world ran for 2,496 ticks in each build. Both had blue armor and violet poison available. Counts are living animals at each snapshot.
+
+| Group | Start | Checkpoint 535 | With rising upkeep |
+| --- | ---: | ---: | ---: |
+| All organisms | 11,320 | 12,037 | 10,729 |
+| Over 90% feeding fangs | 3,284 | 3,431 | 2,203 |
+| At least one fang, at most two-thirds | 4,407 | 4,681 | 4,816 |
+| Fang with no mouth or chloroplast in the entire plan | 3,984 | 4,201 | 2,850 |
+| Eight of nine cells bearing fangs, jet family | 324 | 340 | 306 |
+| Twelve of thirteen cells bearing fangs, swimmer family | 383 | 408 | 286 |
+
+The last two rows use ancestral slots 7232 and 1925 and current cell counts. They group close variants. Among survivors born during the new run, 19 of the eight-fang group and 15 of the twelve-fang group had already reproduced. These counts omit any parents that died before the last snapshot.
+
+Chrome WebGPU at 1536 × 980 averaged 41.7 ticks/s before and 45.2 after, submitting a draw every six ticks (6.9 and 7.5 draws/s). These are submissions, with no measurement of displayed frame rate. The runs ended with 196,168 and 171,493 active cells respectively. The reduced workload prevents attributing the speed difference to the implementation. Both runs had enough storage for every allocated birth.
+
+### Which predators still fed and reproduced?
+
+In a separate 9,600-tick continuation with the new rule, 2,075 of 10,845 survivors had fangs and no mouth or chloroplast in their plan. Of those 2,075, the replay saw 1,829 born, 1,813 of those gain energy from at least one bite and 806 of those produce offspring. Five successive parents in one family were alive together at the end. Each had eight fangs and one jet. Their IDs in order were #848093, #852204, #854882, #856627 and #857864.
+
+| Eight fangs around a jet | Twelve fangs around a swimmer |
+| --- | --- |
+| ![Organism 853547 has a mint feeding flash on its lower left fang and an injured orange tip on the right.](images/gpu-fangs-853547.jpg) | ![Organism 852771 has two mint flashes at the ends of its lower arms.](images/gpu-fangs-852771.jpg) |
+| #853547, generation 100, two children | #852771, generation 104, two children |
+
+Both recorded a meal at tick 441,260. Mint marks a recent gain and orange a recent loss. These records establish feeding and reproduction. They cannot show how well the animals pursued prey or whether the new prices support long-term coexistence. The number of specialist predators was still falling at the end. Only eleven living animals had mouths as their sole feeding organ.
+
 ## What a thorn can hurt
 
 Since checkpoint 533 a thorn can injure an exposed mouth or feeding fang on impact. At equal reserves, exposure and penetration, a fang loses twice as much energy as a mouth. The fang takes the previous full wound and the mouth takes half. Coating absorbs impact before that calculation. The thorn gets no food. A motionless thorn resting against another cell cannot power a strike.

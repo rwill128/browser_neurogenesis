@@ -4893,6 +4893,8 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 #gpuAdditions #gpuFindArmor:enabled:hover { background: #224b84; }
 #gpuAdditions #gpuFindPoison:enabled { background: #362053; color: #e6bfff; }
 #gpuAdditions #gpuFindPoison:enabled:hover { background: #503176; }
+#gpuAdditions #gpuFindExtensors:enabled { background: #392923; color: #ffd491; }
+#gpuAdditions #gpuFindExtensors:enabled:hover { background: #573b2c; }
 #gpuAdditions button:disabled { background: #14212d; color: #aabbd0; opacity: 1; }
 .gpu-preview #watchNav {
   align-items: center;

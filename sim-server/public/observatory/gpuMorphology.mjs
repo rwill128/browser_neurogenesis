@@ -1,5 +1,6 @@
 import { linkCost } from '../full-sim/js/engine/linkGenes.mjs';
 import { DIGESTER } from './gpuDigestion.mjs';
+import { SWIVEL, tissueLocus } from './gpuSwivel.mjs';
 
 // Resident-only tissue codes. Leave the reference simulator's enum alone.
 export const BLUE_ARMOR = 11;
@@ -41,7 +42,7 @@ export function morphologyStorage(scene) {
   for(const b of bodies) for(const [i,p] of b.massPoints.entries()){
     const site=b.blueprintPoints?.[i];
     const f=site?.frameSite??0, s=site?.segmentSite??0;
-    const locus=f ? Math.abs(f)%16+1 : s ? 32+Math.abs(s) : 0;
+    const locus=tissueLocus(site);
     rows.set([locus,Math.sign(f||s)||1,p.nodeType===0 && p.thorn ? -1 : p.nodeType,0],4*j++);
   }
   // Edges store construction cost per unit, net cost of a purchased
@@ -104,6 +105,60 @@ fn support(i:u32,violet:bool,moving:bool)->bool {
   // A new plate at a poison site subdivides its stem. Relocating a
   // single terminal cannot also redirect the stem.
   return !moving || role!=VIOLET;
+}
+// An inherited arm can acquire a pivot before any relative has one.
+// Re-use the role masks for independent and homologous changes, including
+// scheduled buds. A pivot can lose the role even after pruning its arm.
+fn swivelEdit(slot:u32,m:u32,s:vec4u)->bool {
+  var seen=vec2u(0u);
+  var joints=vec2u(0u);
+  var stems=vec2u(0u);
+  for(var k=s.z;k<s.z+s.w;k++){
+    let uv=vec2u(edges[k].xy)-s.x;
+    if(uv.x==uv.y){continue;}
+    for(var side=0u;side<2u;side++){
+      let j=uv[side];
+      let word=j/32u;
+      let bit=1u<<(j%32u);
+      joints[word]|=seen[word]&bit;
+      seen[word]|=bit;
+      if(pattern[s.x+uv[1u-side]].z==VIOLET){stems[word]|=bit;}
+    }
+  }
+  joints &= ~stems;
+  var donor=0u;var donors=0u;
+  var pivot=0u;var pivots=0u;
+  var joint=0u;var choices=0u;
+  for(var j=0u;j<s.y;j++){
+    let code=pattern[s.x+j].z;
+    if(code==${SWIVEL}.){
+      pivots++;
+      if(scramble(m+6800u+j)%pivots==0u){pivot=j;}
+    }
+    if(code<0. || code>=BLUE){continue;}
+    donors++;
+    if(scramble(m+6900u+j)%donors==0u){donor=j;}
+    if((joints[j/32u]&(1u<<(j%32u)))==0u){continue;}
+    choices++;
+    if(scramble(m+7000u+j)%choices==0u){joint=j;}
+  }
+  if(donors==0u || (pivots==0u && choices==0u)){return false;}
+  let gain=choices>0u && (pivots==0u || draw(m+6701u)<.5);
+  let first=select(pivot,joint,gain);
+  let site=pattern[s.x+first];
+  var mask=vec2u(0u);
+  mask[first/32u]=1u<<(first%32u);
+  if(site.x!=0. && draw(m+6702u)<.65){
+    for(var j=0u;j<s.y;j++){
+      let p=pattern[s.x+j];
+      if(p.x!=site.x || p.z!=site.z){continue;}
+      let bit=1u<<(j%32u);
+      if(!gain || (joints[j/32u]&bit)!=0u){mask[j/32u]|=bit;}
+    }
+  }
+  requests.drafts[slot].graft.w=6u;
+  requests.drafts[slot].motif=vec4u(mask,select(donor,NEW_SWIVEL,gain),countOneBits(mask.x)+countOneBits(mask.y));
+  return true;
 }
 // A lateral brace is a genuine spring. A repeated edit can join several
 // pairs at the same separation, without assuming a center or a ring.
@@ -171,9 +226,10 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   requests.drafts[slot].price=vec4f(b.shape.zw,0.,0.);
   let m=variant(now,b.line.x);
   if(m==0u){return;}
-  // Keep the same quarter of variants for feeding roles. Include future
-  // buds, but never a thorn (role -1) or a passive defense.
+  // Keep one quarter of variants for changes of role. A quarter of
+  // these try a swivel before falling back to feeding organs.
   if(draw(m+751u)>.75){
+    if(${scene.seedSwivelNodes!==false} && draw(m+6700u)<.25 && swivelEdit(slot,m,s)){return;}
     var donor=0u; var best=0xffffffffu;
     var fang=0u; var fangs=0u; var gut=0u; var guts=0u; var other=false;
     let origin=scramble(m+6100u)%s.y;
@@ -531,6 +587,7 @@ fn spawn(job:Birth) {
     locus.z=select(pattern[sourceTissue(job,j)].z,${BLUE_ARMOR}.,isBlueBirth(job,j));
     if(isVioletBirth(job,j)){locus.z=${VIOLET_POISON}.;}
     if(isNewGut(job,j)){locus.z=${DIGESTER}.;}
+    if(isNewSwivel(job,j)){locus.z=${SWIVEL}.;}
     if(moved(job,j)){
       let t=j-job.edit.x;
       let tip=requests.drafts[job.parent].tips[t];

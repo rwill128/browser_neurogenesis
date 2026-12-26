@@ -1,10 +1,11 @@
 import { tissueColor } from './tissues.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { DIGESTER } from './gpuDigestion.mjs';
+import { SWIVEL } from './gpuSwivel.mjs';
 
 // Inspection only. The two embryos share one coordinate frame relative
 // to their first cell so a new arm cannot rescale the rest of the body.
-export function birthPlans(scene,host) {
+export function birthPlans(getScene,host) {
   const panel=document.createElement('details');
   panel.id='gpuBirthPlans';
   panel.open=matchMedia('(min-width: 1000px) and (min-height: 640px)').matches;
@@ -38,7 +39,10 @@ export function birthPlans(scene,host) {
     // Pruning never removes the original cells. Subdivision may have
     // changed their connections, so use the actual starting edges.
     const original=body.original;
-    const b=scene.bodies[body.founder];
+    // Saves before version 6 started with the unmodified CPU tissues.
+    // A later restore can change the founding population in this viewer.
+    const scene=getScene();
+    const b=(scene.swivelFounders===false ? scene.world.population : scene.bodies)[body.founder];
     const index=new Map(b.massPoints.map((p,i)=>[p,i]));
     const links=b.springs.map(e=>[index.get(e.p1),index.get(e.p2)])
       .filter(([a,b])=>a<original && b<original);
@@ -74,13 +78,17 @@ export function birthPlans(scene,host) {
         ctx.beginPath();ctx.moveTo(cells[i].x,cells[i].y);ctx.lineTo(cells[j].x,cells[j].y);ctx.stroke();
       }
       for(const [i,{x,y,r,role}] of cells.entries()){
-        const color=role===DIGESTER?'#ffb238':role===VIOLET_POISON?'#c064ff':role===BLUE_ARMOR?'#409dff':role===-1?'#ffefcb':tissueColor(role);
+        const color=role===SWIVEL?'#ffc366':role===DIGESTER?'#ffb238':role===VIOLET_POISON?'#c064ff':role===BLUE_ARMOR?'#409dff':role===-1?'#ffefcb':tissueColor(role);
         ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);
         ctx.fillStyle='#142437';ctx.fill();
         ctx.lineWidth=(i>=original?3.2:1.5)/scale;
         ctx.strokeStyle=i>=original?'#ffca52':'#7c9eaf';ctx.stroke();
         ctx.beginPath();
-        if(role===-1){
+        if(role===SWIVEL){
+          ctx.arc(x,y,.57*r,0,Math.PI*2);ctx.lineWidth=.22*r;ctx.strokeStyle=color;ctx.stroke();
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.42*r,y-.42*r);ctx.stroke();
+          ctx.beginPath();ctx.arc(x,y,.2*r,0,Math.PI*2);
+        }else if(role===-1){
           ctx.moveTo(x,y-r*.77);ctx.lineTo(x+r*.51,y);ctx.lineTo(x,y+r*.77);ctx.lineTo(x-r*.51,y);ctx.closePath();
         }else if(role===DIGESTER){
           ctx.moveTo(x+.44*r,y-.71*r);

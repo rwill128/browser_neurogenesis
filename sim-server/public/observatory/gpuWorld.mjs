@@ -8,17 +8,20 @@ import { axialScale } from '../full-sim/js/engine/linkTissue.mjs';
 import { looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { elasticSteps } from '../full-sim/js/engine/elasticSteps.mjs';
 
+import { seedSwivels } from './gpuSwivel.mjs';
+import { allocateJoints, createGpuJoints } from './gpuJoints.mjs';
 import { compileBody } from './gpuBlueprint.mjs';
 import { setupLifecycle, createLifecycle } from './gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
-export function createScene(world, {dynamic=false, expansion, arena, founders, auditFangs=false, disableFangFeeding=false}={}) {
+export function createScene(world, {dynamic=false, expansion, arena, founders, seedSwivelNodes=true, auditFangs=false, disableFangFeeding=false}={}) {
   const device = world.fluid.solver?.device;
   if (!device) throw new Error('Resident physics needs WebGPU on the same device as the fluid solver.');
 
   const { width, height, fluid } = world;
   const rebuilding = !!founders;
   const bodies = founders?.bodies ?? (dynamic ? world.population.map(b=>compileBody(b,fluid.config)) : world.population);
+  if(dynamic && !rebuilding && seedSwivelNodes)seedSwivels(bodies,world.seed);
   const points = founders?.points ?? bodies.flatMap(b => b.massPoints);
   const index = founders?.index ?? new Map(points.map((p, i) => [p, i]));
   // Shorter plans can come to dominate. Keep extra identity slots so
@@ -40,11 +43,11 @@ export function createScene(world, {dynamic=false, expansion, arena, founders, a
     if (tracked.has(buffer.label)) throw new Error('Duplicate GPU buffer ' + buffer.label);
     tracked.set(buffer.label,buffer);
   }
-  const storage = (label, values, bytes=0, {save=true}={}) => {
+  const storage = (label, values, bytes=0, {save=true,indirect=false}={}) => {
     const size = Math.max(16, bytes, typeof values === 'number' ? values : values.byteLength);
     if (size > device.limits.maxStorageBufferBindingSize) throw new RangeError(label+' exceeds GPU storage.');
     const buffer = device.createBuffer({ label, size,
-      usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST | (indirect ? GPUBufferUsage.INDIRECT : 0) });
     buffers.push(buffer);
     if(dynamic && save) track(buffer);
     if (values.byteLength) device.queue.writeBuffer(buffer, 0, values);
@@ -63,11 +66,16 @@ export function createScene(world, {dynamic=false, expansion, arena, founders, a
     });
     const group = device.createBindGroup({ label, layout:pipeline.getBindGroupLayout(0),
       entries:slots.map((buffer, binding) => ({binding,resource:{buffer}})) });
-    return (pass, x, y = 1) => {
+    const run = (pass, x, y = 1) => {
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, group);
       pass.dispatchWorkgroups(x,y);
     };
+    run.indirect=(pass,args)=>{
+      pass.setPipeline(pipeline); pass.setBindGroup(0,group);
+      pass.dispatchWorkgroupsIndirect(args,0);
+    };
+    return run;
   }
   try {
     const shape = [], pose = [], energy = [], starts = [];
@@ -106,7 +114,7 @@ export function createScene(world, {dynamic=false, expansion, arena, founders, a
     if (!rebuilding) for (const [i,p] of particles.entries())
       supply.set([p.pos.x, p.pos.y, p.radius, looseStock(p) ?? 0], 4*i);
     return { device, world, points, bodies, links, capacity, width, height, fieldSize,
-      storage, kernel, destroy, index, dynamic, rebuilding, bodyCapacity, edgeCapacity, track, tracked, auditFangs, disableFangFeeding,
+      storage, kernel, destroy, index, dynamic, rebuilding, bodyCapacity, edgeCapacity, track, tracked, seedSwivelNodes, swivelFounders:seedSwivelNodes, auditFangs, disableFangFeeding,
       positions:storage('Position and displacement', new Float32Array(pose),16*capacity),
       previousPositions:storage('Opening pose', new Float32Array(pose),16*capacity),
       traits:storage('Tissue geometry', new Float32Array(shape),16*capacity),
@@ -166,6 +174,7 @@ async function buildWorld(world, canvas, options) {
   }
   try {
     setupLifecycle(scene);
+    allocateJoints(scene);
     const factories = [
       import('./gpuWater.mjs').then(m=>m.createGpuWater),
       import('./gpuFood.mjs').then(m=>m.createGpuFood),
@@ -187,6 +196,7 @@ async function buildWorld(world, canvas, options) {
     const view = canvas && await (await import('./gpuBodyView.mjs')).createGpuBodyView(scene, canvas);
     if (view) resources.push(view);
     const cycle = await createLifecycle(scene,contacts);
+    const joints=await createGpuJoints(scene,contacts,options.lockJoints);
     const seedGuts=await prepareGutSeeding(scene);
     function restoreAnatomy(legacy) {
       if(legacy)seedGuts?.();
@@ -201,6 +211,7 @@ async function buildWorld(world, canvas, options) {
         tick=t;
         restoreAnatomy(legacy);
         pursuit.restored(t);
+        joints.restored();
       }),
       scene, destroy, pressure,
       resume(t){tick=t; pursuit.restored(t);},
@@ -219,6 +230,7 @@ async function buildWorld(world, canvas, options) {
             cycle.prey?.open(pass);
             pursuit.encode(pass);
             motion.encode(pass);
+            joints.encode(pass,tick+i);
             elastic.encode(pass);
             contacts.encode(pass);
             cycle.prey?.settle(pass);
@@ -255,6 +267,7 @@ export async function createGpuWorld(world,canvas,options={}) {
         candidate=await buildWorld(world,canvas,{...settings,arena,founders});
         if(!blob){
           await migrate(old.scene,candidate.scene);
+          candidate.scene.swivelFounders=old.scene.swivelFounders;
           candidate.resume(old.tick);
         }
       } finally {

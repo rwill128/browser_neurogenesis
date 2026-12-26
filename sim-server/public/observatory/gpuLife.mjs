@@ -114,7 +114,8 @@ fn spawn(job:Birth){
       tissue.y=select(0.,tissue.x/5.,rates.y>0.);
       tissue.z=rates.z;
     }
-    if(isNewGut(job,j)){
+    let differentiated=isNewGut(job,j) || isNewSwivel(job,j);
+    if(differentiated){
       tissue.y=0.;
       tissue.z=f32(${cfg.BASE_NODE_EXISTENCE_COST});
     }
@@ -127,7 +128,7 @@ fn spawn(job:Birth){
     }
     graph[b-2u]=tissue;
     graph[b-1u]=vec4f(green,0.,graph[a-1u].zw);
-    graph[b]=vec4f(0.,0.,0.,select(0.,1.,!isNewGut(job,j) && graph[indexRow(organ)].w>0.));
+    graph[b]=vec4f(0.,0.,0.,select(0.,1.,!differentiated && graph[indexRow(organ)].w>0.));
   }
   priceFangs(job.dst,job.n);
   indexSprings(job,${arcs}u);

@@ -1,13 +1,14 @@
 import { fangPoseWGSL } from './gpuFangs.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { DIGESTER, GUT_STORAGE } from './gpuDigestion.mjs';
+import { SWIVEL, SWIVEL_ROWS, EXTENSOR_ROWS } from './gpuSwivel.mjs';
 
 // All sprite positions, including both ends of each spring, are pulled
 // directly from the buffers written by the solver earlier in the encoder.
 export const bodyViewShader = /* wgsl */`
 struct Camera {
   center:vec2f, screen:vec2f, world:vec2f, scale:f32, side:f32, copies:vec2f, firstFang:f32, gutStart:f32,
-  hasGreen:f32, leafStart:f32,
+  hasGreen:f32, leafStart:f32, hasSwivels:f32, hasExtensors:f32,
 };
 @group(0) @binding(0) var<uniform> view:Camera;
 @group(0) @binding(1) var<storage,read> pos:array<vec4f>;
@@ -34,6 +35,9 @@ struct Camera {
 @group(0) @binding(21) var<storage,read> digestion:array<f32>;
 @group(0) @binding(22) var<storage,read> green:array<f32>;
 @group(0) @binding(23) var<storage,read> metabolism:array<vec4f>;
+@group(0) @binding(24) var<storage,read> bearings:array<vec4f>;
+@group(0) @binding(25) var<storage,read> bodies:array<vec4u>;
+@group(0) @binding(26) var<storage,read> sleeves:array<vec4f>;
 
 fn corner(v:u32) -> vec2f {
   return vec2f(f32(v & 1u), f32(v >> 1u)) * 2. - 1.;
@@ -201,7 +205,8 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
 }
 
 @vertex fn strandVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
-  let edge = vec2u(edges[item(i)].xy);
+  let spring = edges[item(i)];
+  let edge = vec2u(spring.xy);
   if (edge.x==edge.y || live[edge.x].z<=0. || live[edge.y].z<=0.) { return hidden(); }
   let ink = tissue[item(i)];
   let a = pos[edge.x].xy;
@@ -215,21 +220,48 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
   // A poison tip on blue armor makes the exposed span violet.
   let passive = live[edge.x].y==0. || live[edge.y].y==0.;
   let violet = live[edge.x].w<0. || live[edge.y].w<0.;
-  return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,vec4f(radius,f32(passive),f32(violet),0.));
+  var shape=vec4f(radius,select(f32(passive),2.,violet),0.,0.);
+  if(view.hasExtensors>0. && run*view.scale>4.){
+    let k=${EXTENSOR_ROWS}u*item(i);
+    let limit=sleeves[k].x;
+    if(limit>0.){
+      // The cuffs stay with the two ends. Expose the inner shaft as
+      // the real span lengthens. Light the collars by the motor stroke.
+      // On a short resting link the sleeves start inside the membranes.
+      // Bring their cuffs just outside the two visible cell rims.
+      let rim=1.44*max(traits[edge.x].x,traits[edge.y].x);
+      let sleeve=max(.42*spring.z*view.scale,rim*view.scale+.74*radius);
+      shape.z=max(.51*radius,.5*run*view.scale-sleeve);
+      shape.w=clamp(sleeves[k+${EXTENSOR_ROWS-1}u].x/limit,0.,1.);
+    }
+  }
+  return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,shape);
 }
 @fragment fn strandFragment(s:Sprite) -> @location(0) vec4f {
   let y = s.local.y/s.shape.x;
   let shine = .86-.18*y+.21*disk(abs(y+.3),.11,.3);
   let seam = select(0.,smoothstep(1.,3.,s.shape.x)*disk(abs(y),.23,.28),s.ink.w<0.);
   var rgb = s.ink.rgb*shine;
-  if (s.shape.z>0.) {
+  if (s.shape.y==2.) {
     let vein = smoothstep(.52,.86,abs(y));
     rgb = mix(vec3f(.67,.16,.96)*shine,vec3f(.97,.71,1.),vein);
   } else if (s.shape.y>0.) {
     let bevel = smoothstep(.51,.83,abs(y));
     rgb = mix(vec3f(.04,.34,1.)*shine,vec3f(.34,.86,1.),bevel);
   }
-  return vec4f(mix(rgb,vec3f(1.,.84,.39),seam),.92*disk(abs(s.local.y),s.shape.x,.74));
+  rgb=mix(rgb,vec3f(1.,.84,.39),seam);
+  if(s.shape.z>0.) {
+    let dx=abs(s.local.x)-s.shape.z;
+    let shaft=disk(dx,0.,.62);
+    let copper=vec3f(.96,.49,.20)*shine;
+    let tube=mix(vec3f(.11,.18,.27),vec3f(.58,.88,.94)*shine,disk(abs(y),.54,.52/s.shape.x));
+    let collar=mix(vec3f(1.,.86,.49),vec3f(.42,1.,.92),s.shape.w);
+    // Preserve the recognizable blue and violet of defensive surfaces.
+    if(s.shape.y==0.){rgb=mix(copper,tube,shaft);}
+    rgb=mix(rgb,vec3f(.14,.059,.05),disk(abs(dx),.61*s.shape.x,.59));
+    rgb=mix(rgb,collar*shine,disk(abs(dx),.37*s.shape.x,.48));
+  }
+  return vec4f(rgb,.92*disk(abs(s.local.y),s.shape.x,.74));
 }
 
 fn cell(v:u32,i:u32,pad:f32) -> Sprite {
@@ -304,6 +336,27 @@ ${fangPoseWGSL}
 
 @vertex fn organVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
   var s=cell(v,i,1.);
+  if(s.ink.w==${SWIVEL}.) {
+    s.shape.w=0.;
+    if(view.hasSwivels>0. && s.shape.x>1.4) {
+      let k=item(i);
+      let base=${SWIVEL_ROWS}u*k;
+      let arm=u32(bearings[base].y);
+      let span=bodies[u32(traits[k].z)].xy;
+      if(arm>0u && arm<=span.y) {
+        let j=span.x+arm-1u;
+        let d=image(pos[j].xy-pos[k].xy);
+        if(live[j].z>0. && dot(d,d)>.000001){
+          // Rotate the index with the actual loaded arm, even if a
+          // collision holds it away from the commanded angle.
+          let axis=normalize(d);
+          s.local=vec2f(dot(s.local,axis),dot(s.local,perp(axis)));
+          s.shape.y=f32(bearings[base+${SWIVEL_ROWS-1}u].y>0.);
+          s.shape.w=1.;
+        }
+      }
+    }
+  }
   if(s.ink.w==2. && view.leafStart>0.) {
     let k = u32(view.leafStart)+3u*item(i)+1u;
     s.shape.y = f32(metabolism[k].x == -1.);
@@ -406,6 +459,20 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
     return vec4f(rgb,disk(r,.986,aa)*detail);
   }
   let lit = .58+.48*smoothstep(.0,.46,s.shape.z);
+  if (s.ink.w==${SWIVEL}.) {
+    let q=s.local;
+    let bronze=vec3f(.84,.38,.12)+vec3f(.36,.42,.24)*(.5-.4*(q.x+q.y));
+    let ring=mix(vec3f(.17,.066,.034),bronze,disk(abs(r-.72),.157,aa));
+    let hub=mix(vec3f(.041,.094,.142),vec3f(1.,.77,.32),disk(r,.26,aa));
+    var rgb=mix(ring,hub,disk(r,.549,aa));
+    let pointer=mix(vec3f(1.,.97,.74),vec3f(.12,1.,.86),s.shape.y);
+    let needle=max(abs(q.y)-.126,max(.18-q.x,q.x-.91));
+    let notch=length(q-vec2f(.72,0.));
+    rgb=mix(rgb,vec3f(.052,.11,.14),disk(notch,.241,aa)*s.shape.w);
+    rgb=mix(rgb,pointer,disk(min(needle,notch-.17),0.,aa)*s.shape.w);
+    let glint=disk(length(q+vec2f(.068,.076)),.097,aa);
+    return vec4f(rgb*lit+.59*glint,disk(r,.986,aa)*detail);
+  }
   if (s.ink.w==${DIGESTER}.) {
     // Curved gold sac with a rising amber meniscus. The rim glows when
     // the animal actually converted food in the last completed tick.

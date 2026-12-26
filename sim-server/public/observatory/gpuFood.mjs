@@ -142,7 +142,7 @@ fn spawn(job:Birth) {
       lookup[u32(mouths[k].x)-job.src]=k+1u;
     }
     for (var j=0u; j<job.n; j++) {
-      if (isBlueBirth(job,j) || isVioletBirth(job,j)) { continue; }
+      if (isBlueBirth(job,j) || isVioletBirth(job,j) || isNewSwivel(job,j)) { continue; }
       let slot=lookup[sourceTissue(job,j)-job.src];
       if (slot==0u) { continue; }
       // Inherit the fringe without the parent's venom or fouling load.
@@ -203,6 +203,7 @@ export async function createGpuFood(scene) {
     const resources = [food, storage('Particle state', grains), storage('Food bins', grid),
       positions, live, storage('Digestion', body), storage('Mouths', mouth), cues,
       storage('Food source', terrain), flow, vents];
+    scene.foodGrid = resources[2];
     if (scene.dynamic) await inheritMouths(scene,resources[5],resources[6]);
     // Each entry point uses at most eight storage buffers, including on
     // devices with the baseline WebGPU limits.

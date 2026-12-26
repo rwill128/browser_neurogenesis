@@ -44,8 +44,12 @@ async function family(world) {
     async function previous(version) {
       const tracked = new Map(s.tracked);
       if(version===3)tracked.delete(PREY_STORAGE);
-      tracked.delete(s.green.label);
-      tracked.delete(s.greenResponse.label);
+      if(version<5){
+        tracked.delete(s.green.label);
+        tracked.delete(s.greenResponse.label);
+      }
+      tracked.delete(s.swivels.label);
+      tracked.delete(s.extensors.label);
       const old = await gpuArchive({...s,tracked},()=>sim.tick).save();
       const headerBytes = new DataView(await old.slice(8,12).arrayBuffer()).getUint32(0,true);
       const metadata = JSON.parse(await old.slice(44,44+headerBytes).text());
@@ -53,7 +57,7 @@ async function family(world) {
       return new Blob([old.slice(0,8),new Uint32Array([header.length]),
         await crypto.subtle.digest('SHA-256',header),header,old.slice(44+headerBytes)]);
     }
-    const legacy=await previous(3), withDiets=await previous(4), withMarker=await sim.save();
+    const legacy=await previous(3), withDiets=await previous(4), withMarker=await previous(5);
     // Outside the starter range so reseeding on restore cannot pass.
     parent[23]=110;
     device.queue.writeBuffer(diets,0,parent);
@@ -71,6 +75,9 @@ async function family(world) {
     const from4=await read(0);
     await sim.restore(withMarker);
     const from5=await read(0);
+    const old=await readScene(s,['swivels','extensors']);
+    if(s.swivelFounders || old.swivels.some(Boolean) || old.extensors.some(Boolean))
+      throw Error('Legacy archive retained a motor from an unrelated world');
     await sim.restore(file);
     const restored = await read(0);
     event(0,1);
@@ -109,7 +116,7 @@ test('GPU prey preferences and appetite mutate, survive saves and breed true wit
   const r = await host.intervene();
   assert.ok(Number.isInteger(r.fresh[23]) && r.fresh[23]>=30 && r.fresh[23]<=90);
   assert.deepEqual(r.fresh.slice(12,20),Array(8).fill(0));
-  assert.equal(r.version,5);
+  assert.equal(r.version,6);
   assert.deepEqual(r.migrated,r.fresh);
   for(const migrated of [r.from4,r.from5]){
     assert.deepEqual(migrated.slice(0,23),r.parent.slice(0,23));

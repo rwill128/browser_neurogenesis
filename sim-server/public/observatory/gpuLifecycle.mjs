@@ -47,17 +47,21 @@ fn sourcePoint(job:Birth,j:u32)->u32 {
 }
 // Edit 6 changes organ identity only. Each bit names a local point,
 // including unexpressed stages. Its mass, radius, anchors and age stay put.
-// A new digestive organ differentiates in place. Its marker sits just
-// beyond the two 32-bit masks' index space and is never a read address.
+// New organs differentiate in place. Their markers sit just beyond
+// the two 32-bit masks' index space and are never read addresses.
 const NEW_GUT=64u;
+const NEW_SWIVEL=65u;
 fn changesRole(job:Birth,j:u32)->bool {
   return job.graft.w==6u && (job.motif[j/32u] & (1u<<(j%32u)))!=0u;
 }
 fn isNewGut(job:Birth,j:u32)->bool {
   return job.motif.z==NEW_GUT && changesRole(job,j);
 }
+fn isNewSwivel(job:Birth,j:u32)->bool {
+  return job.motif.z==NEW_SWIVEL && changesRole(job,j);
+}
 fn sourceTissue(job:Birth,j:u32)->u32 {
-  if(job.motif.z!=NEW_GUT && changesRole(job,j)){
+  if(job.motif.z<64u && changesRole(job,j)){
     return job.src+job.motif.z;
   }
   return sourcePoint(job,j);

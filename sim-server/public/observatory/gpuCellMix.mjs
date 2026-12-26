@@ -1,6 +1,7 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { DIGESTER } from './gpuDigestion.mjs';
+import { SWIVEL } from './gpuSwivel.mjs';
 import { CELL_ROLES } from './gpuPopulation.mjs';
 
 // Match the markings in the organ shader even when a rare type occupies
@@ -21,6 +22,7 @@ const types = {
   [BLUE_ARMOR]: ['Blue armor','#396bff','<path d="M9 2 15 5.5V12.5L9 16 3 12.5V5.5Z" fill="#2751ca" stroke="#adeaff" stroke-width="1.5"/>'],
   [VIOLET_POISON]: ['Poison','#ce87ff','<path d="M9 2Q18 14 9 14Q0 14 9 2" fill="#8e25cf" stroke="#ffe0ff"/>'],
   [DIGESTER]: ['Gut cells','#fb903c','<path d="M13 3C0 4 3 15 9 14Q12 14 13 3Z" fill="#91420c" stroke="#ffed8a" stroke-width="1.5"/>'],
+  [SWIVEL]: ['Swivels','#ffc366','<circle cx="9" cy="9" r="5.5" fill="#122430" stroke="#c7682d"/><path d="M9 9L14 5" stroke="#79ffe5" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="9" r="2.3" fill="#ffda7d"/>'],
 };
 
 export function cellRows({ cells, cellCounts, carrierCounts }) {
@@ -56,6 +58,7 @@ export function showCellMix(section,census) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.role = role;
+    if(role===SWIVEL) button.title='A swivel turns an arm. Its pointer follows the arm and turns mint while tracking a target.';
     button.setAttribute('aria-label','Browse organisms with '+name.toLowerCase());
     button.innerHTML = '<svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="'+
       color+'"/>'+mark+'</svg><span class="cellName">'+name+'</span>';

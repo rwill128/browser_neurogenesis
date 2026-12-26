@@ -671,7 +671,7 @@ fn spawn(job:Birth){
     for(var k=0u;k<4u;k++){pulse[4u*p+k]=0u;}
     let donor=pulse[${targets}u+sourceTissue(job,i)];
     let role=select(donor,4u,isNewGut(job,i));
-    pulse[${targets}u+p]=select(role,0u,isBlueBirth(job,i) || isVioletBirth(job,i));
+    pulse[${targets}u+p]=select(role,0u,isBlueBirth(job,i) || isVioletBirth(job,i) || isNewSwivel(job,i));
   }
   if(${auditEnabled}){for(var k=0u;k<8u;k++){audit[8u*job.child+k]=0.;}}
 }`);
@@ -711,8 +711,8 @@ fn spawn(job:Birth) {
     let a = ${fangs}u+3u*sourceTissue(job,i);
     let b = ${fangs}u+3u*(job.dst+i);
     let socket = graph[a];
-    // A thorn-bearing donor cannot give a passive graft a weapon.
-    if (isBlueBirth(job,i) || isVioletBirth(job,i) || isNewGut(job,i) || socket.y <= 0.) {
+    // Differentiating a new organ also removes any old surface weapon.
+    if (isBlueBirth(job,i) || isVioletBirth(job,i) || isNewGut(job,i) || isNewSwivel(job,i) || socket.y <= 0.) {
       graph[b] = vec4f(); graph[b+1u] = vec4f(); graph[b+2u] = vec4f();
       continue;
     }

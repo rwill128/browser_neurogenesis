@@ -270,6 +270,9 @@ fn turn(h:Hunter, obs:Observation, own:Motion) -> f32 {
 fn updateBody(slot:u32,lane:u32) {
   if(lane==0u){
     candidate=hunters[slot];
+    // Reuse the spare word in this tick's diet record for the joints.
+    // Clear before every early return, including satiety and rejected prey.
+    if(HAS_DIET){atomicStore(&pulse[dietRow(slot)+7u],0u);}
     if(satiated(slot)){
       // Silence this workgroup before projecting sockets or searching.
       // Leave food and other steering intact, and the inherited switch on.
@@ -312,7 +315,9 @@ fn updateBody(slot:u32,lane:u32) {
     }
     return;
   }
-  hunters[slot].previous=sites[KIN+3u*u32(traits[obs.victim].z)].x;
+  let victim=u32(traits[obs.victim].z);
+  hunters[slot].previous=sites[KIN+3u*victim].x;
+  if(HAS_DIET){atomicStore(&pulse[dietRow(slot)+7u],victim+1u);}
   let own = motion(first,end);
   let prey = aim(h,obs,own);
   let food = cues[projected[obs.socket].point];

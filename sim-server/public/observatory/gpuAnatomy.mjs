@@ -10,8 +10,12 @@ import { DIGESTER, DIGEST_RATE, GUT_CONTACT_LOSS, gutCapacity, huntingLimit } fr
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
+import { SWIVEL } from './gpuSwivel.mjs';
+
+const EXTENSIBLE='extensible';
 
 function cellName(kind) {
+  if(kind===SWIVEL) return 'Swivel';
   return kind===DIGESTER ? 'Gut' : kind===VIOLET_POISON ? 'Poison' : kind===BLUE_ARMOR ? 'Blue armor' :
     kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
 }
@@ -63,7 +67,7 @@ export function indexFeedingTraits({records,live,pattern,pigments,pursuit,prefer
 // Build one compact index on the first cell search of a pause. Keep only
 // the living coordinates, not the four large GPU storage snapshots. The
 // same body can appear in several searches without copying its geometry.
-export function indexCellTypes({records,positions,live,pattern},cellCount) {
+export function indexCellTypes({records,positions,live,pattern,jointIndex},cellCount) {
   const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
   const xy = new Float32Array(2*cellCount);
   const bodies = [];
@@ -82,12 +86,18 @@ export function indexCellTypes({records,positions,live,pattern},cellCount) {
       xy[at++] = positions[k+1];
     }
     if (at===start) continue;
+    const k=4*(o/RECORD_WORDS);
     bodies.push({id:words[o+4], generation:words[o+6], children:words[o+24],
+      tracking:jointIndex?.[k]??0, telescopes:jointIndex?.[k+1]??0,
+      extension:jointIndex?.[k+2]??0, limit:jointIndex?.[k+3]??0,
       counts, cells:(at-start)/2, xy:xy.subarray(start,at), span:words.slice(o,o+4)});
   }
   return role => {
+    if(role===EXTENSIBLE) return bodies.filter(b=>b.telescopes).sort((a,b)=>
+      b.extension-a.extension || b.telescopes-a.telescopes || b.limit-a.limit || a.id-b.id);
     const k=role+1;
     return bodies.filter(b=>b.counts[k]).sort((a,b)=>
+      (role===SWIVEL && b.tracking-a.tracking) ||
       b.counts[k]*a.cells-a.counts[k]*b.cells || b.counts[k]-a.counts[k] ||
       b.children-a.children || a.id-b.id);
   };
@@ -243,16 +253,18 @@ export function anatomyFinder(sim,camera,readScene) {
   const $ = id => document.getElementById(id);
   const panel = $('gpuCensus'), find = $('gpuFind'), nav = $('watchNav'), tag = $('focus');
   const cellMix = $('gpuCellMix');
-  const plans = birthPlans({get bodies(){return sim.scene.bodies;}},nav.parentElement);
+  const plans = birthPlans(()=>sim.scene,nav.parentElement);
   const steps = [...nav.querySelectorAll('[data-step]')];
   const close = $('closeWatch'), details = $('watchSubject');
   const parts = { button:find, label:$('gpuFindLabel'), name:'added parts' };
   const feeders = { button:$('gpuFindFangs'), label:$('gpuFangLabel'), name:'fang feeders' };
+  const extensors = { button:$('gpuFindExtensors'), label:$('gpuExtensorLabel'), name:'extensible links', role:EXTENSIBLE };
+  const extensorHint=extensors.button.title;
   const armor = { button:$('gpuFindArmor'), label:$('gpuArmorLabel'), name:'blue armor' };
   const poison = { button:$('gpuFindPoison'), label:$('gpuPoisonLabel'), name:'violet poison' };
   const armorHint = armor.button.title;
   const poisonHint = poison.button.title;
-  const lists = [parts,feeders,armor,poison];
+  const lists = [parts,feeders,extensors,armor,poison];
   close.title = 'Back to population (Esc)';
   close.setAttribute('aria-label','Back to population');
   const novelty = document.createElement('span');
@@ -322,6 +334,12 @@ export function anatomyFinder(sim,camera,readScene) {
     feeders.button.disabled = !census.population || !sim.scene.fangView?.events;
     feeders.label.textContent = feeders.button.disabled ? 'No active fangs' : 'Find fang feeders';
     $('gpuFangCount').textContent = '';
+    extensors.button.hidden = extensors.button.disabled = !census.extensibleLinks;
+    extensors.label.textContent = 'Find extensible links';
+    if(census.extensibleLinks){
+      $('gpuExtensorCount').textContent = census.extensibleLinks.toLocaleString();
+      extensors.button.title = extensorHint+' Organisms with extensible links · '+census.extensibleBodies.toLocaleString();
+    }
     armor.button.disabled = !census.blueArmor;
     armor.label.textContent = census.blueArmor ? 'Find blue armor' : 'No blue armor';
     armor.button.title = armorHint+(census.blueArmor ?
@@ -433,22 +451,39 @@ export function anatomyFinder(sim,camera,readScene) {
   }
 
   function showCells(body) {
+    kin.hidden = true;
+    legend.classList.remove('blue','violet');
+    novelty.classList.remove('new');
+    novelty.removeAttribute('title');
+    if(active===extensors){
+      const percent=n=>(100*n).toFixed(1).replace(/\.0$/,'')+'%';
+      details.textContent=body.telescopes+(body.telescopes===1?' extensible link':' extensible links');
+      details.title=extensorHint;
+      novelty.textContent='Extension +'+percent(body.extension)+' · max +'+percent(body.limit);
+      novelty.title='Current increase in resting length and the inherited limit for the most extended link. Contact can still bend or compress it.';
+      legend.textContent='The gold collars turn mint as the link extends.';
+      legend.title=novelty.title;
+      return;
+    }
     const k = active.role+1, count = body.counts[k];
     details.textContent = active.name+' · '+count+' of '+body.cells+(body.cells===1 ? ' cell' : ' cells');
     details.title = 'Ordered by the share of living cells of this type, highest first.';
     const percent = (count/body.cells).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1});
     novelty.textContent = percent+' of its living cells';
-    novelty.classList.remove('new');
-    novelty.removeAttribute('title');
+    if(active.role===SWIVEL){
+      details.title='Organisms with the most swivels tracking targets come first.';
+      novelty.textContent=body.tracking+' of '+count+' tracking a target';
+      legend.textContent='The pointer follows the arm and turns mint while tracking.';
+      legend.title=active.button.title;
+      return;
+    }
     const others = [];
     body.counts.forEach((n,i)=>{
       if (n && i!==k) others.push([cellName(i-1),n]);
     });
     const names = others.sort((a,b)=>b[1]-a[1]).map(([name,n])=>name+(n>1 ? ' × '+n : ''));
-    legend.classList.remove('blue','violet');
     legend.textContent = names.slice(0,2).join(' · ')+(names.length>2 ? ' +'+(names.length-2)+' more' : '');
     legend.title = names.join(', ');
-    kin.hidden = true;
   }
 
   function choose(step,compare = false) {
@@ -559,7 +594,9 @@ export function anatomyFinder(sim,camera,readScene) {
     }
     if (list.role!=null) {
       if (!byCell) {
-        const snapshot = await read(['records','positions','live','pattern']);
+        const fields=['records','positions','live','pattern'];
+        if(scene.jointIndex) fields.push('jointIndex');
+        const snapshot = await read(fields);
         if (current!==pause) return;
         byCell = indexCellTypes(snapshot,current.cells);
       }
@@ -610,7 +647,7 @@ export function anatomyFinder(sim,camera,readScene) {
           return;
         }
         list.index = 0;
-        list.label.textContent = list.role!=null ? list.name : 'Find '+list.name;
+        list.label.textContent = typeof list.role==='number' ? list.name : 'Find '+list.name;
       } catch (error) {
         if (current!==pause) return;
         list.label.textContent = list.role!=null ? list.name : 'Retry finding '+list.name;

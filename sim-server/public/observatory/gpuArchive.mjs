@@ -1,3 +1,4 @@
+import { SWIVEL_STORAGE, EXTENSOR_STORAGE } from './gpuSwivel.mjs';
 import { packedSizes } from './gpuGrowth.mjs';
 import { PREY_STORAGE } from './gpuPrey.mjs';
 import { GREEN_FIELD, GREEN_RESPONSE } from './gpuGreen.mjs';
@@ -5,7 +6,7 @@ import { GREEN_FIELD, GREEN_RESPONSE } from './gpuGreen.mjs';
 // binary layout is private to this version of the preview. The two fluid
 // planes belong to the shared water solver, outside the scene allocator.
 const magic = new TextEncoder().encode('BASINGPU');
-const version = 5; // Green concentration and inherited response
+const version = 6; // Motor genes and the phase of each articulated limb
 const prefixSize = magic.length + 4 + 32;
 const chunkSize = 16 * 1024 * 1024;
 const digest = async data => new Uint8Array(await crypto.subtle.digest('SHA-256',data));
@@ -24,6 +25,10 @@ function configuration(scene) {
 // allocation even when total world storage exceeds maxBufferSize.
 function layout(scene,fileVersion=version) {
   const buffers = new Map(scene.tracked);
+  if(fileVersion<6){
+    buffers.delete(SWIVEL_STORAGE);
+    buffers.delete(EXTENSOR_STORAGE);
+  }
   if(fileVersion<5){
     buffers.delete(GREEN_FIELD);
     buffers.delete(GREEN_RESPONSE);
@@ -72,7 +77,7 @@ async function readManifest(blob) {
   try { manifest = JSON.parse(new TextDecoder().decode(header)); } catch { throw corrupt(); }
   if (manifest?.version===1)
     throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
-  if (![2,3,4,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
+  if (![2,3,4,5,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
   return {manifest,offset:prefixSize+length};
 }
 
@@ -174,7 +179,7 @@ export function gpuArchive(scene,getTick,setTick) {
         checkTick(tick);
       }
     } finally { staging.destroy(); }
-    const header = new TextEncoder().encode(JSON.stringify({version,tick,settings,shape,hashes}));
+    const header = new TextEncoder().encode(JSON.stringify({version,tick,settings,shape,hashes,swivelFounders:scene.swivelFounders}));
     const prefix = new Uint8Array(prefixSize);
     prefix.set(magic);
     new DataView(prefix.buffer).setUint32(magic.length,header.byteLength,true);
@@ -215,14 +220,17 @@ export function gpuArchive(scene,getTick,setTick) {
     }
     const digestion=scene.tracked.get('Digestion');
     const diets=scene.tracked.get(PREY_STORAGE);
-    if(manifest.version<5){
+    if(manifest.version<6){
       const clear=device.createCommandEncoder();
       if(legacy && digestion)clear.clearBuffer(digestion,56*scene.bodyCapacity);
       if(manifest.version<4 && diets)clear.clearBuffer(diets);
-      if(scene.green)clear.clearBuffer(scene.green);
-      if(scene.greenResponse)clear.clearBuffer(scene.greenResponse);
+      if(scene.swivels)clear.clearBuffer(scene.swivels);
+      if(scene.extensors)clear.clearBuffer(scene.extensors);
+      if(manifest.version<5 && scene.green)clear.clearBuffer(scene.green);
+      if(manifest.version<5 && scene.greenResponse)clear.clearBuffer(scene.greenResponse);
       device.queue.submit([clear.finish()]);
     }
+    scene.swivelFounders=manifest.version>=6 && manifest.swivelFounders===true;
     setTick(tick,legacy);
     await device.queue.onSubmittedWorkDone();
     return {legacy};

@@ -374,6 +374,6 @@ fn updateBody(slot:u32,lane:u32) {
     pose[i] = vec4f(absolute-span*floor(absolute/span),vel[lane]*steps);
     if(range.w!=0u) { loads[i].z += cost; }
   }
-}`, [scene.positions,scene.previousPositions,scene.traits,scene.headers,scene.edges,adjacency,scene.forces,scene.live]);
+}`, [scene.positions,scene.previousPositions,scene.traits,scene.headers,scene.drivenEdges ?? scene.edges,adjacency,scene.forces,scene.live]);
   return { encode };
 }

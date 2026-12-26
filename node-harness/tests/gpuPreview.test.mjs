@@ -9,6 +9,7 @@ import { PURSUIT_WORDS, AVOIDANCE_OFFSET } from '../../sim-server/public/observa
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
 import { cellRows } from '../../sim-server/public/observatory/gpuCellMix.mjs';
+import { SWIVEL } from '../../sim-server/public/observatory/gpuSwivel.mjs';
 
 test('Fang avoidance follows live mouths across cell and anatomy finders, independently of movement cells', () => {
   const records = new Uint32Array(4*RECORD_WORDS), live = new Float32Array(8*4);
@@ -70,11 +71,12 @@ test('Prey preferences follow living fangs and distinguish inherited weights fro
 });
 
 test('Cell rows include rare living tissues and never round their neighbors up to the whole population', () => {
-  const cellCounts=Array(15).fill(1), carrierCounts=cellCounts.slice();
+  const cellCounts=Array(16).fill(1), carrierCounts=cellCounts.slice();
   assert.deepEqual(cellRows({cells:0}),[]);
-  cellCounts[1]=142601-14;
+  cellCounts[1]=142601-15;
   const rows=cellRows({cells:142601,cellCounts,carrierCounts});
-  assert.equal(new Set(rows.map(r=>r.name)).size,15);
+  assert.equal(new Set(rows.map(r=>r.name)).size,16);
+  assert.equal(rows.find(r=>r.role===SWIVEL).name,'Swivels');
   assert.equal(rows[0].name,'Fangs');
   assert.equal(rows[0].share,'>99.9%');
   assert.equal(rows[1].name,'Thorns');
@@ -202,6 +204,66 @@ async function previewPage(t) {
   const url='http://localhost/observatory/?gpu=resident&bench=1&paused=1&size=4&seed=1467904446&habitat=archipelago';
   return {page,errors,url};
 }
+
+test('GPU swivel pointer follows the arm across the seam and sleeve collars travel with the ends', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+}, async t=>{
+  const {page}=await previewPage(t);
+  await page.route('http://localhost/joints',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+  await page.goto('http://localhost/joints');
+  const {rest,reach}=await page.evaluate(async()=>{
+    const {createGpuBodyView}=await import('/observatory/gpuBodyView.mjs');
+    const {SWIVEL}=await import('/observatory/gpuSwivel.mjs');
+    const {SWIVEL_ROWS,EXTENSOR_ROWS}=await import('/observatory/gpuJoints.mjs');
+    const device=await (await navigator.gpu.requestAdapter()).requestDevice();
+    device.pushErrorScope('validation');
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=400;
+    const ctx=new OffscreenCanvas(400,400).getContext('2d',{willReadFrequently:true});
+    const storage=a=>{
+      const b=device.createBuffer({size:a.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+      device.queue.writeBuffer(b,0,a);
+      return b;
+    };
+    const rows=(...a)=>storage(Float32Array.of(...a));
+    // The body starts at slot one. Its arm lives across x=0 and
+    // turns 90 degrees while the angle command remains unchanged.
+    const points=[2,2,SWIVEL,1].map(nodeType=>({nodeType,radius:24}));
+    const swivels=new Float32Array(4*SWIVEL_ROWS*4),extensors=new Float32Array(4*EXTENSOR_ROWS*2);
+    swivels.set([1,3,3,0],8*SWIVEL_ROWS);
+    extensors[4*EXTENSOR_ROWS]=.5;
+    const scene={device,width:620,height:530,fieldSize:1,world:{rocks:[],state:{},fluid:{}},
+      points,bodies:[{id:1,massPoints:points}],links:[{a:1,b:2,spring:{girth:1}},{a:2,b:3,spring:{girth:1}}],
+      headers:storage(Uint32Array.of(1,3,0,2)),swivels:storage(swivels),extensors:storage(extensors),
+      positions:rows(0,0,0,0, 490,220,0,0, 590,220,0,0, 70,220,0,0),
+      traits:rows(...points.flatMap(()=>[24,1,0,0])),live:rows(...points.flatMap((_,i)=>[1,1,+!!i,0])),
+      edges:rows(1,2,100,1, 2,3,100,1),food:rows(0,0,0,0),flow:rows(0,0,0,0)};
+    const view=await createGpuBodyView(scene,canvas);
+    function draw() {
+      const encoder=device.createCommandEncoder();
+      view.encode(encoder,{x:590,y:220,zoom:1});
+      device.queue.submit([encoder.finish()]);
+      ctx.drawImage(canvas,0,0);
+      const rgb=(x,y)=>Array.from(ctx.getImageData(200+x,200+y,1,1).data.slice(0,3));
+      return {right:rgb(17,0),down:rgb(0,17),support:rgb(-50,0),short:rgb(58,0),long:rgb(0,108)};
+    }
+    const rest=draw();
+    device.queue.writeBuffer(scene.positions,3*16,Float32Array.of(590,370));
+    device.queue.writeBuffer(scene.swivels,(3*SWIVEL_ROWS-1)*16,Float32Array.of(0,1,0,0));
+    device.queue.writeBuffer(scene.extensors,(2*EXTENSOR_ROWS-1)*16,Float32Array.of(.5,1,0,0));
+    const reach=draw();
+    const error=await device.popErrorScope();
+    view.destroy();
+    device.destroy();
+    if(error)throw new Error(error.message);
+    return {rest,reach};
+  });
+  assert.ok(rest.right[2]>rest.down[2]+60,'pointer is over the wrapped arm');
+  assert.ok(reach.down[2]>reach.right[2]+90 && reach.down[0]<100,'pointer tracks the loaded arm');
+  assert.ok(rest.short[0]>rest.short[2]+60,'gold collar at rest');
+  assert.ok(reach.long[1]>reach.long[0]+65,'mint collar at full extension');
+  assert.deepEqual(rest.support,reach.support);
+});
 
 test('GPU preview opens classic and wider maps in either direction and survives a damaged alternate save', {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
@@ -343,6 +405,40 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   await green.waitFor();
   assert.match(await green.innerText(),/Green dye · \d+\/\d+ emitting\s+Light conversion \+0\.0%/);
   await page.keyboard.press('Escape');
+  const bearings=start.census.carrierCounts[SWIVEL+1];
+  assert.ok(bearings>0);
+  // A pre-swivel archive can be opened in the same viewer as a new run.
+  // Only the starting thumbnail should switch to the original CPU tissue.
+  assert.ok(await page.evaluate(async role=>{
+    const {birthPlans}=await import('./gpuBirthPlans.mjs');
+    const scene=window.gpuPreview.scene;
+    const founder=scene.bodies.findIndex(b=>b.massPoints.some(p=>p.nodeType===role));
+    const start=scene.world.population[founder];
+    const layout=start.massPoints.flatMap(p=>[p.nodeType,p.radius,p.pos.x,p.pos.y]);
+    const host=document.createElement('div');
+    let swivelFounders=true;
+    const view=birthPlans(()=>({...scene,swivelFounders}),host);
+    function draw(){
+      view.show({founder,layout,original:start.massPoints.length,core:start.massPoints.length});
+      return [...host.querySelectorAll('canvas')].map(c=>c.toDataURL());
+    }
+    const current=draw();
+    swivelFounders=false;
+    const legacy=draw();
+    return current[0]!==legacy[0] && current[1]===legacy[1];
+  },SWIVEL));
+  await mix.getByRole('button',{name:'Browse organisms with swivels'}).click();
+  assert.match(await nav.innerText(),/\d+ of \d+ tracking a target/);
+  assert.equal(await nav.locator('output').textContent(),'1 / '+bearings);
+  await page.keyboard.press('Escape');
+  assert.ok(start.census.extensibleLinks>=start.census.extensibleBodies && start.census.extensibleBodies>1);
+  assert.equal(await page.locator('#gpuExtensorCount').textContent(),start.census.extensibleLinks.toLocaleString());
+  await page.locator('#gpuFindExtensors').click();
+  assert.match(await nav.innerText(),/Extension \+0% · max \+[\d.]+%/);
+  assert.equal(await nav.locator('output').textContent(),'1 / '+start.census.extensibleBodies);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await nav.locator('output').textContent(),'2 / '+start.census.extensibleBodies);
+  await page.keyboard.press('Escape');
   for(const [role,,bodies] of expected.filter(row=>row[2]>1).slice(0,2)) {
     const button=mix.locator('button[data-role="'+role+'"]');
     const name=await button.innerText();
@@ -408,9 +504,10 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
     window.visualSnapshot = () => readScene({
       pursuit,
       device:s.device, positions:s.positions, live:s.live, edges:s.edges,
+      swivels:s.swivels, extensors:s.extensors,
       pigment:s.tracked.get('Cell identity'), tissue:s.tracked.get('Strand tissue'),
       flow:s.world.fluid.solver.state, scratch:s.world.fluid.solver.temp,
-    },['pursuit','positions','live','edges','pigment','tissue','flow','scratch']);
+    },['pursuit','positions','live','edges','swivels','extensors','pigment','tissue','flow','scratch']);
     window.savedVisuals = await window.visualSnapshot();
   });
   const saving = page.waitForEvent('download');

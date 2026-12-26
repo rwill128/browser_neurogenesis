@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Articulated limbs · checkpoint 550
+
+Resident GPU bodies can grow swivels and telescoping links. Each limb follows the living mesh as it grows, retracts and repairs. Fangs aim at visible surfaces on a selected animal, mouths track particles and protective tips can face threats. The motors use real spring forces and paid work. Pause and select **Swivels** in **Live cell types** or **Find extensible links**. GPU save format 6 retains active motor state.
+
+In 54 controlled encounters combined movement increased kills from 4 to 22 and grains reached from 7 to 34. Aggressive forward movement made the test shield worse. Four 12,000-tick worlds produced new articulated branches including paired thorns, an eight-swivel predator and a mobile mouth. The matched replays show no consistent hunting advantage in crowded populations. The 32× rendered benchmark went from 61.7 to 58.5 ticks/s. Next isolate evolved limbs in repeated encounters, distinguish braced from freely swinging supports and reduce the 136 MiB of added storage in that benchmark. [Video, examples, controls and measurements](docs/GPU-JOINTS.md)
+
 ## Wider channels · checkpoint 549
 
 New resident GPU worlds add deep water between habitats while keeping the original tile size, sunlight, food sources and founding population. At 4× the physical map is now 2,700 × 1,980. Supported saves keep their geometry. Use `createResidentBasin` for new GPU worlds and `wide:false` for matched controls.

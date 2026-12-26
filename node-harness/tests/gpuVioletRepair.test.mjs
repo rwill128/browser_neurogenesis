@@ -51,8 +51,10 @@ async function recovery(world) {
       if(hit){contacts.buildGrid(pass);contacts.encode(pass);}
       cycle.encode(pass,tick);
       pass.end();device.queue.submit([enc.finish()]);
-      const {live,positions,previousPositions}=await readScene(s,['live','positions','previousPositions']);
+      const {live,positions,previousPositions,digestion}=await readScene({...s,digestion:s.tracked.get('Digestion')},
+        ['live','positions','previousPositions','digestion']);
       return {state:[live[11],live[23]],energy:[live[0]+live[4],live[12]+live[16]],
+        raw:digestion[14*s.bodyCapacity+4*4],
         pos:[...positions.slice(20,22)],prior:[...previousPositions.slice(20,22)],
         census:await cycle.census(readScene)};
     };
@@ -61,6 +63,9 @@ async function recovery(world) {
     // A second attacker can reach the now exposed chloroplast.
     move(10,54,90);move(11,60,90);
     const follow=await visit(16,true);
+    // The victim was retired on the same tick it was eaten. Its slot
+    // stays empty and must not keep awarding the last winning tooth.
+    const after=await visit(17,true);
     // Restore through the production save path with both wounds pending.
     await archive.restore(file);
     const due=8+VIOLET_REGROW_TICKS;
@@ -78,7 +83,7 @@ async function recovery(world) {
     const renewed=await visit(due+16,true);
     const cfg=world.fluid.config;
     const scalar=VIOLET_BUILD_SHARE*cfg.GROWTH_ENERGY_COST_SCALAR;
-    return {first,follow,early,blocked,repaired,renewed,validation:(await device.popErrorScope())?.message,
+    return {first,follow,after,early,blocked,repaired,renewed,validation:(await device.popErrorScope())?.message,
       prices:[scalar*cfg.GROWTH_COST_PER_NODE,scalar*(cfg.GROWTH_COST_PER_EDGE+24*cfg.GROWTH_COST_PER_EDGE_LENGTH)]};
   }finally{food.destroy();contacts.destroy();s.destroy();}
 }
@@ -89,18 +94,24 @@ test('Poison leaves a real opening until regrowth has time, energy and space, in
       spawnEyes:false,dyes:false,fieldOrgans:false,planFloorEnabled:false},{intervene:recovery});
     t.after(()=>host.dispose());
     const r=await host.intervene();
-    const {first,follow,early,blocked,repaired,renewed,prices}=r;
+    const {first,follow,after,early,blocked,repaired,renewed,prices}=r;
     assert.equal(r.validation,undefined);
     assert.equal(first.census.poisonDeaths,2);
     assert.equal(first.census.deaths,2);
+    assert.equal(first.census.preyEaten,0);
     assert.equal(follow.census.poisonDeaths,2);
     assert.ok(follow.energy[0]<first.energy[0],'second attacker failed to feed');
     assert.equal(follow.energy[0],0);
     assert.equal(follow.census.deaths,3);
     assert.deepEqual(follow.state,[0,-3]); // The last pair of exposed cells was consumed.
-    assert.deepEqual([follow.census.bittenCells,follow.census.eatenNeighbors],[1,1]);
+    assert.deepEqual([follow.census.preyEaten,follow.census.cellsEaten,follow.census.linkKills],[1,2,0]);
+    assert.equal(follow.raw,first.energy[0]);
+    assert.equal(after.census.preyEaten,follow.census.preyEaten);
+    assert.equal(after.raw,follow.raw);
     for(const stage of [first,early,blocked])assert.deepEqual(stage.state,[-2,-3]);
     assert.equal(early.census.poisonDeaths,0);
+    assert.equal(early.census.preyEaten,0);
+    assert.equal(early.raw,0);
     assert.deepEqual(early.energy,[100,100]);
     assert.equal(blocked.energy[0],100);
     assert.ok(Math.abs(blocked.energy[1]-.02)<1e-6);

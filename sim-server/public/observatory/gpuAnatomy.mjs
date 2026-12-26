@@ -6,7 +6,7 @@ import { PREY_WORDS, PREY_STORAGE } from './gpuPrey.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
 import { fangUpkeepFactor } from './gpuFangUpkeep.mjs';
-import { DIGESTER, DIGEST_RATE, GUT_CAPACITY } from './gpuDigestion.mjs';
+import { DIGESTER, DIGEST_RATE } from './gpuDigestion.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
@@ -314,12 +314,12 @@ export function anatomyFinder(sim,camera,readScene) {
       ' Armed organisms · '+census.violetReady.toLocaleString()+' / Living parents · '+census.violetPoisonParents.toLocaleString() : '');
     $('gpuPoisonCount').textContent = census.violetPoison.toLocaleString();
     const eaten = $('gpuEaten');
-    const total = census.bittenCells + census.eatenNeighbors;
-    eaten.hidden = !total;
-    eaten.querySelector('b').textContent = total.toLocaleString();
-    eaten.title = census.bittenCells.toLocaleString()+' struck directly and '+
-      census.eatenNeighbors.toLocaleString()+' torn from neighboring joints. Another '+
-      census.shedCells.toLocaleString()+' detached without feeding the attacker.';
+    eaten.hidden = !census.preyEaten;
+    eaten.querySelector('b').textContent = census.preyEaten.toLocaleString();
+    eaten.title = 'A successful fang strike swallows the whole organism.\n'+
+      'Kills through cells · '+(census.preyEaten-census.linkKills).toLocaleString()+'\n'+
+      'Kills through links · '+census.linkKills.toLocaleString()+'\n'+
+      'Total cells eaten · '+census.cellsEaten.toLocaleString();
     const deaths = $('gpuPoisonDeaths');
     deaths.hidden = !census.poisonDeaths;
     deaths.querySelector('b').textContent = census.poisonDeaths.toLocaleString();
@@ -399,11 +399,11 @@ export function anatomyFinder(sim,camera,readScene) {
     novelty.classList.toggle('new',!!body.lastMeal);
     const amount = x => x>0 && x<.01 ? '<0.01' : String(Number(x.toFixed(2)));
     const speed = amount(body.guts*DIGEST_RATE);
-    gut.textContent = 'Raw prey '+amount(body.raw)+' / '+GUT_CAPACITY+'\n'+(body.guts ?
+    gut.textContent = 'Raw prey '+amount(body.raw)+'\n'+(body.guts ?
       body.guts+(body.guts===1 ? ' gut cell' : ' gut cells')+' · up to '+speed+'/tick\n'+
         'Digested '+amount(body.converted)+' this tick' :
       'No gut cells · Cannot digest');
-    gut.title = 'Gold sacs show stored prey. Digestion slows when the store empties or energy reserves fill up.';
+    gut.title = 'The whole prey goes into storage. Gold sacs glow when gut cells turn stored prey into usable energy. Digestion pauses when reserves are full.';
     kin.hidden = true;
   }
 

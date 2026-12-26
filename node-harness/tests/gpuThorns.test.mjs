@@ -109,6 +109,7 @@ async function impacts(world) {
           change:data.live[slot(tip)]+data.live[slot(support)]-10,
           paid:pulses[slot(tip)],vx:data.positions[i+2],shell:data.live[i+3],
           lost:targets.reduce((v,p)=>v+p.localReserve-data.live[slot(p)],0),
+          present:targets.map(p=>data.live[slot(p)+2]),
           wounds:targets.map(p=>wounds[index.get(p)]),
           marks:[...pulses.slice(i,i+4)],
           blocked:targets.map(p=>pulses[slot(p)+2]),
@@ -132,18 +133,21 @@ test('GPU thorns selectively injure feeding cells and blue tissue stops both wea
   assert.deepEqual(r,fixed);
   assert.deepEqual(r,rebuilt);
   assert.equal(r['fang-root'].paid,42);
-  assert.deepEqual(r['fang-root'].wounds,[43,0,0]);
+  assert.deepEqual(r['fang-root'].present,[0,0,1],'an exposed root costs the animal its attached plate but spares the animal behind');
   for(const weapon of ['fang','thorn']) {
     for(const guard of ['node','span','chain']) {
       const row=r[weapon+'-'+guard];
       assert.equal(row.lost,0);
+      assert.ok(row.present.every(Boolean));
       assert.equal(row.paid,0);
       assert.ok(row.vx>0 && row.wounds.every(t=>t===0));
       assert.deepEqual(row.blocked,guard==='node' ? [42,0,0] : guard==='chain' ? [0,42,0,0] : [0,42,0]);
       if(weapon==='fang')assert.ok(row.change<0,'a blocked strike still costs energy');
     }
     const gap=r[weapon+'-gap'];
-    assert.ok(gap.lost>0 && gap.wounds[2]===43,'a gap must expose tissue');
+    assert.ok(gap.lost>0,'a gap must expose tissue');
+    assert.deepEqual(gap.present,weapon==='fang' ? [1,1,0] : [1,1,1]);
+    if(weapon==='thorn')assert.equal(gap.wounds[2],43);
     assert.equal(gap.paid,weapon==='fang' ? 42 : 0);
   }
   for(const [name,row] of Object.entries(r)) {

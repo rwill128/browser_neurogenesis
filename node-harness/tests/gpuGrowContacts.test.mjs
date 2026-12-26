@@ -37,13 +37,14 @@ async function grow(world) {
   };
   const inspect=async s=>{
     const {events,audit,payments,sites,targets,poison}=s.fangView;
-    const data=await readScene({device,events,audit,sites,wounds:s.contacts.wounds,
-      ledger:s.tracked.get('contacts wounds')},['events','audit','sites','wounds','ledger']);
+    const data=await readScene({device,events,audit,sites,live:s.live,wounds:s.contacts.wounds,
+      ledger:s.tracked.get('contacts wounds')},['events','audit','sites','live','wounds','ledger']);
     const pulse=new Uint32Array(data.events.buffer);
     const weapons=data.sites, n=s.capacity;
     return {marks:[pulse[4],pulse[16]],audit:[data.audit[4],data.audit[20]],
       firstPaid:[...pulse.slice(payments+4,payments+8)],
-      roles:[...pulse.slice(targets,targets+6)],torn:pulse[poison+3],
+      roles:[...pulse.slice(targets,targets+6)],swallowed:pulse[poison+3],
+      alive:[data.live[4*2+2],data.live[4*5+2]],
       wounds:[...new Uint32Array(data.wounds.buffer).slice(0,6)],
       edges:[...new Int32Array(data.ledger.buffer).slice(5*n,5*n+2)],
       secondSupport:[weapons[16]-n,weapons[17]-n,weapons[4*weapons[16]]]};
@@ -90,5 +91,9 @@ test('Growing GPU contact storage preserves bite histories, material damage and 
   assert.deepEqual(before.edges,[-33,0]);
   assert.deepEqual(migrated,before);
   assert.equal(after.marks[1],43);
-  assert.ok(after.audit[1]>0 && after.wounds[5]===44);
+  assert.deepEqual(before.alive,[0,1]);
+  assert.equal(before.swallowed,1);
+  assert.deepEqual(after.alive,[0,0]);
+  assert.ok(after.audit[1]>0);
+  assert.equal(after.swallowed,2);
 });

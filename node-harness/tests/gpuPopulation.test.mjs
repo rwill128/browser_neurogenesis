@@ -144,7 +144,7 @@ test('GPU cell, carrier and inherited plan counts match full snapshots through s
   assert.ok(Object.values(grown.census.reproducingPlans).some(n=>n>0));
   const { violetTipHits,violetStemHits,poisonDeaths } = grown.census;
   assert.deepEqual([violetTipHits,violetStemHits,poisonDeaths],[7,6,11]);
-  assert.deepEqual([grown.census.bittenCells,grown.census.eatenNeighbors,grown.census.shedCells],[8,15,4]);
+  assert.deepEqual([grown.census.preyEaten,grown.census.cellsEaten,grown.census.linkKills],[8,15,4]);
   assert.deepEqual(restored.census,{...grown.census,violetTipHits:0,violetStemHits:0,poisonDeaths:0,
-    bittenCells:0,eatenNeighbors:0,shedCells:0});
+    preyEaten:0,cellsEaten:0,linkKills:0});
 });

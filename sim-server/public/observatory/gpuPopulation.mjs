@@ -58,7 +58,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     if(role==${NodeType.EATER}.){mask|=2u;}
     if(role==${NodeType.PHOTOSYNTHETIC}.){mask|=4u;}
   }
-  // A bite can remove the first cell without killing the rest of the body.
+  // Older saves can have a missing first cell and live tissue elsewhere.
   if(cells==0u){return;}
   for(var i=s.z;i<s.z+s.w;i++){
     let e=vec2u(edges[i].xy);
@@ -107,7 +107,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       blueArmor:u[15],blueArmorParents:u[16],
       violetPoison:u[17],violetPoisonParents:u[18],violetReady:u[19],
       violetTipHits:u[20],violetStemHits:u[21],poisonDeaths:u[22],
-      bittenCells:u[23],eatenNeighbors:u[24],shedCells:u[25],
+      preyEaten:u[23],cellsEaten:u[24],linkKills:u[25],
       peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-population,grown:v[5],regrown:v[6],
       mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
       descendantGrowth:v[12],structuralBirths:v[13],inheritedPlans:v[14],

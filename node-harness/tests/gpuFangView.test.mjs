@@ -8,7 +8,7 @@ import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
 // Here four immobile cells receive separate stamps in a single tick.
 async function render() {
   const { createGpuBodyView } = await import('/observatory/gpuBodyView.mjs');
-  const { DIGESTER, GUT_CAPACITY } = await import('/observatory/gpuDigestion.mjs');
+  const { DIGESTER, DIGEST_RATE } = await import('/observatory/gpuDigestion.mjs');
   const { BLUE_ARMOR } = await import('/observatory/gpuMorphology.mjs');
   const device = await (await navigator.gpu.requestAdapter()).requestDevice();
   device.pushErrorScope('validation');
@@ -72,9 +72,14 @@ async function render() {
   device.queue.writeBuffer(scene.live,leafState,Float32Array.of(1));
   const legacy = await frame();
   device.queue.writeBuffer(scene.live,leafState,Float32Array.of(0));
-  device.queue.writeBuffer(digestion,14*4,Float32Array.of(GUT_CAPACITY));
-  const full = await frame();
-  device.queue.writeBuffer(digestion,14*4,Float32Array.of(0));
+  // A meal above the old 160-unit ceiling is a long backlog for a
+  // single gut. With many guts the same meal should look much smaller.
+  const raw = 600*DIGEST_RATE;
+  device.queue.writeBuffer(digestion,14*4,Float32Array.of(raw,0,1));
+  const backlog = await frame();
+  device.queue.writeBuffer(digestion,14*4,Float32Array.of(raw,0,24));
+  const shared = await frame();
+  device.queue.writeBuffer(digestion,14*4,Float32Array.of(0,0,0));
   device.queue.writeBuffer(scene.fangView.events,0,events);
   const flash = await frame();
   device.queue.writeBuffer(scene.clock,0,Uint32Array.of(108));
@@ -97,7 +102,7 @@ async function render() {
   const unmarked = await frame();
   view.destroy();
   device.destroy();
-  return {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,eaten,unmarked};
+  return {without,normal,legacy,backlog,shared,flash,batched,expired,sparse,selected,inactive,eaten,unmarked};
 }
 
 test('Resident fang reach and tissue feedback for feeding, injury, armor and self-wounds', {
@@ -115,7 +120,7 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
     return route.fulfill({contentType:'text/javascript',body:await readFile(new URL(path.slice(1),root))});
   });
   await page.goto('http://localhost/');
-  const {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,eaten,unmarked}=await page.evaluate(render);
+  const {without,normal,legacy,backlog,shared,flash,batched,expired,sparse,selected,inactive,eaten,unmarked}=await page.evaluate(render);
   assert.deepEqual(legacy.leaf,normal.leaf,'an old shell cannot tint ordinary tissue');
   const [core,rim]=normal.leaf;
   assert.ok(core[1]>core[0] && core[1]>core[2],'the chloroplast is green');
@@ -123,7 +128,8 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
   const [red,green,blue]=normal.plate;
   assert.ok(blue>green && green>red,'the dedicated armor plate stays blue between hits');
   assert.deepEqual(without.gut,normal.gut);
-  assert.ok(full.gut[0]>normal.gut[0]+100 && full.gut[1]>normal.gut[1]+40);
+  assert.ok(backlog.gut[0]>normal.gut[0]+100 && backlog.gut[1]>normal.gut[1]+40);
+  assert.deepEqual(shared.gut,normal.gut,'a short backlog leaves the center of the sac clear');
   assert.notDeepEqual(normal.tip,without.tip);
   assert.deepEqual(normal.beyond,without.beyond);
   assert.deepEqual(normal.gel,without.gel);

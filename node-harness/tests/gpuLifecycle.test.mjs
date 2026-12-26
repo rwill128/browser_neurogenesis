@@ -141,8 +141,8 @@ async function natural(w) {
   const {createGpuWorld,readScene}=await import('./observatory/gpuWorld.mjs');
   const {RECORD_WORDS:R}=await import('./observatory/gpuLifecycle.mjs');
   const {fangUpkeepFactor}=await import('./observatory/gpuFangUpkeep.mjs');
-  // Force several expansions, including migration of holes left by deaths.
-  const sim=await createGpuWorld(w,null,{expansion:2});
+  // Start with little headroom so growth also migrates holes left by deaths.
+  const sim=await createGpuWorld(w,null,{expansion:1.25});
   let s=sim.scene;
   s.device.pushErrorScope('validation');
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
@@ -250,6 +250,8 @@ async function natural(w) {
     for(let i=0;i<L;i++)if(!edge[i])check(snap.edges[4*i]===snap.edges[4*i+1],'ghost edge');
     check(ids.size===stats.population && ids.size+heap[0]===B,'body count');
     check(stats.population===s.bodies.length+stats.births-stats.deaths,'turnover');
+    check(stats.preyEaten<=stats.deaths && stats.cellsEaten>=stats.preyEaten &&
+      stats.linkKills<=stats.preyEaten,'a retired slot cannot count as fresh prey');
     check(tissue===stats.cells && snap.positions.every(Number.isFinite),'geometry');
     if(!stats.tick)check(emitters>0 && emitters<leaves,'expected both green switches in the starting population');
     return {...stats,mutantChildren};
@@ -263,7 +265,7 @@ async function natural(w) {
     }
     check(sim.expansions>=1 && rows[0].bodyCapacity<rows.at(-1).bodyCapacity &&
       rows[0].cellCapacity<rows.at(-1).cellCapacity && rows[0].edgeCapacity<rows.at(-1).edgeCapacity,
-      'The population did not expand all three pools');
+      'The population did not expand all three pools '+JSON.stringify(rows.map(r=>[r.tick,r.population,r.peakPopulation,r.bodyCapacity])));
     check(!rows.at(-1).capacityBlocked,'Births blocked during growth');
     // Older version 2 files have a zero in each vascular index's spare
     // word. Loading must restore both live factors and latent fang identity.
@@ -280,11 +282,11 @@ async function natural(w) {
     s.device.queue.writeBuffer(s.live,0,live);
     s.device.queue.writeBuffer(s.recycling,0,recycling);
     s.device.queue.writeBuffer(s.metabolism,0,metabolism);
-    // Check a nonempty raw bank even when no successful hunt just occurred.
+    // A large meal must survive a round trip above the old 160-unit limit.
     const digestion=s.tracked.get('Digestion');
     const conserved=['digestion','pattern','green','greenResponse'];
     const snapshot=()=>readScene({...s,digestion:s.tracked.get('Digestion')},conserved);
-    s.device.queue.writeBuffer(digestion,56*s.bodyCapacity,Float32Array.of(87.5));
+    s.device.queue.writeBuffer(digestion,56*s.bodyCapacity,Float32Array.of(1087.5));
     const saved=await snapshot();
     check(saved.green.some(v=>v>0) && saved.green.every(v=>v>=0 && v<=3),'missing or invalid plume');
     const later=await sim.save();
@@ -309,7 +311,7 @@ async function natural(w) {
     // The damage and repair clock are persistent. Only the counters
     // explicitly labeled "since opening" restart when an archive opens.
     const expected={...rows.at(-1),violetTipHits:0,violetStemHits:0,poisonDeaths:0,
-      bittenCells:0,eatenNeighbors:0,shedCells:0};
+      preyEaten:0,cellsEaten:0,linkKills:0};
     const loaded=await inspect();
     for(const key of Object.keys(expected)){
       check(JSON.stringify(loaded[key])===JSON.stringify(expected[key]),'restore mismatch for '+key);

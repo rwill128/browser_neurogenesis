@@ -56,7 +56,8 @@ async function poisonContacts(world) {
   body('twin',[fang(38,350),cell(44,350),fang(50,350)],[[0,1],[1,2]]);
   body('left',[cell(31.76,338),tip(31.76,350)]);
   shield('right',350);
-  // A second tooth takes a meal in the same tick. Death must still win.
+  // A second tooth reaches exposed prey in the same tick. Poison
+  // prevents the kill, leaving the prey alive with all its stores.
   body('omnivore',[fang(38,390),cell(44,390),fang(50,390)],[[0,1],[1,2]]);
   body('meal',[cell(31.76,390)],[]);
   shield('trap',390);
@@ -124,7 +125,9 @@ test('GPU violet defenses consume one dose per contact and retire the whole atta
     for(const name of ['thorn','blocked','gap','self','thornGuard','behind','remote']){
       assert.ok(r[name].present.every(Boolean),name);
     }
-    assert.ok(r.meal.reserve[0]<5);
+    assert.deepEqual(r.meal.present,[1]);
+    assert.deepEqual(r.meal.reserve,[5]);
+    assert.equal(r.meal.held,6);
     assert.equal(r.omnivore.raw,0);
   }
 });

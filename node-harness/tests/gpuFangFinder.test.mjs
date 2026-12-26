@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
 import { fangFeeders } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
 import { fangUpkeepFactor } from '../../sim-server/public/observatory/gpuFangUpkeep.mjs';
-import { DIGESTER, GUT_CAPACITY } from '../../sim-server/public/observatory/gpuDigestion.mjs';
+import { DIGESTER } from '../../sim-server/public/observatory/gpuDigestion.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
 import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
 
@@ -35,7 +35,7 @@ test('Fang finder checks lifetime diets, active fangs and credits since birth', 
   body(9,[32,32+BLUE_ARMOR,32+VIOLET_POISON,-1],4,[74]); // only fang and thorn store energy
   body(10,[0],1,[101]);
   const digestion = new Float32Array(18*11);
-  digestion.set([37,.25,1,0],14*11+4*7);
+  digestion.set([537,.25,1,0],14*11+4*7);
   const matches = fangFeeders({records:new Float32Array(records.buffer),positions,live,pigments,digestion,
     events:new Float32Array(pulse.buffer)},100);
   assert.deepEqual(matches.map(b=>[b.id,b.strict,b.fangs,b.lastMeal]),[
@@ -44,7 +44,7 @@ test('Fang finder checks lifetime diets, active fangs and credits since birth', 
   ]);
   assert.equal(matches.at(-1).sites.length,1);
   assert.deepEqual(matches.map(b=>b.activeTissues),[3,2,1,1,3,1,1]);
-  assert.deepEqual(matches.slice(0,2).map(b=>[b.guts,b.raw,b.converted]),[[1,37,.25],[0,0,0]]);
+  assert.deepEqual(matches.slice(0,2).map(b=>[b.guts,b.raw,b.converted]),[[1,537,.25],[0,0,0]]);
   assert.deepEqual([...matches[0].span],[28,4,0,0]);
 });
 
@@ -84,7 +84,7 @@ test('Fang finder shares paused navigation, reuses one read and reports actual f
   await page.waitForFunction(()=>window.gpuPreviewStats.camera?.focus?.[1]>0);
   assert.equal(await page.locator('#gpuNovelty').textContent(),'No prey taken since opening');
   const [raw,rate,converted] = (await page.locator('#gpuDigestion').textContent()).split('\n');
-  assert.equal(raw,'Raw prey 0 / '+GUT_CAPACITY);
+  assert.equal(raw,'Raw prey 0');
   if (!rate.startsWith('No gut')) assert.equal(converted,'Digested 0 this tick');
   assert.match(rate,/^(No gut cells · Cannot digest|\d+ gut cells? · up to [\d.]+\/tick)$/);
   assert.match(await page.locator('#watchSubject').textContent(),/fangs? · /);

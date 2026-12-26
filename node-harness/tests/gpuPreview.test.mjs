@@ -422,11 +422,15 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   assert.ok(Number(await page.locator('#gpuShapes').textContent())>0);
   // The armor finder should reuse the completed anatomy search, even in
   // a run where no mutation produced surviving armor at this pause.
-  const { blueArmor, blueArmorParents, violetPoison, violetReady, bittenCells, eatenNeighbors, shedCells } =
+  const { blueArmor, blueArmorParents, violetPoison, violetReady, preyEaten, cellsEaten, linkKills } =
     await page.evaluate(()=>window.gpuPreviewStats.census);
-  assert.ok(bittenCells>0 && eatenNeighbors>0);
-  assert.equal(await page.locator('#gpuEaten b').textContent(),(bittenCells+eatenNeighbors).toLocaleString());
-  assert.ok((await page.locator('#gpuEaten').getAttribute('title')).includes(shedCells.toLocaleString()+' detached'));
+  assert.ok(preyEaten>0 && cellsEaten>=preyEaten && linkKills<=preyEaten,
+    JSON.stringify({preyEaten,cellsEaten,linkKills}));
+  assert.equal(await page.locator('#gpuEaten b').textContent(),preyEaten.toLocaleString());
+  const kills = await page.locator('#gpuEaten').getAttribute('title');
+  assert.ok(kills.includes('Kills through cells · '+(preyEaten-linkKills).toLocaleString()));
+  assert.ok(kills.includes('Kills through links · '+linkKills.toLocaleString()));
+  assert.ok(kills.includes('Total cells eaten · '+cellsEaten.toLocaleString()));
   assert.ok(blueArmorParents>=0 && blueArmorParents<=blueArmor);
   assert.equal(await page.locator('#gpuArmorCount').textContent(),blueArmor.toLocaleString());
   assert.equal(await page.locator('#gpuFindArmor').isEnabled(),blueArmor>0);

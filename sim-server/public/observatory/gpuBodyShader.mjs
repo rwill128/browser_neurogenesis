@@ -1,6 +1,6 @@
 import { fangPoseWGSL } from './gpuFangs.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
-import { DIGESTER, GUT_CAPACITY } from './gpuDigestion.mjs';
+import { DIGESTER, DIGEST_RATE } from './gpuDigestion.mjs';
 
 // All sprite positions, including both ends of each spring, are pulled
 // directly from the buffers written by the solver earlier in the encoder.
@@ -309,12 +309,15 @@ ${fangPoseWGSL}
     s.shape.y = f32(metabolism[k].x == -1.);
   }
   if(s.ink.w==${DIGESTER}.) {
-    // Every digestive cell shows the shared backlog. Reuse the membrane
-    // channels for fullness and conversion in the separate organ pass.
+    // The shared backlog is unbounded. Show half a sac at 120 ticks of
+    // work per gut at full speed, then approach full for larger meals.
+    s.shape.y=0.;
     s.shape.w=0.;
     if(view.gutStart>0.) {
       let k=u32(view.gutStart)+4u*u32(traits[item(i)].z);
-      s.shape.y=clamp(digestion[k]/f32(${GUT_CAPACITY}),0.,1.);
+      let raw=max(0.,digestion[k]);
+      let guts=max(1.,digestion[k+2u]);
+      s.shape.y=raw/(raw+guts*${DIGEST_RATE}*120.);
       s.shape.w=step(1e-7,digestion[k+1u]);
     }
   }

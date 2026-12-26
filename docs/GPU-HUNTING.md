@@ -6,9 +6,50 @@ At checkpoint 530 a Tidelands lineage produced 12 successive parents with no mou
 
 ## Watch a meal
 
-Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=tidelands&seed=1321&speed=4), let it run and pause. Choose **Find fang feeders**. Cycle with the arrows. The surrounding animals dim so the selected body is clear. Specialist plans come first, then animals with alternative food sources. Each group sorts by most recent successful withdrawal.
+Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=tidelands&seed=1321&speed=4), let it run and pause. Choose **Find fang feeders**. Cycle with the arrows. The surrounding animals dim so the selected body is clear. Specialist plans come first, then animals with alternative food sources. Each group sorts by most recent successful capture.
 
-Mint marks a fang collecting raw prey. A gold sac fills as prey accumulates and its rim brightens when digestion occurs. Orange marks drained tissue. A brief blue flash marks a blocked strike. A permanent blue hexagon identifies an armor plate. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
+Mint marks a fang collecting raw prey. A gold sac fills as prey accumulates and its rim brightens when digestion occurs. Orange marks tissue wounded by a thorn. A brief blue flash marks a blocked strike. A permanent blue hexagon identifies an armor plate. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
+
+## Whole prey
+
+At checkpoint 547 one clean penetration eats the entire animal. Watch the leftmost red fang on the gold animal just below center. The seven cells above that fang disappear together. Mint marks the winning tooth.
+
+| Tick 240,000 | Tick 240,001 |
+| --- | --- |
+| ![A red fang under the small blue and green body above the hunter.](images/gpu-swallow-before.jpg) | ![The fang flashes mint in the gap where the seven cells were.](images/gpu-swallow-after.jpg) |
+
+In this 4× Tidelands replay, #123544 took 635.53 units of cell reserves and 17.36 of provisions from #122792. That put 652.89 into digestion. The hunter began with 159.40 stored and processed 0.60 of that earlier stock, leaving **811.69 raw units**. One tick later it had 811.09. A new capture can first supply energy on the following tick.
+
+### What counts as a kill
+
+- The tooth must reach the target and score at least 0.32 on the existing penetration calculation, which depends on tooth strength, power and impact work. An ordinary link must also yield to the impact. A graze still transfers momentum and can cost the attacker energy.
+- Rock, blue armor, thorns and armed violet glands retain their contact rules. A fang can get past a defense by reaching exposed tissue elsewhere. A poison discharge kills the attacker and cancels its captures that tick. Neither a thorn nor self-injury can swallow a body.
+- Each victim takes the strongest qualifying hit. The GPU breaks ties with a tooth index mixed with the tick. A hunter must beat incoming strikes against itself and any stronger strike its prey is making. In a duel only one can eat. Different teeth can take different prey together.
+- Each prey contributes remaining reserves after strike costs and injuries, stored provisions, and anything still undigested. Dormant tissue, empty capacity and building material add no energy. There is no stomach ceiling. The GPU adds a floating-point meal once per winning tooth, without a host readback or another physics step.
+
+Pause and hover over **Fang kills since opening** for the counts through cells and links, plus cells swallowed. Opening a GPU save resets those counters and resumes with the new bite rules. Existing raw prey and anatomy persist. The older worker simulation is unchanged.
+
+### What changed in Tidelands
+
+Two [continuations of the same 4× save](data/gpu-whole-prey.csv) began at tick 240,000 with 4,265 organisms, 32,311 cells and 10% mutation, seed 1467904446. Both ran 12,000 ticks with a draw every 48 ticks, no restocking and zero births blocked by storage.
+
+| At tick 252,000 | Previous bites | Whole prey |
+| --- | ---: | ---: |
+| Living organisms | 4,343 | 1,631 |
+| Living cells | 34,424 | 22,055 |
+| Cells per organism | 7.93 | 13.52 |
+| Organisms with fangs | 1,478 | 1,348 |
+| Organisms with digestive cells | 901 | 1,041 |
+| Births during replay | 7,770 | 8,391 |
+| Deaths during replay | 7,692 | 11,025 |
+
+Fangs killed 9,004 animals, including 949 through links. Only one of the 1,631 survivors had a plan with fangs and neither other food source. The largest raw store held 267,152 units. An animal can kill with a backlog or even without a gut. These totals measure the shock of changing rules in a populated world. They do not establish an equilibrium.
+
+A [fresh run of the same seed](data/gpu-whole-prey-hunter.json) began with no fang specialists. Of 14 born in 24,576 ticks, six digested prey and one reproduced. Generation 11 hunter #6160 had nine fangs, no mouth and no chloroplast in its inherited plan. It began with 624 units, digested 2,739 and gave its two offspring 1,248 combined. Its starting reserves alone could not fund them. We saw no second consecutive generation pass that test. The final population was 1,198 and 1,167 had mixed feeding plans. Repeat with `node scripts/bench-gpu-hunters.mjs 24576 1467904446 tidelands feeding 4`. Birth order and outcomes can vary.
+
+### Populated 32× check
+
+The [alternating Chrome WebGPU test](data/gpu-whole-prey-cost.csv) opened two copies of the Archipelago save at tick 924,413 with 23,112 animals and 334,889 cells. Each copy warmed up for 64 ticks, then ran ten rounds of 64 with a draw and GPU completion every eight ticks. Median throughput was 50.7 ticks/s before and 52.7 after. The runs finished with 332,133 and 316,151 cells respectively. The new world had fewer cells to simulate, so this comparison cannot isolate shader cost. Displayed frame rate was not measured.
 
 ## How predators choose prey
 
@@ -20,7 +61,7 @@ The hunter senses the organs its neighbor has now. A dormant bud or a lost tooth
 
 ### What a hunter learns
 
-Each predator keeps eight short scores, one for every combination of these three organs. In each encounter it gains credit for raw prey, pays for its lunges and loses credit for tissue taken from it by fangs. Concurrent exchanges with the same type of animal add together before the score changes. A large net transfer matters more than a small one. These updates estimate the immediate return on a fight. They don't measure the later value of digestion, the cost of rebuilding lost limbs or the lifetime value of a kill.
+Each predator keeps eight short scores, one for every combination of these three organs. Each hunter gains credit for raw prey and pays for its lunges, including failed strikes. Concurrent exchanges with the same type of animal add together before the score changes. A large net transfer matters more than a small one. These updates estimate the immediate return on a fight. They don't measure the later value of digestion or the lifetime value of a kill.
 
 The new score affects the next tick. A predator can leave a close rival to pursue a more attractive animal within the existing 96-unit sensing range. If it refuses all the candidates it can turn away from the closest one. Its ability to move still depends on functioning motors, its other steering signals and the surrounding water or land.
 
@@ -28,7 +69,7 @@ Even a stationary animal can decline a bite. It checks the animal it actually to
 
 The four weights, eight preferred surface values, bite threshold, learning rate and strength of withdrawal can all mutate independently. Offspring start with fresh experience. Version 4 saves retain genes and learned scores. Opening a version 2 or 3 file supplies a reproducible set of starting genes per ancestral plan and empty experience. It does not reconstruct past decisions.
 
-### One choice in the Archipelago
+### One choice in the Archipelago before whole prey
 
 ![Two replays of predator 1916892. At 72 ticks the hunter pursuing another predator has 12 cells. Its counterpart turning toward an unarmed neighbor still has 17.](images/gpu-prey-choice.jpg)
 
@@ -112,7 +153,7 @@ The GPU indexes only deployed, powered teeth in a temporary spatial grid. Each m
 | 541 | 23,304 | 326,047 | 1,668 | 1,476 | 0 |
 | 542 | 23,323 | 326,929 | 1,602 | 1,391 | 0 |
 
-## Losing a limb to a fang
+## Earlier limb loss rules at checkpoints 541–546
 
 Watch the red fang just above and left of center. In the 32× Archipelago, #1904366 reached the swimmer on the end of #1897613's arm. The bite took the swimmer and its attached mouth. The two orange rings show the gap. The attacker's gut received 28.73 units of raw prey. At tick 924,499 the victim still had the other 15 cells.
 
@@ -120,13 +161,7 @@ Watch the red fang just above and left of center. In the 32× Archipelago, #1904
 | --- | --- |
 | ![A teal swimmer overlaps a red fang. A thin purple link joins the swimmer to a black and gold mouth.](images/gpu-bite-before.jpg) | ![Two orange rings mark the vanished cells. A mint flash marks the feeding fang.](images/gpu-bite-after.jpg) |
 
-A clean strike removes 55–100% of a cell's full reserve capacity, limited by the reserves still there and the attacker's free gut space. The contact calculation combines fang size, power and the work done on impact. A score of 0.32 starts a clean strike and a score of 0.8 reaches full damage. A weaker hit can still drain energy. With enough gut space, one strong hit or two clean hits in quick succession can eat a full cell. Circulation and feeding between strikes can keep it alive.
-
-When a clean strike empties a cell, the fang takes that cell and the edible cells one joint away. The bite stops there. A nearby cell on another branch only counts if it shares a joint with the target. This applies to other fangs and digestive cells too. Thorns, blue armor and violet glands are inedible. Actual fang contact with an armed violet tip or stem still kills the attacker. Self-injury, thorn strikes and feeding through a link cannot tear out a group.
-
-All fangs share the 160-unit raw prey store. Any surplus from torn neighbors is lost. If a body splits, the piece with the most energy-storing cells stays alive, with total reserves breaking ties. Disconnected pieces drop away without paying the attacker. Eaten cells stay gone for that individual. Its offspring still inherit the full plan.
-
-Pause and hover over **Cells eaten since opening** for the counts of direct hits, neighbors taken and other pieces shed. Opening a save resets these counts and the flashes. The holes in the body persist.
+These earlier builds allowed weak hits to drain reserves. Strong hits could tear out the target cell and its immediate neighbors. A disconnected branch fell away without paying the hunter. All fangs shared a 160-unit raw prey store and surplus material was lost. Checkpoint 547 retired these rules.
 
 ### Replay of the chloroplast-rich Archipelago
 
@@ -153,7 +188,7 @@ Select any row to see the organisms with the highest proportion of that tissue f
 
 ## Digestive cells
 
-A bite into a cell or link fills a shared store of up to 160 units of raw prey. Each living digestive cell processes up to 0.6 units per tick, starting the tick after collection. Two working cells can process 1.2. With no digestive cells, even a full store supplies zero energy. A full store prevents further extraction until space opens up. The tooth can still collide, wear down a joint and pay the strike cost. Mouths still digest particles directly.
+Each living digestive cell processes up to 0.6 units per tick, starting the tick after collection. Two working cells can process 1.2. With no digestive cells, raw prey supplies zero usable energy. The gold sac shows the backlog relative to processing speed. It appears half full at 120 ticks of work per digestive cell. Mouths still digest particles directly.
 
 Conversion is limited by raw prey on hand and free energy capacity across the body. A genetically determined fraction can go to provisions. The rest enters circulation at the digestive cells, with the same overflow and transport rules as other local income. Gut cells have ordinary cell upkeep. Offspring inherit the organs and start with an empty store. A mutation can replace a fang with a gut, including in a future growth stage. Another can copy a remaining fang back to that site. The default mutation setting remains 10%.
 
@@ -228,7 +263,7 @@ In a six-tick replay from tick 64,193 in a 32× Archipelago, thorns caused 269 e
 
 - The GPU constructs a fang's axis from its current supporting joints. Target selection ignores folded, unpowered and unextended teeth. Turning uses the projected axis. The actual strike still has to clear other tissue and rocks. An obstructed tooth can still waste an approach.
 - A fang touching its owner's tissue no longer spends energy powering a strike into itself. A hard impact can still injure its owner. Thorns earn no energy.
-- All teeth on one body share the remaining space in its raw prey store. Concurrent teeth must reserve room and can only collect what they actually withdraw. A pierced link draws from its endpoints. Recoil and attack costs remain local. A heritable fraction of digested income can become stored provisions to cover a nursery mineral shortfall. The amount stored comes out of liquid income.
+- All teeth on one body share the same raw prey store. A pierced link can deliver a whole meal. Recoil and attack costs remain local. A heritable fraction of digested income can become stored provisions to cover a nursery mineral shortfall. The amount stored comes out of liquid income.
 - A mutation can copy an existing feeding role to one other site, all copies of another role, or all other feeding sites. The odds within this operator are 25%, 25% and 50%. Each distinct role has the same chance to supply the new tissue. A large patch of chloroplasts has no extra votes. Geometry, mass, timing and supporting joints stay in place. The operator uses one quarter of variant draws that previously skipped mesh edits. The default mutation setting remains 10%.
 - This permits specialization without creating a predesigned hunter. It also makes loss of a feeding role hard to reverse. Diet copying needs a donor. The separate fang-to-gut mutation can produce a first digestive cell. Track this bias before interpreting the prevalence of specialists as fitness.
 

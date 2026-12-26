@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Whole prey · checkpoint 547
+
+A clean fang hit on an exposed cell or penetrable link now swallows the whole organism. Its remaining reserves, provisions and undigested prey go to the winner's raw store. Processing still takes living digestive cells. [Watch one strike and compare runs](docs/GPU-HUNTING.md#whole-prey).
+
+The 4× Tidelands continuation ended with 1,631 animals against 4,343 under the previous rules. One predator held over 267,000 units of raw prey. In a fresh run #6160 funded two births using only fangs, but mixed feeding plans still dominated. Track excess kills by animals with no digestive tissue or a backlog larger than they can use, and whether specialists can sustain several generations.
+
 ## Expanding GPU worlds · checkpoint 546
 
 The resident GPU allocator grows organism, cell and link storage during playback. Pause and expand **GPU storage** to see reservations, including cells still to grow. The [4× Tidelands run](docs/GPU-GROWTH.md) reached a peak of 4,696 with no storage refusals over 240,000 ticks. The former limit was 1,232. The number of living cells stabilized earlier than the number of organisms. Check whether the decline in inherited body size comes from changes within successful populations or shifts in which populations dominate.

@@ -126,6 +126,10 @@ test('GPU fang contacts ignore legacy coats and respect aperture and kin while c
       body([[151,y],[157,y,{nodeType:0}]]);
       body([[3.24,y]]);
     }
+    // Only 0.02 units of overlap at rest. Both bodies survive, so this
+    // pair can still demonstrate equal and opposite contact impulses.
+    body([[44,12],[50,12,{nodeType:0}]]);
+    body([[56.38,12]]);
     const make = values => {
       const bytes = new Float32Array(values);
       const b = device.createBuffer({size:bytes.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC,
@@ -152,23 +156,27 @@ test('GPU fang contacts ignore legacy coats and respect aperture and kin while c
     if (error) throw new Error(error.message);
     await readback.mapAsync(GPUMapMode.READ);
     const data = new Float32Array(readback.getMappedRange());
-    const result = points.map((_,i)=>({energy:data[4*i],
+    const result = points.map((_,i)=>({energy:data[4*i],present:data[4*i+2],
       vx:data[energy.length+4*i+2],raw:data[2*energy.length+4*traits[4*i+2]]}));
     readback.unmap(); contacts.destroy(); device.destroy();
     return result;
   });
-  assert.ok(rows[1].raw>0 && rows[1].energy<4 && rows[2].energy<5, 'bare prey feeds a supported fang');
-  assert.ok(rows[1].vx<0 && rows[2].vx>0, 'opposite recoil');
+  assert.ok(rows[1].raw===5 && rows[1].energy<4 && !rows[2].present, 'a meal enters digestion while the strike costs usable energy');
+  assert.ok(rows[1].vx<0,'the hunter recoils from a kill');
+  assert.ok(rows[31].vx<0 && rows[32].vx===-rows[31].vx,'a glancing strike still transfers momentum');
+  assert.deepEqual([rows[31].raw,rows[32].present,rows[32].energy],[0,1,5]);
   assert.deepEqual(rows.slice(3,6),rows.slice(0,3),'old coatings cannot change debits, intake or recoil');
   for (const fang of [7,10,13]) {
     assert.equal(rows[fang].energy,4);
     assert.equal(rows[fang+1].energy,5);
   }
-  assert.ok(rows[16].raw>0 && rows[16].energy<4 && rows[17].energy<5 && rows[18].energy<5, 'both ends supply a strut bite');
-  assert.ok(rows[21].energy>=0 && rows[21].energy<.01, 'two simultaneous fangs cannot overdraw');
+  assert.ok(rows[16].raw===10 && rows[16].energy<4 && !rows[17].present && !rows[18].present, 'a strut bite consumes the entire prey');
+  assert.equal(rows[21].present,0);
+  assert.equal(rows[21].energy,0);
+  assert.deepEqual([rows[20].raw,rows[23].raw].sort(),[0,5],'only one of the two simultaneous attackers wins the meal');
   const total=rows[20].energy+rows[21].energy+rows[23].energy+rows[20].raw+rows[23].raw;
   assert.ok(total<=13 && total>12.5, 'net loss including undigested prey is bounded by socket work');
-  assert.ok(rows[25].raw>0 && rows[26].energy<5,'a tooth reaches over the seam');
+  assert.ok(rows[25].raw===5 && !rows[26].present,'a tooth reaches over the seam');
   assert.ok(rows[28].energy===4 && rows[29].energy===5,'a reef over the seam blocks the bite');
 });
 
@@ -221,11 +229,14 @@ test('GPU descendants use their own joints and teeth through growth, retirement 
       elastic.encode(pass);
       contacts.encode(pass);
       pass.end(); device.queue.submit([encoder.finish()]);
-      const data = await readScene({...scene,...contacts},['positions','live','wounds','sites']);
-      const pressure = new Uint32Array(data.wounds.buffer);
+      const data = await readScene({...scene,...contacts,events:scene.fangView.events,
+        digestion:scene.fangView.digestion},['positions','live','events','sites','digestion']);
+      const marks = new Uint32Array(data.events.buffer);
+      const raw = slot=>data.digestion[14*scene.bodyCapacity+4*slot];
       const fang = i=>data.sites[4*(scene.fangView.first+3*i)+2];
       return {first:data.live[12], second:data.live[16], parent:data.positions[0],
-        joint:data.positions[32], tip:data.positions[36], hit:pressure[3], hit2:pressure[4],
+        joint:data.positions[32], tip:data.positions[36], hit:marks[4*9], hit2:marks[4*2],
+        meal:raw(3), meal2:raw(0),
         child:fang(9), grandchild:fang(2)};
     }
     install(3,7,5,130);
@@ -252,10 +263,10 @@ test('GPU descendants use their own joints and teeth through growth, retirement 
   assert.equal(dormant.tip,169,'the bud stays out of physics');
   assert.equal(dormant.first,5);
   assert.equal(dormant.hit,0);
-  assert.ok(grown.first<5 && grown.hit===32);
+  assert.deepEqual([grown.first,grown.hit,grown.meal],[0,31,5]);
   assert.ok(grown.child>.5);
   assert.equal(reused.grandchild,grown.child);
-  assert.ok(reused.second<5 && reused.hit2===55);
+  assert.deepEqual([reused.second,reused.hit2,reused.meal2],[0,54,5]);
 });
 
 test('GPU branch insertions, rewiring and deletions rebuild force paths and tooth axes', chrome, async t => {

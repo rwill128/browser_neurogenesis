@@ -122,7 +122,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
         const {log:out}=await readScene({device,log},['log']);
         const a=new Uint32Array(out.buffer);
         for(let r=4;r<=4*a[0];r+=4){
-          const attacker=a[r+1],prey=a[r+2],paid=a[r+3]/65536;
+          const attacker=a[r+1],prey=a[r+2],paid=out[r+3];
           if(cohort.has(prey))cohort.get(prey).lost+=paid;
           const actor=cohort.get(attacker);
           if(actor)actor.gross+=paid;

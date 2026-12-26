@@ -2,7 +2,7 @@
 // only a living digester can move it into circulation or brood provisions.
 export const DIGESTER = 13;
 export const DIGEST_RATE = .6; // per active digestive cell per tick
-export const GUT_CAPACITY = 160; // shared by all feeding fangs on one body
+// A whole kill can exceed the predator’s reserves. Only processing is rate limited.
 
 // The original generator and version 2 saves predate digestive organs.
 // Trade existing teeth for guts once, without adding cells, changing the

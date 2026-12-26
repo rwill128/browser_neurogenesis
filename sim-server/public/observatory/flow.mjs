@@ -377,48 +377,29 @@ class ComputeFlow {
     this.device.queue.submit([encoder.finish()]);
   }
 
-  advance(dt) {
-    this.elapsed += dt;
-    if (this.elapsed <= 0) return;
-    if (!this.free.length) {
-      if (!this.allocateReadback) return;
-      try {
-        this.free.push(this.allocateReadback());
-      } catch (error) {
-        this.fallback(error);
-        return;
-      }
-      this.allocateReadback = null;
-    }
-    const { device, field, inputs, params, header, pipelines } = this;
+  configureStep(dt, deposits) {
+    const { device, field, params, header } = this;
     const n = field.size;
     // The reference size fixes the distance moved per step in cell units.
     // Larger worlds add area, never longer backtraces or faster diffusion.
-    const scale = this.elapsed * (field.referenceSize - 2) ** 2;
+    const scale = dt * (field.referenceSize - 2) ** 2;
     header[0] = n;
-    header[1] = inputs.count;
+    header[1] = deposits;
     header[2] = field.periodic || field.useWrapping ? 1 : 0;
     params[3] = field.maxVelComponent;
-    params[4] = this.elapsed * field.referenceSize;
+    params[4] = dt * field.referenceSize;
     params[5] = scale * field.viscosity;
     params[6] = scale * field.diffusion;
-    params[7] = this.elapsed * field.config.FLUID_FADE_RATE * 255;
-    this.elapsed = 0;
+    params[7] = dt * field.config.FLUID_FADE_RATE * 255;
     device.queue.writeBuffer(this.uniform, 0, params);
-    if (inputs.data.byteLength > this.injections.size) this.resizeInputs();
-    if (inputs.count) device.queue.writeBuffer(this.injections, 0, inputs.data, 0, inputs.stride * inputs.count);
+  }
 
-    const encoder = device.createCommandEncoder();
-    const pass = encoder.beginComputePass();
+  // Both the ordinary snapshot backend and the resident body solver use
+  // this same pressure solve. Only the former needs a staging copy.
+  encodeFlow(pass) {
+    const {field,pipelines} = this;
+    const n = field.size;
     pass.setBindGroup(0, this.group);
-    if (inputs.count) {
-      pass.setPipeline(pipelines.inject);
-      // A dense 32× batch exceeds the per-dimension dispatch limit.
-      const count = Math.ceil(inputs.count / 64);
-      const rows = Math.ceil(count / device.limits.maxComputeWorkgroupsPerDimension);
-      pass.dispatchWorkgroups(Math.ceil(count / rows), rows);
-      inputs.reset();
-    }
     const groups = Math.ceil(n / 8);
     const run = (pipeline) => {
       pass.setPipeline(pipeline);
@@ -434,6 +415,39 @@ class ComputeFlow {
       run(pipelines.odd);
     }
     run(pipelines.project);
+  }
+
+  advance(dt) {
+    this.elapsed += dt;
+    if (this.elapsed <= 0) return;
+    if (!this.free.length) {
+      if (!this.allocateReadback) return;
+      try {
+        this.free.push(this.allocateReadback());
+      } catch (error) {
+        this.fallback(error);
+        return;
+      }
+      this.allocateReadback = null;
+    }
+    const { device, inputs, pipelines } = this;
+    this.configureStep(this.elapsed, inputs.count);
+    this.elapsed = 0;
+    if (inputs.data.byteLength > this.injections.size) this.resizeInputs();
+    if (inputs.count) device.queue.writeBuffer(this.injections, 0, inputs.data, 0, inputs.stride * inputs.count);
+
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    if (inputs.count) {
+      pass.setBindGroup(0, this.group);
+      pass.setPipeline(pipelines.inject);
+      // A dense 32× batch exceeds the per-dimension dispatch limit.
+      const count = Math.ceil(inputs.count / 64);
+      const rows = Math.ceil(count / device.limits.maxComputeWorkgroupsPerDimension);
+      pass.dispatchWorkgroups(Math.ceil(count / rows), rows);
+      inputs.reset();
+    }
+    this.encodeFlow(pass);
     pass.end();
     const target = this.free.pop();
     if (this.staging) {

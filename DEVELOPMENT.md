@@ -11,6 +11,50 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Resident GPU mechanics in the Observatory
+
+Checkpoint 526 adds **Open GPU preview in a new tab** to the new-world dialog. [Replay the 4× Archipelago setup locally](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&seed=1467904446&habitat=archipelago&speed=4). This is a new run from the selected seed and body plans. An existing simulation can stay open. Play, pause, step, restart, drag and zoom work. Exit preview starts the same seed in the ordinary simulator.
+
+### What the measurements mean
+
+Chrome 159 on Apple Metal, a 3,442 × 1,794 pixel canvas and seed 1467904446. The viewer was aimed at the entire world with rendering on. Each row measures at least 600 completed ticks after a 250-tick warmup. The 4× row is a longer repeat with 4,200 timed ticks. The speed control requests 240 ticks/s.
+
+| Habitat | Starting bodies | Starting cells | Springs | Ticks/s | Rendered frames/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Archipelago 4× | 176 | 2,255 | 2,603 | 240.0 | 60.0 |
+| Archipelago 8× | 704 | 8,859 | 10,057 | 240.0 | 60.0 |
+| Archipelago 16× | 2,816 | 35,689 | 40,881 | 215.6 | 26.9 |
+| Archipelago 32× | 11,264 | 143,115 | 163,132 | 99.2 | 24.8 |
+| Tidelands 8× | 704 | 8,863 | 10,136 | 240.0 | 60.0 |
+
+Only the initial anatomy is allocated. Organisms can die. At tick 4,457 the longer 4× run had 100 survivors. A separate 600-tick sample had 175 of 176 still alive at tick 854 and ran at 239.9 ticks/s. The full simulation grew to 183 bodies and 2,582 cells with eight births and one death by tick 850. Its reference benchmark with phase tracing measured 147.3 ticks/s before this change and 133.7 on a later run. Two interleaved runs each without phase tracing returned 109.1 and 109.1 on the old build, 113.8 and 114.4 on this build, with identical final hashes. System load varies. There is no established speedup for the complete ecosystem.
+
+### Where state lives
+
+The browser initializes real basin meshes, tissue and inherited rhythms once. Each GPU workgroup integrates one body, gathering incident spring loads, bending moments and active flexor forces at the same pose. Adaptive subdivisions use the existing mass and stiffness bound. Rigid rods are projected in body order. A separate hash covers the whole torus for swept cell, strand and rock contacts. The contact solver accumulates corrections in fixed point over four projection passes. Fang recoil, withdrawals and coating wear settle against the common contact pose. Spatial bins also support prey choice and spacing.
+
+The same GPU velocity field receives wakes and drives the ordinary pressure and solute kernels. Light competition uses four bilinear reservoir claims per photosynthetic cell. Cells pay upkeep from local reserves and exchange energy through the current spring geometry. Mouths compete for individual particles. Food, prey, neighbour and habitat signals drive genetically timed swimmers, jets and feet. Pressure, storage, circulation, nutrient recovery and light and plankton epochs advance even outside the view.
+
+JavaScript schedules bounded command batches and waits for completion notifications to limit queue depth. A stationary camera made zero GPU buffer writes, readback copies or maps between warmup and pause. The renderer reads the living buffers directly. A compute pass compacts visible food into an indirect draw list. Changing the camera updates its small uniform. A single diagnostic mapping after pause checks the clock against submissions and inspects positions, strains, water, food and reserves. Hidden tabs are still subject to animation-frame throttling.
+
+### Scope and remaining work
+
+The ordinary worker-backed simulation stays the default. The preview does not implement birth, growth, mutation, seeds, tissue loss, regeneration, brain activity, dyes, lifespan senescence, live inspection, saves or full historical accounting. Reef positions and bed geometry are fixed. Sensor depth tuning and fang deployment are simplified. It lacks full grip, venom, link feeding, shelter currents and same-body folding responses. Competition order and fixed-point accumulation may change trajectories. This path cannot be used to judge evolutionary success. Extending it to evolution requires live allocation and retirement of cells, edges, body ranges, sensor records and kin data together, with energy and topology checks before publishing a new mesh.
+
+The control suite compares 18 elastic samples with CPU integration across 1–3 subdivisions, moving muscles, double seams, drained tissue and a loaded chain. Maximum RMS position error was 0.00027 world units. The largest individual difference was 0.0061. A sustained jet chain previously exceeded seven times rest length. Motor cooldowns and the original sixfold emergency guard are now included. A deliberately released 9× stretch still diverges during folding. The controlled guard trial uses a 6.25× load. None of these short comparisons proves long-term parity.
+
+Reproduce locally with hardware Chrome.
+
+```sh
+node scripts/bench-resident-gpu.mjs 4 4200
+node scripts/bench-resident-gpu.mjs 8 1200 tidelands
+node scripts/bench-resident-gpu.mjs 16
+node scripts/bench-resident-gpu.mjs 32
+node scripts/check-gpu-elastic.mjs
+BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/{gpuContacts,gpuFood,gpuLife,gpuPreferences,gpuPreview,gpuPursuit}.test.mjs
+node scripts/bench-rendering.mjs --fresh --dpr 2 --warm 250 --ticks 600 --order on --phases
+```
+
 ## Mutation strength and body plan continuity at 10%
 
 Checkpoint 525 starts every new habitat at **10% mutation strength** under rules 223, including Fast Channel. The slider scales mutation probabilities and the size of changes to quantitative traits. It leaves two-parent recombination, growth and lifetime learning alone. Saves keep the stored setting. Restore habitat settings uses the preset for the world's own rules.

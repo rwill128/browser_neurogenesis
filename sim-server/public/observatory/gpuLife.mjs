@@ -1,0 +1,211 @@
+import { TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
+import { tissueBasalRate } from '../full-sim/js/classes/weaponGenes.mjs';
+import { membraneUpkeep } from '../full-sim/js/classes/membrane.mjs';
+import { shellUnitCost } from '../full-sim/js/classes/livingSurface.mjs';
+import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
+import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
+
+// The same four periodic, bilinear claims per leaf as solarBudget.mjs.
+// All leaves (including neighbours on the same plant) enter before payout.
+export async function createGpuLife(scene) {
+  const {bodies,points,links,world,width,height,fieldSize:n,storage,kernel} = scene;
+  const cfg = world.fluid.config;
+  const nx = Math.round(width/40), ny = Math.round(height/40);
+  const perTick = world.state.spatialGrid.nutrientExchange.perUnit/60;
+  // The grain is one 65536th of one cell's demand. Integer claims make
+  // scarce material independent of invocation order.
+  const sunlight = storage('Local light and dissolved nutrient claims',4*(nx*ny+n*n));
+  const adjacency = points.map(()=>[]);
+  for (const {a,b,spring:s} of links) {
+    const conductance = linkTransport(s)*(1-(s.fray ?? 0))/8;
+    adjacency[a].push([b,conductance]); adjacency[b].push([a,conductance]);
+  }
+  const ranges = [], genes = [], channels = [];
+  let first = 0;
+  for (const b of bodies) {
+    const s = b.surfaceGenes;
+    const overhead = membraneUpkeep(s);
+    ranges.push(first,b.massPoints.length,b.tunedDepth ?? s.optimum,.32+.75*s.breadth**2);
+    for (const p of b.massPoints) {
+      const i = genes.length/12;
+      const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
+      genes.push(p.radius,p.nodeType===NodeType.PHOTOSYNTHETIC ? p.radius/5 : 0,upkeep,s.affinity,
+        p.coatTarget ?? 0,shellUnitCost(s.hardness,p.radius),s.recycling,machineryCost(s.recycling),
+        channels.length/4,adjacency[i].length,0,0);
+      for(const [j,g] of adjacency[i]) channels.push(j-first,
+        g/Math.max(adjacency[i].length,adjacency[j].length),(p.radius+points[j].radius)**2,0);
+    }
+    first+=b.massPoints.length;
+  }
+  const rates = storage('Metabolism and vascular graph',new Float32Array(ranges.concat(genes,channels)));
+  const stores = storage('Reclaimed material and surface repair',new Float32Array(points.flatMap(p=>
+    [p.reclaim ?? 0,p.shell ?? 0,-100,0])));
+  const claims = /* wgsl */`
+const dims = vec2u(${nx},${ny});
+const span = vec2f(${width},${height});
+@group(0) @binding(0) var<storage,read_write> sun:array<atomic<u32>>;
+@group(0) @binding(1) var<storage> pose:array<vec4f>;
+@group(0) @binding(2) var<storage> info:array<vec4f>;
+@group(0) @binding(3) var<storage,read_write> life:array<vec4f>;
+fn harvest(xy:vec2f,r:f32,deposit:bool)->f32 {
+  let uv = (xy/span-floor(xy/span))*vec2f(dims);
+  let a = vec2u(uv)%dims; let b = (a+vec2u(1))%dims;
+  let f=fract(uv); let g=vec2f(1)-f;
+  let site=vec4u(a.x,a.x,b.x,b.x)+vec4u(a.y,b.y,a.y,b.y)*dims.x;
+  let demand=r*vec4f(g.x*g.y,g.x*f.y,f.x*g.y,f.x*f.y);
+  var payout=0.;
+  for(var k=0;k<4;k++) {
+    if(deposit){atomicAdd(&sun[site[k]],u32(ceil(65536.*demand[k])));}
+    else {payout+=demand[k]*min(1.,${65536*width*height/(nx*ny*1600)}/max(1.,f32(atomicLoad(&sun[site[k]]))));}
+  }
+  return payout;
+}`;
+  const clear = await kernel('Reset light', /* wgsl */`
+@group(0) @binding(0) var<storage,read_write> sun:array<u32>;
+@compute @workgroup_size(128)
+fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x<arrayLength(&sun)){sun[id.x]=0u;}
+}`,[sunlight]);
+  const slots = [sunlight,scene.positions,rates,scene.live];
+  const collect = await kernel('Canopy demand',claims+ /* wgsl */`
+@compute @workgroup_size(128)
+fn main(@builtin(global_invocation_id) id:vec3u) {
+  let i=id.x;
+  if(i>=${points.length}u || life[i].z==0.) {return;}
+  let leaf=info[${bodies.length}u+3u*i].y;
+  if(leaf>0.) {harvest(pose[i].xy,leaf,true);}
+}`,slots);
+  const settle = await kernel('Local metabolism and circulation',claims+ /* wgsl */`
+@group(0) @binding(4) var<storage> field:array<vec4f>;
+@group(0) @binding(5) var<storage> bed:array<vec2f>;
+@group(0) @binding(6) var<storage> motor:array<vec4f>;
+@group(0) @binding(7) var<storage,read_write> stores:array<vec4f>;
+var<workgroup> reserve:array<f32,64>;
+var<workgroup> spill:f32;
+var<workgroup> remaining:f32;
+@compute @workgroup_size(64)
+fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32) {
+  let body=info[group.x]; let start=u32(body.x); let count=u32(body.y);
+  let i=start+lane; let row=${bodies.length}u+3u*i;
+  let valid=lane<count && life[i].z>0.;
+  var amount=0.; var coat=0.; var cap=0.;
+  if(valid) {
+    let cell=life[i]; cap=cell.y;
+    let p=pose[i].xy; let genes=info[row]; let costs=info[row+1];
+    let xy=vec2u((p/span-floor(p/span))*${n})%${n}u;
+    let k=xy.x+${n}u*xy.y;
+    let z=bed[k+1].x; let land=bed[k+1].y;
+    let nutrient=max(${cfg.MIN_NUTRIENT_VALUE},field[k].w*${cfg.globalNutrientMultiplier});
+    let supply=mix(nutrient,1.12*nutrient/(.33+nutrient),genes.w);
+    let offset=(z-body.z)/body.w;
+    let fit=.35+.65/(1.+offset*offset);
+    let demand=1.+.25*max(0.,1.-supply)+.75*(1.-fit);
+    let price=1./mix(supply*fit,max(1.,supply)/demand,smoothstep(.15,.6,z));
+    let old=stores[i]; let reused=min(60.*old.x,old.x*price/(1.+old.x*price));
+    let cost=genes.z*(1.+.5*land*(1.-cell.w))*(mix(price,1.,reused)+costs.w);
+    atomicAdd(&sun[${nx*ny}u+k],u32(round((1.-reused)*65536.)));
+    var income=0.;
+    if(genes.y>0.) {
+      let light=field[k].z*(1.-smoothstep(.47,.82,z));
+      income=harvest(p,genes.y,false)*light*${cfg.PHOTOSYNTHESIS_EFFICIENCY*cfg.globalLightMultiplier}*(1.-.28*cell.w);
+    }
+    let age=f32(bitcast<u32>(bed[0].x));
+    let hit=select(old.z,age,cell.w<old.y);
+    let balance=cell.x+(income-cost)/60.-motor[i].z;
+    let repair=select(0.,min(min(.005*smoothstep(.02,.30,cell.x/cap),max(0.,costs.x-cell.w)),
+      max(0.,balance)/costs.y),age-hit>24.);
+    coat=cell.w+repair;
+    stores[i]=vec4f(old.x,coat,hit,reused);
+    amount=balance-repair*costs.y;
+  }
+  reserve[lane]=amount;
+  workgroupBarrier();
+  // Settle deficits against the liquid total and distribute meal overflow
+  // into spare capacity before diffusion along each joint.
+  if(lane==0u) {
+    var total=0.; var held=0.;
+    for(var j=0u;j<count;j++){total+=reserve[j];held+=clamp(reserve[j],0.,cap);}
+    remaining=clamp(total,0.,cap*f32(count));
+    spill=select((remaining-held)/max(held,1e-8),(remaining-held)/max(cap*f32(count)-held,1e-8),remaining>held);
+  }
+  workgroupBarrier();
+  let held=clamp(amount,0.,cap);
+  let before=held+spill*select(held,cap-held,spill>0.);
+  reserve[lane]=before;
+  workgroupBarrier();
+  if(valid) {
+    let graph=vec2u(info[row+2].xy);
+    var delta=0.;
+    for(var j=0u;j<graph.y;j++) {
+      let link=info[${bodies.length+3*points.length}u+graph.x+j];
+      let next=u32(link.x);
+      let d=pose[i].xy-pose[start+next].xy;
+      let r=d-span*round(d/span);
+      delta+=(reserve[next]-before)*link.y*min(1.,link.z/max(1e-8,dot(r,r)));
+    }
+    life[i]=vec4f(max(0.,before+delta),cap,select(0.,1.,remaining>0.),coat);
+  }
+}`,[...slots,scene.flow,scene.clock,scene.forces,stores]);
+  const solver=world.fluid.solver;
+  const bed = storage('Nutrient recovery targets',world.targetNutrients ?? world.state.nutrientField);
+  const deliver = await kernel('Settle nutrient competition', /* wgsl */`
+@group(0) @binding(0) var<storage> claims:array<u32>;
+@group(0) @binding(1) var<storage> pose:array<vec4f>;
+@group(0) @binding(2) var<storage> info:array<vec4f>;
+@group(0) @binding(3) var<storage> life:array<vec4f>;
+@group(0) @binding(4) var<storage> field:array<vec4f>;
+@group(0) @binding(5) var<storage,read_write> stores:array<vec4f>;
+@compute @workgroup_size(128)
+fn main(@builtin(global_invocation_id) id:vec3u) {
+  let i=id.x; if(i>=${points.length}u || life[i].z==0.){return;}
+  let uv=fract(pose[i].xy/vec2f(${width},${height}));
+  let cell=vec2u(uv*${n})%${n}u;
+  let k=cell.x+cell.y*${n}u;
+  let demand=f32(claims[${nx*ny}u+k])*${perTick/65536};
+  let share=min(1.,field[k].w/max(1e-20,demand));
+  let recycling=info[${bodies.length+1}u+3u*i].z;
+  let used=stores[i].w;
+  let collected=.9*recycling*mix(used,1.,share);
+  stores[i].x=clamp(stores[i].x+(collected-used)/60.,0.,1.5*recycling);
+}`,[sunlight,scene.positions,rates,scene.live,scene.flow,stores]);
+  const debit = await kernel('Charge material', /* wgsl */`
+@group(0) @binding(0) var<storage,read_write> claims:array<u32>;
+@group(0) @binding(1) var<storage,read_write> field:array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> scratch:array<f32>;
+@group(0) @binding(3) var<storage> tick:array<u32>;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) id:vec3u) {
+  let i=id.x; if(i>=${n*n}u){return;}
+  let slot=${nx*ny}u+i;
+  let stock=max(0.,field[i].w-f32(claims[slot])*${perTick/65536});
+  claims[slot]=0u;
+  if(tick[0]%${TRANSPORT_INTERVAL}u==0u){scratch[i]=stock;}
+  else {field[i].w=stock;}
+}`,[sunlight,scene.flow,solver.temp,scene.clock]);
+  const publish = await kernel('Release carried nutrients', /* wgsl */`
+@group(0) @binding(0) var<storage,read_write> field:array<vec4f>;
+@group(0) @binding(1) var<storage> scratch:array<f32>;
+@group(0) @binding(2) var<storage> bed:array<f32>;
+@group(0) @binding(3) var<storage> tick:array<u32>;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) id:vec3u) {
+  let i=id.x; if(i>=${n*n}u){return;}
+  let v=scratch[${n*n}u+i];
+  field[i].w=select(v,mix(v,bed[i],${RECOVERY_SHARE}),tick[0]%${RECOVERY_INTERVAL}u==0u);
+}`,[scene.flow,solver.temp,bed,scene.clock]);
+  let tick = world.tick;
+  return {encode(pass){
+    clear(pass,Math.ceil(nx*ny/128));
+    collect(pass,Math.ceil(points.length/128));
+    settle(pass,bodies.length);
+    deliver(pass,Math.ceil(points.length/128));
+    debit(pass,Math.ceil(n*n/256));
+    if (++tick%TRANSPORT_INTERVAL===0) {
+      pass.setBindGroup(0,solver.group);
+      pass.setPipeline(solver.pipelines.carry);
+      pass.dispatchWorkgroups(Math.ceil(n/8),Math.ceil(n/8));
+      publish(pass,Math.ceil(n*n/256));
+    }
+  }};
+}

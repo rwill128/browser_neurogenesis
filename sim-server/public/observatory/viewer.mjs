@@ -1569,6 +1569,7 @@ export function mountViewer(source) {
   $('shuffle').onclick = () => ($('seed').value = crypto.getRandomValues(new Uint32Array(1))[0]);
   $('habitat').onclick = $('restart').onclick = () => newDialog(false);
   $('reseed').onclick = () => newDialog(true);
+  $('gpuTest').hidden = !!source || !navigator.gpu;
   $('newForm').onsubmit = async (e) => {
     e.preventDefault();
     const planKinds = selectedPlans();
@@ -1583,6 +1584,16 @@ export function mountViewer(source) {
     url.searchParams.set('size', $('worldSize').value);
     url.searchParams.set('habitat', $('preset').value);
     url.searchParams.set('seed', $('seed').value);
+    if (e.submitter === $('openGpuPreview')) {
+      const preview = new URL(url.pathname, url);
+      for (const key of ['habitat', 'size', 'seed']) preview.searchParams.set(key, url.searchParams.get(key));
+      preview.searchParams.set('gpu', 'resident');
+      writeBrowserLaunch(preview.searchParams, {
+        bodyScale:Number($('bodyScale').value), planKinds, controller:'genetic', gpu:true, parallel:true,
+      });
+      window.open(preview.href, '_blank', 'noopener');
+      return;
+    }
     writeBrowserLaunch(url.searchParams, {
       controller: $('controller').value,
       bodyScale: Number($('bodyScale').value),

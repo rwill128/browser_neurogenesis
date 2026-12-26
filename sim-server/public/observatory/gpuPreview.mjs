@@ -1,0 +1,180 @@
+import { browserLaunch } from './browserLaunch.mjs';
+import { createCamera } from './camera.mjs';
+import { createGpuWorld } from './gpuWorld.mjs';
+import { icon, installIcons } from './icons.mjs';
+import { browserScales, createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, habitats } from './world.mjs';
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : 1321;
+const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : DEFAULT_HABITAT;
+const size = Number(params.get('size'));
+const scale = browserScales(habitat).includes(size) ? size : DEFAULT_SCALE;
+const { bodyScale, planKinds } = browserLaunch(params);
+const canvas = $('water');
+const status = $('status');
+const play = $('play');
+
+function prepare() {
+  installIcons();
+  document.title = 'GPU preview · Neurogenesis';
+  document.body.classList.add('hide-panel','gpu-preview');
+  for (const id of ['tools','viewMode','renderOff','archive','panel','readout']) $(id).hidden = true;
+  document.querySelector('aside').hidden = true;
+  canvas.setAttribute('aria-label','GPU preview. Drag to pan and scroll or pinch to zoom.');
+  $('habitat').disabled = true;
+  $('habitat').removeAttribute('title');
+  $('habitatName').textContent = habitats[habitat].name;
+  $('controllerLabel').hidden = false;
+  $('controllerLabel').textContent = 'GPU preview';
+  $('worldScale').textContent = scale+'×';
+  $('bodyScaleLabel').hidden = bodyScale !== .5;
+  const exit = $('guide');
+  exit.innerHTML = icon('close')+'Exit preview';
+  exit.title = 'Start this seed in the full simulator';
+  exit.setAttribute('aria-label',exit.title);
+  exit.onclick = () => {
+    const url = new URL(location.href);
+    for (const key of ['gpu','speed','bench','paused']) url.searchParams.delete(key);
+    location.assign(url.href);
+  };
+  $('restart').title = 'Restart GPU preview';
+  $('restart').onclick = () => location.reload();
+  $('seedLabel').textContent = 'Seed '+seed;
+  $('regionHere').textContent = 'Starting bodies only · No births or saves';
+  for (const el of document.querySelectorAll('.transport button')) el.disabled = el.id !== 'restart';
+  status.textContent = 'Preparing GPU preview…';
+}
+
+let sim, world, frame, stopped = false;
+function stop(error) {
+  if (stopped) return;
+  stopped = true;
+  cancelAnimationFrame(frame);
+  sim?.destroy();
+  world?.dispose();
+  if (error) {
+    console.error(error);
+    status.hidden = false;
+    status.textContent = 'GPU preview stopped. '+error.message;
+    $('engine').textContent = '';
+    for (const el of document.querySelectorAll('.transport button')) el.disabled = el.id !== 'restart';
+  }
+}
+
+async function start() {
+  prepare();
+  if (!navigator.gpu) throw new Error('WebGPU is unavailable in this browser.');
+  world = await createBasin({ habitat, scale, seed, planKinds, bodyScale, gpu:true, controller:'genetic',
+    dyes:false, spawnEyes:false, fieldOrgans:false, planFloorEnabled:false });
+  // Keep the ordinary pan and pinch behaviour, without CPU hit testing
+  // against positions that stopped being current at tick zero.
+  const empty = { population:[] };
+  const camera = createCamera(canvas, { world:()=>empty, tool:()=>'inspect', unfollow(){}, select(){} }, world);
+  camera.reset(true);
+  sim = await createGpuWorld(world, canvas);
+  const device = sim.scene.device;
+  device.lost.then(() => stop(new Error('WebGPU device lost. Restart the preview to try again.')));
+  device.addEventListener('uncapturederror', e => stop(e.error));
+  window.addEventListener('pagehide', e => { if (!e.persisted) stop(); });
+
+  const stats = { ticks:0, frames:0, pending:0, tps:0, camera:null };
+  if (params.get('bench') === '1') {
+    window.gpuPreview = sim;
+    window.gpuPreviewStats = stats;
+  }
+  let paused, speed, steps = 0, credit = 0, batchLimit = 6;
+  let lastFrame, sampleTime, startTick, displayed = -1, canvasWidth, canvasHeight;
+
+  function resetClock() {
+    credit = 0;
+    lastFrame = sampleTime = performance.now();
+    startTick = stats.ticks;
+    stats.tps = 0;
+  }
+  function report(now) {
+    const dt = now-sampleTime;
+    if (dt >= 1000) {
+      stats.tps = (stats.ticks-startTick)*1000/dt;
+      // Keep snapshots responsive when the requested rate exceeds capacity.
+      // Two frames can be queued. Never drop a physics step inside a batch.
+      if (!paused && stats.tps) batchLimit = Math.min(8,Math.max(2,Math.ceil(stats.tps/30)));
+      sampleTime = now;
+      startTick = stats.ticks;
+    }
+    if (displayed === stats.ticks && dt < 1000) return;
+    displayed = stats.ticks;
+    $('clock').textContent = 'Tick '+displayed.toLocaleString();
+    const rate = stats.tps ? stats.tps.toFixed(1)+' ticks/s' : 'Measuring…';
+    $('engine').textContent = paused ? 'Paused' : rate+' · target '+(speed*60);
+  }
+  function setPause(value) {
+    paused = value;
+    resetClock();
+    displayed = -1;
+    play.innerHTML = icon(paused ? 'play' : 'pause');
+    play.title = (paused ? 'Play' : 'Pause')+' (space)';
+    play.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+    document.body.classList.toggle('paused',paused);
+  }
+  const buttons = [...$('speed').children];
+  function setSpeed(value) {
+    speed = value;
+    batchLimit = 6;
+    resetClock();
+    displayed = -1;
+    buttons.forEach((b,i) => b.setAttribute('aria-pressed',2**i===speed));
+  }
+  buttons.forEach((b,i) => b.onclick = () => setSpeed(2**i));
+  setSpeed([2,4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1);
+  setPause(params.get('paused')==='1');
+  play.onclick = () => setPause(!paused);
+  $('advance').onclick = () => { setPause(true); steps++; };
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (e.key===' ') play.click();
+    else if (e.key==='.') $('advance').click();
+    else if (e.key==='0') camera.reset(true);
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener('visibilitychange',resetClock);
+  for (const el of document.querySelectorAll('.transport button')) el.disabled = false;
+  status.hidden = true;
+  $('readout').hidden = false;
+
+  // Limit the submitted backlog so Pause and camera input stay responsive.
+  // The command fence, not the RAF callback, advances the visible counter.
+  function draw(now) {
+    if (stopped) return;
+    const elapsed = Math.max(0,now-lastFrame);
+    lastFrame = now;
+    if (!paused) credit = Math.min(16,credit+elapsed*.06*speed);
+    const count = steps ? 1 : Math.min(batchLimit, Math.floor(credit));
+    const { x, y, z } = camera.view;
+    const prior = stats.camera;
+    const dirty = !prior || x!==prior.x || y!==prior.y || z!==prior.zoom ||
+      canvasWidth!==canvas.width || canvasHeight!==canvas.height;
+    if (stats.pending < 2 && (dirty || count)) {
+      if (steps) steps--;
+      else credit -= count;
+      stats.camera = { x, y, zoom:z };
+      canvasWidth = canvas.width;
+      canvasHeight = canvas.height;
+      try {
+        sim.submit(count,stats.camera);
+        const submitted = sim.tick;
+        stats.pending++;
+        sim.done().then(() => {
+          stats.pending--;
+          stats.ticks = submitted;
+          stats.frames++;
+        }).catch(stop);
+      } catch (error) { stop(error); return; }
+    }
+    report(now);
+    frame = requestAnimationFrame(draw);
+  }
+  frame = requestAnimationFrame(draw);
+}
+start().catch(stop);

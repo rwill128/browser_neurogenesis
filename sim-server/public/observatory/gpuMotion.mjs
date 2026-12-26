@@ -1,0 +1,207 @@
+import { NodeType as N, MovementType } from '../full-sim/js/classes/constants.js';
+import { motionPhenotype, motorOffset } from '../full-sim/js/classes/geneticMotion.mjs';
+import { rigidShare, waterSettings } from '../full-sim/js/classes/waterContact.mjs';
+import { strokeShare, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH } from '../full-sim/js/classes/propulsion.mjs';
+import { bodyHeading } from '../full-sim/js/classes/organSenses.mjs';
+import { wakeScale } from './gpuWater.mjs';
+
+// Decode inherited quantities once. Each lane then samples the live water,
+// target, local reserves and body frame without a motor command packet.
+export async function createGpuMotion(scene) {
+  const {bodies,world,storage,kernel,fieldSize:n} = scene;
+  const cfg = world.fluid.config;
+  const w = waterSettings(cfg,world.fluid,1/60);
+  const jets = cfg.MAX_SWIMMER_OUTPUT_MAGNITUDE / cfg.MAX_JET_OUTPUT_MAGNITUDE *
+    Math.sqrt(cfg.JET_NODE_ENERGY_COST/cfg.SWIMMER_NODE_ENERGY_COST);
+  const water = Math.sqrt(w.sx*w.sy), swimWater = water*w.swimmerFeedback;
+  const meta = [], tissue = [];
+  for (const b of bodies) {
+    const g = motionPhenotype(b.motionGene), center = b.getAveragePosition();
+    const angle = bodyHeading(b,center);
+    meta.push(tissue.length/12,b.massPoints.length,b.waterCoupling ?? 1,strokeShare(b.motorImpulseMagnitudeCap),
+      g.period,g.phase,g.drive,g.pulse,
+      angle+g.bearing,g.sweep,g.motionGain ?? 0,g.jetOffset ?? Math.PI,
+      g.depthDrive ?? 0,b.fluidEntrainment,b.fluidCurrentStrength,0);
+    for(const p of b.massPoints) {
+      const gate = p.movementType===MovementType.FLOATING ? 1 : p.movementType===MovementType.NEUTRAL ? w.neutral : 0;
+      const rigid = rigidShare(p);
+      tissue.push(p.isFixed ? 0 : p.mass,gate*(1+rigid*w.boost),rigid,p.nodeType,
+        p.pos.x-center.x,p.pos.y-center.y,motorOffset(p,b.motionGene),p.maxEffectiveJetVelocity ?? 2,
+        b._computeEffectiveActuationInterval(p,"node"),0,0,0);
+    }
+  }
+  const genes = storage('Body frame and motor genes',new Float32Array(meta.concat(tissue)));
+  const run = await kernel('Propulsion and water reaction', /* wgsl */`
+@group(0) @binding(0) var<storage,read_write> pose:array<vec4f>;
+@group(0) @binding(1) var<storage,read_write> gene:array<vec4f>;
+@group(0) @binding(2) var<storage> field:array<vec4f>;
+@group(0) @binding(3) var<storage> cue:array<vec4f>;
+@group(0) @binding(4) var<storage> life:array<vec4f>;
+@group(0) @binding(5) var<storage,read_write> load:array<vec4f>;
+@group(0) @binding(6) var<storage,read_write> wakes:array<atomic<i32>>;
+@group(0) @binding(7) var<storage> bed:array<vec2f>;
+const span = vec2f(${scene.width},${scene.height});
+const scale = vec2f(${w.sx},${w.sy});
+var<workgroup> sample:array<vec4f,64>;
+var<workgroup> point:array<vec4f,64>;
+var<workgroup> arm:array<vec2f,64>;
+var<workgroup> thrust:array<vec2f,64>;
+var<workgroup> center:vec2f;
+var<workgroup> speed:vec2f;
+var<workgroup> turn:f32;
+var<workgroup> heading:f32;
+var<workgroup> invM:f32;
+var<workgroup> invI:f32;
+var<workgroup> expense:f32;
+var<workgroup> impulse:vec2f;
+var<workgroup> spin:f32;
+fn limit(v:vec2f,m:f32) -> vec2f {return v*min(1.,m*inverseSqrt(max(1e-16,dot(v,v))));}
+fn rot(v:vec2f) -> vec2f {return vec2f(-v.y,v.x);}
+fn frame(size:u32) {
+  var mass=0.; var matches=vec2f(0); var inertia=0.; var torque=0.;
+
+  center=vec2f(0); speed=vec2f(0);
+  for(var j=0u;j<size;j++){
+    let m=point[j].x;
+    center+=sample[j].xy*m; speed+=sample[j].zw*m; mass+=m;
+  }
+  invM=1./max(1e-9,mass);
+  center*=invM; speed*=invM;
+  for(var j=0u;j<size;j++){
+    let r=sample[j].xy-center; let m=point[j].x;
+    inertia+=m*dot(r,r); torque+=m*dot(rot(r),sample[j].zw-speed);
+    matches+=vec2f(dot(r,arm[j]),dot(r,rot(arm[j])));
+
+  }
+  heading=0.;
+  if(dot(matches,matches)>1e-10){heading=atan2(matches.y,matches.x);}
+  invI=select(0.,1./max(1e-10,inertia),inertia>1e-10); turn=torque*invI;
+}
+fn price(size:u32,share:f32){
+  var motormass=0.; var levers=0.;
+  for(var j=0u;j<size;j++){
+    let dir=thrust[j];
+    if(dot(dir,dir)>1e-12) {
+      let m=point[j].x;
+      let lever=dot(rot(sample[j].xy-center),normalize(dir));
+      motormass+=m; levers+=m*lever*lever;
+    }
+  }
+  let local=(1.-share)*(1.-share);
+  expense=local+(1.-local)*min(1.,motormass*invM+levers*invI);
+}
+@compute @workgroup_size(64)
+fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32) {
+  let h=group.x*4u; let body=gene[h];
+  let size=u32(body.y); let start=u32(body.x); let i=start+lane;
+  let valid=lane<size; let tag=${meta.length/4}u+3u*i;
+  var p=vec4f(0);
+  if(valid) {
+    p=pose[i];
+    point[lane]=gene[tag];
+    arm[lane]=gene[tag+1].xy;
+    sample[lane]=p;
+  }
+  workgroupBarrier();
+  let dr=sample[lane].xy-sample[0].xy;
+  workgroupBarrier();
+  sample[lane]=vec4f(dr-span*round(dr/span),p.zw);
+  workgroupBarrier();
+  if(lane==0u){frame(size);}
+  workgroupBarrier();
+  let m=point[lane].x;
+  let r=sample[lane].xy-center;
+  var push=vec2f(0); var force=vec2f(0); var bill=0.;
+  let tick=bitcast<u32>(bed[0].x);
+  var k=0u; var wake=vec2f(0); var outlet=1.; var cap=0.;
+  if(valid && m>0. && life[i].z>0.) {
+    let tissue=point[lane]; let kind=tissue.w;
+    let cell=vec2u(floor((p.xy-span*floor(p.xy/span))/scale))%${n}u;
+    k=cell.x+cell.y*${n}u;
+    let land=bed[k+1].y; let wet=1.-land;
+    let water=field[k].xy*scale; let coupling=body.z;
+    let carry=gene[h+3];
+    var v=p.zw;
+    if(tissue.y>0.) {
+      let e=carry.y*wet;
+      let flow=limit(water*(carry.z*e*tissue.y/60.),${w.carryCap});
+      v=v*(1.-e)+(speed+rot(r)*turn)*e*(1.-coupling)+flow*coupling;
+    }
+    let rel=limit(v*60.-water,${w.speed});
+    force=-rel*mix(${w.softDrag},${w.rigidDrag},tissue.z)*coupling*wet;
+    wake=rel*mix(${w.softFeed},${w.rigidFeed},tissue.z)*coupling*wet/scale;
+    if(kind==${N.SWIMMER} || kind==${N.JET} || kind==${N.FOOT}) {
+      let g=gene[h+1]; let aim=gene[h+2]; let site=gene[tag+1];
+      let phase=g.y+6.283185307*f32(tick%u32(g.x))/g.x+site.z;
+      let angle=heading+aim.x+aim.y*cos(phase);
+      let axis=vec2f(cos(angle),sin(angle))+speed*aim.z*inverseSqrt(.0025+dot(speed,speed));
+      let rhythm=max(0.,tanh(g.z+g.w*sin(phase)+carry.x*bed[k+1].x));
+      let signal=cue[i];
+      let keep=clamp(signal.z,0.,1.);
+      let raw=axis*inverseSqrt(max(1e-12,dot(axis,axis)))*rhythm*keep+signal.xy;
+      let capacity=smoothstep(.02,.30,life[i].x/max(1e-6,life[i].y));
+      // Genetic cooldowns hold the requested vector. The local reserve
+      // can still weaken an existing stroke between decisions.
+      let memory=gene[tag+2];
+      let due=(tick-1u)%u32(memory.x)==0u;
+      let request=select(memory.yz,limit(raw,1.),due);
+      if(due){ gene[tag+2]=vec4f(memory.x,request,0.); }
+      let cmd=request*capacity;
+      let effort=length(cmd);
+      if(kind==${N.FOOT}) {
+        let purchase=land*clamp(1.-dot(v,cmd)/max(effort,1e-9),0.,1.);
+        force+=cmd*(1320.*m*purchase);
+        bill=4.*purchase*effort*effort/60.;
+      } else {
+        let jet=kind==${N.JET};
+        outlet=select(${swimWater},${water/jets},jet);
+
+        let dir=select(cmd,cmd*cos(aim.w)+rot(cmd)*sin(aim.w),jet);
+        let strength=select(${cfg.MAX_SWIMMER_OUTPUT_MAGNITUDE},${cfg.MAX_JET_OUTPUT_MAGNITUDE*jets},jet);
+        if((jet && effort>${JET_MIN_EFFORT} && length(field[k].xy)<site.w) ||
+           (!jet && effort*strength*wet>${SWIMMER_MIN_STRENGTH})){
+          push=dir*strength*wet;
+          cap=f32(select(${cfg.SWIMMER_TO_FLUID_IMPULSE_COMPONENT_CAP},${cfg.JET_TO_FLUID_IMPULSE_COMPONENT_CAP},jet));
+        }
+        let rate=select(f32(${cfg.SWIMMER_NODE_ENERGY_COST}),f32(${cfg.JET_NODE_ENERGY_COST}),jet);
+        let pay=${cfg.ACTUATION_UPKEEP_COST_FRACTION}+select(0.,${cfg.ACTUATION_ACTIVATION_COST_MULTIPLIER},due);
+        bill=rate*effort*effort*pay/60.;
+      }
+    }
+    pose[i]=vec4f(p.xy,v/(1.+land*.1));
+  }
+  thrust[lane]=push;
+  workgroupBarrier();
+  if(lane==0u){price(size,body.w);}
+  workgroupBarrier();
+  if(valid) {
+    if(cap>0.) {
+      let gain=sqrt((1./m+${swimWater})/(expense/m+outlet));
+      let outflow=clamp(-push*gain*outlet/scale,vec2f(-cap),vec2f(cap));
+      push=vec2f(0);
+      if(abs(outflow.x)+abs(outflow.y)>=${w.epsilon}) {
+        wake+=outflow;
+        push=-outflow*scale/outlet;
+      }
+    }
+    if(abs(wake.x)+abs(wake.y)>=${w.epsilon}) {
+      let q=vec2i(round(clamp(wake,vec2f(-${w.cap}),vec2f(${w.cap}))*${wakeScale}));
+      atomicAdd(&wakes[k*2],q.x); atomicAdd(&wakes[k*2+1],q.y);
+    }
+  }
+  thrust[lane]=push;
+  workgroupBarrier();
+  if(lane==0u) {
+    impulse=vec2f(0); spin=0.;
+    for(var j=0u;j<size;j++) {
+      impulse+=thrust[j]; spin+=dot(rot(sample[j].xy-center),thrust[j]);
+    }
+  }
+  workgroupBarrier();
+  if(valid) {
+    let sharedPush=m*(impulse*invM+rot(r)*spin*invI);
+    load[i]=vec4f(force+60.*mix(push,sharedPush,body.w),bill,f32(tick));
+  }
+}`,[scene.positions,genes,scene.flow,scene.cues,scene.live,scene.forces,scene.wakes,scene.clock]);
+  return { encode:pass=>run(pass,bodies.length) };
+}

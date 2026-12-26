@@ -1,0 +1,314 @@
+import { fangPoseWGSL } from './gpuFangs.mjs';
+
+// All sprite positions, including both ends of each spring, are pulled
+// directly from the buffers written by the solver earlier in the encoder.
+export const bodyViewShader = /* wgsl */`
+struct Camera {
+  center:vec2f, screen:vec2f, world:vec2f, scale:f32, side:f32, copies:vec2f, firstFang:f32,
+};
+@group(0) @binding(0) var<uniform> view:Camera;
+@group(0) @binding(1) var<storage,read> pos:array<vec4f>;
+@group(0) @binding(2) var<storage,read> traits:array<vec4f>;
+@group(0) @binding(3) var<storage,read> live:array<vec4f>;
+@group(0) @binding(4) var<storage,read> cells:array<vec4f>;
+@group(0) @binding(5) var<storage,read> edges:array<vec4f>;
+@group(0) @binding(6) var<storage,read> tissue:array<vec4f>;
+@group(0) @binding(7) var<storage,read> reefs:array<vec4f>;
+@group(0) @binding(8) var<storage,read> food:array<vec4f>;
+@group(0) @binding(9) var<storage,read> flow:array<vec4f>;
+@group(0) @binding(10) var relief:texture_2d<f32>;
+@group(0) @binding(11) var bilinear:sampler;
+@group(0) @binding(12) var<storage,read> sites:array<vec4f>;
+
+@group(0) @binding(13) var<storage,read> visibleFood:array<u32>;
+@group(0) @binding(14) var<storage,read_write> drawFood:array<atomic<u32>>;
+@group(0) @binding(15) var<storage,read_write> list:array<u32>;
+
+fn corner(v:u32) -> vec2f {
+  return vec2f(f32(v & 1u), f32(v >> 1u)) * 2. - 1.;
+}
+fn image(delta:vec2f) -> vec2f {
+  return delta - view.world * floor(delta/view.world + .5);
+}
+fn item(i:u32) -> u32 {
+  return i / u32(view.copies.x*view.copies.y);
+}
+fn spriteCenter(p:vec2f, i:u32) -> vec2f {
+  let local = image(p-view.center);
+  let copies = vec2u(view.copies);
+  let other = vec2u(i%copies.x, (i/copies.x)%copies.y);
+  let period = select(view.world, -view.world, local>=vec2f(0.));
+  return (local+vec2f(other)*period)*view.scale;
+}
+fn clip(p:vec2f, visible:bool) -> vec4f {
+  return select(vec4f(2.,2.,0.,1.), vec4f(p*vec2f(2.,-2.)/view.screen,0.,1.), visible);
+}
+fn disk(q:f32, r:f32, aa:f32) -> f32 {
+  return 1.-smoothstep(r-aa,r+aa,q);
+}
+fn hash(p:vec2f) -> f32 {
+  var q = fract(p.xyx * vec3f(.1031,.1030,.0973));
+  q += dot(q, q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+fn noise(p:vec2f) -> f32 {
+  let a = floor(p);
+  let f = smoothstep(vec2f(0.),vec2f(1.),fract(p));
+  return mix(mix(hash(a),hash(a+vec2f(1.,0.)),f.x),
+             mix(hash(a+vec2f(0.,1.)),hash(a+1.),f.x),f.y);
+}
+
+@vertex fn seaVertex(@builtin(vertex_index) v:u32) -> @builtin(position) vec4f {
+  return vec4f(corner(v),0.,1.);
+}
+// Interpolate the same world-space samples as the canopy and currents.
+// Static relief is sampled directly from a repeating hardware texture.
+fn water(uv:vec2f) -> vec4f {
+  let n = u32(view.side);
+  let p = fract(uv)*view.side-.5;
+  let f = fract(p);
+  let a = vec2u(floor(p)+view.side) % vec2u(n);
+  let b = (a+1u) % vec2u(n);
+  return mix(mix(flow[a.x + n*a.y],flow[b.x + n*a.y],f.x),
+             mix(flow[a.x + n*b.y],flow[b.x + n*b.y],f.x),f.y);
+}
+@fragment fn seaFragment(@builtin(position) p:vec4f) -> @location(0) vec4f {
+  let point = view.center+(p.xy-.5*view.screen)/view.scale;
+  let uv = point/view.world;
+  let field = water(uv);
+  let bed = textureSample(relief,bilinear,uv).rgb;
+  let ground = bed.g;
+  let high = bed.b*2.-1.;
+  let aa = clamp(fwidth(ground)*.6,.002,.32);
+  let rough = noise(point*.013);
+  let fog = .66*rough+.34*noise(point*.038+rough);
+  let deep = vec3f(.013,.028,.088)+vec3f(.012,.033,.068)*fog;
+  let shoal = mix(vec3f(.042,.245,.31),vec3f(.084,.39,.392),clamp(field.w*.62,0.,1.));
+  let light = clamp(field.z,0.,1.);
+  var rgb = mix(deep,shoal,smoothstep(.02,.9,1.-bed.r));
+  rgb += vec3f(.105,.067,.017)*light+vec3f(.018,.047,.051)*min(1.,length(field.xy)*1.68);
+  let grit = hash(floor(point*.62))-.5;
+  if high > -.2 || ground > 0. {
+    let height = textureSampleLevel(relief,bilinear,uv+1./view.side,0.).b-
+                 textureSampleLevel(relief,bilinear,uv-1./view.side,0.).b;
+    let sand = vec3f(.665,.524,.338);
+    var land = mix(sand,vec3f(.175,.216,.148),smoothstep(.0,.21,high));
+    land += .11*max(0.,high-.3)+.11*height/(.09+abs(height))+.115*(fog-.5)+.04*grit;
+    rgb += vec3f(.037,.136,.108)*smoothstep(-.2,.04,high);
+    rgb = mix(rgb,land*(.79+.29*light),smoothstep(.44-aa,.57+aa,ground));
+    rgb += vec3f(.21,.23,.185)*disk(abs(ground-.43),.053,aa);
+  }
+  rgb += .021*(hash(p.xy)-.5)+.018*grit;
+  return vec4f(rgb,1.);
+}
+
+struct Sprite {
+  @builtin(position) pos:vec4f,
+  @location(0) local:vec2f,
+  @location(1) @interpolate(flat) ink:vec4f,
+  @location(2) @interpolate(flat) shape:vec4f,
+};
+
+@vertex fn reefVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+  let rock = reefs[item(i)];
+  let radius = rock.z*view.scale;
+  let q = corner(v)*1.35;
+  return Sprite(clip(spriteCenter(rock.xy,i)+q*radius,true),q,rock,vec4f(radius,0.,0.,0.));
+}
+@fragment fn reefFragment(s:Sprite) -> @location(0) vec4f {
+  let q = length(s.local);
+  let aa = .78/s.shape.x;
+  let st = s.local*3.+s.ink.xy*.047;
+  let stone = .59*noise(st)+.26*noise(st*2.8)+.15*noise(st*6.4);
+  let fracture = disk(abs(fract(stone*4.1)-.5),.025,.045);
+  let rim = disk(abs(q-.93),.04,aa);
+  let sun = .5-dot(s.local,vec2f(.34,.33));
+  let body = disk(q,1.,aa);
+  let shadow = disk(length(s.local-.12),1.03,.19)*.55;
+  let mineral = mix(vec3f(.28,.44,.48),vec3f(.26,.35,.428),s.ink.w);
+  let rgb = mineral*(.17+.59*stone+.43*sun+.39*rim*sun-.18*fracture);
+  return vec4f(rgb*body,max(shadow,body));
+}
+
+// All food slots still drift, feed and enter spatial queries. Only the
+// draw list is clipped. One original slot may straddle both periodic seams.
+@compute @workgroup_size(128)
+fn listFood(@builtin(global_invocation_id) gid:vec3u) {
+  let j=gid.x;
+  if (j>=arrayLength(&food) || food[j].w<=0.) { return; }
+  let copies=u32(view.copies.x*view.copies.y);
+  let radius=2.*max(.72,view.scale*food[j].z);
+  let bounds=.5*min(view.screen,view.world*view.scale)+radius+1.;
+  for(var c=0u; c<copies; c++) {
+    let i=j*copies+c;
+    if(all(abs(spriteCenter(food[j].xy,i))<=bounds)) {
+      list[atomicAdd(&drawFood[1],1u)]=i;
+    }
+  }
+}
+
+@vertex fn planktonVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) slot:u32) -> Sprite {
+  let i = visibleFood[slot];
+  let f = food[item(i)];
+  let radius = max(.72, view.scale*f.z);
+  let q = corner(v)*2.;
+  return Sprite(clip(spriteCenter(f.xy,i)+q*radius,f.w>0.),q,f,vec4f(radius,0.,0.,0.));
+}
+@fragment fn planktonFragment(s:Sprite) -> @location(0) vec4f {
+  let r = length(s.local);
+  let core = disk(r,.65,.18+.38/s.shape.x);
+  let rgb = mix(vec3f(1.,.55,.136),vec3f(1.,.95,.64),core);
+  let glow = .42*disk(r,.75,1.2);
+  return vec4f(rgb,(core*.68+glow)*min(1.,s.shape.x*.82));
+}
+
+@vertex fn strandVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+  let edge = vec2u(edges[item(i)].xy);
+  let ink = tissue[item(i)];
+  let a = pos[edge.x].xy;
+  let dist = image(pos[edge.y].xy-a);
+  let run = length(dist);
+  let along = dist/max(run,.0001);
+  let across = vec2f(-along.y,along.x);
+  let center = spriteCenter(a+.5*dist,i);
+  let radius = max(.76,ink.w*view.scale);
+  let offset = corner(v)*vec2f(.5*run*view.scale,radius+.84);
+  let alive = live[edge.x].z>0. && live[edge.y].z>0.;
+  return Sprite(clip(center+offset.x*along+offset.y*across,alive),offset,ink,vec4f(radius,0.,0.,0.));
+}
+@fragment fn strandFragment(s:Sprite) -> @location(0) vec4f {
+  let y = s.local.y/s.shape.x;
+  let shine = .86-.18*y+.21*disk(abs(y+.3),.11,.3);
+  return vec4f(s.ink.rgb*shine,.92*disk(abs(s.local.y),s.shape.x,.74));
+}
+
+fn cell(v:u32,i:u32,pad:f32) -> Sprite {
+  let k = item(i);
+  let reserve = live[k];
+  let radius = max(1.22,traits[k].x*view.scale);
+  let q = corner(v)*(pad+.84/radius);
+  let health = clamp(reserve.x/max(.001,reserve.y),0.,1.);
+  return Sprite(clip(spriteCenter(pos[k].xy,i)+q*radius,reserve.z>0.),q,cells[k],
+                vec4f(radius,reserve.w,health,0.));
+}
+// Draw all membranes before all organs. A neighbour's gel can overlap
+// without concealing the cell underneath it.
+@vertex fn membraneVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+  return cell(v,i,1.52);
+}
+@fragment fn membraneFragment(s:Sprite) -> @location(0) vec4f {
+  let r = length(s.local);
+  let aa = .76/s.shape.x;
+  let detail = smoothstep(1.5,6.,s.shape.x);
+  let armor = smoothstep(.002,.48,s.shape.y)*detail;
+  let light = .5-.24*(s.local.x+s.local.y);
+  let gel = mix(s.ink.rgb,vec3f(.058,.33,1.),armor*.88);
+  let rim = disk(abs(r-1.346),.059,aa);
+  let specular = disk(abs(r-1.18),.085,aa)*light;
+  let edge = .46+.33*light+.14*armor;
+  let rgb = gel*mix(1.16,edge,detail)+rim*(.19+.46*light)+.268*specular;
+  return vec4f(rgb,disk(r,1.434,aa)*(.89+.09*armor));
+}
+
+fn perp(d:vec2f) -> vec2f { return vec2f(-d.y,d.x); }
+${fangPoseWGSL}
+@vertex fn toothVertex(@builtin(vertex_index) v:u32, @builtin(instance_index) i:u32) -> Sprite {
+  let j = u32(view.firstFang)+3u*item(i);
+  let fang = sites[j];
+  let orientation = sites[j+1];
+  let p = u32(fang.x);
+  let shape = fangPose(p,fang,orientation);
+  let axis = shape.xy;
+  let r = traits[p].x;
+  let halfLength = .5*(shape.z-r)*view.scale;
+  let tip = shape.w*view.scale;
+  let center = spriteCenter(pos[p].xy+axis*(.5*(r+shape.z)),i);
+  let q = corner(v)*vec2f(abs(halfLength)+tip+1.,tip+1.);
+  let xy = center + q.x*axis + q.y*perp(axis);
+  let activeTooth = live[p].z>0. && live[p].x>0. && fang.w>0. && shape.w>0.;
+  return Sprite(clip(xy,activeTooth),q,orientation,vec4f(max(0.,halfLength),tip,r*view.scale,0.));
+}
+@fragment fn toothFragment(s:Sprite) -> @location(0) vec4f {
+  let reach = s.shape.x;
+  let tip = s.shape.y;
+  let radius = length(vec2f(max(0.,abs(s.local.x)-reach),s.local.y));
+  let thorn = s.ink.w>0.;
+  let hue = select(vec3f(1.,.214,.252),vec3f(1.,.948,.748),thorn);
+  let shine = 1.-smoothstep(.0,tip,abs(s.local.y+.22*tip));
+  let rim = select(vec3f(.282,.024,.079),vec3f(.213,.127,.218),thorn);
+  let rgb = mix(rim,hue+.26*shine,disk(radius,.79*tip,.52));
+  return vec4f(rgb,disk(radius,tip,.73)*smoothstep(.75,2.,s.shape.z));
+}
+
+@vertex fn organVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+  return cell(v,i,1.);
+}
+
+fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
+  let light = .5-.32*(q.x+q.y);
+  let black = vec3f(.012,.024,.058);
+  switch kind {
+    case -1: { // Fixed spine
+      let diamond = abs(q.x)*1.65+abs(q.y);
+      return mix(vec3f(1.,.925,.741),vec3f(.183,.09,.241),disk(diamond,.54,aa));
+    }
+    case 0: { // Feeding fang
+      let pupil = disk(r,.256,aa);
+      let rim = disk(abs(r-.456),.056,aa);
+      return mix(vec3f(1.,.231,.286)-vec3f(.36,.172,.18)*rim,vec3f(1.,.809,.74),pupil);
+    }
+    case 1: { // Hollow mouth
+      let amber = mix(vec3f(1.,.55,.128),vec3f(1.,.941,.484),light);
+      return mix(amber,black,disk(r,.484,aa));
+    }
+    case 2: { // Chloroplast
+      let leaf = length(q*vec2f(.9,1.15));
+      let rib = disk(abs(abs(q.y+.106*q.x*q.x)-.171+.17*q.x*q.x),.074,aa);
+      let stacks = .5+.5*cos(q.x*22.+q.y*4.);
+      let pigment = vec3f(.205,.483,.069)+vec3f(.54,.49,.132)*(.32*light+.18*stacks+.62*rib);
+      return mix(vec3f(.05,.286,.173),pigment,disk(leaf,.692,aa));
+    }
+    case 3: {
+      return mix(vec3f(.576,.249,.914),vec3f(.987,.77,1.),disk(r,.322,aa));
+    }
+    case 4: {
+      let sacs = min(length(q-vec2f(.04,-.32)),length(vec2f(abs(q.x)-.27,q.y-.19)));
+      return mix(vec3f(.636,.06,.317),vec3f(1.,.67,.796),disk(sacs,.225,aa));
+    }
+    case 5: {
+      let fiber = abs(abs(q.y+.129*q.x)-.207+.13*q.x-.21*q.x*q.x);
+      return mix(vec3f(.02,.376,.393),vec3f(.462,1.,.793),disk(fiber,.097,aa));
+    }
+    case 6: {
+      let eye = mix(vec3f(.202,.861,.957),black,disk(r,.388,aa));
+      return eye+disk(length(q+.164),.12,aa);
+    }
+    case 7: {
+      let jet = mix(vec3f(.275,.527,.94),vec3f(.021,.113,.28),disk(r,.375,aa));
+      return jet + vec3f(.47,.813,.954)*disk(abs(r-.421),.054,aa);
+    }
+    case 10: {
+      let toe = length(vec2f(q.x*.366,abs(q.y)-.278+.13*q.x));
+      return mix(vec3f(.34,.117,.07),vec3f(1.,.776,.32),disk(toe,.213,aa));
+    }
+    default: {
+      let sign = select(1.,-1.,kind==8);
+      let stripe = abs(abs(q.x)-.345+sign*(q.y*q.y-.065)*1.13);
+      let hue = select(vec3f(.8,.93,1.),vec3f(1.,.693,.4),kind==8);
+      return hue*(.25+.75*disk(stripe,.087,aa));
+    }
+  }
+}
+@fragment fn organFragment(s:Sprite) -> @location(0) vec4f {
+  let r = length(s.local);
+  let aa = .73/s.shape.x;
+  let detail = smoothstep(1.4,4.1,s.shape.x);
+  let lit = .58+.48*smoothstep(.0,.46,s.shape.z);
+  let ink = organ(s.local,r,aa,i32(s.ink.w));
+  let dark = vec3f(.013,.041,.097)+s.ink.rgb*.11;
+  var rgb = mix(dark,ink*lit,disk(r,.741,aa));
+  rgb += vec3f(.247,.337,.391)*disk(abs(r-.951),.023,aa)*(.68-.27*(s.local.x+s.local.y));
+  rgb += .535*disk(length(s.local+vec2f(.37,.429)),.09,aa);
+  return vec4f(rgb,disk(r,.986,aa)*detail);
+}
+`;

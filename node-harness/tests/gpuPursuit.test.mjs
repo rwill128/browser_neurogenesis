@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startChrome } from '../../scripts/webgpu-world.mjs';
+
+const chrome = {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+};
+
+async function trials(world) {
+  const {createScene, readScene} = await import('./observatory/gpuWorld.mjs');
+  const {createGpuContacts} = await import('./observatory/gpuContacts.mjs');
+  const {createGpuFood} = await import('./observatory/gpuFood.mjs');
+  const {createGpuPursuit} = await import('./observatory/gpuPursuit.mjs');
+  const {markers} = await import('./full-sim/js/engine/kinRecognition.mjs');
+  const {NodeType:N} = await import('./full-sim/js/classes/constants.js');
+  const {mixMeals} = await import('./full-sim/js/classes/appetite.mjs');
+  const {motionPhenotype} = await import('./full-sim/js/classes/geneticMotion.mjs');
+  const {foodVector} = await import('./full-sim/js/classes/foodCourse.mjs');
+
+  const population = [], particles = [], cases = {};
+  const point = (x,y,nodeType,extras) => ({pos:{x,y},prevPos:{x,y},mass:1,radius:2,nodeType,
+    localReserve:50,...extras});
+  function body(massPoints, genes, extras) {
+    const b = {id:population.length, massPoints, currentMaxEnergy:100*massPoints.length,
+      surfaceGenes:Object.fromEntries(markers.map(m=>[m,0])), motionGene:genes, spatialGrid:{}, springs:[], ...extras};
+    population.push(b);
+    return b;
+  }
+  const prey = (x,y,extras) => body([point(x,y,N.PHOTOSYNTHETIC)],
+    undefined, {surfaceGenes:Object.fromEntries(markers.map(m=>[m,1])), ...extras});
+  function hunter(name,x,y,genes={},fang={}) {
+    const b = body([point(x,y,N.PREDATOR,fang),point(x-10,y,N.JET)],{
+      preySense:true, preyApproach:1, preyCross:.5, preyLead:.5,
+      targetFidelity:0, pursuitTurn:0, interceptGain:0, ...genes});
+    cases[name] = b.massPoints[0];
+    return b;
+  }
+  // A seam crossing brings the hunter's child within reach. A similar
+  // stranger also lies closer than the dissimilar body on the right.
+  const choose = hunter('spare',2,100,{}, {spareKin:true});
+  prey(world.width-18,100,{parentBodyId:choose.id});
+  prey(world.width-38,100,{surfaceGenes:choose.surfaceGenes});
+  prey(72,100);
+  hunter('ignore',2,300);
+  prey(world.width-18,300,{pollenParentId:population.length-1});
+  prey(72,300);
+
+  hunter('loyal',350,100,{targetFidelity:1});
+  const old = prey(390,100), other = prey(280,100);
+  hunter('withdraw',350,300,{preyApproach:0});
+  prey(420,300);
+  hunter('intercept',350,500,{interceptGain:1});
+  prey(390,500).massPoints[0].prevPos.y -= 1;
+  hunter('turn',350,700,{pursuitTurn:1});
+  const turning = population.at(-1);
+  turning.springs.push({p1:turning.massPoints[0],p2:turning.massPoints[1],restLength:10,
+    stiffness:1,dampingFactor:1});
+  cases.outlet = turning.massPoints[1];
+  prey(350,748);
+  hunter('outside',350,900); prey(447,900);
+  hunter('thorn',350,1100,{}, {thorn:true}); prey(390,1100);
+  hunter('drained',350,1300,{}, {localReserve:1}); prey(390,1300);
+  hunter('disabled',350,1500,{preySense:false}); prey(390,1500);
+
+  function contest(name,y,energy,shell) {
+    const b = hunter(name,850,y,{foodSense:true,foodApproach:1,foodCross:.5,foodLead:.5,
+      mealBias:.5,hungerBias:1,mealValue:.75,preyExposure:.75});
+    b.massPoints[1].nodeType = N.EATER;
+    b.creatureEnergy = 2*energy;
+    for (const p of b.massPoints) p.localReserve = energy;
+    const target = prey(890,y).massPoints[0];
+    target.shell = shell;
+    particles.push({pos:{x:800,y},vel:{x:0,y:0}, radius:1, life:1, walkKey:24,
+      walkAge:0,detritusEnergy:62});
+    const g = motionPhenotype(b.motionGene);
+    const food = {...foodVector(g,-40,0,2),offer:62};
+    const victim = {x:40/Math.hypot(40,2),y:0,keep:0,reserve0:50,shell0:shell};
+    return mixMeals(b,g,food,victim,1);
+  }
+  const reference = [contest('hungry',100,10,0), contest('full',300,90,1)];
+  world.fluid.land.fill(1);
+  const source = {...world, controls:{food:0}, rocks:[], population,
+    state:{...world.state,particles}};
+  const scene = createScene(source);
+  const {device} = scene;
+  device.pushErrorScope('validation');
+  const contacts = await createGpuContacts(scene);
+  const food = await createGpuFood(scene);
+  const pursuit = await createGpuPursuit(scene, contacts);
+  async function sample(rebuild) {
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    if (rebuild) contacts.buildGrid(pass);
+    food.encode(pass);
+    pursuit.encode(pass);
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+    const {cues} = await readScene(scene,['cues']);
+    return Object.fromEntries(Object.entries(cases).map(([name,p])=>{
+      const i = scene.index.get(p)*4;
+      return [name,Array.from(cues.subarray(i,i+4))];
+    }));
+  }
+  function shift(b,x) {
+    device.queue.writeBuffer(scene.positions, 16*scene.index.get(b.massPoints[0]), new Float32Array([x]));
+  }
+  const opening = await sample(false);
+  shift(other,320);
+  const retained = await sample(true);
+  shift(old,470);
+  const reacquired = await sample(true);
+  const error = await device.popErrorScope();
+  food.destroy(); contacts.destroy(); scene.destroy();
+  if (error) throw new Error(error.message);
+  return { opening, retained, reacquired, reference };
+}
+
+test('GPU pursuit uses live prey, remembered targets, kin, socket orientation and competing meal offers', chrome, async t => {
+  const basin = await startChrome({seed:1467904446, scale:4, habitat:'tidelands',
+    controller:'genetic', dyes:false, fieldOrgans:false, spawnEyes:false, planFloorEnabled:false},
+    {intervene:trials});
+  t.after(() => basin.dispose());
+  const {opening:r, retained, reacquired, reference} = await basin.intervene();
+  assert.ok(r.spare[0]>.99 && r.ignore[0]<-.99);
+  assert.ok(r.loyal[0]>.99 && retained.loyal[0]>.99 && reacquired.loyal[0]<-.99);
+  assert.ok(r.withdraw[0]<-.99 && r.intercept[1]>.6);
+  assert.ok(r.turn[1]>.9 && r.outlet[1]<-.6);
+  for (const name of ['outside','thorn','drained','disabled']) assert.deepEqual(r[name],[0,0,1,0]);
+  for (const [i, cue] of [r.hungry,r.full].entries()) {
+    assert.ok(Math.abs(cue[0]-reference[i].x)<1e-4);
+    assert.ok(Math.abs(cue[2]-reference[i].keep)<1e-4);
+    assert.equal(cue[3],62);
+  }
+  assert.ok(r.hungry[0]>.6 && r.full[0]<-.6);
+});

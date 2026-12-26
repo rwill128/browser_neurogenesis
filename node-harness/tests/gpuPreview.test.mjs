@@ -182,9 +182,7 @@ test('Finder puts changed parent-child layouts before matches whose birth plan w
   assert.ok(addedAnatomy({records,live,positions,plan,pigments,edges}).find(m=>m.id===88).rank>=2);
 });
 
-test('Resident preview draws from GPU storage, restores a paused world and reuses its census', {
-  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
-}, async t => {
+async function previewPage(t) {
   const { chromium } = createRequire(new URL('../../sim-server/package.json',import.meta.url))('playwright-core');
   const browser = await chromium.launch({ channel:'chrome', headless:true, args:['--enable-gpu'] });
   t.after(() => browser.close());
@@ -201,7 +199,83 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
     const body = await readFile(new URL(path,root));
     return route.fulfill({ contentType,body });
   });
-  await page.goto('http://localhost/observatory/?gpu=resident&bench=1&paused=1&size=4&seed=1467904446&habitat=archipelago');
+  const url='http://localhost/observatory/?gpu=resident&bench=1&paused=1&size=4&seed=1467904446&habitat=archipelago';
+  return {page,errors,url};
+}
+
+test('GPU preview opens classic and wider maps in either direction and survives a damaged alternate save', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+}, async t => {
+  const {page,errors,url}=await previewPage(t);
+  const advance=async tick=>{
+    await page.locator('#advance').click();
+    await page.waitForFunction(n=>window.gpuPreviewStats.census?.tick===n,tick);
+  };
+  const capture=async (suffix,tick)=>{
+    await page.goto(url+suffix);
+    await page.waitForFunction(()=>window.gpuPreviewStats?.census?.tick===0);
+    if(tick)await advance(tick);
+    const saved=page.waitForEvent('download');
+    await page.locator('#gpuSave').click();
+    return {path:await (await saved).path(),tick,census:await page.evaluate(()=>window.gpuPreviewStats.census)};
+  };
+  const wide=await capture('',0);
+  const classic=await capture('&spacing=classic',1);
+  const input=page.locator('#gpuFile');
+  // Corrupt the last payload byte, after the header has passed. This
+  // exercises rollback after the candidate has configured the canvas.
+  const damaged=await readFile(wide.path);
+  damaged[damaged.length-1]^=1;
+  await page.evaluate(()=>{window.originalDevice=window.gpuPreview.scene.device;});
+  await input.setInputFiles({name:'damaged.basin-gpu',mimeType:'application/octet-stream',buffer:damaged});
+  await page.waitForFunction(()=>document.querySelector('#gpuFileHint').textContent.includes('damaged'));
+  assert.ok(await page.evaluate(()=>window.originalDevice===window.gpuPreview.scene.device));
+  await advance(2);
+  for (const file of [wide,classic]) {
+    await input.setInputFiles(file.path);
+    await page.waitForFunction(({tick,width})=>window.gpuPreviewStats.census?.tick===tick &&
+      window.gpuPreview.scene.width===width && window.gpuPreviewStats.camera,
+    {tick:file.tick,width:file===wide ? 2700 : 2400});
+    const {width,height,fieldSize,view,vent,census,bound}=await page.evaluate(()=>{
+      const {width,height,fieldSize,foodVents,device}=window.gpuPreview.scene;
+      const {camera:view,census}=window.gpuPreviewStats;
+      const context=document.querySelector('#water').getContext('webgpu');
+      return {width,height,fieldSize,view,vent:foodVents[0],census,bound:context.getConfiguration().device===device};
+    });
+    assert.ok(bound);
+    assert.deepEqual([width,height,fieldSize],file===wide ? [2700,1980,432] : [2400,1760,384]);
+    assert.deepEqual([view.x,view.y],[width/2,height/2]);
+    assert.equal(new URL(page.url()).searchParams.get('spacing'),file===wide ? null : 'classic');
+    assert.deepEqual(census,file.census);
+    await page.locator('#gpuFindVent').click();
+    await page.waitForFunction(({x,y})=>{
+      const c=window.gpuPreviewStats.camera;
+      return Math.hypot(c.x-x,c.y-y)<.001;
+    },vent);
+    assert.equal(await page.locator('#gpuBirthPlans').count(),1);
+    await page.locator('#gpuCellMix button[data-role="2"]').click();
+    await page.locator('#watchNav').waitFor();
+    await page.keyboard.press('Escape');
+    await advance(file.tick+1);
+    // Restart must use the spacing of the last opened file. Loading it
+    // again then follows the normal same-device restore path.
+    await page.reload();
+    await page.waitForFunction(()=>window.gpuPreviewStats?.census?.tick===0);
+    assert.equal(await page.evaluate(()=>window.gpuPreview.scene.width),width);
+    await page.evaluate(()=>{window.originalDevice=window.gpuPreview.scene.device;});
+    await input.setInputFiles(file.path);
+    await page.waitForFunction(t=>window.gpuPreviewStats.census?.tick===t &&
+      document.querySelector('#gpuFileHint').textContent.includes('Opened GPU save'),file.tick);
+    assert.ok(await page.evaluate(()=>window.originalDevice===window.gpuPreview.scene.device));
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('Resident preview draws from GPU storage, restores a paused world and reuses its census', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+}, async t => {
+  const {page,errors,url}=await previewPage(t);
+  await page.goto(url);
   await page.waitForFunction(() => window.gpuPreviewStats?.census || document.querySelector('#status').textContent.includes('stopped'));
   assert.ok(await page.locator('#status').isHidden(),await page.locator('#status').textContent());
   assert.ok(await page.locator('#archive').isHidden());

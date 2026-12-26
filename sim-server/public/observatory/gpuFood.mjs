@@ -80,14 +80,16 @@ function terrainTable({world, fieldSize:n, width, height}, emit) {
   const terrain = new Float32Array(n * n * 4);
   // Sample the original continuous source at cell centres once. New
   // particles draw their energy from the live flow plane at emission.
-  const flux = emit && planktonFlux(world.seed, f, depth, world.targetNutrients ?? world.state.nutrientField);
+  const flux = emit && !world.spacing && planktonFlux(world.seed, f, depth, world.targetNutrients ?? world.state.nutrientField);
   for (let i = 0; i < n*n; i++) {
     terrain[4*i] = depth[i];
     terrain[4*i+1] = f.land?.[i] ?? 0;
-    if (flux) {
-      terrain[4*i+2] = flux((i%n + .5)*width/n, (Math.floor(i/n) + .5)*height/n);
-      terrain[4*i+3] = f.climate?.delayAtIndex(i) ?? 0;
-    }
+    if (flux) terrain[4*i+2] = flux((i%n + .5)*width/n, (Math.floor(i/n) + .5)*height/n);
+    if (emit) terrain[4*i+3] = f.climate?.delayAtIndex(i) ?? 0;
+  }
+  if (emit && world.spacing) {
+    const {to,flux} = world.spacing;
+    for (let i=0; i<to.length; i++) terrain[4*to[i]+2] = flux[i];
   }
   return terrain;
 }
@@ -172,10 +174,14 @@ export async function createGpuFood(scene) {
   const [body, mouth] = mouthTable(scene);
   const {grains, grid, maxRadius} = packStock(world, count, bins);
   const terrain = terrainTable(scene, proposals > 0);
-  // Vents are fixed geography. Only their moving grains belong in the save.
-  const sites = scene.foodVents = proposals>0 ? foodVents(world) : [];
-  const vents = scene.storage('Offshore vents',
-    new Float32Array(sites.flatMap(v=>[v.x,v.y,v.period,v.phase])),0,{save:false});
+  // Vent records and the tile map are fixed geography. Keep both in one
+  // read-only binding outside the archive, with four tile indices per vec4.
+  const sites = scene.foodVents = proposals>0 ? world.spacing?.vents ?? foodVents(world) : [];
+  const to = proposals>0 && world.spacing?.to;
+  const geography = new Uint32Array(4*(sites.length + (to ? Math.ceil(to.length/4) : 0)));
+  new Float32Array(geography.buffer).set(sites.flatMap(v=>[v.x,v.y,v.period,v.phase]));
+  if (to) geography.set(to,4*sites.length);
+  const vents = scene.storage('Offshore vents',geography,0,{save:false});
   const ventStart = Math.ceil(proposals);
   const code = foodShader(scene, {cols, rows, count, maxRadius, proposals, ventStart, vents:sites.length});
   const module = device.createShaderModule({label:'Resident food', code});
@@ -230,6 +236,36 @@ export async function createGpuFood(scene) {
 
 function foodShader({world, width, height, fieldSize, bodies, bodyCapacity}, {cols, rows, count, maxRadius, proposals, ventStart, vents}) {
   const f = world.fluid, config = f.config ?? {};
+  const n = world.spacing?.n;
+  // Keep the original random position within each source tile. A proposal
+  // in the new sea would either be wasted or add another food source.
+  const remap = n && proposals>0 ? /* wgsl */`
+fn movedTile(q:vec2i) -> u32 {
+  let idx0=(q+vec2i(${n}))%vec2i(${n});
+  let k=u32(idx0.y*${n}+idx0.x);
+  return geography[${vents}u+k/4u][k%4u];
+}
+// A channel separates former neighbors. Interpolate the climate on
+// the original four tiles, even in a later food shortage.
+fn sourceWeather(p:vec2f) -> f32 {
+  let pos = p/cell - .5;
+  let q = vec2i(floor(pos));
+  let t = fract(pos);
+  return mix(mix(terrain[movedTile(q)].w,terrain[movedTile(q+vec2i(1,0))].w,t.x),
+             mix(terrain[movedTile(q+vec2i(0,1))].w,terrain[movedTile(q+vec2i(1,1))].w,t.x),t.y);
+}` : '';
+  const proposal = remap ? /* wgsl */`
+  let original = vec2f(${width*n/fieldSize}, ${height*n/fieldSize});
+  let draw = vec2f(a.xy)*invWord*original;
+  let old = draw-floor(draw/original)*original;
+  let tile = floor(old/cell);
+  let site = movedTile(vec2i(tile));
+  let dst = vec2u(site%u32(side),site/u32(side));
+  let p = wrap(old+(vec2f(dst)-tile)*cell);
+  let delay = u32(round(sourceWeather(old)));` : /* wgsl */`
+  let p = wrap(vec2f(a.xy)*invWord*span);
+  let site = idx(vec2i(floor(p/cell)));
+  let delay = u32(round(terrainAt(p).w));`;
   return /* wgsl */ `
 const span = vec2f(${width}, ${height});
 const dim = vec2i(${cols}, ${rows});
@@ -265,7 +301,7 @@ ${digestionRecord}
 @group(0) @binding(7) var<storage, read_write> cues:array<vec4f>;
 @group(0) @binding(8) var<storage, read> terrain:array<vec4f>;
 @group(0) @binding(9) var<storage, read> flow:array<vec4f>;
-@group(0) @binding(10) var<storage, read> vents:array<vec4f>;
+@group(0) @binding(10) var<storage, read> geography:array<vec4u>;
 const ventGrain = 2u;
 
 fn wrap(p:vec2f) -> vec2f { return p - floor(p/span)*span; }
@@ -332,8 +368,9 @@ fn emit(p:vec2f,v:vec2f,stock:f32,kind:u32,a:vec4u,b:vec4u) {
   food[j] = vec4f(p,radius,unit*tidalMass*stock);
 }
 
+${remap}
 fn fountain(index:u32,now:u32) {
-  let source=vents[index];
+  let source=bitcast<vec4f>(geography[index]);
   let key=vec2u(seed,0x56454e54u);
   let a=randomBlock(vec4u(now,0u,index,0u),key);
   let phase=source.w+6.2831853*f32(now%u32(source.z))/source.z;
@@ -363,11 +400,9 @@ fn openGrid(@builtin(global_invocation_id) id:vec3u) {
   if (slot >= u32(attempts + bitcast<f32>(atomicLoad(&grid[carry])))) { return; }
   let key = vec2u(seed,0x504c4e4bu);
   let a = randomBlock(vec4u(now,0u,slot,0u),key);
-  let p = wrap(vec2f(a.xy)*invWord*span);
+  ${proposal}
   // Interpolate only the weather delay. A shelf cannot leak production
   // into an adjacent tile whose depth excludes plankton.
-  let site = idx(vec2i(floor(p/cell)));
-  let delay = u32(round(terrainAt(p).w));
   if (f32(a.z)*invWord >= terrain[site].z * climate(now,delay,false)) { return; }
   let b = randomBlock(vec4u(now,0u,slot,1u),key);
   let v = vec2f(f32(a.w),f32(b.x))*invWord*.2 - .1;

@@ -60,9 +60,7 @@ function layout(scene,fileVersion=version) {
   return { shape,chunks,total };
 }
 
-// The file can describe a larger or smaller arena than the one currently
-// running. Check the header without allocating any replacement GPU buffers.
-async function readHeader(scene,blob) {
+async function readManifest(blob) {
   if (!(blob instanceof Blob) || blob.size<prefixSize) throw new Error('Choose a .basin-gpu file.');
   const prefix = new Uint8Array(await blob.slice(0,prefixSize).arrayBuffer());
   if (magic.some((b,i)=>prefix[i]!==b)) throw new Error('Choose a .basin-gpu file.');
@@ -75,11 +73,37 @@ async function readHeader(scene,blob) {
   if (manifest?.version===1)
     throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
   if (![2,3,4,version].includes(manifest?.version)) throw new Error('This GPU save uses an unsupported file version.');
-  const {settings,tick,shape,hashes}=manifest;
+  return {manifest,offset:prefixSize+length};
+}
+
+function arenaSize(settings) {
   const {capacity,bodyCapacity,edgeCapacity}=settings ?? {};
-  const arena={capacity,bodyCapacity,edgeCapacity};
-  if (JSON.stringify(settings)!==JSON.stringify({...configuration(scene),...arena}))
+  return {capacity,bodyCapacity,edgeCapacity};
+}
+
+function checkSettings(scene,settings) {
+  if (JSON.stringify(settings)!==JSON.stringify({...configuration(scene),...arenaSize(settings)}))
     throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
+}
+
+// Route only between the two known maps for this launch. Never allocate a
+// basin using dimensions from the file. The destination scene still checks
+// every setting, buffer size and payload checksum before accepting the save.
+export async function usesAlternateMap(scene,blob,{width,height,fieldSize}) {
+  const {manifest:{settings}}=await readManifest(blob);
+  const alternate=settings?.width===width && settings.height===height && settings.fieldSize===fieldSize;
+  checkSettings(alternate ? {...scene,width,height,fieldSize} : scene,settings);
+  return alternate;
+}
+
+// The file can describe a larger or smaller arena than the one currently
+// running. Check the header without allocating any replacement GPU buffers.
+async function readHeader(scene,blob) {
+  const {manifest,offset}=await readManifest(blob);
+  const {settings,tick,shape,hashes}=manifest;
+  checkSettings(scene,settings);
+  const arena=arenaSize(settings);
+  const {capacity,bodyCapacity,edgeCapacity}=arena;
   if (!Number.isSafeInteger(tick) || tick<0 || !Array.isArray(shape) || !Array.isArray(hashes) ||
       !Object.values(arena).every(Number.isSafeInteger) || capacity<scene.points.length ||
       bodyCapacity<scene.bodies.length || edgeCapacity<scene.links.length) throw corrupt();
@@ -108,9 +132,9 @@ async function readHeader(scene,blob) {
     total+=bytes;
   }
   if (Math.max(capacity,bodyCapacity,edgeCapacity)>exactRows || !Number.isSafeInteger(total) ||
-      blob.size!==prefixSize+length+total || hashes.length!==Math.ceil(total/chunkSize) ||
+      blob.size!==offset+total || hashes.length!==Math.ceil(total/chunkSize) ||
       hashes.some(h=>typeof h!=='string'||!/^[a-f0-9]{64}$/.test(h))) throw corrupt();
-  return {manifest,arena,offset:prefixSize+length};
+  return {manifest,arena,offset};
 }
 
 export async function inspectGpuArchive(scene,blob) {

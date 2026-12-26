@@ -23,6 +23,30 @@ function terrainPixels(world, side) {
       pixels[i * 4 + 2] = (1 + elevation[i]) * 127.5;
     }
   }
+  if (world.spacing) {
+    // Feather the seabed tint where a new channel drops abruptly to
+    // deep water. Only the red texture channel is filtered. Leave the
+    // simulation, coastline mask and elevation untouched.
+    const scratch = new Uint8Array(side * side);
+    for (let pass=0; pass<2; pass++) {
+      for (let y=0; y<side; y++) {
+        const row=y*side;
+        let sum=0;
+        for (let x=-2; x<2; x++) sum+=pixels[4*(row+(side+x)%side)];
+        for (let x=0; x<side; x++) {
+          sum+=pixels[4*(row+(x+2)%side)];
+          scratch[row+x]=Math.round(sum/5);
+          sum-=pixels[4*(row+(side+x-2)%side)];
+        }
+      }
+      for (let y=0; y<side; y++) {
+        const rows=[-2,-1,0,1,2].map(d=>((side+y+d)%side)*side);
+        for (let x=0; x<side; x++)
+          pixels[4*(y*side+x)]=(scratch[rows[0]+x]+scratch[rows[1]+x]+scratch[rows[2]+x]+
+                                scratch[rows[3]+x]+scratch[rows[4]+x])/5;
+      }
+    }
+  }
   return pixels;
 }
 

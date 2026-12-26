@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Wider channels · checkpoint 549
+
+New resident GPU worlds add deep water between habitats while keeping the original tile size, sunlight, food sources and founding population. At 4× the physical map is now 2,700 × 1,980. Supported saves keep their geometry. Use `createResidentBasin` for new GPU worlds and `wide:false` for matched controls.
+
+Across 16 maps the median nearest gap between shallow patches grew from 106 to 132 units. In the two 12,000-tick comparisons, overall density fell in Tidelands and rose in Archipelago. Track local crowding separately from map area in future runs. The rendered 32× comparison went from 68.8 to 63.2 ticks/s. [Maps, measurements and save behavior](docs/GPU-SPACING.md)
+
 ## Hunger and digestive tissue · checkpoint 548
 
 GPU hunters stop at an inherited amount of raw prey per living digestive cell. Each gut stores 120 and processes up to 0.3 per tick. Touching a rock or foreign tissue costs that gut up to 10% of its local energy capacity per tick. [Watch the rock encounter and compare the saved worlds](docs/GPU-HUNTING.md#hunger-and-exposed-guts).

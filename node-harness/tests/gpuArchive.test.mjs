@@ -79,7 +79,7 @@ test('GPU save restores ordered storage and both water planes only after verifyi
 
 async function inspect(world) {
   const { createScene } = await import('./observatory/gpuWorld.mjs');
-  const { gpuArchive, inspectGpuArchive } = await import('./observatory/gpuArchive.mjs');
+  const { gpuArchive, inspectGpuArchive, usesAlternateMap } = await import('./observatory/gpuArchive.mjs');
   const small=createScene(world,{dynamic:true,expansion:2});
   const large=createScene(world,{dynamic:true,expansion:4});
   const save=scene=>gpuArchive(scene,()=>world.tick).save();
@@ -95,8 +95,30 @@ async function inspect(world) {
     // for incompatible settings, impossible sizes or a missing table.
     const length=new DataView(await file.slice(8,12).arrayBuffer()).getUint32(0,true);
     const original=await file.slice(44,44+length).text();
+    const altered=async change=>{
+      const h=JSON.parse(original);
+      change(h);
+      const header=new TextEncoder().encode(JSON.stringify(h));
+      return new Blob([file.slice(0,8),new Uint32Array([header.length]),
+        await crypto.subtle.digest('SHA-256',header),header,file.slice(44+length)]);
+    };
+    const map={width:2700,height:1980,fieldSize:432};
+    if(await usesAlternateMap(small,file,map))throw Error('Incorrect routing for the same map');
+    // A correctly checksummed header may switch maps only as a complete
+    // tuple. It cannot change the underlying seed or other world options.
+    for(const change of [
+      h=>h.settings.width=map.width,
+      h=>Object.assign(h.settings,{width:map.width,height:map.height}),
+      h=>Object.assign(h.settings,map,{seed:h.settings.seed+1}),
+      h=>Object.assign(h.settings,map,{bodyScale:h.settings.bodyScale===1 ? .5 : 1}),
+    ]){
+      const modified=await altered(change);
+      try{await usesAlternateMap(small,modified,map);}catch{continue;}
+      throw Error('Routed an incompatible GPU archive');
+    }
     const changes=[
       h=>h.settings.seed++,
+      h=>Object.assign(h.settings,map),
       h=>h.settings.capacity++,
       h=>h.settings.bodyCapacity=1,
       h=>h.settings.edgeCapacity=-1,
@@ -107,11 +129,7 @@ async function inspect(world) {
     ];
     let rejected=0;
     for(const change of changes){
-      const h=JSON.parse(original);
-      change(h);
-      const header=new TextEncoder().encode(JSON.stringify(h));
-      const modified=new Blob([file.slice(0,8),new Uint32Array([header.length]),
-        await crypto.subtle.digest('SHA-256',header),header,file.slice(44+length)]);
+      const modified=await altered(change);
       try{await inspectGpuArchive(small,modified);}catch{rejected++;}
     }
     return {grow,shrink,rejected};
@@ -127,7 +145,7 @@ test('A GPU archive can request larger or smaller storage only for a matching wo
   const host=await startChrome({seed:1467904446,scale:4,habitat:'tidelands',...launchFeatures(),
     controller:'genetic'},{intervene:inspect});
   try {
-    assert.deepEqual(await host.intervene(),{grow:true,shrink:true,rejected:8});
+    assert.deepEqual(await host.intervene(),{grow:true,shrink:true,rejected:9});
   }finally{await host.dispose();}
 });
 

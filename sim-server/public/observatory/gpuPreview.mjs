@@ -1,11 +1,13 @@
 import { browserLaunch } from './browserLaunch.mjs';
 import { createCamera } from './camera.mjs';
 import { createGpuWorld, readScene } from './gpuWorld.mjs';
+import { usesAlternateMap } from './gpuArchive.mjs';
+import { createResidentBasin, WATER_SCALE } from './gpuSpacing.mjs';
 import { showCellMix } from './gpuCellMix.mjs';
 import { GUT_STORAGE } from './gpuDigestion.mjs';
 import { anatomyFinder } from './gpuAnatomy.mjs';
 import { icon, installIcons } from './icons.mjs';
-import { browserScales, createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, habitats } from './world.mjs';
+import { browserScales, dimensions, DEFAULT_HABITAT, DEFAULT_SCALE, habitats } from './world.mjs';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -80,7 +82,7 @@ function prepare() {
   exit.setAttribute('aria-label',exit.title);
   exit.onclick = () => {
     const url = new URL(location.href);
-    for (const key of ['gpu','speed','bench','paused']) url.searchParams.delete(key);
+    for (const key of ['gpu','speed','bench','paused','spacing']) url.searchParams.delete(key);
     location.assign(url.href);
   };
   $('restart').title = 'Restart GPU preview';
@@ -108,12 +110,30 @@ function stop(error) {
   }
 }
 
+function basin(wide) {
+  return createResidentBasin({ habitat, scale, seed, planKinds, bodyScale, wide, controller:'genetic',
+    gpu:{api:navigator.gpu,globals:globalThis,resident:true},
+    dyes:false, spawnEyes:false, fieldOrgans:false, planFloorEnabled:false });
+}
+
+function watchDevice() {
+  const {device}=sim.scene;
+  // Disposing the previous basin also rejects its device's future work.
+  // Only the world currently on screen can stop the preview.
+  device.lost.then(() => {
+    if (sim.scene.device===device) stop(new Error('WebGPU device lost. Restart the preview to try again.'));
+  });
+  device.addEventListener('uncapturederror', e => {
+    if (sim.scene.device===device) stop(e.error);
+  });
+  if (params.get('bench')==='1') window.gpuPreview = sim;
+}
+
 async function start() {
   prepare();
   if (!navigator.gpu) throw new Error('WebGPU is unavailable in this browser.');
-  world = await createBasin({ habitat, scale, seed, planKinds, bodyScale, controller:'genetic',
-    gpu:{api:navigator.gpu,globals:globalThis,resident:true},
-    dyes:false, spawnEyes:false, fieldOrgans:false, planFloorEnabled:false });
+  let wide = params.get('spacing')!=='classic';
+  world = await basin(wide);
   // Keep the ordinary pan and pinch behaviour, without CPU hit testing
   // against positions that stopped being current at tick zero.
   const empty = { population:[] };
@@ -121,27 +141,25 @@ async function start() {
   camera.reset(true);
   sim = await createGpuWorld(world, canvas);
   const finder = anatomyFinder(sim,camera,readScene);
-  const device = sim.scene.device;
-  device.lost.then(() => stop(new Error('WebGPU device lost. Restart the preview to try again.')));
-  device.addEventListener('uncapturederror', e => stop(e.error));
+  watchDevice();
   window.addEventListener('pagehide', e => { if (!e.persisted) stop(); });
 
   const stats = { ticks:0, frames:0, pending:0, tps:0, camera:null, census:null };
-  if (params.get('bench') === '1') {
-    window.gpuPreview = sim;
-    window.gpuPreviewStats = stats;
-  }
+  if (params.get('bench') === '1') window.gpuPreviewStats = stats;
   let paused, speed, steps = 0, credit = 0, batchLimit = 6;
   let lastFrame, sampleTime, startTick, displayed = -1, canvasWidth, canvasHeight;
   let reading = false, revision = 0, busy = false;
 
   // Vents belong to the landscape. Visiting one never reads live particles
   // or requests a new census, and playback simply keeps the current view.
-  const vents = sim.scene.foodVents;
-  if (vents?.length) {
+  function bindVents() {
+    const vents = sim.scene.foodVents;
     const visit = $('gpuFindVent'), count = visit.querySelector('b');
+    visit.hidden = !vents?.length;
+    visit.onclick = null;
+    if (visit.hidden) return;
     let index = -1;
-    visit.hidden = false;
+    visit.querySelector('span').textContent = 'Find food vent';
     count.textContent = vents.length.toLocaleString();
     visit.onclick = e => {
       e.preventDefault(); // Clicking the button should not toggle the summary.
@@ -154,6 +172,53 @@ async function start() {
       // On small screens keep the button visible and uncover the water.
       if (w/2 < panel.offsetWidth+100) panel.open = false;
     };
+  }
+  bindVents();
+
+  async function openWorld(file) {
+    const {width,height,fieldSize}=dimensions(scale,world.rules,habitat);
+    const k=wide ? 1 : WATER_SCALE;
+    const alternate={width:width*k,height:height*k,fieldSize:fieldSize*k};
+    if (!await usesAlternateMap(sim.scene,file,alternate)) return sim.restore(file);
+
+    // Map dimensions are baked into the water solver and spatial grids.
+    // Keep the paused world alive until the other solver accepts every
+    // chunk. Both renderers use this canvas, so rebind whichever survives.
+    const context=canvas.getContext('webgpu');
+    const original=context.getConfiguration();
+    const nextWorld=await basin(!wide);
+    let candidate,result;
+    try {
+      candidate=await createGpuWorld(nextWorld,canvas);
+      result=await candidate.restore(file);
+      if (stopped || nextWorld.fluid.solver?.device!==candidate.scene.device)
+        throw new Error('The new GPU world was closed.');
+    } catch (error) {
+      candidate?.destroy();
+      nextWorld.dispose();
+      if (!stopped) {
+        context.configure(original);
+        stats.camera=null;
+      }
+      throw error;
+    }
+    const replacement=context.getConfiguration();
+    sim.destroy();
+    world.dispose();
+    sim=candidate;
+    world=nextWorld;
+    wide=!wide;
+    context.configure(replacement);
+    watchDevice();
+    camera.setWorld(world);
+    camera.reset(true);
+    finder.setSimulation(sim);
+    bindVents();
+    const url=new URL(location.href);
+    if (wide) url.searchParams.delete('spacing');
+    else url.searchParams.set('spacing','classic');
+    history.replaceState(history.state,'',url);
+    return result;
   }
 
   // A population snapshot belongs to one completed pause. Panning and
@@ -185,11 +250,12 @@ async function start() {
     try {
       await sim.done();
       if (file) {
-        const {legacy}=await sim.restore(file);
+        const {legacy}=await openWorld(file);
         stats.ticks = sim.tick;
         stats.camera = null;
         setPause(true);
         hint.textContent = 'Opened GPU save at tick '+sim.tick.toLocaleString()+'.'+
+          (wide ? '' : ' This world uses classic map spacing.')+
           (legacy ? ' Older plans with multiple fangs now use some as digestive cells.' : '')+
           ' Kept up to '+GUT_STORAGE+' raw prey units per living gut. The original file is unchanged.';
       } else {

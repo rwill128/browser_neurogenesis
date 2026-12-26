@@ -243,7 +243,7 @@ export function anatomyFinder(sim,camera,readScene) {
   const $ = id => document.getElementById(id);
   const panel = $('gpuCensus'), find = $('gpuFind'), nav = $('watchNav'), tag = $('focus');
   const cellMix = $('gpuCellMix');
-  const plans = birthPlans({bodies:sim.scene.bodies},nav.parentElement);
+  const plans = birthPlans({get bodies(){return sim.scene.bodies;}},nav.parentElement);
   const steps = [...nav.querySelectorAll('[data-step]')];
   const close = $('closeWatch'), details = $('watchSubject');
   const parts = { button:find, label:$('gpuFindLabel'), name:'added parts' };
@@ -311,6 +311,11 @@ export function anatomyFinder(sim,camera,readScene) {
     hide();
     pause = active = novel = byCell = traits = null;
     for (const list of lists) list.examples = null;
+  }
+  function setSimulation(next) {
+    clear();
+    compare = null;
+    sim = next;
   }
   function show(census) {
     pause = census;
@@ -647,5 +652,5 @@ export function anatomyFinder(sim,camera,readScene) {
     e.preventDefault();
     return true;
   }
-  return { show,clear,draw,shortcut,get focus(){return selected?.body.span;} };
+  return { show,clear,setSimulation,draw,shortcut,get focus(){return selected?.body.span;} };
 }

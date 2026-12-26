@@ -11,6 +11,14 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## GPU contact and growth at checkpoint 529
+
+The resident GPU world is the development priority from here. Keep the evolving state and all simulation steps on the device. Use the host for setup, submitting work, controls, saves and explicit observation. Keep the full worker simulator available for existing worlds and comparisons.
+
+[Open the 4× GPU Archipelago](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=archipelago&seed=1467904446&speed=4) or [open 32×](http://127.0.0.1:8754/observatory/?gpu=resident&size=32&habitat=archipelago&seed=1467904446&speed=4). [Checkpoint 529](docs/GPU-CONTACTS.md) checks for crossed shafts after movement and tests growing limbs and hatchlings against existing tissue. GPU saves from checkpoint 528 remain usable.
+
+Replaying two crowded saves reduced the mean number of crossed pairs per tick by 96% and 97%. Brief recrossings remain frequent. Follow up on repeated contacts, feeding and clearance near reefs. Rendered 4× held 240 ticks/s. Early 32× throughput fell from 99.5 to 94.5 ticks/s. A new 4× Tidelands run hit the body capacity again. Examine allocation and active work per live cell before scaling storage further.
+
 ## Evolving new body plans on the GPU
 
 [Checkpoint 528](docs/GPU-BODY-PLANS.md) gives each birth a private, editable mesh. A change can divide a shaft, attach a new organ or a connected pair, repeat across matching positions, extend an earlier branch, move a tip or prune a group. [Open the 4× GPU world](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&seed=1467904446&habitat=archipelago&speed=4), pause and choose **Find added parts**. The diagrams compare birth plans at the same scale. GPU saves from this checkpoint use version 2.

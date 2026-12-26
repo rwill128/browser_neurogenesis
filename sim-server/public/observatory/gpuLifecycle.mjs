@@ -1,7 +1,7 @@
 import { DRAFT_BYTES, candidateLayout, variantWGSL, morphologyStorage, prepareEdits, copyPlan } from './gpuMorphology.mjs';
 import { FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { linksCost } from '../full-sim/js/engine/linkGenes.mjs';
-import { DEEP_WATER } from '../full-sim/js/engine/deepPassage.mjs';
+import { collectCandidates, placeCandidates, hatchEdgeWGSL } from './gpuNursery.mjs';
 
 export const PERIOD = 8;
 export const RECORD_WORDS = 32;
@@ -187,137 +187,6 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
 }`,[scene.records,scene.live,scene.lost,contacts.wounds,scene.clock,scene.plan,scene.stats]);
 }
 
-function proposals(scene,contacts,requests) {
-  const cfg=scene.world.fluid.config;
-  return scene.kernel('Find space for buds and offspring',biology+/* wgsl */`
-${candidateLayout(scene)}
-struct Program { cells:array<Cell,${scene.capacity}>, reef:array<f32> }
-@group(0) @binding(0) var<storage,read_write> grid:array<atomic<u32>>;
-@group(0) @binding(1) var<storage> pose:array<vec4f>;
-@group(0) @binding(2) var<storage> live:array<vec4f>;
-@group(0) @binding(3) var<storage> animals:array<Animal>;
-@group(0) @binding(4) var<storage> plan:Program;
-@group(0) @binding(5) var<storage> bed:array<vec2f>;
-@group(0) @binding(6) var<storage,read_write> requests:Candidates;
-@group(0) @binding(7) var<storage> shape:array<vec4f>;
-${contacts.gridWGSL}
-const F=${scene.fieldSize}u;
-fn tile(p:vec2f)->u32 {
-  let v=vec2u(fract(p/CONTACT_SPAN)*f32(F))%F;
-  return v.x+v.y*F;
-}
-fn clearSite(p:vec2f,r:f32)->bool {
-  if(plan.reef[tile(p)]<r){return false;}
-  let low=contactBin(p-vec2f(r+contactReach()));
-  let high=contactBin(p+vec2f(r+contactReach()));
-  for(var y=low.y;y<=high.y;y++){
-    for(var x=low.x;x<=high.x;x++){
-      let bin=vec2i(x,y);
-      for(var k=contactFirst(bin);k!=CONTACT_NONE;k=contactNext(k)){
-        if(contactTooFar(k,bin)||live[k].z==0.){continue;}
-        let d=delta(pose[k].xy-p,CONTACT_SPAN);
-        let gap=r+shape[k].x;
-        if(dot(d,d)<gap*gap){return false;}
-      }
-    }
-  }
-  return true;
-}
-fn ask(job:Birth) {requests.data[atomicAdd(&requests.count,1u)]=job;}
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id:vec3u) {
-  if(id.x>=arrayLength(&animals)){return;}
-  let b=animals[id.x]; let s=b.span;
-  let now=bitcast<u32>(bed[0].x);
-  if(s.y==0u){return;}
-  let repair=b.history.w!=0u;
-  let next=select(b.phase.y,b.history.w-1u,repair);
-  var grow=now>=b.time.z && next<b.phase.z;
-  if(grow){grow=repair||f32(now-b.time.x)*b.traits.z>=plan.cells[b.time.w+next].stage.x;}
-  if(!grow && now<b.time.y){return;}
-  let origin=pose[s.x].xy;
-  var total=0.; var count=0.; var center=vec2f(0.);
-  for(var k=s.x;k<s.x+b.phase.y;k++){
-    if(live[k].z==0.){continue;}
-    total+=live[k].x; count+=1.;
-    center+=delta(pose[k].xy-origin,CONTACT_SPAN);
-  }
-  center=origin+center/count;
-  let capacity=count*b.extra.x;
-  var job:Birth;
-  job.id=now; job.seed=tile(center); job.parent=id.x; job.src=s.x; job.n=s.y; job.edgeSrc=s.z; job.links=s.w;
-  job.parentId=b.line.x; job.founder=b.line.w;
-  if(grow){
-    let row=plan.cells[b.time.w+next].stage;
-    let end=select(u32(row.z),next+1u,repair);
-    var cost=row.y;
-    if(repair){
-      var start=next;
-      while(start>b.phase.x && plan.cells[b.time.w+start-1u].stage.z==row.z){start--;}
-      cost/=row.z-f32(start);
-    }
-    if(total>=capacity*row.w && total>cost){
-      var radius=0.; var ok=true;
-      var buds:array<vec2f,8>;
-      for(var j=next;j<end;j++){
-        let c=plan.cells[b.time.w+j];
-        let a=pose[s.x+u32(c.rest.z)].xy;
-        let d=delta(a-pose[s.x+u32(c.rest.w)].xy,CONTACT_SPAN);
-        if(dot(d,d)<1e-8){ok=false;break;}
-        let p=a+turn(normalize(d),c.arm.xy*b.shape.x);
-        if(!clearSite(p,c.arm.z+.15)){ok=false;break;}
-        for(var h=next;h<j;h++){
-          if(length(delta(buds[h-next]-p,CONTACT_SPAN))<c.arm.z+plan.cells[b.time.w+h].arm.z){ok=false;}
-        }
-        buds[j-next]=p;
-        radius=max(radius,length(delta(center-p,CONTACT_SPAN))+c.arm.z);
-      }
-      if(ok){
-        job.child=id.x; job.dst=next; job.edgeDst=end;
-        job.place=vec4f(center,0.,0.);
-        let grant=(total-cost)/(count+f32(end-next));
-        job.bill=vec4f(grant,count*grant/total,cost,radius);
-        ask(job); return;
-      }
-    }
-  }
-  if(now<b.time.y||total<capacity*b.traits.x||bed[1u+tile(center)].x>=${DEEP_WATER}){return;}
-  job.edit=requests.drafts[id.x].edit;
-  job.graft=requests.drafts[id.x].graft;
-  job.motif=requests.drafts[id.x].motif;
-  let cost=requests.drafts[id.x].price;
-  let core=b.phase.x+job.edit.z-job.edit.y;
-  job.n=s.y+job.edit.z-job.edit.y;
-  job.links=s.w+job.edit.z-job.edit.y;
-  let payment=capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE};
-  let grant=min(payment,b.extra.x*f32(core));
-  let fee=grant+cost.x;
-  if(total<=fee){return;}
-  let rnd=scramble(b.line.x^scramble(now)^${scene.world.seed>>>0}u);
-  for(var tryNo=0u;tryNo<${cfg.OFFSPRING_PLACEMENT_ATTEMPTS}u;tryNo++){
-    let angle=6.2831853*draw(rnd+tryNo*3u);
-    let r=b.traits.w*(.5+.5*draw(rnd+tryNo*3u+1u));
-    let pos=wrap(center+r*vec2f(cos(angle),sin(angle)),CONTACT_SPAN);
-    if(bed[1u+tile(pos)].x>=${DEEP_WATER}){continue;}
-    let spin=6.2831853*draw(rnd+tryNo*3u+2u);
-    let dir=vec2f(cos(spin),sin(spin));
-    var ok=true;
-    for(var j=0u;j<core;j++){
-      let c=plan.cells[sourcePoint(job,j)];
-      var xy=c.rest.xy;
-      if(moved(job,j)){xy=requests.drafts[id.x].tips[j-job.edit.x].xy;}
-      if(!clearSite(pos+turn(dir,xy-cost.zw),c.arm.z+${cfg.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS})){ok=false;break;}
-    }
-    if(ok){
-      job.child=0xffffffffu;
-      job.place=vec4f(pos,dir);
-      job.bill=vec4f(grant/f32(core),(total-fee)*(1.-${cfg.REPRODUCTION_ADDITIONAL_COST_FACTOR})/total,fee,cost.y);
-      ask(job); return;
-    }
-  }
-}`,[contacts.grid,scene.positions,scene.live,scene.records,scene.plan,scene.clock,requests,scene.traits]);
-}
-
 // Allocation processes only compacted requests. Keep the free body stack,
 // packed point/edge bitmaps and a stamped reservation grid on the device.
 // No speculative debit, no rollback and no host counter or fixed family quota.
@@ -394,7 +263,7 @@ fn main(){
   let count=atomicLoad(&proposals.count);
   for(var i=0u;i<count;i++){
     var j=proposals.data[i];
-    if(!reserve(j,false)){continue;}
+    if(j.n==0u || !reserve(j,false)){continue;}
     if(j.child==j.parent){
       reserve(j,true);growth.data[grown]=j;grown++;
       continue;
@@ -557,6 +426,7 @@ fn spawn(job:Birth) {
 @group(0) @binding(5) var<storage,read_write> prev:array<vec4f>;
 @group(0) @binding(6) var<storage> pose:array<vec4f>;
 @group(0) @binding(7) var<storage,read_write> requests:Candidates;
+${hatchEdgeWGSL}
 fn spawn(job:Birth){
   let p=animals[job.parent]; let b=animals[job.child];
   headers[job.child]=vec4u(job.dst,job.n,headers[job.parent].zw);
@@ -567,29 +437,11 @@ fn spawn(job:Birth){
   }
   for(var k=0u;k<job.links;k++){
     let edge=edges[sourceEdge(job,k)];
-    let uv=vec2u(edge.xy)-job.src;
-    var ij=vec2u(childLocal(job,uv.x),childLocal(job,uv.y));
-    var rest=edge.z*select(1.,b.shape.x/p.shape.x,max(ij.x,ij.y)>=b.phase.x);
-    if(isNewEdge(job,k) || (job.graft.w==3u && k+1u==job.links)){
-      let t=select(0u,k-job.graft.z,isNewEdge(job,k));
-      ij=vec2u(u32(requests.drafts[job.parent].tips[t].z),job.edit.x+t);
-      rest=length(delta(pose[job.dst+ij.x].xy-pose[job.dst+ij.y].xy,span));
-    }
-    // Keep the distal half in the old slot. Pruning restores both the
-    // original endpoint and the original length, even after nested edits.
-    if(job.graft.w==4u || job.graft.w==5u){
-      for(var t=0u;t<job.edit.y+job.edit.z;t++){
-        let tip=requests.drafts[job.parent].tips[t];
-        if(abs(tip.w)!=f32(k+2u)){continue;}
-        if(job.graft.w==4u){
-          ij.x=job.edit.x+t;
-          rest=length(delta(pose[job.dst+ij.x].xy-pose[job.dst+ij.y].xy,span));
-        }else{
-          ij.x=u32(tip.z);rest=tip.x;
-        }
-        break;
-      }
-    }
+    let socket=hatchEdge(job,k);
+    let ij=socket.ends;
+    var rest=socket.rest;
+    if(rest<0.){rest=edge.z*select(1.,b.shape.x/p.shape.x,max(ij.x,ij.y)>=b.phase.x);}
+    else if(rest==0.){rest=length(delta(pose[job.dst+ij.x].xy-pose[job.dst+ij.y].xy,span));}
     edges[job.edgeDst+k]=vec4f(vec2f(ij+job.dst),rest,edge.w*(b.shape.y/p.shape.y));
   }
 }`);
@@ -616,7 +468,8 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
 `,[requests,scene.lost]);
   const reap=await retirement(scene,contacts);
   const sketch=await prepareEdits(scene,requests,biology);
-  const propose=await proposals(scene,contacts,requests);
+  const collect=await collectCandidates(scene,requests,biology);
+  const place=await placeCandidates(scene,contacts,requests,biology);
   const allocate=await allocator(scene,requests,growth);
   // Downstream hooks index the child's actual edges and pose.
   const consumers=scene.spawnHooks.splice(0);
@@ -630,8 +483,10 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       reap(pass,groups);
       for(const run of scene.retireHooks)run(pass,groups);
       contacts.buildGrid(pass);
+      contacts.buildSegments(pass);
       sketch(pass,groups);
-      propose(pass,groups);
+      collect(pass,groups);
+      place(pass,groups);
       allocate(pass,1);
       extend(pass,groups);
       for(const run of scene.spawnHooks)run(pass,groups);

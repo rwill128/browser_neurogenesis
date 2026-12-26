@@ -1,3 +1,4 @@
+import { segmentWGSL, segmentIndex, segmentBarrier, RELAXATIONS } from './gpuSegments.mjs';
 import { createGpuFangs } from './gpuFangs.mjs';
 
 // One head per periodic tile and one next pointer per cell. Tile chains
@@ -381,6 +382,7 @@ fn applyContacts(@builtin(global_invocation_id) tid: vec3u) {
   let shift = poseShift.xy + (cos(poseShift.z)-1)*offset + sin(poseShift.z)*perp(offset) + correction(point,4u).xy;
   let xy = p.xy+shift;
   pos[i] = vec4f(xy-CONTACT_SPAN*floor(xy/CONTACT_SPAN), p.zw+dv);
+  atomicStore(&delta[point],bitcast<i32>(max(abs(shift.x),abs(shift.y))));
   atomicMax(&grid[0],bitcast<u32>(traits[i].x+max(abs(shift.x),abs(shift.y))));
 }
 `;
@@ -450,6 +452,7 @@ fn retire(job:Birth) {
   for (var i=0u;i<job.n;i++) { wounds[job.src+i] = 0u; }
 }`);
     }
+    const segments = allocate('segment bins',4*(1+buckets+2*Math.max(l,1)+3*b*RELAXATIONS+1),null,GPUBufferUsage.STORAGE);
     const changes = allocate('corrections', 64*(b+n), null, GPUBufferUsage.STORAGE);
     const hits = allocate('constraints', 40*sources, null, GPUBufferUsage.STORAGE);
     const stride = device.limits.minUniformBufferOffsetAlignment;
@@ -457,7 +460,7 @@ fn retire(job:Birth) {
       for (let i = 0; i < 5; i++) new Uint32Array(bytes)[stride*i/4] = i;
     }, GPUBufferUsage.UNIFORM);
     const buffers = [grid, scene.positions, scene.previousPositions, scene.traits, scene.live,
-      scene.edges, data, changes, hits, phases];
+      scene.edges, data, changes, hits, phases, segments];
     const module = device.createShaderModule({ label:'Swept soft-body contacts', code: `
 const N = ${n}u;
 const B = ${b}u;
@@ -465,7 +468,10 @@ const L = ${l}u;
 const R = ${r}u;
 const M = B+R+L;
 ${gridWGSL}
-${shader}` });
+${shader}
+${segmentWGSL}
+${segmentIndex}
+${segmentBarrier}` });
     const errors = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
     if (errors.length) throw new Error(errors.map(m => m.lineNum+' '+m.message).join('\n'));
     async function stage(entryPoint, bindings, count, block = 64, iterations = 1) {
@@ -478,25 +484,38 @@ ${shader}` });
           ? { buffer:phases, offset:stride*i, size:4 } : { buffer:buffers[binding] } })),
       }));
       const groupsX = Math.ceil(count/block);
-      return pass => {
+      return (pass, iteration) => {
         pass.setPipeline(pipeline);
-        for (const group of groups) {
-          pass.setBindGroup(0, group);
+        const lo=iteration ?? 0, hi=iteration===undefined ? groups.length : lo+1;
+        for (let i=lo;i<hi;i++) {
+          pass.setBindGroup(0, groups[i]);
           pass.dispatchWorkgroups(groupsX);
         }
       };
     }
-    const [reset, refresh, fangs, ...passes] = await Promise.all([
+    const [reset, refresh, clearSegments, indexSegments, crossing, separate, fangs, ...passes] = await Promise.all([
       stage('clearGrid',[0],buckets+1,128),
       stage('refreshGrid',[0,1,2,3,4],n),
+      stage('clearSegments',[10],Math.max(buckets+1,3*b*RELAXATIONS+1),128),
+      stage('indexSegments',[1,3,4,5,6,10],l),
+      stage('findCrossings',[1,2,3,5,6,9,10],l,64,RELAXATIONS),
+      stage('separateMeshes',[0,1,3,4,6,7,9,10],b,64,RELAXATIONS),
       createGpuFangs(scene,grid,gridWGSL,buckets,allocate,wounds),
       stage('clearContacts',[0,7], Math.max(buckets+1,4*(n+b)),128),
       stage('buildContacts',[0,1,2,3,4,6], n+b),
       stage('solveContacts',[0,1,2,3,5,6,7,8,9],sources,64,5),
       stage('applyContacts',[0,1,3,4,6,7],n),
     ]);
+    if (l) passes.push(clearSegments,indexSegments,pass=>{
+      for(let i=0;i<RELAXATIONS;i++){
+        crossing(pass,i);
+        separate(pass,i);
+      }
+    });
     if (fangs) passes.push(fangs.encode);
     return {
+      segments, segmentWGSL,
+      buildSegments(pass) { clearSegments(pass); indexSegments(pass); },
       grid, gridWGSL, wounds, sites:fangs?.sites, familyWGSL:fangs?.familyWGSL,
       buildGrid(pass) { reset(pass); refresh(pass); },
       encode(pass) { for (const run of passes) run(pass); },

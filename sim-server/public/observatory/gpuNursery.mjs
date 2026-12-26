@@ -1,0 +1,281 @@
+import { DEEP_WATER } from '../full-sim/js/engine/deepPassage.mjs';
+import { candidateLayout } from './gpuMorphology.mjs';
+
+// The clearance pass must test the exact same endpoints that rebase will
+// install. A split redirects the distal half in its old slot, pruning can
+// restore both its endpoint and length, and a moved tip changes its socket.
+export const hatchEdgeWGSL = /* wgsl */`
+struct HatchEdge {
+  ends:vec2u,
+  rest:f32, // negative: inherited; zero: measure the new pose; positive: restored
+}
+fn hatchEdge(job:Birth,k:u32)->HatchEdge {
+  let uv=vec2u(edges[sourceEdge(job,k)].xy)-job.src;
+  var ij=vec2u(childLocal(job,uv.x),childLocal(job,uv.y));
+  var rest=-1.;
+  if(isNewEdge(job,k) || (job.graft.w==3u && k+1u==job.links)){
+    let t=select(0u,k-job.graft.z,isNewEdge(job,k));
+    ij=vec2u(u32(requests.drafts[job.parent].tips[t].z),job.edit.x+t);
+    rest=0.;
+  }
+  if(job.graft.w==4u || job.graft.w==5u){
+    for(var t=0u;t<job.edit.y+job.edit.z;t++){
+      let tip=requests.drafts[job.parent].tips[t];
+      if(abs(tip.w)!=f32(k+2u)){continue;}
+      if(job.graft.w==4u){ij.x=job.edit.x+t;rest=0.;}
+      else{ij.x=u32(tip.z);rest=tip.x;}
+      break;
+    }
+  }
+  return HatchEdge(ij,rest);
+}
+`;
+
+// Compact only organisms that can afford at least one action. Reuse the
+// existing request arena: place holds center, bud scale and search radius;
+// bill holds reserves, living size, offspring grant and bud construction.
+// No cell geometry is read back, including when both actions are possible.
+export function collectCandidates(scene,requests,biology) {
+  const cfg=scene.world.fluid.config;
+  return scene.kernel('Find funded nursery candidates',biology+candidateLayout(scene)+/* wgsl */`
+@group(0) @binding(0) var<storage> animals:array<Animal>;
+@group(0) @binding(1) var<storage> pose:array<vec4f>;
+@group(0) @binding(2) var<storage> live:array<vec4f>;
+@group(0) @binding(3) var<storage> plan:array<Cell>;
+@group(0) @binding(4) var<storage> clock:array<u32>;
+@group(0) @binding(5) var<storage,read_write> requests:Candidates;
+const span=vec2f(${scene.width},${scene.height});
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id:vec3u) {
+  if(id.x>=arrayLength(&animals)){return;}
+  let b=animals[id.x];let s=b.span;
+  if(s.y==0u){return;}
+  let now=clock[0];
+  let repair=b.history.w!=0u;
+  let next=select(b.phase.y,b.history.w-1u,repair);
+  var grow=now>=b.time.z && next<b.phase.z;
+  if(grow){grow=repair||f32(now-b.time.x)*b.traits.z>=plan[b.time.w+next].stage.x;}
+  if(!grow && now<b.time.y){return;}
+  let origin=pose[s.x].xy;
+  var total=0.; var count=0.; var center=vec2f(0.);
+  for(var k=s.x;k<s.x+b.phase.y;k++){
+    if(live[k].z==0.){continue;}
+    total+=live[k].x;count+=1.;
+    center+=delta(pose[k].xy-origin,span);
+  }
+  let capacity=count*b.extra.x;
+  var job:Birth;
+  job.id=now;job.parent=id.x;job.src=s.x;job.n=s.y;job.edgeSrc=s.z;job.links=s.w;
+  job.parentId=b.line.x;job.founder=b.line.w;
+  job.place=vec4f(origin+center/count,b.shape.x,b.traits.w);
+  job.bill=vec4f(total,count,0.,0.);
+  if(grow){
+    let row=plan[b.time.w+next].stage;
+    var cost=row.y;
+    if(repair){
+      var start=next;
+      while(start>b.phase.x && plan[b.time.w+start-1u].stage.z==row.z){start--;}
+      cost/=row.z-f32(start);
+    }
+    if(total>=capacity*row.w && total>cost){
+      job.dst=next;job.edgeDst=select(u32(row.z),next+1u,repair);
+      job.bill.w=cost;
+    }
+  }
+  if(now>=b.time.y && total>=capacity*b.traits.x){
+    let edit=requests.drafts[id.x].edit;
+    let core=b.phase.x+edit.z-edit.y;
+    let grant=min(capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE},b.extra.x*f32(core));
+    if(total>grant+requests.drafts[id.x].price.x){
+      job.child=core;
+      job.bill.z=grant;
+    }
+  }
+  if(job.child>0u || job.edgeDst>job.dst){
+    requests.data[atomicAdd(&requests.count,1u)]=job;
+  }
+}`,[scene.records,scene.positions,scene.live,scene.plan,scene.clock,requests]);
+}
+
+const geometryWGSL = /* wgsl */`
+fn periodic(d:vec2f)->vec2f {return d-floor(d/CONTACT_SPAN+.5)*CONTACT_SPAN;}
+fn cross2(a:vec2f,b:vec2f)->f32 {return a.x*b.y-a.y*b.x;}
+fn nearAxis(p:vec2f,h:vec2f,gap2:f32)->bool {
+  // Axis runs from -h to h. A disk uses the same test with h = 0.
+  let d=p-h*clamp(dot(p,h)/max(1e-16,dot(h,h)),-1.,1.);
+  return dot(d,d)<gap2;
+}
+fn overlap(h:vec2f,c:vec2f,k:vec2f,gap2:f32)->bool {
+  // In 2D the closest pair contains an endpoint unless the interiors
+  // intersect. Include parallel and collinear capsules, not just crossings.
+  let area=abs(cross2(h,k));
+  if(abs(cross2(c,k))<area && abs(cross2(c,h))<area){return true;}
+  return nearAxis(c+k,h,gap2)||nearAxis(c-k,h,gap2)||
+         nearAxis(c+h,k,gap2)||nearAxis(c-h,k,gap2);
+}
+fn clearSpan(a:vec2f,b:vec2f,r:f32,anchor:u32)->bool {
+  let h=.5*periodic(b-a);let center=a+h;
+  let extent=abs(h)+r;
+  let reach=extent+contactReach()+.001;
+  let lo=contactBin(center-reach);
+  let hi=min(lo+CONTACT_DIMS,contactBin(center+reach)+vec2i(1));
+  for(var y=lo.y;y<hi.y;y++){
+    for(var x=lo.x;x<hi.x;x++){
+      for(var i=contactFirst(vec2i(x,y));i!=CONTACT_NONE;i=contactNext(i)){
+        if(i==anchor){continue;}
+        let gap=r+shape[i].x;
+        let d=periodic(pose[i].xy-center);
+        if(nearAxis(d,h,gap*gap)){return false;}
+      }
+    }
+  }
+  // A long link can cross the entire search box with both of its
+  // endpoints outside it. Its midpoint is indexed with a measured reach.
+  let span=extent+segmentReach()+.001;
+  let first=contactBin(center-span);
+  let stop=min(first+CONTACT_DIMS,contactBin(center+span)+vec2i(1));
+  for(var y=first.y;y<stop.y;y++){
+    for(var x=first.x;x<stop.x;x++){
+      for(var j=segmentFirst(vec2i(x,y));j!=CONTACT_NONE;j=segmentNext(j)){
+        let ij=vec2u(edges[j].xy);
+        if(any(ij==vec2u(anchor))){continue;}
+        let origin=pose[ij.x].xy;
+        let k=.5*periodic(pose[ij.y].xy-origin);
+        let c=periodic(origin+k-center);
+        let gap=r+segmentRadius(j);
+        let bound=abs(h)+abs(k)+gap;
+        if(any(abs(c)>bound)){continue;}
+        if(overlap(h,c,k,gap*gap)){return false;}
+        // Near the antipode, two very long diagonals can also meet a
+        // second periodic image of the same segment.
+        let other=abs(c)+bound>=CONTACT_SPAN;
+        if(any(other)){
+          let alt=c-sign(c)*CONTACT_SPAN;
+          if(other.x && overlap(h,vec2f(alt.x,c.y),k,gap*gap)){return false;}
+          if(other.y && overlap(h,vec2f(c.x,alt.y),k,gap*gap)){return false;}
+          if(all(other) && overlap(h,alt,k,gap*gap)){return false;}
+        }
+      }
+    }
+  }
+  return true;
+}
+fn clearSite(p:vec2f,r:f32)->bool {
+  return plan.reef[tile(p)]>=r && clearSpan(p,p,r,CONTACT_NONE);
+}
+fn widthOf(k:u32,a:u32,b:u32)->f32 {
+  let ij=vec2u(edges[k].xy);
+  let old=min(shape[ij.x].x,shape[ij.y].x);
+  return segmentRadius(k)*min(shape[a].x,shape[b].x)/max(old,1e-8);
+}
+`;
+
+export function placeCandidates(scene,contacts,requests,biology) {
+  const cfg=scene.world.fluid.config;
+  return scene.kernel('Fit whole hatch meshes and buds between living tissues',biology+candidateLayout(scene)+/* wgsl */`
+struct Program { cells:array<Cell,${scene.capacity}>, reef:array<f32> }
+@group(0) @binding(0) var<storage,read_write> grid:array<atomic<u32>>;
+@group(0) @binding(1) var<storage,read_write> segments:array<atomic<u32>>;
+@group(0) @binding(2) var<storage> pose:array<vec4f>;
+@group(0) @binding(3) var<storage> edges:array<vec4f>;
+@group(0) @binding(4) var<storage> plan:Program;
+@group(0) @binding(5) var<storage> bed:array<vec2f>;
+@group(0) @binding(6) var<storage,read_write> requests:Candidates;
+@group(0) @binding(7) var<storage> shape:array<vec4f>;
+${contacts.gridWGSL}
+${contacts.segmentWGSL}
+${hatchEdgeWGSL}
+const F=${scene.fieldSize}u;
+fn tile(p:vec2f)->u32 {
+  let v=vec2u(fract(p/CONTACT_SPAN)*f32(F))%F;
+  return v.x+v.y*F;
+}
+${geometryWGSL}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id:vec3u) {
+  if(id.x>=atomicLoad(&requests.count)){return;}
+  var job=requests.data[id.x];
+  // The allocator ignores rejected requests. No reserve, nutrient or
+  // space is debited until all geometry tests and reservations succeed.
+  requests.data[id.x].n=0u;
+  let center=job.place.xy;
+  let total=job.bill.x;let count=job.bill.y;
+  let next=job.dst;let end=job.edgeDst;
+  if(end>next){
+    var radius=0.;var ok=true;
+    var buds:array<vec2f,8>;
+    for(var j=next;j<end;j++){
+      let c=plan.cells[job.src+j];
+      let anchor=job.src+u32(c.rest.z);
+      let a=pose[anchor].xy;
+      let d=delta(a-pose[job.src+u32(c.rest.w)].xy,CONTACT_SPAN);
+      if(dot(d,d)<1e-8){ok=false;break;}
+      let p=a+turn(normalize(d),c.arm.xy*job.place.z);
+      if(!clearSite(p,c.arm.z+.15)){ok=false;break;}
+      var width=0.;
+      for(var k=job.edgeSrc;k<job.edgeSrc+job.links;k++){
+        let ij=vec2u(edges[k].xy);
+        if(any(ij==vec2u(anchor)) && any(ij==vec2u(job.src+j))){width=segmentRadius(k);break;}
+      }
+      if(!clearSpan(a,p,width,anchor)){ok=false;break;}
+      for(var h=next;h<j;h++){
+        if(length(delta(buds[h-next]-p,CONTACT_SPAN))<c.arm.z+plan.cells[job.src+h].arm.z){ok=false;}
+      }
+      buds[j-next]=p;
+      // Reserve the full new strut as well as the bud against other
+      // simultaneous proposals. Its anchor can be farther from center.
+      radius=max(radius,max(length(periodic(center-a))+width,length(periodic(center-p))+c.arm.z));
+    }
+    if(ok){
+      let cost=job.bill.w;
+      let grant=(total-cost)/(count+f32(end-next));
+      job.child=job.parent;job.place=vec4f(center,0.,0.);
+      job.bill=vec4f(grant,count*grant/total,cost,radius);
+      requests.data[id.x]=job;return;
+    }
+  }
+  let core=job.child;
+  if(core==0u || bed[1u+tile(center)].x>=${DEEP_WATER}){return;}
+  job.edit=requests.drafts[job.parent].edit;
+  job.graft=requests.drafts[job.parent].graft;
+  job.motif=requests.drafts[job.parent].motif;
+  let cost=requests.drafts[job.parent].price;
+  job.n+=job.edit.z-job.edit.y;
+  job.links+=job.edit.z-job.edit.y;
+  job.seed=tile(center);
+  let grant=job.bill.z;
+  let fee=grant+cost.x;
+  let rnd=scramble(job.parentId^scramble(job.id)^${scene.world.seed>>>0}u);
+  var cells:array<vec2f,64>;
+  for(var attempt=0u;attempt<${cfg.OFFSPRING_PLACEMENT_ATTEMPTS}u;attempt++){
+    let angle=6.2831853*draw(rnd+attempt*3u);
+    let r=job.place.w*(.5+.5*draw(rnd+attempt*3u+1u));
+    let pos=wrap(center+r*vec2f(cos(angle),sin(angle)),CONTACT_SPAN);
+    if(bed[1u+tile(pos)].x>=${DEEP_WATER}){continue;}
+    let spin=6.2831853*draw(rnd+attempt*3u+2u);
+    let dir=vec2f(cos(spin),sin(spin));
+    var ok=true;
+    for(var j=0u;j<core;j++){
+      let c=plan.cells[sourcePoint(job,j)];
+      var xy=c.rest.xy;
+      if(moved(job,j)){xy=requests.drafts[job.parent].tips[j-job.edit.x].xy;}
+      let p=pos+turn(dir,xy-cost.zw);
+      if(!clearSite(p,c.arm.z+${cfg.OFFSPRING_PLACEMENT_CLEARANCE_RADIUS})){ok=false;break;}
+      cells[j]=p;
+    }
+    if(!ok){continue;}
+    for(var k=0u;k<job.links;k++){
+      let ij=hatchEdge(job,k).ends;
+      if(ij.x==ij.y || max(ij.x,ij.y)>=core){continue;}
+      let width=widthOf(sourceEdge(job,k),sourcePoint(job,ij.x),sourcePoint(job,ij.y));
+      if(!clearSpan(cells[ij.x],cells[ij.y],width,CONTACT_NONE)){ok=false;break;}
+    }
+    if(ok){
+      job.child=0xffffffffu;
+      job.place=vec4f(pos,dir);
+      job.bill=vec4f(grant/f32(core),(total-fee)*(1.-${cfg.REPRODUCTION_ADDITIONAL_COST_FACTOR})/total,fee,cost.y);
+      requests.data[id.x]=job;return;
+    }
+  }
+}`,[contacts.grid,contacts.segments,scene.positions,scene.edges,scene.plan,scene.clock,requests,scene.traits]);
+}

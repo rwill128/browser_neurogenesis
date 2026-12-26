@@ -6,7 +6,7 @@ import { launchFeatures } from '../../sim-server/public/observatory/worldFeature
 async function inspectPopulation(world) {
   const { createGpuWorld, readScene } = await import('./observatory/gpuWorld.mjs');
   const { RECORD_WORDS } = await import('./observatory/gpuLifecycle.mjs');
-  const { BLUE_ARMOR } = await import('./observatory/gpuMorphology.mjs');
+  const { BLUE_ARMOR, VIOLET_POISON } = await import('./observatory/gpuMorphology.mjs');
   const { NodeType } = await import('./full-sim/js/classes/constants.js');
   const canvas = document.createElement('canvas');
   const camera = { x:world.width/2, y:world.height/2, zoom:0.1 };
@@ -32,7 +32,8 @@ async function inspectPopulation(world) {
     const words = new Uint32Array(records.buffer);
     const empty = () => ({fang:0,mouth:0,leaf:0,mixed:0,none:0});
     const expected = { tick:sim.tick, population:0, cells:0, links:0, juveniles:0, evolved:0,
-      feedingPlans:empty(), reproducingPlans:empty(), blueArmor:0, blueArmorParents:0 };
+      feedingPlans:empty(), reproducingPlans:empty(), blueArmor:0, blueArmorParents:0,
+      violetPoison:0, violetPoisonParents:0, violetReady:0 };
     for (let k=0;k<words.length;k+=RECORD_WORDS) {
       const start = words[k], count = words[k+1];
       if (!count || !live[4*start+2]) continue;
@@ -40,13 +41,17 @@ async function inspectPopulation(world) {
       if (words[k+13]<words[k+14]) expected.juveniles++;
       if (words[k+12]>words[k+15]) expected.evolved++;
       const organs = new Set();
-      let armored = false;
+      let armored = false, violet = false, armed = false;
       for (let i=start;i<start+count;i++) {
         if (live[4*i+2]) expected.cells++;
         // Include unexpressed tissue. Strip growth and copy tags while
         // preserving -1, the renderer's distinct thorn code.
         const type = (pigments[4*i+3]+1)%16-1;
         if (type===BLUE_ARMOR && live[4*i+2]) armored = true;
+        if (type===VIOLET_POISON) {
+          violet = true;
+          if (live[4*i+2]) armed = true;
+        }
         if (type===NodeType.PREDATOR) organs.add('fang');
         if (type===NodeType.EATER) organs.add('mouth');
         if (type===NodeType.PHOTOSYNTHETIC) organs.add('leaf');
@@ -55,6 +60,11 @@ async function inspectPopulation(world) {
       if (armored) {
         expected.blueArmor++;
         if (words[k+24]>0) expected.blueArmorParents++;
+      }
+      if (violet) {
+        expected.violetPoison++;
+        if (words[k+24]>0) expected.violetPoisonParents++;
+        if (armed) expected.violetReady++;
       }
       expected.feedingPlans[diet]++;
       if (words[k+24]>0) expected.reproducingPlans[diet]++;
@@ -69,6 +79,9 @@ async function inspectPopulation(world) {
     const opening = await inspect();
     for (let i=0;i<24;i++) sim.submit(64,camera);
     sim.submit(3,camera); // Between lifecycle visits, before dead slots are reclaimed.
+    // Session counts are transient, like the flashes that mark the hits.
+    const { events,poison } = scene.fangView;
+    scene.device.queue.writeBuffer(events,4*poison,Uint32Array.of(7,6,11));
     const grown = await inspect();
     const saved = await sim.save();
     sim.submit(64,camera);
@@ -98,5 +111,7 @@ test('GPU population and parent counts match the full inherited feeding plans th
   assert.ok(opening.census.juveniles>0);
   assert.ok(grown.census.births>0 && grown.census.grown>0);
   assert.ok(Object.values(grown.census.reproducingPlans).some(n=>n>0));
-  assert.deepEqual(restored.census,grown.census);
+  const { violetTipHits,violetStemHits,poisonDeaths } = grown.census;
+  assert.deepEqual([violetTipHits,violetStemHits,poisonDeaths],[7,6,11]);
+  assert.deepEqual(restored.census,{...grown.census,violetTipHits:0,violetStemHits:0,poisonDeaths:0});
 });

@@ -1,5 +1,5 @@
 import { tissueColor } from './tissues.mjs';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
 // Inspection only. The two embryos share one coordinate frame relative
 // to their first cell so a new arm cannot rescale the rest of the body.
@@ -67,12 +67,13 @@ export function birthPlans(scene,host) {
       ctx.translate(160,160);ctx.scale(scale,scale);ctx.translate(-(hiX+loX)/2,-(hiY+loY)/2);
       for(const [i,j] of links){
         const blue=cells[i].role===BLUE_ARMOR || cells[j].role===BLUE_ARMOR;
-        ctx.strokeStyle=blue ? '#409dff' : i>=original || j>=original ? '#ffca52' : '#78a0b8';
-        ctx.lineWidth=(blue ? 5 : 3.3)/scale;
+        const violet=cells[i].role===VIOLET_POISON || cells[j].role===VIOLET_POISON;
+        ctx.strokeStyle=violet ? '#c064ff' : blue ? '#409dff' : i>=original || j>=original ? '#ffca52' : '#78a0b8';
+        ctx.lineWidth=(blue || violet ? 5 : 3.3)/scale;
         ctx.beginPath();ctx.moveTo(cells[i].x,cells[i].y);ctx.lineTo(cells[j].x,cells[j].y);ctx.stroke();
       }
       for(const [i,{x,y,r,role}] of cells.entries()){
-        const color=role===BLUE_ARMOR?'#409dff':role===-1?'#ffefcb':tissueColor(role);
+        const color=role===VIOLET_POISON?'#c064ff':role===BLUE_ARMOR?'#409dff':role===-1?'#ffefcb':tissueColor(role);
         ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);
         ctx.fillStyle='#142437';ctx.fill();
         ctx.lineWidth=(i>=original?3.2:1.5)/scale;
@@ -85,6 +86,11 @@ export function birthPlans(scene,host) {
             const angle=k*Math.PI/3;
             ctx.lineTo(x+r*.78*Math.sin(angle),y+r*.78*Math.cos(angle));
           }
+          ctx.closePath();
+        }else if(role===VIOLET_POISON){
+          ctx.moveTo(x,y-r*.83);
+          const angle=Math.asin(.6);
+          ctx.arc(x,y+r*.17,r*.6,-angle,Math.PI+angle);
           ctx.closePath();
         }else ctx.arc(x,y,r*.62,0,2*Math.PI);
         if(role===1){ctx.strokeStyle=color;ctx.lineWidth=r*.34;ctx.stroke();}

@@ -2,7 +2,7 @@ import { formColor } from './pigment.mjs';
 import { compactLinkColor } from './linkDraw.mjs';
 import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { bodyViewShader } from './gpuBodyShader.mjs';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
 // The device owns motion, birth slots and reserves. JS supplies the opening
 // pigments, including those of dormant cells, once per world.
@@ -111,7 +111,7 @@ export async function createGpuBodyView(scene, canvas) {
   const pigments = bodies.flatMap(b => Array(b.massPoints.length).fill(formColor(b)));
   const cells = table('Cell identity', points, (p,i) => {
     const organ = p.nodeType===0 && p.thorn ? -1 : p.nodeType;
-    // -1 … 11 are the organ codes. Reserve an offset for parts
+    // -1 … 12 are the organ codes. Reserve an offset for parts
     // that first appear during a later developmental stage.
     return rgba(pigments[i], organ+(p.gpuBud ? 16 : 0));
   }, cellCount);
@@ -141,6 +141,7 @@ export async function createGpuBodyView(scene, canvas) {
           cell.w=base+(pigments[organ].w+1.)%16.-1.;
         }
         if (isBlueBirth(job,j)) { cell.w = ${BLUE_ARMOR}.; }
+        if (isVioletBirth(job,j)) { cell.w = ${VIOLET_POISON}.; }
         if (isNewPoint(job,j)) { cell.w = 31. + (cell.w+1.)%16.; }
         pigments[job.dst+j] = cell;
       }

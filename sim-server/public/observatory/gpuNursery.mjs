@@ -1,5 +1,5 @@
 import { DEEP_WATER } from '../full-sim/js/engine/deepPassage.mjs';
-import { candidateLayout } from './gpuMorphology.mjs';
+import { candidateLayout, VIOLET_BUILD_SHARE } from './gpuMorphology.mjs';
 
 // The clearance pass must test the exact same endpoints that rebase will
 // install. A split redirects the distal half in its old slot, pruning can
@@ -38,7 +38,8 @@ fn hatchEdge(job:Birth,k:u32)->HatchEdge {
 // existing request arena: place holds center, bud scale and search radius;
 // bill holds reserves, living size, offspring grant and bud construction.
 // No cell geometry is read back, including when both actions are possible.
-export function collectCandidates(scene,requests,biology) {
+export const VIOLET_REGROW_TICKS = 240;
+export function collectCandidates(scene,requests,biology,wounds,period) {
   const cfg=scene.world.fluid.config;
   return scene.kernel('Find funded nursery candidates',biology+candidateLayout(scene)+/* wgsl */`
 @group(0) @binding(0) var<storage> animals:array<Animal>;
@@ -47,6 +48,7 @@ export function collectCandidates(scene,requests,biology) {
 @group(0) @binding(3) var<storage> plan:array<Cell>;
 @group(0) @binding(4) var<storage> clock:array<u32>;
 @group(0) @binding(5) var<storage,read_write> requests:Candidates;
+@group(0) @binding(6) var<storage> wounds:array<u32>;
 const span=vec2f(${scene.width},${scene.height});
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u) {
@@ -58,18 +60,34 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let next=select(b.phase.y,b.history.w-1u,repair);
   var grow=now>=b.time.z && next<b.phase.z;
   if(grow){grow=repair||f32(now-b.time.x)*b.traits.z>=plan[b.time.w+next].stage.x;}
-  if(!grow && now<b.time.y){return;}
+  // Rotate through spent tips so one obstructed site cannot block the others.
+  // The wound timestamp and missing part both survive a save/load.
+  let visit=now/${period}u;
+  var gland=b.phase.x;
+  // Older saves stored a nonnegative growth interval in extra.y. Only
+  // actual poison carriers have a negative first-site index to search.
+  if(b.extra.y<0.){
+    let first=u32(-b.extra.y)-1u;
+    let added=b.phase.x-first;
+    for(var t=0u;t<added;t++){
+      let j=first+(visit/2u+t)%added;
+      let i=s.x+j;
+      if(live[i].w< -1. && now+1u-wounds[i]>=${VIOLET_REGROW_TICKS}u){gland=j;break;}
+    }
+  }
+  if(!grow && now<b.time.y && gland==b.phase.x){return;}
   let origin=pose[s.x].xy;
-  var total=0.; var count=0.; var armor=0u; var center=vec2f(0.);
+  var total=0.; var count=0.; var passive=0u; var stores=0.; var center=vec2f(0.);
   for(var k=s.x;k<s.x+b.phase.y;k++){
+    passive+=u32(live[k].y==0.);
     if(live[k].z==0.){continue;}
     total+=live[k].x;count+=1.;
-    armor+=u32(live[k].y==0.);
+    stores+=f32(live[k].y>0.);
     center+=delta(pose[k].xy-origin,span);
   }
   // An inert disk still affects the centroid and clearance. It cannot
   // make an embryo richer or raise the reserve needed to reproduce.
-  let stores=count-f32(armor);
+  // Missing poison still counts as passive in the inherited hatch plan.
   let capacity=stores*b.extra.x;
   var job:Birth;
   job.id=now;job.parent=id.x;job.src=s.x;job.n=s.y;job.edgeSrc=s.z;job.links=s.w;
@@ -89,25 +107,35 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       job.bill.w=cost;
     }
   }
+  // Alternate turns if both kinds of growth are due. A blocked bud
+  // cannot keep a free poison site (or vice versa) from ever rebuilding.
+  if(gland<b.phase.x && (job.edgeDst==0u || visit%2u==1u)){
+    let c=plan[s.x+gland];
+    let d=length(c.rest.xy-plan[s.x+u32(c.rest.z)].rest.xy);
+    let stem=f32(${cfg.GROWTH_COST_PER_EDGE})+d*${cfg.GROWTH_COST_PER_EDGE_LENGTH};
+    let cost=${cfg.GROWTH_ENERGY_COST_SCALAR*VIOLET_BUILD_SHARE}*select(stem,f32(${cfg.GROWTH_COST_PER_NODE}),live[s.x+gland].w== -2.);
+    if(total>cost){
+      job.dst=gland;job.edgeDst=gland+1u;
+      job.graft.w=10u;job.bill.w=cost;
+    }
+  }
   if(now>=b.time.y && total>=capacity*b.traits.x){
     let edit=requests.drafts[id.x].edit;
     let core=b.phase.x+edit.z-edit.y;
-    // Each graft is entirely ordinary or entirely blue. Pruning always
-    // removes one complete graft, never a subset of a mixed group.
-    var blue=armor;
-    if(requests.drafts[id.x].graft.w==7u){blue+=edit.z;}
-    if(edit.y>0u && live[s.x+edit.x].y==0.){blue-=edit.y;}
-    let grant=min(capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE},b.extra.x*f32(core-blue));
+    let kind=requests.drafts[id.x].graft.w;
+    if(kind==7u || kind==10u){passive+=edit.z;}
+    if(edit.y>0u && live[s.x+edit.x].y==0.){passive-=edit.y;}
+    let grant=min(capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE},b.extra.x*f32(core-passive));
     if(total>grant+requests.drafts[id.x].price.x){
       job.child=core;
-      job.seed=core-blue; // reserve-bearing cells until placement
+      job.seed=core-passive; // reserve-bearing cells until placement
       job.bill.z=grant;
     }
   }
   if(job.child>0u || job.edgeDst>job.dst){
     requests.data[atomicAdd(&requests.count,1u)]=job;
   }
-}`,[scene.records,scene.positions,scene.live,scene.plan,scene.clock,requests]);
+}`,[scene.records,scene.positions,scene.live,scene.plan,scene.clock,requests,wounds]);
 }
 
 const geometryWGSL = /* wgsl */`
@@ -214,7 +242,30 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let center=job.place.xy;
   let total=job.bill.x;let count=job.bill.y;
   let next=job.dst;let end=job.edgeDst;
-  if(end>next){
+  if(end>next && job.graft.w==10u){
+    // A spent violet appendage has no physical presence. Reconstruct its
+    // direction in the current body frame, never from its stale impact pose.
+    let c=plan.cells[job.src+next];
+    let anchor=job.src+u32(c.rest.z);
+    let framePoint=job.src+u32(anchor==job.src);
+    let a=pose[anchor].xy;
+    let rest=plan.cells[anchor].rest.xy;
+    let before=rest-plan.cells[framePoint].rest.xy;
+    let after=periodic(a-pose[framePoint].xy);
+    let width=segmentRadius(job.edgeSrc+u32(c.rest.w));
+    let scale=length(before)*length(after);
+    if(scale>1e-6){
+      let rotation=vec2f(dot(before,after),cross2(before,after))/scale;
+      let p=a+turn(rotation,c.rest.xy-rest);
+      if(clearSite(p,c.arm.z+.15) && clearSpan(a,p,width,anchor)){
+        let radius=max(length(periodic(center-a))+width,length(periodic(center-p))+c.arm.z);
+        job.child=job.parent;job.place=vec4f(center,p);
+        let cost=job.bill.w;
+        job.bill=vec4f(0.,(total-cost)/total,cost,radius);
+        requests.data[id.x]=job;return;
+      }
+    }
+  }else if(end>next){
     var radius=0.;var ok=true;
     var buds:array<vec2f,8>;
     for(var j=next;j<end;j++){

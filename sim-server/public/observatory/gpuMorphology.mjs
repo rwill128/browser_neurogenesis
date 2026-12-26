@@ -1,8 +1,10 @@
 import { linkCost } from '../full-sim/js/engine/linkGenes.mjs';
 
-// Resident-only tissue code. Leave the reference simulator's enum alone.
+// Resident-only tissue codes. Leave the reference simulator's enum alone.
 export const BLUE_ARMOR = 11;
+export const VIOLET_POISON = 12;
 const BLUE_BUILD_SHARE = .4;
+export const VIOLET_BUILD_SHARE = 1.6;
 
 // The nursery only needs a short list of differences. The accepted plan
 // itself belongs to the child, including all its unexpressed growth stages.
@@ -60,8 +62,9 @@ fn charge(k:u32,d:f32)->f32 {
   return pattern[N+k].x*d+${cfg.GROWTH_ENERGY_COST_SCALAR}*(
     f32(${cfg.GROWTH_COST_PER_NODE+cfg.GROWTH_COST_PER_EDGE})+${cfg.GROWTH_COST_PER_EDGE_LENGTH}*d);
 }
-fn blueCost(d:f32,disk:bool)->f32 {
-  return ${cfg.GROWTH_ENERGY_COST_SCALAR*BLUE_BUILD_SHARE}*(
+fn defenseCost(d:f32,disk:bool,violet:bool)->f32 {
+  let rate=select(f32(${cfg.GROWTH_ENERGY_COST_SCALAR*BLUE_BUILD_SHARE}),f32(${cfg.GROWTH_ENERGY_COST_SCALAR*VIOLET_BUILD_SHARE}),violet);
+  return rate*(
     select(0.,f32(${cfg.GROWTH_COST_PER_NODE}),disk)+f32(${cfg.GROWTH_COST_PER_EDGE})+${cfg.GROWTH_COST_PER_EDGE_LENGTH}*d);
 }`;
 }
@@ -86,6 +89,8 @@ fn crosses(a:vec2f,b:vec2f,x:vec2f,y:vec2f)->bool{
   return cross2(b-a,x-a)*cross2(b-a,y-a)<0. && cross2(y-x,a-x)*cross2(y-x,b-x)<0.;
 }
 const BLUE=${BLUE_ARMOR}.;
+const VIOLET=${VIOLET_POISON}.;
+fn passive(i:u32)->bool {return pattern[i].z==BLUE || pattern[i].z==VIOLET;}
 fn support(i:u32)->bool {return pattern[i].z==2. || pattern[i].z==BLUE;}
 // A lateral brace is a genuine spring. A repeated edit can join several
 // pairs at the same separation, without assuming a center or a ring.
@@ -130,7 +135,7 @@ fn brace(slot:u32,m:u32,first:u32)->bool {
     }
     if(to==n){continue;}
     requests.drafts[slot].tips[count]=vec4f(f32(i),f32(to),best,0.);
-    chargeSum+=blueCost(best,false);
+    chargeSum+=defenseCost(best,false,false);
     limit=best+.01;
     count++;
     if(!repeat){break;}
@@ -194,7 +199,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     if(role!=2. && b.phase.x>b.phase.w){
       for(var k=s.z;k<s.z+s.w;k++){
         let uv=vec2u(edges[k].xy);
-        if(pattern[uv.y].z==BLUE){
+        if(passive(uv.y)){
           let j=uv.x-s.x;
           bits[j/32u] &= ~(1u<<(j%32u));
         }
@@ -211,7 +216,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   var kind=1u;
   var price=b.shape.z;
   // 1 extend, 2 prune, 3 move a terminal, 4 subdivide, 5 rejoin,
-  // 7 sprout armor, 8 join blue neighbors, 9 undo a set of braces.
+  // 7 sprout armor, 8 join blue neighbors, 9 undo braces, 10 sprout poison.
   let mode=draw(m+752u);
   let last=pattern[N+s.z+s.w-1u].w;
   if(n>base && (mode<.22 || s.y>=64u)){
@@ -257,28 +262,32 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       for(var k=s.z;k<s.z+s.w;k++){originalLinks-=u32(pattern[N+k].w< -1.);}
       if(blueCount>1u && draw(m+7101u)<.3 && brace(slot,m,blueSite)){return;}
     }
-    let growBlue=kind==1u && draw(m+7102u)<.32;
-    let moveBlue=kind==3u && pattern[s.x+n-1u].z==BLUE;
+    // Keep the original 32% blue draw. The next 16% try violet instead.
+    // Each poison tip owns exactly one stem so it can be spent in isolation.
+    let roll=draw(m+7102u);
+    let growDefense=kind==1u && roll<.48;
+    let moveDefense=kind==3u && passive(s.x+n-1u);
     var supportStart=n;
-    if(growBlue || moveBlue){
+    if(growDefense || moveDefense){
       let offset=scramble(m+7103u)%start;
       for(var j=0u;j<start;j++){
         let u=(offset+j)%start;
         if(support(s.x+u)){supportStart=u;break;}
       }
     }
-    if(moveBlue && supportStart==n){return;}
-    let blue=supportStart<n;
-    let trySplit=!blue && kind==1u && originalLinks>0u && draw(m+753u)<.35;
+    if(moveDefense && supportStart==n){return;}
+    let defense=supportStart<n;
+    let violet=defense && select(roll>=.32,pattern[s.x+n-1u].z==VIOLET,moveDefense);
+    let trySplit=!defense && kind==1u && originalLinks>0u && draw(m+753u)<.35;
     var ok=false;
     for(var attempt=0u;attempt<6u;attempt++){
       let r=scramble(m+attempt+4096u);
       let split=trySplit && attempt<4u;
       var root=scramble(r)%start;
       if(kind==1u && n>base && draw(r+10u)<.55){root=base+scramble(r+11u)%(n-base);}
-      if(blue){
+      if(defense){
         if(attempt==0u || !support(s.x+root)){root=supportStart;}
-      }else if(pattern[s.x+root].z==BLUE){continue;}
+      }else if(passive(s.x+root)){continue;}
       if(kind==3u && u32(edges[s.z+s.w-1u].x)==s.x+root){continue;}
       roots[0]=root;
       let group=pattern[s.x+root].x;
@@ -318,15 +327,15 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       }else if(kind==1u && group!=0. && draw(r+12u)<.68){
         for(var j=0u;j<n;j++){
           if(j!=root && pattern[s.x+j].x==group){
-            if(blue && !support(s.x+j)){continue;}
-            if(!blue && pattern[s.x+j].z==BLUE){continue;}
+            if(defense && !support(s.x+j)){continue;}
+            if(!defense && passive(s.x+j)){continue;}
             if(copies==8u){copies=9u;break;}
             roots[copies]=j;copies++;
           }
         }
         if(copies>8u){continue;}
       }
-      let pair=kind==1u && draw(r+13u)<.46 && s.y+2u*copies<=64u;
+      let pair=!violet && kind==1u && draw(r+13u)<.46 && s.y+2u*copies<=64u;
       let unit=select(1u,2u,pair);
       let count=copies*unit;
       add=select(0u,count,kind==1u);
@@ -334,9 +343,9 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       let second=scramble(r+14u)%s.w;
       let ij=vec2u(edges[s.z+second].xy)-s.x;
       let proximal=select(ij.x,ij.y,draw(r+15u)<.5);
-      let distal=select(ij.x+ij.y-proximal,root,blue);
+      let distal=select(ij.x+ij.y-proximal,root,defense);
       donor=select(proximal,start,kind==3u);
-      if(blue && kind==1u){donor=root;}
+      if(defense && kind==1u){donor=root;}
       firstEdge=select(second,s.w-1u,kind==3u);
       if(split){
         donor=root;firstEdge=shafts[0];
@@ -348,8 +357,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
         }
       }
       // Check both final tissue donors, including the side branch of
-      // a split shaft. Only an armor edit may introduce a blue point.
-      if(!blue && (pattern[s.x+donor].z==BLUE || (pair && pattern[s.x+distal].z==BLUE))){continue;}
+      // a split shaft. Only defense edits can introduce passive tissue.
+      if(!defense && (passive(s.x+donor) || (pair && passive(s.x+distal)))){continue;}
       motif=vec4u(unit,distal,second,copies);
       let angle=(draw(r+16u)-.5)*3.9;
       let bend=(draw(r+17u)-.5)*2.6;
@@ -414,11 +423,11 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
         }
         if(!ok){break;}
         tips[t]=vec4f(p,f32(socket),hand);
-        cost+=select(charge(k,d),blueCost(d,true),blue);
+        cost+=select(charge(k,d),defenseCost(d,true,violet),defense);
       }
       if(ok){
         if(split){kind=4u;}
-        if(blue && kind==1u){kind=7u;}
+        if(defense && kind==1u){kind=select(7u,10u,violet);}
         price+=cost;
         break;
       }
@@ -466,10 +475,18 @@ fn spawn(job:Birth) {
     var c=plan[src];
     var locus=pattern[src];
     locus.z=select(pattern[sourceTissue(job,j)].z,${BLUE_ARMOR}.,isBlueBirth(job,j));
+    if(isVioletBirth(job,j)){locus.z=${VIOLET_POISON}.;}
     if(moved(job,j)){
       let t=j-job.edit.x;
       let tip=requests.drafts[job.parent].tips[t];
       c=Cell(vec4f(tip.xy,0.,0.),vec4f(0.,0.,c.arm.z,0.),vec4f(0.));
+      // A violet tip stores its local anchor and stem for regrowth.
+      // Further edits only append or remove later groups, leaving these
+      // local indices stable for every inherited, unmoved tip.
+      if(locus.z==${VIOLET_POISON}.){
+        c.rest.z=tip.z;
+        c.rest.w=f32(select(job.links-1u,job.graft.z+t,isNewPoint(job,j)));
+      }
       // The two organs of a repeated unit have distinct homology groups.
       if(isNewPoint(job,j)){
         locus=vec4f(f32(128u+job.edit.x+t%job.motif.x),sign(tip.w),locus.z,f32(job.edit.x));
@@ -489,13 +506,14 @@ fn spawn(job:Birth) {
     var price=pattern[N+sourceEdge(job,k)];
     if(job.graft.w==8u && k>=job.graft.z){
       let t=k-job.graft.z;
-      price=vec4f(0.,blueCost(requests.drafts[job.parent].tips[t].z,false),0.,-f32(t+2u));
+      price=vec4f(0.,defenseCost(requests.drafts[job.parent].tips[t].z,false,false),0.,-f32(t+2u));
     }else if(isNewEdge(job,k) || (job.graft.w==3u && k+1u==job.links)){
       let t=select(0u,k-job.graft.z,isNewEdge(job,k));
       let a=u32(requests.drafts[job.parent].tips[t].z);
       let len=length(plan[job.dst+a].rest.xy-plan[job.dst+job.edit.x+t].rest.xy);
       price=vec4f(price.x,charge(sourceEdge(job,k),len),0.,0.);
-      if(pattern[job.dst+job.edit.x+t].z==${BLUE_ARMOR}.){price.y=blueCost(len,true);}
+      let role=pattern[job.dst+job.edit.x+t].z;
+      if(role==${BLUE_ARMOR}. || role==${VIOLET_POISON}.){price.y=defenseCost(len,true,role==${VIOLET_POISON}.);}
       let code=abs(requests.drafts[job.parent].tips[t].w);
       if(code>1.){
         let idx=job.edgeSrc+u32(code)-2u;

@@ -1,5 +1,6 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
+import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
@@ -19,22 +20,29 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
     if (bodies.has(o)) return bodies.get(o);
     const first = words[o], count = words[o+1], core = words[o+12], original = words[o+15];
     const sites = [], roles = new Map(), layout = [];
-    let added = 0, grown = 0, blue = 0, blueLinks = 0;
+    const added = core-original;
+    let grown = 0, blue = 0, blueLinks = 0, violet = 0, spent = 0;
     for (let j=0; j<count; j++) {
       const k = 4*(first+j), instruction = 12*(first+j);
       // Offsets relative to the first cell ignore centroid shifts when
       // a duplicate changes the center of mass.
       if (j<core) layout.push(pigments[k+3],plan[instruction+6],
         plan[instruction]-plan[12*first],plan[instruction+1]-plan[12*first+1]);
+      // A spent tip remains in the inherited plan, but has no live
+      // geometry to frame until its parent body pays for a replacement.
+      if (pigments[k+3]%16===VIOLET_POISON) {
+        if (live[k+2]) violet++;
+        else spent++;
+      }
       if (!live[k+2]) continue;
       if (pigments[k+3]%16===BLUE_ARMOR) blue++;
       const x = positions[k], y = positions[k+1], radius = plan[instruction+6]*1.5;
       sites.push({ x:x-radius, y:y-radius },{ x:x+radius, y:y+radius });
       if (j>=core) grown++;
       else if (j>=original) {
-        added++;
         const kind = pigments[k+3]-32;
-        const name = kind===BLUE_ARMOR ? 'Blue armor' : kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
+        const name = kind===VIOLET_POISON ? 'Poison' : kind===BLUE_ARMOR ? 'Blue armor' :
+          kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
         roles.set(name,(roles.get(name) ?? 0)+1);
       }
     }
@@ -43,12 +51,15 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
     for (let j=0; j<words[o+3]; j++) {
       const k = 4*(words[o+2]+j);
       const a = edges[k]-first, b = edges[k+1]-first;
-      if (blue && a!==b && live[4*edges[k]+2] && live[4*edges[k+1]+2] &&
-          (pigments[4*edges[k]+3]%16===BLUE_ARMOR || pigments[4*edges[k+1]+3]%16===BLUE_ARMOR)) blueLinks++;
+      if (blue && a!==b && live[4*edges[k]+2] && live[4*edges[k+1]+2]) {
+        const u = pigments[4*edges[k]+3]%16, v = pigments[4*edges[k+1]+3]%16;
+        if (u!==VIOLET_POISON && v!==VIOLET_POISON && (u===BLUE_ARMOR || v===BLUE_ARMOR)) blueLinks++;
+      }
       if (a!==b && a<core && b<core) layout.push(a,b,edges[k+2]);
     }
     const body = { founder:words[o+7], id:words[o+4], parent:words[o+5], generation:words[o+6],
-      children:words[o+24], core, original, added, grown, blue, blueLinks, roles, sites, layout, span:words.slice(o,o+4) };
+      children:words[o+24], core, original, added, grown, blue, blueLinks, violet, spent,
+      roles, sites, layout, span:words.slice(o,o+4) };
     bodies.set(o,body);
     return body;
   }
@@ -137,8 +148,10 @@ export function anatomyFinder(sim,camera,readScene) {
   const parts = { button:find, label:$('gpuFindLabel'), name:'added parts' };
   const feeders = { button:$('gpuFindFangs'), label:$('gpuFangLabel'), name:'fang feeders' };
   const armor = { button:$('gpuFindArmor'), label:$('gpuArmorLabel'), name:'blue armor' };
+  const poison = { button:$('gpuFindPoison'), label:$('gpuPoisonLabel'), name:'violet poison' };
   const armorHint = armor.button.title;
-  const lists = [parts,feeders,armor];
+  const poisonHint = poison.button.title;
+  const lists = [parts,feeders,armor,poison];
   close.title = 'Back to population (Esc)';
   close.setAttribute('aria-label','Back to population');
   const novelty = document.createElement('span');
@@ -176,6 +189,16 @@ export function anatomyFinder(sim,camera,readScene) {
     armor.button.title = armorHint+(census.blueArmor ?
       ' Living parents with blue armor · '+census.blueArmorParents.toLocaleString() : '');
     $('gpuArmorCount').textContent = census.blueArmor.toLocaleString();
+    poison.button.disabled = !census.violetPoison;
+    poison.label.textContent = census.violetPoison ? 'Find violet poison' : 'No violet poison';
+    poison.button.title = poisonHint+(census.violetPoison ?
+      ' Armed organisms · '+census.violetReady.toLocaleString()+' / Living parents · '+census.violetPoisonParents.toLocaleString() : '');
+    $('gpuPoisonCount').textContent = census.violetPoison.toLocaleString();
+    const deaths = $('gpuPoisonDeaths');
+    deaths.hidden = !census.poisonDeaths;
+    deaths.querySelector('b').textContent = census.poisonDeaths.toLocaleString();
+    deaths.title = 'Poison spent since opening this world · '+census.violetTipHits.toLocaleString()+
+      ' on tips / '+census.violetStemHits.toLocaleString()+' on stems. Multiple hits can kill the same attacker.';
     $('gpuCountNovel').hidden=true;
     find.disabled = !census.evolved;
     $('gpuFindLabel').textContent = census.evolved ? 'Find added parts' : 'No living bodies with additions';
@@ -211,7 +234,14 @@ export function anatomyFinder(sim,camera,readScene) {
       kin.title = 'Compares organ types, size, arrangement and links at birth.';
     }
     legend.classList.toggle('blue',active===armor);
-    if (active===armor) {
+    legend.classList.toggle('violet',active===poison);
+    if (active===poison) {
+      details.textContent = 'Poison · '+body.violet+' armed · '+body.spent+' spent';
+      legend.textContent = body.violet || body.spent ?
+        'A fang touching the tip or stem kills the attacker. Regrowth needs '+VIOLET_REGROW_TICKS+' ticks, energy and space.' :
+        'This relative has no poison.';
+      legend.title = poisonHint;
+    } else if (active===armor) {
       details.textContent = body.blue+(body.blue===1 ? ' blue cell' : ' blue cells')+' · '+
         body.blueLinks+(body.blueLinks===1 ? ' blue link' : ' blue links');
       legend.textContent = body.blue ? 'Blue cells and links block fangs and thorns. Gaps leave tissue exposed.' :
@@ -219,7 +249,8 @@ export function anatomyFinder(sim,camera,readScene) {
       legend.title = armorHint;
     } else {
       const roles = Array.from(body.roles,([name,n]) => name+(n>1 ? ' × '+n : '')).join(', ');
-      legend.textContent = [roles && 'Gold · '+roles, body.grown && 'White · '+body.grown+' grown'].filter(Boolean).join('  /  ');
+      legend.textContent = [roles && 'Gold · '+roles, body.spent && 'Spent poison × '+body.spent,
+        body.grown && 'White · '+body.grown+' grown'].filter(Boolean).join('  /  ');
       legend.title = 'Gold marks inherited additions. White marks cells grown after birth.';
     }
     plans.show(body,relative);
@@ -302,12 +333,13 @@ export function anatomyFinder(sim,camera,readScene) {
     novel = compare(snapshot);
     $('gpuCountNovel').hidden = false;
     $('gpuShapes').textContent = new Set(novel.values()).size.toLocaleString();
-    // Blue armor originates as a hatch addition. Reuse the same snapshot
-    // and parent comparisons if the other finder opens during this pause.
+    // Both defenses originate as hatch additions. Reuse this snapshot and
+    // parent comparisons when switching finders during the same pause.
     const added = addedAnatomy(snapshot);
     parts.examples = orderByShape(added,novel);
     armor.examples = orderByShape(added.filter(b=>b.blue).sort((a,b)=>b.blueLinks-a.blueLinks || b.blue-a.blue),novel);
-    parts.index = armor.index = 0;
+    poison.examples = orderByShape(added.filter(b=>b.violet || b.spent).sort((a,b)=>b.violet-a.violet || b.spent-a.spent),novel);
+    parts.index = armor.index = poison.index = 0;
     return list.examples;
   }
 

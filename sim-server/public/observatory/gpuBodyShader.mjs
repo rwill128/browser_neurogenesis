@@ -1,5 +1,5 @@
 import { fangPoseWGSL } from './gpuFangs.mjs';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
 // All sprite positions, including both ends of each spring, are pulled
 // directly from the buffers written by the solver earlier in the encoder.
@@ -195,17 +195,20 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
   let center = spriteCenter(a+.5*dist,i);
   let radius = max(.76,abs(ink.w)*view.scale);
   let offset = corner(v)*vec2f(.5*run*view.scale,radius+.84);
-  // Match the strike kernel. A blue endpoint has zero storage capacity
-  // even when all its neighbors have run out of energy.
-  let blue = live[edge.x].y==0. || live[edge.y].y==0.;
-  return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,vec4f(radius,f32(blue),0.,0.));
+  // A poison tip on blue armor makes the exposed span violet.
+  let passive = live[edge.x].y==0. || live[edge.y].y==0.;
+  let violet = live[edge.x].w<0. || live[edge.y].w<0.;
+  return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,vec4f(radius,f32(passive),f32(violet),0.));
 }
 @fragment fn strandFragment(s:Sprite) -> @location(0) vec4f {
   let y = s.local.y/s.shape.x;
   let shine = .86-.18*y+.21*disk(abs(y+.3),.11,.3);
   let seam = select(0.,smoothstep(1.,3.,s.shape.x)*disk(abs(y),.23,.28),s.ink.w<0.);
   var rgb = s.ink.rgb*shine;
-  if (s.shape.y>0.) {
+  if (s.shape.z>0.) {
+    let vein = smoothstep(.52,.86,abs(y));
+    rgb = mix(vec3f(.67,.16,.96)*shine,vec3f(.97,.71,1.),vein);
+  } else if (s.shape.y>0.) {
     let bevel = smoothstep(.51,.83,abs(y));
     rgb = mix(vec3f(.04,.34,1.)*shine,vec3f(.34,.86,1.),bevel);
   }
@@ -236,8 +239,9 @@ fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let detail = smoothstep(1.5,6.,s.shape.x);
   let armor = smoothstep(.002,.48,s.shape.y)*detail;
   let light = .5-.24*(s.local.x+s.local.y);
-  let gel = select(mix(s.ink.rgb,vec3f(.058,.33,1.),armor*.88),
+  var gel = select(mix(s.ink.rgb,vec3f(.058,.33,1.),armor*.88),
     vec3f(.036,.32,1.),s.ink.w==${BLUE_ARMOR}.);
+  if (s.ink.w==${VIOLET_POISON}.) {gel=vec3f(.72,.20,1.);}
   let rim = disk(abs(r-1.346),.059,aa);
   let specular = disk(abs(r-1.18),.085,aa)*light;
   let edge = .46+.33*light+.14*armor;
@@ -359,6 +363,17 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
     let rim=mix(vec3f(.015,.064,.25),vec3f(.47,.89,1.),disk(abs(facet-.775),.037,aa));
     return vec4f(mix(rim,face,disk(facet,.735,aa)),disk(r,.986,aa)*detail);
   }
+  // The tangent lines meet the round base to form a single drop.
+  if (s.ink.w==${VIOLET_POISON}.) {
+    let p=s.local-vec2f(0.,.17);
+    let drop=select(length(p),.8*abs(p.x)-.6*p.y,p.y<-.75*abs(p.x));
+    let shine=.5-.44*(s.local.x+s.local.y);
+    let violet=vec3f(.53,.06,.87)+shine*vec3f(.36,.32,.16);
+    let base=mix(vec3f(.14,.026,.24),vec3f(.97,.78,1.),disk(drop,.6,aa));
+    var rgb=mix(base,violet,disk(drop,.51,aa));
+    rgb+=vec3f(.44,.65,.25)*disk(length(p+vec2f(.18,.14)),.126,aa);
+    return vec4f(rgb,disk(r,.986,aa)*detail);
+  }
   let lit = .58+.48*smoothstep(.0,.46,s.shape.z);
   let ink = organ(s.local,r,aa,i32(s.ink.w));
   let dark = vec3f(.013,.041,.097)+s.ink.rgb*.11;
@@ -372,10 +387,15 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
 // The list stores a cell once, even if the camera spans both seams.
 fn latest(t:vec4u) -> u32 { return max(max(t.x,t.y),max(t.z,t.w)); }
 fn fresh(last:u32,now:u32) -> bool { return last>0u && last<=now && now-last<36u; }
+fn visibleHit(p:u32,t:vec4u,now:u32) -> bool {
+  // A detonated tip disappears before the first draw. Its last position
+  // remains in the reserved slot until the defender rebuilds the tip.
+  return fresh(latest(t),now) && (live[p].z>0. || (live[p].w<0. && t.w>0u));
+}
 @compute @workgroup_size(128)
 fn listBites(@builtin(global_invocation_id) gid:vec3u) {
   let p = gid.x;
-  if (p>=arrayLength(&live) || !fresh(latest(biteEvents[p]),clock[0]) || live[p].z<=0.) { return; }
+  if (p>=arrayLength(&live) || !visibleHit(p,biteEvents[p],clock[0])) { return; }
   let copies = u32(view.copies.x*view.copies.y);
   marked[atomicAdd(&biteDraw[1],copies)/copies] = p;
 }
@@ -384,10 +404,15 @@ fn biteAt(v:u32,i:u32) -> Sprite {
   let t = biteEvents[p]; // fed, wounded, blocked, injured by own fang
   let last = latest(t);
   let now = clock[0];
-  if (!fresh(last,now) || live[p].z<=0.) { return hidden(); }
+  if (!visibleHit(p,t,now)) { return hidden(); }
   let age = f32(now-last)/36.;
   let radius = max(1.22,traits[p].x*view.scale);
   let scale = max(3.3,radius);
+  if (live[p].w<0. && last==t.w) {
+    let q = corner(v)*(2.55+1./scale);
+    return Sprite(clip(spriteCenter(pos[p].xy,i)+q*scale,true),q,
+      vec4f(.76,.21,1.,1.-smoothstep(.17,1.,age)),vec4f(scale,radius/scale,.61+1.61*sqrt(age),1.));
+  }
   // A block lights the existing shell. Energy drains flare outwards and
   // credits contract into the fang. Self-wounds override a simultaneous hit.
   var tint = vec3f(.075,.58,1.);
@@ -418,6 +443,12 @@ fn biteAt(v:u32,i:u32) -> Sprite {
   let r = length(s.local);
   let aa = .77/s.shape.x;
   let ring = disk(abs(r-s.shape.z),max(.084,aa),aa);
+  if (s.shape.w>0.) {
+    let glow=disk(abs(r-s.shape.z),.17,.32);
+    let droplets=disk(length(abs(s.local)-vec2f(.48,.85)*s.shape.z),.15,aa);
+    return vec4f(s.ink.rgb+vec3f(.25,.56,.18)*max(ring,droplets),
+                 (max(.69*ring,droplets)+.24*glow)*s.ink.a);
+  }
   let gel = disk(r,1.42*s.shape.y,aa)*(.18+.56*smoothstep(.58,.99,r/s.shape.y));
   let glow = disk(abs(r-s.shape.z),.17,.29);
   return vec4f(s.ink.rgb+.29*ring,max(gel,.76*ring+.21*glow)*s.ink.a);

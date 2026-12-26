@@ -7,7 +7,7 @@ import { elasticSteps } from '../full-sim/js/engine/elasticSteps.mjs';
 
 import { compileBody } from './gpuBlueprint.mjs';
 import { setupLifecycle, createLifecycle } from './gpuLifecycle.mjs';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
 export function createScene(world, {dynamic=false, expansion, auditFangs=false, disableFangFeeding=false}={}) {
   const device = world.fluid.solver?.device;
@@ -76,8 +76,10 @@ export function createScene(world, {dynamic=false, expansion, auditFangs=false, 
           p.pos.x-p.prevPos.x, p.pos.y-p.prevPos.y);
         shape.push(p.radius, p.mass, id, +!!p.isFixed);
         const count = b.core ?? n;
-        // Keep the nursery's inert-plate invariant in isolated fixtures too.
-        if (p.nodeType===BLUE_ARMOR) energy.push(0,0,p.gpuBud ? 0 : 1,0);
+        // Passive surfaces have zero storage. Violet uses the unused coat
+        // field for armed (-1), missing tip (-2) or missing stem (-3).
+        if (p.nodeType===VIOLET_POISON) energy.push(0,0,1,-1);
+        else if (p.nodeType===BLUE_ARMOR) energy.push(0,0,p.gpuBud ? 0 : 1,0);
         else energy.push(p.gpuBud ? 0 : p.localReserve ?? b.creatureEnergy/count,
           b.currentMaxEnergy/count, p.gpuBud ? 0 : 1, p.gpuBud ? 0 : p.shell ?? 0);
       }

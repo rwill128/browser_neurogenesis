@@ -4,7 +4,7 @@ import { startChrome } from '../../scripts/webgpu-world.mjs';
 
 // Exercise real proposals on a small radial plant with six identical
 // chloroplast sites. Refill and select parents here, never in the simulator.
-async function trial(w) {
+async function trial(w,poison=false) {
   const {createScene,readScene}=await import('./observatory/gpuWorld.mjs');
   const {setupLifecycle,createLifecycle}=await import('./observatory/gpuLifecycle.mjs');
   const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
@@ -12,7 +12,7 @@ async function trial(w) {
   const {createGpuLife}=await import('./observatory/gpuLife.mjs');
   const {createGpuElastic}=await import('./observatory/gpuElastic.mjs');
   const {createGpuBodyView}=await import('./observatory/gpuBodyView.mjs');
-  const {BLUE_ARMOR}=await import('./observatory/gpuMorphology.mjs');
+  const {BLUE_ARMOR,VIOLET_POISON,VIOLET_BUILD_SHARE}=await import('./observatory/gpuMorphology.mjs');
   const {copyLinkGenes}=await import('./full-sim/js/engine/linkGenes.mjs');
   const massPoints=Array.from({length:7},(_,i)=>{
     const angle=i*Math.PI/3;
@@ -45,14 +45,23 @@ async function trial(w) {
     const sea=new Float32Array(s.flow.size/4).fill(1);
     let snap=await snapshot(), owner=0;
     const price=snap.records[22], stages=[];
-    const goal=[7,8,0,9,2]; // add six plates, close, inherit, reopen, shed
+    // A second family adds six violet tips, inherits and moves one of
+    // them, sheds the group, then expresses poison on a blue support.
+    const goal=poison ? [10,0,3,2,7,10,0,2] : [7,8,0,9,2];
     for(let t=8;t<=4096;t+=8){
       const a=new Uint32Array(snap.records.buffer);
       const o=32*owner;
       a[o+9]=0;
       const funded=new Float32Array(snap.live.length);
       for(let i=a[o];i<a[o]+a[o+1];i++){
-        funded.set([snap.live[4*i+1],snap.live[4*i+1],1,0],4*i);
+        funded.set([snap.live[4*i+1],snap.live[4*i+1],1,snap.live[4*i+3]],4*i);
+      }
+      // An absent tip still belongs to the parent’s hatch plan. The
+      // newborn must rebuild a full dose without gaining extra reserves.
+      if(poison && stages.length===1){
+        const spent=a[o]+7;
+        funded.set([0,0,0,-2],4*spent);
+        device.queue.writeBuffer(contacts.wounds,4*spent,new Uint32Array([t+1]));
       }
       put('live',funded);put('records',a);put('flow',sea);put('clock',new Uint32Array([t]));
       const enc=device.createCommandEncoder(),pass=enc.beginComputePass();
@@ -64,21 +73,39 @@ async function trial(w) {
       const rec=new Uint32Array(snap.records.buffer);
       const [u,n,e,l]=rec.subarray(row,row+4);
       const plate=i=>snap.pattern[4*i+2]===BLUE_ARMOR;
+      const tip=i=>snap.pattern[4*i+2]===VIOLET_POISON;
       const roots=new Set();
-      let blue=0,grant=0,joins=0;
+      let blue=0,grant=0,joins=0,violet=0,onPlate=0,stems=0,poisonCost=0;
       for(let i=u;i<u+n;i++){
         if(snap.pattern[4*i+2]===2)roots.add(i);
         grant+=snap.live[4*i];
-        if(!plate(i))continue;
-        blue++;
-        check(snap.live[4*i]===0 && snap.live[4*i+1]===0 && snap.live[4*i+2]===1,'active plate storage');
-        check(snap.pigments[4*i+3]%16===BLUE_ARMOR,'missing pigment');
-        check(snap.weapons[4*s.fangView.first+12*i+3]===0,'active weapon on plate');
+        if(!plate(i)&&!tip(i))continue;
+        if(plate(i))blue++;
+        else {
+          check(snap.live[4*i+3]===-1,'unarmed newborn poison tip');
+          violet++;
+        }
+        check(snap.live[4*i]===0 && snap.live[4*i+1]===0 && snap.live[4*i+2]===1,'active defense storage');
+        check(snap.pigments[4*i+3]%16===snap.pattern[4*i+2],'missing pigment');
+        check(snap.weapons[4*s.fangView.first+12*i+3]===0,'active weapon on passive tissue');
       }
       check(Math.abs(grant-snap.records[row+31])<.002,'unbalanced birth grant');
       const degrees=new Map();
       for(let k=e;k<e+l;k++){
         const [x,y,d]=snap.edges.subarray(4*k,4*k+3);
+        check(!tip(x),'poison tip used as a support');
+        if(tip(y)){
+          check(roots.has(x),'poison lost its chloroplast or plate');
+          check(snap.plan[12*y+2]===x-u && snap.plan[12*y+3]===k-e,'poison repair map');
+          const cfg=w.fluid.config;
+          const price=VIOLET_BUILD_SHARE*cfg.GROWTH_ENERGY_COST_SCALAR*
+            (cfg.GROWTH_COST_PER_NODE+cfg.GROWTH_COST_PER_EDGE+cfg.GROWTH_COST_PER_EDGE_LENGTH*d);
+          check(Math.abs(snap.pattern[4*(s.capacity+k)+1]-price)<.001,'incorrect poison price');
+          poisonCost+=price;
+          stems++;
+          if(plate(x))onPlate++;
+          continue;
+        }
         if(!plate(x)&&!plate(y))continue;
         check(plate(y)&&roots.has(x),'armor lost its chloroplast');
         if(snap.pattern[4*(s.capacity+k)+3]<-1){
@@ -89,17 +116,24 @@ async function trial(w) {
         check(Math.abs(d-Math.hypot(snap.plan[12*x]-snap.plan[12*y],snap.plan[12*x+1]-snap.plan[12*y+1]))<.005,
           'link rest length mismatch');
       }
+      check(stems===violet,'each poison tip needs its own stem');
       if(kind!==goal[stages.length])continue;
       if(kind===7 && (blue!==6 || job[4+28]!==1))continue;
       if(kind===8 && joins!==6)continue;
-      if(kind===0 || kind===8)check(degrees.size===6 && [...degrees.values()].every(v=>v===2),'open ring');
+      if(!poison && (kind===0 || kind===8))check(degrees.size===6 && [...degrees.values()].every(v=>v===2),'open ring');
+      if(kind===10 && !(stages.length ? onPlate>0 : violet===6))continue;
       const cost=snap.records[row+22]-price;
-      check(Math.abs(grant-700*w.fluid.config.OFFSPRING_INITIAL_ENERGY_SHARE)<.002,'armor subsidized a birth');
-      stages.push({kind,blue,joins,cost});
+      if(poison){
+        const base=stages[4]?.cost ?? 0;
+        if(kind!==7)check(Math.abs(cost-base-poisonCost)<.002,'poison charge or refund mismatch');
+      }
+      check(Math.abs(grant-700*w.fluid.config.OFFSPRING_INITIAL_ENERGY_SHARE)<.002,
+        'defense altered birth grant at stage '+stages.length+' ('+grant+')');
+      stages.push({kind,blue,joins,cost,violet,onPlate});
       owner=child;
       if(stages.length===goal.length)return {stages,validation:(await device.popErrorScope())?.message};
     }
-    throw Error('Could not complete blue sequence '+JSON.stringify(stages));
+    throw Error('Could not complete defense sequence '+JSON.stringify(stages));
   }finally{view?.destroy?.();contacts.destroy();food.destroy();s.destroy();}
 }
 
@@ -113,4 +147,18 @@ test('GPU plants can close, inherit and undo a blue ring without creating reserv
     assert.deepEqual(stages.map(x=>[x.blue,x.joins]),[[6,0],[6,6],[6,6],[6,0],[0,0]]);
     const [open,closed,copy,unbraced,bare]=stages.map(x=>x.cost);
     assert(open>0 && closed>open && copy===closed && Math.abs(open-unbraced)<.001 && Math.abs(bare)<.001);
+  });
+
+test('Violet tips grow in symmetry, inherit local repair addresses, move, prune and attach to armor',
+  {skip:process.env.BASIN_TEST_WEBGPU!=='1'}, async t=>{
+    const host=await startChrome({scale:4,habitat:'archipelago',seed:1467904446,controller:'genetic',
+      spawnEyes:false,dyes:false,fieldOrgans:false,planFloorEnabled:false},{intervene:trial});
+    t.after(()=>host.dispose());
+    const {stages,validation}=await host.intervene(true);
+    assert.equal(validation,undefined);
+    assert.deepEqual(stages.slice(0,5).map(x=>x.violet),[6,6,6,0,0]);
+    assert(stages[5].onPlate>0);
+    assert.equal(stages[6].onPlate,stages[5].onPlate);
+    assert.equal(stages[7].violet,0);
+    assert.equal(stages[7].blue,6);
   });

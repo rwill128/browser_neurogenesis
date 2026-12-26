@@ -12,7 +12,7 @@ import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
 import { indexSpringsWGSL } from './gpuElastic.mjs';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
 const SCALE = 65536;
 // Every slot owns the support rows for its own live and latent teeth.
@@ -91,6 +91,7 @@ fn restoreTargets(@builtin(global_invocation_id) id:vec3u) {
 }
 const TIME = 4u*N;
 fn row(body:u32)->u32 {return TIME+1u+body*STRIDE;}
+fn lethal(body:u32)->u32 {return row(body)+STRIDE-1u;}
 fn mark(i:u32,channel:u32) {
   atomicStore(&pulse[4u*i+channel],max(1u,atomicLoad(&pulse[TIME])));
 }
@@ -255,8 +256,35 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   let h = surface(p,axis,reach,tip);
   if (h.a == CONTACT_NONE || h.first < 0) { return; }
   let sameBody = traits[p].z == traits[h.a].z;
-  if (rotation.z > 0 && family(u32(traits[p].z),u32(traits[h.a].z))) { return; }
+  // A deployed fang physically touches the first exposed surface even
+  // when its owner would spare kin or cannot pay for a powered strike.
+  let poison = !thorn && !sameBody && (live[h.a].w==-1. || live[h.b].w==-1.);
+  if (!poison && rotation.z > 0 && family(u32(traits[p].z),u32(traits[h.a].z))) { return; }
   if (ROCK_RADIUS > 0 && reefBlocks(pos[p].xy,axis,h.first,tip)) { return; }
+  if (poison) {
+    // A violet tip and its stalk share a single dose. Reserve the unused
+    // coating row with a negative value. Later contenders cannot overwrite
+    // the winner's choice of repair, even across different workgroups.
+    let q = select(h.b,h.a,live[h.a].w==-1.);
+    let slot = 5u*q+2u;
+    if (atomicMin(&ledger[slot],-1)==0) {
+      let stem = h.a!=h.b;
+      atomicStore(&ledger[slot],select(-2,-3,stem));
+      if (stem) {
+        // These passive cells never debit or earn. Use the two empty
+        // slots for the center of the hit on the segment, across seams.
+        let hit = pos[p].xy+h.center;
+        let xy = hit-CONTACT_SPAN*floor(hit/CONTACT_SPAN);
+        atomicStore(&ledger[slot-2u],bitcast<i32>(xy.x));
+        atomicStore(&ledger[slot-1u],bitcast<i32>(xy.y));
+      }
+      atomicStore(&wounds[q],atomicLoad(&pulse[TIME])+1u);
+      mark(q,3u);
+      atomicStore(&pulse[lethal(u32(traits[p].z))],1u);
+      atomicAdd(&pulse[POISON+u32(stem)],1u);
+    }
+    return;
+  }
 
   let d = h.center-axis*h.first;
   let n = d/max(length(d),1e-8);
@@ -282,12 +310,12 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   recoil(p,-reaction);
   recoil(h.a,reaction*(1-h.t));
   if (h.a != h.b) { recoil(h.b,reaction*h.t); }
-  // Only blue plates have zero reserve capacity. Either blue endpoint makes
+  // Passive defenses have zero reserve capacity. Either endpoint makes
   // the span itself impervious, without shielding the exposed green root.
   // Resolve the first hit and its impulse before stopping the strike.
   if(live[h.a].y==0. || live[h.b].y==0.){
     if(approach>0.){
-      // Flash the nearest plate on a chain, never a green endpoint.
+      // Flash the nearest defense on a chain, never a green endpoint.
       mark(select(h.a,h.b,live[h.a].y!=0. || (live[h.b].y==0. && h.t>.5)),2u);
       if(!thorn && !sameBody){note(u32(traits[p].z),4u,1u);}
     }
@@ -385,18 +413,33 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
     if(live[i].z<=0.){continue;}
     let slot=5u*i;
     let credit=atomicExchange(&ledger[slot+1u],0);
-    var balance=f32(credit-atomicExchange(&ledger[slot],0))/SCALE;
+    let spent=atomicExchange(&ledger[slot],0);
+    let damage=atomicExchange(&ledger[slot+2u],0);
+    let impulse=vec2f(f32(atomicExchange(&ledger[slot+3u],0)),f32(atomicExchange(&ledger[slot+4u],0)));
+    if(damage<0){
+      // The inactive slot anchors the flash until the nursery replaces
+      // its pose from the inherited plan in the body's current frame.
+      if(damage==-3){pos[i]=vec4f(bitcast<f32>(spent),bitcast<f32>(credit),0.,0.);}
+      live[i]=vec4f(0.,0.,0.,f32(damage));
+      continue;
+    }
+    var balance=f32(credit-spent)/SCALE;
     if(credit>0){
       let meal=f32(credit)/SCALE;
       let saved=min(PROVISIONS,held+stomach[bag+10u]*meal);
       balance-=saved-held;
       held=saved;gross+=meal;feeds+=1.;
     }
-    let damage=atomicExchange(&ledger[slot+2u],0);
-    let impulse=vec2f(f32(atomicExchange(&ledger[slot+3u],0)),f32(atomicExchange(&ledger[slot+4u],0)));
     if(balance!=0.){live[i].x=max(0.,live[i].x+balance);}
-    if(damage!=0){live[i].w=max(0.,live[i].w-f32(damage)/SCALE);}
+    if(damage>0){live[i].w=max(0.,live[i].w-f32(damage)/SCALE);}
     if(any(impulse!=vec2f())){pos[i]+=vec4f(0,0,impulse*(im(i)/SCALE));}
+  }
+  // Retire after all simultaneous claims and impulses have been drained.
+  // A meal from another tooth in this tick cannot revive the body.
+  if(atomicLoad(&pulse[lethal(b)])!=0u){
+    for(var i=range.x;i<range.y;i++){live[i]=vec4f(0.,live[i].y,0.,0.);}
+    held=0.;
+    atomicAdd(&pulse[POISON+2u],1u);
   }
   if(held!=initial){stomach[bag+11u]=held;}
   if(AUDIT){
@@ -422,7 +465,8 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   const linkSlots = scene.edgeCapacity ?? links.length;
   const teeth = [];
   for (const [i,p] of points.entries()) {
-    if (p.detached || p.nodeType===BLUE_ARMOR || (p.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(p,rules))) continue;
+    if (p.detached || p.nodeType===BLUE_ARMOR || p.nodeType===VIOLET_POISON ||
+      (p.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(p,rules))) continue;
     const angle = socketAngle(p,rules), power = { ...p, localPower:1 };
     const strength = Math.min(1,Math.max(.2,p.predatorRadiusGene ?? .2)/14);
     teeth.push(i,toothReach(p,rules),strength,p.thorn ? 1 : (p.fangExtension ?? 1),
@@ -433,13 +477,15 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   if (!teeth.length) return;
   const rocks = world.rocks ?? [];
   const auditEnabled=!!scene.auditFangs;
-  const stride=auditEnabled?6:1;
+  const stride=auditEnabled?7:2; // Appetite, optional audit channels, lethal contact.
   const transient=GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST;
   const payments=4*n+1+stride*bodySlots;
   // Keep strike within eight storage bindings. Encode the response once
   // per tissue at setup and copy it from the organ donor at each birth.
   const targets=payments+(auditEnabled?4*n:0);
-  const events=allocate('bite events',4*(targets+n),bytes=>{
+  // Tip discharges, stalk discharges, and unique attacker deaths since load.
+  const poison=targets+n;
+  const events=allocate('bite events',4*(poison+3),bytes=>{
     const risk=new Uint32Array(bytes,4*targets,n);
     for(const [i,p] of points.entries()){
       if(isSurfaceThorn(p,rules))continue;
@@ -508,7 +554,7 @@ fn spawn(job:Birth){
   for(var i=0u;i<job.n;i++){
     let p=job.dst+i;
     for(var k=0u;k<4u;k++){pulse[4u*p+k]=0u;}
-    pulse[${targets}u+p]=select(pulse[${targets}u+sourceTissue(job,i)],0u,isBlueBirth(job,i));
+    pulse[${targets}u+p]=select(pulse[${targets}u+sourceTissue(job,i)],0u,isBlueBirth(job,i) || isVioletBirth(job,i));
   }
   if(${auditEnabled}){for(var k=0u;k<8u;k++){audit[8u*job.child+k]=0.;}}
 }`);
@@ -548,8 +594,8 @@ fn spawn(job:Birth) {
     let a = ${fangs}u+3u*sourceTissue(job,i);
     let b = ${fangs}u+3u*(job.dst+i);
     let socket = graph[a];
-    // A chloroplast that grew a surface thorn still produces inert armor.
-    if (isBlueBirth(job,i) || socket.y <= 0.) {
+    // A thorn-bearing donor cannot give a passive graft a weapon.
+    if (isBlueBirth(job,i) || isVioletBirth(job,i) || socket.y <= 0.) {
       graph[b] = vec4f(); graph[b+1u] = vec4f(); graph[b+2u] = vec4f();
       continue;
     }
@@ -580,6 +626,7 @@ const F = ${count}u;
 const B = ${bodySlots}u;
 const STRIDE = ${stride}u;
 const TARGETS = ${targets}u;
+const POISON = ${poison}u;
 const PROVISIONS: f32 = ${CAPACITY};
 const AUDIT = ${auditEnabled};
 const CREDIT = ${!scene.disableFangFeeding};
@@ -619,11 +666,12 @@ ${shader}`});
     stage('settle',[1,2,3,5,7,8,10,11],bodySlots),
     scene.dynamic && stage('restoreTargets',[4,7,12],n),
   ]);
-  scene.fangView = { sites, first:fangs, count, events, targets, audit:auditEnabled?audit:undefined,
+  scene.fangView = { sites, first:fangs, count, events, targets, poison, audit:auditEnabled?audit:undefined,
     payments:auditEnabled?payments:undefined,
     clearHistory() {
       const encoder=device.createCommandEncoder();
       encoder.clearBuffer(events,0,4*targets);
+      encoder.clearBuffer(events,4*poison,12);
       if(auditEnabled)encoder.clearBuffer(audit);
       if(restoreTargets){
         const pass=encoder.beginComputePass();

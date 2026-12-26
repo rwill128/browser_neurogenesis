@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { addedAnatomy, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
-import { BLUE_ARMOR } from '../../sim-server/public/observatory/gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
 
 test('Paused anatomy finder distinguishes permanent additions from growth, unexpressed buds and retired slots', () => {
   const records = new Uint32Array(RECORD_WORDS*5), live = new Float32Array(5*4*4);
@@ -49,6 +49,25 @@ test('Paused anatomy finder distinguishes permanent additions from growth, unexp
   assert.equal(plate.blueLinks,1);
   assert.equal(plate.roles.get('Blue armor'),1);
   assert.equal(plate.grown,1);
+  // A violet tip can sprout on a blue plate. The resulting stem kills a
+  // fang, so it must never be counted as another permanent blue link.
+  set(4,41,4,1,4,[2,32+BLUE_ARMOR,32+VIOLET_POISON,32+VIOLET_POISON]);
+  records[4*RECORD_WORDS+3]=3;
+  edges[4]=17;
+  live[4*19+2]=0;
+  const charged = addedAnatomy({records,live,positions,plan,pigments,edges}).find(b=>b.id===41);
+  assert.equal(charged.blueLinks,1);
+  assert.equal(charged.violet,1);
+  assert.equal(charged.spent,1);
+  assert.equal(charged.roles.get('Poison'),1);
+  assert.equal(charged.sites.length,6);
+  // A spent tip still belongs to the inherited plan and remains findable.
+  set(4,41,2,1,1,[2,32+VIOLET_POISON,16,17]);
+  const spent = addedAnatomy({records,live,positions,plan,pigments,edges}).find(b=>b.id===41);
+  assert.equal(spent.violet,0);
+  assert.equal(spent.spent,1);
+  assert.equal(spent.added,1);
+  assert.equal(spent.sites.length,2);
 });
 
 test('Finder puts changed parent-child layouts before matches whose birth plan was copied', () => {
@@ -121,6 +140,7 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   await page.locator('#gpuDiets summary').click();
   assert.ok(await page.locator('#gpuFind').isDisabled());
   assert.ok(await page.locator('#gpuFindArmor').isDisabled());
+  assert.ok(await page.locator('#gpuFindPoison').isDisabled());
   assert.equal(await page.locator('#gpuFindCount').textContent(),'0');
   assert.equal(await page.locator('#gpuEdited').textContent(),'0');
   assert.equal(await page.locator('#gpuPassed').textContent(),'0');
@@ -240,12 +260,12 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   assert.ok(Number(await page.locator('#gpuShapes').textContent())>0);
   // The armor finder should reuse the completed anatomy search, even in
   // a run where no mutation produced surviving armor at this pause.
-  const { blueArmor, blueArmorParents } = await page.evaluate(()=>window.gpuPreviewStats.census);
+  const { blueArmor, blueArmorParents, violetPoison, violetReady } = await page.evaluate(()=>window.gpuPreviewStats.census);
   assert.ok(blueArmorParents>=0 && blueArmorParents<=blueArmor);
   assert.equal(await page.locator('#gpuArmorCount').textContent(),blueArmor.toLocaleString());
   assert.equal(await page.locator('#gpuFindArmor').isEnabled(),blueArmor>0);
+  await page.evaluate(()=>{ GPUBuffer.prototype.mapAsync=()=>{throw Error('Unexpected read during finder switch');}; });
   if (blueArmor) {
-    await page.evaluate(()=>{ GPUBuffer.prototype.mapAsync=()=>{throw Error('Unexpected read during finder switch');}; });
     await page.locator('#gpuFindArmor').click();
     await page.waitForSelector('#gpuBirthPlans');
     assert.match(await page.locator('#watchSubject').textContent(),/^[1-9]\d* blue cells? · /);
@@ -253,6 +273,20 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
     if (blueArmor>1) {
       await page.keyboard.press('ArrowLeft');
       assert.equal(await page.locator('#watchNav output').textContent(),blueArmor+' / '+blueArmor);
+    }
+    await page.keyboard.press('Escape');
+  }
+  assert.ok(violetReady>=0 && violetReady<=violetPoison);
+  assert.equal(await page.locator('#gpuPoisonCount').textContent(),violetPoison.toLocaleString());
+  assert.equal(await page.locator('#gpuFindPoison').isEnabled(),violetPoison>0);
+  if (violetPoison) {
+    await page.locator('#gpuFindPoison').click();
+    await page.waitForSelector('#gpuBirthPlans');
+    assert.match(await page.locator('#watchSubject').textContent(),/^Poison · \d+ armed · \d+ spent$/);
+    assert.equal(await page.locator('#watchNav output').textContent(),'1 / '+violetPoison);
+    if (violetPoison>1) {
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.locator('#watchNav output').textContent(),violetPoison+' / '+violetPoison);
     }
   }
   assert.deepEqual(errors,[]);
@@ -291,6 +325,8 @@ async function spliceTrial(world) {
     splice(a+64,b+128,a+128,b+256,n,m,2,0);
     splice(source,edge,a+192,b+384,n+2,m+2,0,2,7);
     splice(a+192,b+384,a+256,b+512,n+2,m+2,0,0);
+    splice(source,edge,a+320,b+640,n+1,m+1,0,1,10);
+    splice(a+320,b+640,a+384,b+768,n+1,m+1,0,0);
     const { cells, strands } = await readScene({device,
       cells:s.tracked.get('Cell identity'), strands:s.tracked.get('Strand tissue'),
     },['cells','strands']);
@@ -304,6 +340,7 @@ async function spliceTrial(world) {
       passed: same(cells,a,a+64,n+2) && same(strands,b,b+128,m+2),
       pruned: same(cells,source,a+128,n) && same(strands,edge,b+256,m),
       blue: [code(a+192+core),code(a+192+core+1),code(a+256+core),code(a+256+core+1)],
+      violet: [code(a+320+core),code(a+384+core)],
     };
   } finally {
     view.destroy();
@@ -324,6 +361,7 @@ test('Resident rendering distinguishes copied organs from buds through inheritan
     assert.deepEqual(await host.intervene(),{
       original:true,dormant:true,gold:true,newEdges:true,passed:true,pruned:true,
       blue:Array(4).fill(32+BLUE_ARMOR),
+      violet:Array(2).fill(32+VIOLET_POISON),
     });
   } finally { await host.dispose(); }
 });

@@ -6,7 +6,7 @@ async function exercise(w) {
   const {createScene,readScene} = await import('./observatory/gpuWorld.mjs');
   const {createGpuWater} = await import('./observatory/gpuWater.mjs');
   const {createGpuLife} = await import('./observatory/gpuLife.mjs');
-  const {BLUE_ARMOR} = await import('./observatory/gpuMorphology.mjs');
+  const {BLUE_ARMOR,VIOLET_POISON} = await import('./observatory/gpuMorphology.mjs');
   const {epochAt} = await import('./observatory/epochs.mjs');
   const {carryNutrients} = await import('./observatory/solute.mjs');
   const {NodeType:N} = await import('./full-sim/js/classes/constants.js');
@@ -30,10 +30,12 @@ async function exercise(w) {
   // reserve and a conductive joint cannot make the plate a storage cell.
   const armored=body(leaf(480),cell(490,BLUE_ARMOR));
   armored.springs.push({...link,p1:armored.massPoints[0],p2:armored.massPoints[1]});
+  const toxic=body(leaf(560),cell(570,VIOLET_POISON));
+  toxic.springs.push({...link,p1:toxic.massPoints[0],p2:toxic.massPoints[1]});
   // Two leaves of one plant compete with one another. The isolated
   // leaf sees a full site. The shadowed leaf has deep open water.
   const population=[body(leaf(40),leaf(40)),body(leaf(120)),body(passive(160)),pair,
-    body(leaf(320)),body(passive(360,.0001)),body(passive(400)),armored];
+    body(leaf(320)),body(passive(360,.0001)),body(passive(400)),armored,toxic];
   state.lightField.fill(1);
   state.nutrientField.fill(1);
   state.depthField.fill(.1);
@@ -62,6 +64,8 @@ async function exercise(w) {
       a[16]-a[12]-30+diff,a[20]-a[12]+30-diff,a[32]-a[12]+.25,
       a[36]-a[8]+.1*fluid.config.BASE_NODE_EXISTENCE_COST/60,
       a[40],a[41],a[42]-1,a[43],f[ix(480)*4+3]-(1-exchange),
+      a[44]-a[8]+.4*fluid.config.BASE_NODE_EXISTENCE_COST/60,
+      a[48],a[49],a[50]-1,a[51]+1,f[ix(560)*4+3]-(1-exchange),
       f[ix(40)*4+3]-(1-2*exchange),f[ix(120)*4+3]-(1-exchange)];
     advance(2);
     const before=await readScene(s,['flow']);

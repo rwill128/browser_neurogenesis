@@ -124,7 +124,7 @@ fn spawn(job:Birth) {
       lookup[u32(mouths[k].x)-job.src]=k+1u;
     }
     for (var j=0u; j<job.n; j++) {
-      if (isBlueBirth(job,j)) { continue; }
+      if (isBlueBirth(job,j) || isVioletBirth(job,j)) { continue; }
       let slot=lookup[sourceTissue(job,j)-job.src];
       if (slot==0u) { continue; }
       // Inherit the fringe without the parent's venom or fouling load.

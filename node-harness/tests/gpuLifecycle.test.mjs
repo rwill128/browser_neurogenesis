@@ -155,8 +155,10 @@ async function natural(w) {
         check(snap.traits[p+2]===i,'wrong ownership');
         const [x,y]=snap.positions.subarray(p,p+2);
         const [reserve,cap,on]=snap.live.subarray(p,p+3);
-        check((snap.pattern[p+2]===11)===(cap===0),'armor storage mismatch');
-        check(on===+(j-u<end && j-u+1!==a[k+27]),'incorrect stage activation');
+        const violet=snap.pattern[p+2]===12;
+        check((snap.pattern[p+2]===11 || violet)===(cap===0),'defense storage mismatch');
+        check(violet===(snap.live[p+3]<0),'poison marker mismatch');
+        check(on===+(j-u<end && j-u+1!==a[k+27] && snap.live[p+3]>=-1),'incorrect stage activation');
         check(reserve>=0 && reserve<=cap+.001 && (on||!reserve),'invalid reserve');
         check(x>=0 && x<s.width && y>=0 && y<s.height,'invalid position');
         tissue+=on;
@@ -170,7 +172,8 @@ async function natural(w) {
             check(src===11 && dst===11 && Math.max(x,y)<nextBranch,'brace missing plate');
           }else{
             check(y===nextBranch++ && x<y,'detached branch');
-            check(dst===11 ? src===2 || src===11 : src!==11,'invalid armor attachment');
+            check(dst===11 || dst===12 ? src===2 || src===11 : src!==11 && src!==12,'invalid defense attachment');
+            if(dst===12)check(snap.plan[12*y+2]===x-u && snap.plan[12*y+3]===j-e,'wrong poison repair site');
           }
           const length=Math.hypot(snap.plan[x*12]-snap.plan[y*12],snap.plan[x*12+1]-snap.plan[y*12+1]);
           check(Math.abs(length-rest)<.01,'branch rest pose');
@@ -202,7 +205,13 @@ async function natural(w) {
     sim.submit(8);await sim.done();
     check((await inspect()).tick===8,'restart from empty collision grid');
     await sim.restore(later);
-    check(JSON.stringify(await inspect())===JSON.stringify(rows.at(-1)),'persistent mesh and identity after restore');
+    // The damage and repair clock are persistent. Only the three counters
+    // explicitly labeled "since opening" restart when an archive opens.
+    const expected={...rows.at(-1),violetTipHits:0,violetStemHits:0,poisonDeaths:0};
+    const loaded=await inspect();
+    for(const key of Object.keys(expected)){
+      check(JSON.stringify(loaded[key])===JSON.stringify(expected[key]),'restore mismatch for '+key);
+    }
     sim.submit(8);await sim.done();
     check((await inspect()).tick===4104,'restored allocator');
     return {rows,validation:(await s.device.popErrorScope())?.message};

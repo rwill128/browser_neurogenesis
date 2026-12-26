@@ -1,11 +1,11 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
 // The pause panel needs totals, not the whole arena. The first fifteen
-// words hold five counts and two five-way histograms. Two more count
-// organisms with blue armor and how many have reproduced. The clock and
+// words hold five counts and two five-way histograms. The rest count
+// defenses, including inherited poison that is currently spent. The clock and
 // cumulative statistics are copied alongside them in the same submission.
-const COUNTS=17;
+const COUNTS=23;
 const plans=(u,i)=>({fang:u[i],mouth:u[i+1],leaf:u[i+2],mixed:u[i+3],none:u[i+4]});
 
 export async function createPopulationCensus(scene,biology) {
@@ -28,12 +28,18 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   var links=0u;
   var mask=0u;
   var blue=false;
+  var violet=false;
+  var armed=false;
   for(var i=s.x;i<s.x+s.y;i++){
     cells+=u32(live[i].z>0.);
     // Include dormant and injured parts in the inherited plan. The
     // morphology table gives nonfeeding thorns their own code (-1).
     let role=pattern[i].z;
     if(role==${BLUE_ARMOR}. && live[i].z>0.){blue=true;}
+    if(role==${VIOLET_POISON}.){
+      violet=true;
+      armed=armed || live[i].z>0.;
+    }
     if(role==${NodeType.PREDATOR}.){mask|=1u;}
     if(role==${NodeType.EATER}.){mask|=2u;}
     if(role==${NodeType.PHOTOSYNTHETIC}.){mask|=4u;}
@@ -54,11 +60,20 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     atomicAdd(&counts[15],1u);
     if(b.history.x>0u){atomicAdd(&counts[16],1u);}
   }
+  if(violet){
+    atomicAdd(&counts[17],1u);
+    if(b.history.x>0u){atomicAdd(&counts[18],1u);}
+    if(armed){atomicAdd(&counts[19],1u);}
+  }
 }`,[scene.records,scene.live,scene.edges,scene.pattern,summary]);
 
   return async readScene=>{
     const encoder=device.createCommandEncoder();
     encoder.clearBuffer(summary,0,4*COUNTS);
+    // Contact counters belong to this viewing session. Opening an archive
+    // resets them while preserving the actual state of every poison tip.
+    const view=scene.fangView;
+    if(view?.poison!=null)encoder.copyBufferToBuffer(view.events,4*view.poison,summary,4*20,12);
     encoder.copyBufferToBuffer(scene.clock,0,summary,4*COUNTS,4);
     encoder.copyBufferToBuffer(stats,0,summary,4*(COUNTS+1),stats.size);
     const pass=encoder.beginComputePass();
@@ -72,6 +87,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     return {tick:u[COUNTS],population,cells,links,juveniles,evolved,
       feedingPlans:plans(u,5),reproducingPlans:plans(u,10),
       blueArmor:u[15],blueArmorParents:u[16],
+      violetPoison:u[17],violetPoisonParents:u[18],violetReady:u[19],
+      violetTipHits:u[20],violetStemHits:u[21],poisonDeaths:u[22],
       peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-population,grown:v[5],regrown:v[6],
       mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
       descendantGrowth:v[12],structuralBirths:v[13],inheritedPlans:v[14],

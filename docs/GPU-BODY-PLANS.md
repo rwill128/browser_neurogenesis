@@ -14,6 +14,28 @@ The first pass shows one example of every distinct new pattern of connections. T
 
 GPU saves use version 2 of the preview format. Open a file in the matching world setup. Use [checkpoint 527](https://github.com/rwill128/browser_neurogenesis/commit/7ed7a85939daaddf06cf96c7c1c28d85995577f1) for version 1 files. A seed recreates the initial population. GPU scheduling can change the subsequent history, so a particular family requires the actual save.
 
+## Violet poison
+
+In a continuation of the 32× Archipelago, #850699 carried a poison gland on each of two outer arms. Both had discharged and regrown by tick 437,804. The middle arm carried a thorn. Its offspring #853281 inherited both glands and had already discharged and regrown one. Neither had fangs.
+
+![Two violet droplets on separate arms of organism 850699](images/gpu-poison-850699.jpg)
+
+Pause a GPU world and select **Find violet poison**. The arrows cycle through carriers, including those waiting to regrow their defenses. The birth diagrams retain the inherited shape while the moving animal shows the actual gap. A violet burst marks contact. Hover over **Poison deaths since opening** for separate tip and stem counts. Opening a save resets the viewing counters. The spent tissue, its location in the plan and its recovery clock persist.
+
+A chloroplast or a blue plate can grow a terminal violet tip on a violet stem. They share one dose. Contact with either surface kills the first organism whose fang touches it, even if the fang would normally spare kin. A thorn, an ordinary collision or the defender's own fang cannot trigger it. Simultaneous hits on one dose kill only one attacker. Two teeth striking separate doses can spend both, with one death. The poison provides no food or storage. A gap exposes whatever is behind it.
+
+The struck part is destroyed and the appendage retracts. After at least 240 ticks, the nursery can restore it if the defender can afford the replacement and the whole tip and stem fit in the current pose. A lost tip costs the node price. A lost stem costs the link price plus its length charge. The defender pays only for the part that broke. Offspring pay for the full structure at birth.
+
+Initial tuning uses four times blue's construction and upkeep rates. The tip and stem together draw 40% of one ordinary cell's base upkeep while deployed. Construction uses 160% of the base material price. The default mutation rate remains 10%. Of branch extension draws, 32% try blue and the next 16% try violet when a suitable attachment exists. A single change can repeat across matching sites. No defense is placed by the population generator.
+
+### What happened in the 32× save
+
+In one development run from tick 431,660 to 437,804, the population grew from 11,320 to 12,540 with 205,120 live cells at the end. No births failed for lack of GPU slots. There were 87 tip discharges, 22 stem discharges and 109 distinct poison deaths. Of 36 living carriers, 31 still had an armed tip, 14 had reproduced and 16 also had fangs. Four successive carriers were alive together in one family (#848847, #851005, #852153 and #853387). No survivor had a violet tip on blue armor. A separate controlled nursery test demonstrated that combination. The observations establish use and inheritance. They cannot measure a fitness advantage or predict long-term prevalence.
+
+A separate speed check started both builds from that same 32× save. Over 1,728 ticks, checkpoint 534 averaged 41.39 ticks/s and the violet build 41.42. Both submitted about 6.9 draws per second in hardware Chrome at 1536 × 980, one draw per six ticks. They ended with 192,055 and 191,841 active cells respectively. One pair of runs cannot resolve small speed differences. The violet build recorded two poison deaths in this repeat. Early counts vary even from the same save.
+
+The hardware tests cover contested doses, kin and self contact, a second predator feeding through the opening, a save with both kinds of damage pending, and a lethal strike after paid regrowth. Run `BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{VioletContact,VioletRepair,BlueArmor,Life,Lifecycle,Population,Preview}.test.mjs` with hardware WebGPU enabled in Chrome.
+
 ## Blue armor
 
 Pause the GPU preview and select **Find blue armor**. Use the arrows to cycle between bodies. The finder prioritizes distinct shapes and shows how many plates and blue links each body has. When a relative is alive you can compare their inherited layouts. A plate is a solid blue hexagon inside a round cell. The blue rim on an ordinary organ is its separate, rechargeable coating.

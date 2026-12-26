@@ -6,11 +6,11 @@ import { shellUnitCost } from '../full-sim/js/classes/livingSurface.mjs';
 import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
 import { indexSpringsWGSL } from './gpuElastic.mjs';
-import { BLUE_ARMOR } from './gpuMorphology.mjs';
+import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 
-// Passive blue plates cost a tenth of a normal cell's basic upkeep.
-// They have mass but no metabolism of their own or usable energy store.
-const BLUE_UPKEEP_SHARE = .1;
+// Each passive tip and its attached strut draw one combined upkeep bill.
+const BLUE_UPKEEP_SHARE = .1, VIOLET_UPKEEP_SHARE = .4;
+const passive = p => p.nodeType===BLUE_ARMOR || p.nodeType===VIOLET_POISON;
 
 // The same four periodic, bilinear claims per leaf as solarBudget.mjs.
 // All leaves (including neighbours on the same plant) enter before payout.
@@ -18,6 +18,7 @@ export async function createGpuLife(scene) {
   const {bodies,points,links,world,width,height,fieldSize:n,storage,kernel} = scene;
   const cfg = world.fluid.config;
   const blueUpkeep = cfg.BASE_NODE_EXISTENCE_COST*BLUE_UPKEEP_SHARE;
+  const violetUpkeep = cfg.BASE_NODE_EXISTENCE_COST*VIOLET_UPKEEP_SHARE;
   const N=scene.capacity ?? points.length, B=scene.bodyCapacity ?? bodies.length;
   const nx = Math.round(width/40), ny = Math.round(height/40);
   const perTick = world.state.spatialGrid.nutrientExchange.perUnit/60;
@@ -30,7 +31,7 @@ export async function createGpuLife(scene) {
   for (const {a,b,spring:s} of links) {
     const conductance = linkTransport(s)*(1-(s.fray ?? 0))/8;
     transport[edge++] = conductance;
-    if (points[a].nodeType===BLUE_ARMOR || points[b].nodeType===BLUE_ARMOR) continue;
+    if (passive(points[a]) || passive(points[b])) continue;
     adjacency[a].push([b,conductance]); adjacency[b].push([a,conductance]);
   }
   const ranges = [], genes = [], channels = [];
@@ -42,8 +43,8 @@ export async function createGpuLife(scene) {
     for (const p of b.massPoints) {
       const i = genes.length/12;
       const start = arcs+channels.length/4;
-      if (p.nodeType===BLUE_ARMOR) {
-        genes.push(p.radius,0,blueUpkeep,0, 0,0,0,0, start,start,0,0);
+      if (passive(p)) {
+        genes.push(p.radius,0,p.nodeType===VIOLET_POISON ? violetUpkeep : blueUpkeep,0, 0,0,0,0, start,start,0,0);
         continue;
       }
       const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
@@ -83,10 +84,10 @@ fn spawn(job:Birth){
     let a=indexRow(donor); let b=indexRow(job.dst+j);
     var tissue=graph[a-2u];
     stores[job.dst+j]=vec4f(0.,0.,-100.,0.);
-    // The nursery gives only blue tissue zero capacity, including when
-    // the plate itself is inherited. Discard the donor's leaf and coat.
+    // Inherited and newly sprouted defenses discard the donor's physiology.
     if(live[job.dst+j].y==0.){
-      graph[b-2u]=vec4f(tissue.x,0.,${blueUpkeep},0.);
+      let rate=select(f32(${blueUpkeep}),f32(${violetUpkeep}),live[job.dst+j].w<0.);
+      graph[b-2u]=vec4f(tissue.x,0.,rate,0.);
       graph[b-1u]=vec4f(0.);
       graph[b]=vec4f(0.);
       continue;
@@ -184,6 +185,7 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     // Charge the body through the shared balance, without making a
     // nutrient claim, repairing a coat or harvesting sunlight here.
     amount=-info[row].z/60.;
+    coat=life[i].w;
   } else if(valid) {
     let cell=life[i]; cap=cell.y;
     let p=pose[i].xy; let genes=info[row]; let costs=info[row+1];

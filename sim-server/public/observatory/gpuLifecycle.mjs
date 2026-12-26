@@ -1,5 +1,5 @@
 import { createPopulationCensus } from './gpuPopulation.mjs';
-import { DRAFT_BYTES, candidateLayout, variantWGSL, morphologyStorage, prepareEdits, copyPlan } from './gpuMorphology.mjs';
+import { DRAFT_BYTES, candidateLayout, variantWGSL, morphologyStorage, prepareEdits, copyPlan, VIOLET_POISON } from './gpuMorphology.mjs';
 import { FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { linksCost } from '../full-sim/js/engine/linkGenes.mjs';
 import { collectCandidates, placeCandidates, hatchEdgeWGSL } from './gpuNursery.mjs';
@@ -29,6 +29,9 @@ fn isNewEdge(job:Birth,k:u32)->bool {
 // Only its first generation needs to replace the donor's physiology.
 fn isBlueBirth(job:Birth,j:u32)->bool {
   return job.graft.w==7u && isNewPoint(job,j);
+}
+fn isVioletBirth(job:Birth,j:u32)->bool {
+  return job.graft.w==10u && isNewPoint(job,j);
 }
 // Child indices are local. Source addresses include the parent base.
 // A two-cell motif copies both tissues and both links as a unit.
@@ -100,7 +103,7 @@ struct Animal {
   traits:vec4f,  // threshold, interbirth ticks, development rate, dispersal
   shape:vec4f,   // bud length multiplier, rigidity, link price, hatch radius
   history:vec4u, // births, last mutation, inherited mutation count, damage
-  extra:vec4f,   // tissue reserve capacity, growth interval, construction paid, grant
+  extra:vec4f,   // reserve capacity, first violet site (-index-1), construction paid, grant
 }
 struct Cell {
   rest:vec4f,    // initial offset, local anchor & reference
@@ -127,11 +130,22 @@ function lineageData(scene) {
     let radius=0;
     for(const [j,p] of cells.entries()) {
       const x=wrap(p.pos.x-center.x,width), y=wrap(p.pos.y-center.y,height);
+      if(j<b.core) radius=Math.max(radius,Math.hypot(x,y)+p.radius);
+      // A prebuilt gland uses the same local anchor and spring indices
+      // as an inherited one written by copyPlan.
+      if(p.nodeType===VIOLET_POISON) {
+        if(!floats[o+29])floats[o+29]=-1-j;
+        const k=b.springs.findIndex(e=>e.p2===p || e.p1===p);
+        const e=b.springs[k];
+        if(!e)throw Error('Poison gland needs a supporting stem');
+        const a=cells.indexOf(e.p2===p ? e.p1 : e.p2);
+        plan.set([x,y,a,k,0,0,p.radius],(first+j)*12);
+        continue;
+      }
       const [a,r]=p.gpuBud??[0,0], base=cells[a].pos, axis=cells[r].pos;
       const angle=Math.atan2(base.y-axis.y,base.x-axis.x);
       const u=p.pos.x-base.x,v=p.pos.y-base.y, c=Math.cos(angle),s=Math.sin(angle);
       const st=b.stages.find(stage=>j>=stage.first && j<stage.end);
-      if(j<b.core) radius=Math.max(radius,Math.hypot(x,y)+p.radius);
       plan.set([x,y,a,r,c*u+s*v,c*v-s*u,p.radius,st?.interval??0,
         st?.age??0,st?.cost??0,st?.end??0,st?.threshold??0],(first+j)*12);
     }
@@ -342,6 +356,18 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   if(id.x>=atomicLoad(&growth.count)){return;}
   let job=growth.data[id.x];var b=animals[job.parent];
   for(var j=0u;j<b.phase.y;j++){live[job.src+j].x*=job.bill.y;}
+  // Repair reopens one terminal in the pose approved by the nursery.
+  // The ordinary growth schedule and any pending bud repair stay intact.
+  if(job.graft.w==10u){
+    let i=job.src+job.dst;
+    let anchor=job.src+u32(plan[i].rest.z);
+    pose[i]=vec4f(wrap(job.place.zw,span),pose[anchor].zw);
+    prior[i]=pose[i];
+    live[i]=vec4f(0.,0.,1.,-1.);
+    animals[job.parent].extra.z+=job.bill.z;
+    atomicAdd(&stats[6],1u);
+    return;
+  }
   for(var j=job.dst;j<job.edgeDst;j++){
     let c=plan[b.time.w+j];
     let a=pose[job.src+u32(c.rest.z)];
@@ -358,8 +384,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
     atomicAdd(&stats[5],job.edgeDst-job.dst);
     if(b.line.z>0u){atomicAdd(&stats[12],job.edgeDst-job.dst);}
   }
-  b.extra.y=plan[b.time.w+job.dst].arm.w;
-  b.time.z=job.id+u32(b.extra.y);
+  b.time.z=job.id+u32(plan[b.time.w+job.dst].arm.w);
   b.extra.z+=job.bill.z;
   animals[job.parent]=b;
 }`,[growth,records,positions,live,plan,stats,previousPositions]);
@@ -402,7 +427,7 @@ fn spawn(job:Birth) {
   b.phase=vec4u(core,core,p.phase.z+job.edit.z-job.edit.y,p.phase.w);
   b.time.w=job.dst;
   b.shape=vec4f(p.shape.xy,requests.drafts[job.parent].price.xy);
-  b.extra.z=0.;b.extra.w=0.;
+  b.extra.y=0.;b.extra.z=0.;b.extra.w=0.;
   if(job.seed!=0u) {
     // Perturb the inherited reproductive interval on each variant, then
     // vary independent traits. A terminal stage can switch off or return.
@@ -432,9 +457,13 @@ fn spawn(job:Birth) {
     let c=plan[b.time.w+j];
     let xy=job.place.xy+turn(job.place.zw,c.rest.xy);
     pose[dest]=vec4f(wrap(xy,span),0.,0.);
-    let blue=isBlueBirth(job,j) || live[sourcePoint(job,j)].y==0.;
-    let grant=select(0.,job.bill.x,j<core && !blue);
-    live[dest]=vec4f(grant,select(b.extra.x,0.,blue),select(0.,1.,j<core),0.);
+    let donor=live[sourcePoint(job,j)];
+    let violet=isVioletBirth(job,j) || donor.w<0.;
+    if(violet && b.extra.y==0.){b.extra.y=-1.-f32(j);}
+    let passive=isBlueBirth(job,j) || violet || donor.y==0.;
+    let grant=select(0.,job.bill.x,j<core && !passive);
+    // Offspring inherit the gland, never the parent's missing part.
+    live[dest]=vec4f(grant,select(b.extra.x,0.,passive),select(0.,1.,j<core),select(0.,-1.,violet));
     b.extra.w+=grant;
   }
   animals[job.child]=b;
@@ -489,7 +518,7 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
 `,[requests,scene.lost]);
   const reap=await retirement(scene,contacts);
   const sketch=await prepareEdits(scene,requests,biology);
-  const collect=await collectCandidates(scene,requests,biology);
+  const collect=await collectCandidates(scene,requests,biology,contacts.wounds,PERIOD);
   const place=await placeCandidates(scene,contacts,requests,biology);
   const allocate=await allocator(scene,requests,growth);
   // Downstream hooks index the child's actual edges and pose.

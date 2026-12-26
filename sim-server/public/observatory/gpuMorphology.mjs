@@ -67,6 +67,10 @@ fn defenseCost(d:f32,disk:bool,violet:bool)->f32 {
   let rate=select(f32(${cfg.GROWTH_ENERGY_COST_SCALAR*BLUE_BUILD_SHARE}),f32(${cfg.GROWTH_ENERGY_COST_SCALAR*VIOLET_BUILD_SHARE}),violet);
   return rate*(
     select(0.,f32(${cfg.GROWTH_COST_PER_NODE}),disk)+f32(${cfg.GROWTH_COST_PER_EDGE})+${cfg.GROWTH_COST_PER_EDGE_LENGTH}*d);
+}
+fn splitCost(k:u32,remaining:f32,original:f32,stem:bool)->f32 {
+  if(stem){return defenseCost(remaining,false,true)-defenseCost(original,false,true);}
+  return pattern[N+k].x*(remaining-original);
 }`;
 }
 
@@ -92,7 +96,15 @@ fn crosses(a:vec2f,b:vec2f,x:vec2f,y:vec2f)->bool{
 const BLUE=${BLUE_ARMOR}.;
 const VIOLET=${VIOLET_POISON}.;
 fn passive(i:u32)->bool {return pattern[i].z==BLUE || pattern[i].z==VIOLET;}
-fn support(i:u32)->bool {return pattern[i].z==2. || pattern[i].z==BLUE;}
+// Plates can branch from any permanent cell. A disposable poison dose
+// vanishes on contact, so it cannot carry a permanent spring.
+fn support(i:u32,violet:bool,moving:bool)->bool {
+  let role=pattern[i].z;
+  if(violet){return role==2. || role==BLUE;}
+  // A new plate at a poison site subdivides its stem. Relocating a
+  // single terminal cannot also redirect the stem.
+  return !moving || role!=VIOLET;
+}
 // A lateral brace is a genuine spring. A repeated edit can join several
 // pairs at the same separation, without assuming a center or a ring.
 // The nursery checks these spans against other organisms before payment.
@@ -216,12 +228,12 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       if(mode<.5 && code!=old){continue;}
       bits[j/32u] |= 1u<<(j%32u);
     }
-    // A change of diet cannot smuggle a shield onto a fang or a
-    // mouth. The last attached armor must first be lost by pruning.
+    // Armor stays in place through changes of diet. Only a direct
+    // poison stem still needs its supporting chloroplast.
     if(role!=2. && b.phase.x>b.phase.w){
       for(var k=s.z;k<s.z+s.w;k++){
         let uv=vec2u(edges[k].xy);
-        if(passive(uv.y)){
+        if(pattern[uv.y].z==VIOLET){
           let j=uv.x-s.x;
           bits[j/32u] &= ~(1u<<(j%32u));
         }
@@ -238,7 +250,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   var kind=1u;
   var price=b.shape.z;
   // 1 extend, 2 prune, 3 move a terminal, 4 subdivide, 5 rejoin,
-  // 7 sprout armor, 8 join blue neighbors, 9 undo braces, 10 sprout poison.
+  // 7 sprout armor, 8 join blue neighbors, 9 undo braces, 10 sprout poison,
+  // 11 insert a plate under a disposable poison tip.
   let mode=draw(m+752u);
   let last=pattern[N+s.z+s.w-1u].w;
   if(n>base && (mode<.22 || s.y>=64u)){
@@ -260,7 +273,12 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       let k=s.z+s.w-remove+t;
       let row=pattern[N+k];
       price-=row.y;
-      if(row.w>0.){kind=5u;}
+      if(row.w>0.){
+        // Rejoining a poison stem must leave the gland on a viable
+        // support, even after earlier cells changed feeding roles.
+        if(pattern[s.x+start+t].z==BLUE && !support(u32(edges[k].x),true,false)){return;}
+        kind=5u;
+      }
       requests.drafts[slot].tips[t]=vec4f(row.z,0.,edges[k].x-f32(s.x),row.w+1.);
     }
   }else if(n>base && mode<.46 && last==0.){
@@ -289,32 +307,35 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     let roll=draw(m+7102u);
     let growDefense=kind==1u && roll<.48;
     let moveDefense=kind==3u && passive(s.x+n-1u);
+    let wantsViolet=select(roll>=.32,pattern[s.x+n-1u].z==VIOLET,moveDefense);
     var supportStart=n;
     if(growDefense || moveDefense){
       let offset=scramble(m+7103u)%start;
       for(var j=0u;j<start;j++){
         let u=(offset+j)%start;
-        if(support(s.x+u)){supportStart=u;break;}
+        if(support(s.x+u,wantsViolet,moveDefense)){supportStart=u;break;}
       }
     }
     if(moveDefense && supportStart==n){return;}
     let defense=supportStart<n;
-    let violet=defense && select(roll>=.32,pattern[s.x+n-1u].z==VIOLET,moveDefense);
+    let violet=defense && wantsViolet;
     let trySplit=!defense && kind==1u && originalLinks>0u && draw(m+753u)<.35;
     var ok=false;
     for(var attempt=0u;attempt<6u;attempt++){
       let r=scramble(m+attempt+4096u);
-      let split=trySplit && attempt<4u;
+      let splitShaft=trySplit && attempt<4u;
       var root=scramble(r)%start;
       if(kind==1u && n>base && draw(r+10u)<.55){root=base+scramble(r+11u)%(n-base);}
       if(defense){
-        if(attempt==0u || !support(s.x+root)){root=supportStart;}
+        if(attempt==0u || !support(s.x+root,violet,moveDefense)){root=supportStart;}
       }else if(passive(s.x+root)){continue;}
       if(kind==3u && u32(edges[s.z+s.w-1u].x)==s.x+root){continue;}
       roots[0]=root;
       let group=pattern[s.x+root].x;
       var copies=1u;
-      if(split){
+      let splitStem=pattern[s.x+root].z==VIOLET;
+      let split=splitShaft || splitStem;
+      if(splitShaft){
         // Find a soft shaft with enough length to fit another organ.
         // Only the original edge table can be redirected. It can be
         // split many times and the edits undone in reverse order.
@@ -349,7 +370,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       }else if(kind==1u && group!=0. && draw(r+12u)<.68){
         for(var j=0u;j<n;j++){
           if(j!=root && pattern[s.x+j].x==group){
-            if(defense && !support(s.x+j)){continue;}
+            if(defense && !support(s.x+j,violet,false)){continue;}
+            if(splitStem!=(pattern[s.x+j].z==VIOLET)){continue;}
             if(!defense && passive(s.x+j)){continue;}
             if(copies==8u){copies=9u;break;}
             roots[copies]=j;copies++;
@@ -357,7 +379,17 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
         }
         if(copies>8u){continue;}
       }
-      let pair=!violet && kind==1u && draw(r+13u)<.46 && s.y+2u*copies<=64u;
+      if(splitStem){
+        // Keep the expendable dose outermost. Use the same split,
+        // clearance and reversal machinery as an ordinary shaft.
+        for(var j=0u;j<copies;j++){
+          let tip=plan[s.x+roots[j]].rest;
+          shafts[j]=u32(tip.w);
+          roots[j]=u32(tip.z);
+        }
+        root=roots[0];
+      }
+      let pair=!splitStem && !violet && kind==1u && draw(r+13u)<.46 && s.y+2u*copies<=64u;
       let unit=select(1u,2u,pair);
       let count=copies*unit;
       add=select(0u,count,kind==1u);
@@ -417,7 +449,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
           if(hi<lo){ok=false;break;}
           d=mix(lo,hi,.25+.5*draw(r+27u));
           p=a+normalize(arm)*d;
-          cost+=pattern[N+s.z+socketEdge].x*(length(arm)-d-e.z);
+          cost+=splitCost(s.z+socketEdge,length(arm)-d,e.z,splitStem);
           hand*=f32(socketEdge+2u);
         }
         // Reject crossings and buried tips, including earlier copies in this sketch.
@@ -448,7 +480,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
         cost+=select(charge(k,d),defenseCost(d,true,violet),defense);
       }
       if(ok){
-        if(split){kind=4u;}
+        if(split){kind=select(4u,11u,splitStem);}
         if(defense && kind==1u){kind=select(7u,10u,violet);}
         price+=cost;
         break;
@@ -516,6 +548,16 @@ fn spawn(job:Birth) {
       }else{
         locus.x=0.;locus.y=tip.w;
       }
+    }else if(locus.z==${VIOLET_POISON}. && (job.graft.w==11u || job.graft.w==5u)){
+      // The stem keeps its edge index. Repair must follow its new
+      // endpoint after insertion or the old one after pruning.
+      for(var t=0u;t<job.edit.y+job.edit.z;t++){
+        let tip=requests.drafts[job.parent].tips[t];
+        if(abs(tip.w)==c.rest.w+2.){
+          c.rest.z=select(tip.z,f32(job.edit.x+t),job.graft.w==11u);
+          break;
+        }
+      }
     }else if(j>=core){
       c.rest.z=f32(childLocal(job,u32(c.rest.z)));
       c.rest.w=f32(childLocal(job,u32(c.rest.w)));
@@ -543,7 +585,7 @@ fn spawn(job:Birth) {
         let e=edges[idx];
         let far=plan[u32(e.y)].rest.xy;
         let mid=requests.drafts[job.parent].tips[t].xy;
-        price.y+=pattern[N+idx].x*(length(far-mid)-e.z);
+        price.y+=splitCost(idx,length(far-mid),e.z,job.graft.w==11u);
         price.z=e.z;
         price.w=code-1.;
       }

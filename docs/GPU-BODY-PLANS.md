@@ -46,11 +46,21 @@ Pause the GPU preview and select **Find blue armor**. Use the arrows to cycle be
 
 The GPU no longer grows or repairs a coating on ordinary cells. Exposed cells take the full effect of an eligible hit. The old reductions in light capture, feeding and land upkeep are gone. When an omnivore weighs prey exposure against a particle meal, passive plates and poison glands count as protected. A spent ordinary cell still counts as exposed even if it has no energy to take.
 
-A plate or blue link stops a fang or thorn at first contact. The strike still transfers momentum. The attacker cannot cut through, eat the plate or drain the chloroplast through that link. A direct strike on the chloroplast still works. A moving gap between plates can expose a different cell behind them.
+A plate or blue link stops a fang or thorn at first contact. The strike still transfers momentum. The attacker cannot cut through, eat the plate or drain its supporting cell through that link. A direct strike on exposed tissue still works. A moving gap between plates can expose a different cell behind them.
 
-The GPU can add armor to a hatch plan in one mutation. Only a chloroplast or an earlier plate can support a new plate. A diet change cannot turn the supporting chloroplast into a mouth or fang while it carries armor. A mixed feeder with a chloroplast can evolve the same protection. Blue branches can repeat across corresponding sites, extend, move, or disappear. A separate edit can connect nearby plates with physical springs, including several at once. Removing those braces reopens a gap without deleting the plates.
+The GPU can add armor to any cell type in the hatch plan. A fang can carry a plate and keep biting. An armored chloroplast can become a mouth or fang and keep its plate. Blue branches can repeat across corresponding sites, extend, move, or disappear. A separate edit can connect nearby plates with physical springs, including several at once. Removing those braces reopens a gap without deleting the plates.
+
+At a violet tip, the new plate fits into the stem if there is enough room. The gland stays at the end so discharging the dose leaves the plate attached. Regrowth uses the new anchor. Pruning the plate restores the original stem and its construction cost if the old support can still carry poison. Violet glands still need a chloroplast or blue plate directly beneath them.
 
 The mutation setting stays at 10% by default. Of the draws for branch extensions, 32% try armor where there is a suitable socket. Geometry checks, construction, energy, nutrients and space still apply. Plates cost 10% of a normal cell's basic upkeep. Blue construction uses 40% of the usual base material cost for the added discs, links and length. They carry mass and drag, with no storage, harvest, circulation, motor or weapon. Only ordinary cells count toward the embryo's starting energy or a parent's reproduction threshold. Version 2 saves carry the new tissue in the existing mesh buffers.
+
+### Armored predators
+
+In a 32× Archipelago continuation from seed 1469804446, tick 924,413, none of 446 organisms with fangs and no other feeding organs had armor at opening. By tick 925,949 one of 422 did. [Organism #1919368](images/gpu-armor-1919368.jpg) had three plates attached to fangs and another attached to a plate. It collected prey at tick 925,922 and still had 43.84 units waiting for digestion at the last observation. It had no offspring yet.
+
+An earlier test of the expanded attachment rule used the predator-rich save from seed 1467904446. At tick 435,500, #847398 and its offspring #849233 each had four plates attached to fangs and two attached to gut cells. Both had collected prey and both were still alive at 436,268. Neither inherited mouths or chloroplasts. This demonstrates feeding and inheritance. Whether the plates improved survival remains open.
+
+![GPU portraits of an armored predator and offspring at tick 435,500.](images/gpu-armor-predator-pair.jpg)
 
 ### First observation
 

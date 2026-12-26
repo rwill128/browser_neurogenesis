@@ -322,11 +322,11 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   recoil(h.a,reaction*(1-h.t));
   if (h.a != h.b) { recoil(h.b,reaction*h.t); }
   // Passive defenses have zero reserve capacity. Either endpoint makes
-  // the span itself impervious, without shielding the exposed green root.
+  // the span itself impervious, without shielding the exposed support.
   // Resolve the first hit and its impulse before stopping the strike.
   if(live[h.a].y==0. || live[h.b].y==0.){
     if(approach>0.){
-      // Flash the nearest defense on a chain, never a green endpoint.
+      // Flash the nearest defense on a chain, never the exposed support.
       mark(select(h.a,h.b,live[h.a].y!=0. || (live[h.b].y==0. && h.t>.5)),2u);
       if(!thorn && !sameBody){note(u32(traits[p].z),4u,1u);}
     }

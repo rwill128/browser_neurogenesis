@@ -202,9 +202,16 @@ async function natural(w) {
           if(snap.pattern[4*(N+j)+3]<-1){
             check(src===11 && dst===11 && Math.max(x,y)<nextBranch,'brace missing plate');
           }else{
-            check(y===nextBranch++ && x<y,'detached branch');
-            check(dst===11 || dst===12 ? src===2 || src===11 : src!==11 && src!==12,'invalid defense attachment');
-            if(dst===12)check(snap.plan[12*y+2]===x-u && snap.plan[12*y+3]===j-e,'wrong poison repair site');
+            check(y===nextBranch++ && x<u+core,'detached branch');
+            if(dst===12){
+              // A plate inserted under a gland can postdate its tip.
+              check(src===2 || src===11,'invalid poison support');
+              check(snap.plan[12*y+2]===x-u && snap.plan[12*y+3]===j-e,'wrong poison repair site');
+              if(x>y)check(src===11,'later poison support must be a plate');
+            }else{
+              check(x<y && src!==12,'branch needs an earlier permanent anchor');
+              check(src!==11 || dst===11,'nondefensive branch on armor');
+            }
           }
           const length=Math.hypot(snap.plan[x*12]-snap.plan[y*12],snap.plan[x*12+1]-snap.plan[y*12+1]);
           check(Math.abs(length-rest)<.01,'branch rest pose');

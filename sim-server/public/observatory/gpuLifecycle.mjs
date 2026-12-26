@@ -29,7 +29,7 @@ fn isNewEdge(job:Birth,k:u32)->bool {
 // An armor graft borrows an existing disk and spring for their geometry.
 // Only its first generation needs to replace the donor's physiology.
 fn isBlueBirth(job:Birth,j:u32)->bool {
-  return job.graft.w==7u && isNewPoint(job,j);
+  return (job.graft.w==7u || job.graft.w==11u) && isNewPoint(job,j);
 }
 fn isVioletBirth(job:Birth,j:u32)->bool {
   return job.graft.w==10u && isNewPoint(job,j);
@@ -425,7 +425,7 @@ fn spawn(job:Birth) {
     atomicAdd(&stats[16],job.edit.y);
     if(job.motif.w>1u){atomicAdd(&stats[17],1u);}
     if(job.graft.w==3u){atomicAdd(&stats[18],1u);}
-    if(job.graft.w==4u){atomicAdd(&stats[20],1u);}
+    if(job.graft.w==4u || job.graft.w==11u){atomicAdd(&stats[20],1u);}
     if(job.graft.w==5u){atomicAdd(&stats[21],1u);}
     if(job.edit.z>0u){
       for(var t=0u;t<job.edit.z;t+=job.motif.x){

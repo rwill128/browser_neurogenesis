@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Blue armor on predators · checkpoint 540
+
+Blue plates can grow on any tissue in a GPU hatch plan and persist through diet changes. At a disposable poison tip a plate can split the stem, keeping the dose outermost. A direct poison stem still needs a chloroplast or plate. The mutation setting, armor costs, weapon rules and archive layout are unchanged. Existing GPU saves use the new rules for future offspring.
+
+[Two 32× observations](docs/GPU-BODY-PLANS.md#armored-predators) include a six-plate predator and its offspring, and a four-plate specialist born after reopening the chloroplast-rich save. Both runs used unmodified mutation settings. Controlled nursery tests separately exercise repeated plates on fangs, a closed ring, a change from chloroplasts to fangs under existing plates, and the repair anchor and net construction charge before and after a violet stem split. Measure whether protection improves lifetime reproduction enough to compensate for the extra mass and obstructed attacks.
+
 ## Live cell types · checkpoint 539
 
 Pause the GPU world and open [Live cell types](docs/GPU-HUNTING.md#live-cell-types). The GPU counts each living node by its primary tissue and each organism once per tissue present. The summary now transfers 312 bytes in one read on pause. Selecting a row requests one snapshot of body records, positions, live flags and roles. Every type shares the resulting index until the world changes. Playback and save format are unchanged.

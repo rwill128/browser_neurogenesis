@@ -21,11 +21,11 @@ fn hatchEdge(job:Birth,k:u32)->HatchEdge {
     ij=vec2u(u32(requests.drafts[job.parent].tips[t].z),job.edit.x+t);
     rest=0.;
   }
-  if(job.graft.w==4u || job.graft.w==5u){
+  if(job.graft.w==4u || job.graft.w==5u || job.graft.w==11u){
     for(var t=0u;t<job.edit.y+job.edit.z;t++){
       let tip=requests.drafts[job.parent].tips[t];
       if(abs(tip.w)!=f32(k+2u)){continue;}
-      if(job.graft.w==4u){ij.x=job.edit.x+t;rest=0.;}
+      if(job.graft.w!=5u){ij.x=job.edit.x+t;rest=0.;}
       else{ij.x=u32(tip.z);rest=tip.x;}
       break;
     }
@@ -123,7 +123,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     let edit=requests.drafts[id.x].edit;
     let core=b.phase.x+edit.z-edit.y;
     let kind=requests.drafts[id.x].graft.w;
-    if(kind==7u || kind==10u){passive+=edit.z;}
+    if(kind==7u || kind==10u || kind==11u){passive+=edit.z;}
     if(edit.y>0u && live[s.x+edit.x].y==0.){passive-=edit.y;}
     let grant=min(capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE},b.extra.x*f32(core-passive));
     if(total>grant+requests.drafts[id.x].price.x){

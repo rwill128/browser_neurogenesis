@@ -1,7 +1,10 @@
-// A leaf converts its own sunlight more efficiently when directly joined
-// to other living leaves. Each new neighbor halves the remaining headroom.
-export const LEAF_LINK_LIMIT = .16;
-export const leafLinkBonus = count => LEAF_LINK_LIMIT * (1 - 2 ** -count);
+// Each of the first six neighbors adds its number in percentage points.
+// Beyond six, each new neighbor closes half the remaining gap to 30%.
+export const LEAF_LINK_LIMIT = .30;
+const peak = 6;
+const rising = count => count * (count + 1) / 200;
+export const leafLinkBonus = count => count <= peak ? rising(count)
+  : LEAF_LINK_LIMIT - (LEAF_LINK_LIMIT - rising(peak)) * 2 ** (peak - count);
 
 // The vascular graph stores body-local neighbor indices. One pair of
 // 32-bit masks covers the full 64-cell mesh and ignores duplicate braces.
@@ -20,5 +23,7 @@ fn leafNeighborCount(i:u32,first:u32)->u32 {
   return totals.x+totals.y;
 }
 fn leafLinkBonus(count:u32)->f32 {
-  return ${LEAF_LINK_LIMIT}*(1.-exp2(-f32(count)));
+  let n=f32(count);
+  if(count<=${peak}u){return n*(n+1.)/200.;}
+  return ${LEAF_LINK_LIMIT}-(${LEAF_LINK_LIMIT}-${rising(peak)})*exp2(${peak}.-n);
 }`;

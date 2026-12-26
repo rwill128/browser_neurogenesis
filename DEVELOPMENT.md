@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Chloroplast junctions · checkpoint 553
+
+This replaces the conversion curve from checkpoint 551. A living chloroplast gets 1%, 3%, 6%, 10%, 15% or 21% for one through six directly connected living chloroplasts. Each further neighbor closes half the remaining gap to 30%. Green dye and self-shading are unchanged.
+
+At tick 6,000 in 4× Tidelands with seed 1321, 32 of 3,735 chloroplasts had at least six neighbors on 14 organisms. The corresponding Archipelago run had none left among 2,296. Track whether these high-degree cells persist across generations. [Examples, measurements and the current curve](docs/GPU-LEAF-LINKS.md)
+
 ## Distributed food vents · checkpoint 552
 
 GPU food vents release grains across a patch up to 288 units wide. Each pulse samples open, dark seabed tiles around its original center. The source keeps its existing energy, timing and initial velocity. Reopening a compatible save preserves particles already moving.

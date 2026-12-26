@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { startChrome } from '../../scripts/webgpu-world.mjs';
 import { leafLinkBonus, LEAF_LINK_LIMIT } from '../../sim-server/public/observatory/gpuLeafLinks.mjs';
 
-test('Every additional direct leaf halves the remaining conversion bonus',()=>{
-  assert.equal(leafLinkBonus(0),0);
-  for(let i=1;i<64;i++){
+test('Marginal conversion peaks at six direct neighbors, then tapers toward 30%',()=>{
+  assert.equal(LEAF_LINK_LIMIT,.30);
+  assert.deepEqual(Array.from({length:7},(_,i)=>leafLinkBonus(i)),[0,.01,.03,.06,.10,.15,.21]);
+  for(let i=7;i<64;i++){
     const halfway=(leafLinkBonus(i-1)+LEAF_LINK_LIMIT)/2;
     assert.ok(Math.abs(leafLinkBonus(i)-halfway)<1e-12);
+    assert.ok(leafLinkBonus(i)<=LEAF_LINK_LIMIT);
   }
-  assert.equal(LEAF_LINK_LIMIT,.16);
 });
 
 // In the production metabolism pass a spring also moves reserves. Sum
@@ -28,8 +29,8 @@ async function measure(world) {
   const groups={};
   // Each row has independent sunlight tiles. Move the entire assay by
   // whole tiles so equally spaced points always see the same budget.
-  function plant(name,offsets,pairs,other=-1) {
-    const y=120+120*Object.keys(groups).length;
+  function plant(name,offsets,pairs,other=-1,row=Object.keys(groups).length) {
+    const y=120+120*row;
     const massPoints=offsets.map(([dx,dy],i)=>{
       const pos={x:120+dx,y:y+dy};
       return {pos,prevPos:pos,mass:1,invMass:1,radius:5,localReserve:10,greenEmission:false,
@@ -66,6 +67,12 @@ async function measure(world) {
   // light tile. Its own share must be unaffected by the conversion bonus.
   plant('neighbors',[[-10,0],[10,0]],[[0,1]]);
   plant('stranger',[[0,-120]],[]);
+  // A separate tile for each tip isolates the conversion gain of the hub.
+  const tips=[[0,0],[-40,0],[40,0],[0,-40],[0,40],[-40,-40],[40,40],[-40,40],[40,-40]];
+  for(let n=4;n<=8;n++){
+    plant('hub'+n,tips.slice(0,n+1).map(([x,y])=>[x+160*n,y]),
+      Array.from({length:n},(_,i)=>[0,i+1]),-1,0);
+  }
   const scene=createScene({...world,population:Object.values(groups),tick:0});
   try{
     await createGpuWater(scene);
@@ -122,22 +129,23 @@ test('Live chloroplast neighbors improve conversion without bypassing local ligh
   const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.0002,actual+' vs '+expected);
   const a=r.plain;
   near(a.unlinked,3);
-  near(a.pair,2*1.08+1);
+  near(a.pair,2*1.01+1);
   near(a.repeated,a.pair);
-  near(a.chain,2*1.08+1.12);
+  near(a.chain,2*1.01+1.03);
   near(a.stem,2);
   near(a.wide,31+a.chain);
   near(a.deep,0);
-  near(r.tipMissing,2*1.08);
+  near(r.tipMissing,2*1.01);
   near(r.centerMissing,2);
   near(r.repaired,a.chain);
   near(r.dye.chain,a.chain+3*r.greenBonus);
   near(r.dye.deep,0);
-  near(a.open,4*1.12);
-  near(a.packed,a.packedBare*1.12);
-  near(a.packedBraced,a.packedBare*1.14);
+  near(a.open,4*1.03);
+  near(a.packed,a.packedBare*1.03);
+  near(a.packedBraced,a.packedBare*1.06);
+  for(let n=4;n<=8;n++) near(a['hub'+n]-n*1.01,1+leafLinkBonus(n));
   assert.ok(a.packedBare>0 && a.packedBraced<a.open);
   // Central demand 1 + .75 + .75. Each outer claim of .25 is uncontested.
   near(a.stranger,1/2.5);
-  near(a.neighbors,2*(.25+.75/2.5)*1.08);
+  near(a.neighbors,2*(.25+.75/2.5)*1.01);
 });

@@ -2,7 +2,7 @@ import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { CELL_ROLES } from './gpuPopulation.mjs';
 import { PURSUIT_WORDS, AVOIDANCE_OFFSET, decodeGreenResponse } from './gpuPursuit.mjs';
 import { greenInspector } from './gpuGreen.mjs';
-import { leafLinkBonus } from './gpuLeafLinks.mjs';
+import { leafLinkBonus, LEAF_LINK_LIMIT } from './gpuLeafLinks.mjs';
 import { PREY_WORDS, PREY_STORAGE } from './gpuPrey.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
@@ -286,7 +286,8 @@ export function anatomyFinder(sim,camera,readScene) {
   const plume = document.createElement('span');
   plume.id = 'gpuGreen';
   plume.title = 'Each chloroplast converts its share of sunlight more efficiently when directly connected to other living chloroplasts. '+
-    'One neighbor adds '+100*leafLinkBonus(1)+'% and two add '+100*leafLinkBonus(2)+'% in total. Each further neighbor adds less. '+
+    'One neighbor gives a '+100*leafLinkBonus(1)+'% bonus, two give '+100*leafLinkBonus(2)+'% and six give '+100*leafLinkBonus(6)+'%. '+
+    'Beyond six the bonus rises more slowly toward '+100*LEAF_LINK_LIMIT+'%. '+
     'Percentages are averages across living chloroplasts. Darkness still yields no energy. '+
     'Mint dots mark emitters. Green dye also helps nearby chloroplasts that release none. '+
     'Fangs can steer toward stronger or weaker dye. The weight sets its influence when the gradient is steep.';

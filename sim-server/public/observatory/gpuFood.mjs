@@ -91,7 +91,16 @@ function terrainTable({world, fieldSize:n, width, height}, emit) {
   return terrain;
 }
 
-const digestionRecord = /* wgsl */`
+export const mouthActivity = /* wgsl */`
+fn activity(b:Body, m:vec4f) -> f32 {
+  let state = live[u32(m.x)];
+  if (state.z <= 0. || state.y <= 0.) { return 0.; }
+  let ratio = state.x/state.y;
+  return m.w * select(smoothstep(.02,.30,ratio),smoothstep(.02,.07,ratio),b.end-b.first==1u);
+}
+`;
+
+export const digestionRecord = /* wgsl */`
 struct Body {
   first:u32, end:u32, fromMouth:u32, toMouth:u32,
   axis:vec2f, lead:f32, tuned:f32, breadth:f32, affinity:f32, packing:f32, held:f32, sense:f32, fringe:f32,
@@ -356,12 +365,7 @@ fn headroom(b:Body) -> f32 {
   }
   return room;
 }
-fn activity(b:Body, m:vec4f) -> f32 {
-  let state = live[u32(m.x)];
-  if (state.z <= 0. || state.y <= 0.) { return 0.; }
-  let ratio = state.x/state.y;
-  return m.w * select(smoothstep(.02,.30,ratio),smoothstep(.02,.07,ratio),b.end-b.first==1u);
-}
+${mouthActivity}
 fn bounds(pos:vec2f, reach:f32) -> vec4i {
   let low = vec2i(floor((pos-reach)/scale));
   let high = vec2i(floor((pos+reach)/scale)) + vec2i(1);

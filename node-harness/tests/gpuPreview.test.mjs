@@ -2,10 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
-import { addedAnatomy, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
+import { addedAnatomy, indexFangAvoidance, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
+import { PURSUIT_WORDS, AVOIDANCE_OFFSET } from '../../sim-server/public/observatory/gpuPursuit.mjs';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
 import { cellRows } from '../../sim-server/public/observatory/gpuCellMix.mjs';
+
+test('Fang avoidance follows live mouths across cell and anatomy finders, independently of movement cells', () => {
+  const records = new Uint32Array(4*RECORD_WORDS), live = new Float32Array(8*4);
+  const pursuit = new Float32Array(4*PURSUIT_WORDS), pattern = live.slice(), pigments = live.slice();
+  for (const [i,roles] of [[1,5],[1,7],[1,10],[1,0]].entries()) {
+    records.set([2*i,2,0,0,94-i],i*RECORD_WORDS);
+    pursuit.set([i===1 ? -1 : 1,60+i,.75],i*PURSUIT_WORDS+AVOIDANCE_OFFSET);
+    for (const [j,role] of roles.entries()) {
+      const k = (2*i+j)*4;
+      live[k+2] = 1;
+      pattern[k+2] = role;
+      pigments[k+3] = role + (i%2 ? 32 : 16);
+    }
+  }
+  live[4*5+2] = 0; // Lost foot.
+  live[4*6+2] = 0; // Lost mouth, surviving fang.
+  const data = {records,live,pursuit};
+  const expected = new Map([
+    [94,{enabled:true,range:60,strength:.75,motor:true}],
+    [93,{enabled:false,range:61,strength:.75,motor:true}],
+    [92,{enabled:true,range:62,strength:.75,motor:false}],
+  ]);
+  assert.deepEqual(indexFangAvoidance({...data,pattern}),expected);
+  assert.deepEqual(indexFangAvoidance({...data,pigments}),expected);
+  assert.equal(indexFangAvoidance({records,live,pattern}).size,0);
+});
 
 test('Cell rows include rare living tissues and never round their neighbors up to the whole population', () => {
   const cellCounts=Array(15).fill(1), carrierCounts=cellCounts.slice();
@@ -166,6 +193,11 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
     GPUBuffer.prototype.mapAsync=function(...args){window.maps++;return window.originalMap.apply(this,args);};
   });
   const nav=page.locator('#watchNav');
+  await mix.locator('button[data-role="1"]').click();
+  const avoidance = nav.locator('#gpuAvoidance');
+  await avoidance.waitFor();
+  assert.match(await avoidance.textContent(),/^Fang avoidance gene · (off|on\n\d+ units · \d+% max steering(\nNo live movement cells)?)$/);
+  await page.keyboard.press('Escape');
   for(const [role,,bodies] of expected.filter(row=>row[2]>1).slice(0,2)) {
     const button=mix.locator('button[data-role="'+role+'"]');
     const name=await button.innerText();
@@ -216,11 +248,24 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   await page.evaluate(async () => {
     const { readScene } = await import('./gpuWorld.mjs');
     const s = window.gpuPreview.scene;
+    const pursuit=s.tracked.get('Pursuit inclinations and memory');
+    const { PURSUIT_WORDS, AVOIDANCE_OFFSET } = await import('./gpuPursuit.mjs');
+    const data=await readScene({ device:s.device, pursuit },['pursuit']);
+    const switches=new Set();
+    for(let j=AVOIDANCE_OFFSET;j<176*PURSUIT_WORDS;j+=PURSUIT_WORDS){
+      const [flag,range,strength]=data.pursuit.subarray(j,j+3);
+      switches.add(flag);
+      if(!(range>=24 && range<=96 && strength>=0 && strength<=1))throw Error('Invalid avoidance traits');
+    }
+    if(!switches.has(1)||!switches.has(-1)||switches.size!==2)throw Error('Missing founder variation');
+    // An explicitly silent variant must stay silent after reopening.
+    s.device.queue.writeBuffer(pursuit,4*AVOIDANCE_OFFSET,Float32Array.of(-1,35,.25));
     window.visualSnapshot = () => readScene({
+      pursuit,
       device:s.device, positions:s.positions, live:s.live, edges:s.edges,
       pigment:s.tracked.get('Cell identity'), tissue:s.tracked.get('Strand tissue'),
       flow:s.world.fluid.solver.state, scratch:s.world.fluid.solver.temp,
-    },['positions','live','edges','pigment','tissue','flow','scratch']);
+    },['pursuit','positions','live','edges','pigment','tissue','flow','scratch']);
     window.savedVisuals = await window.visualSnapshot();
   });
   const saving = page.waitForEvent('download');

@@ -4,9 +4,9 @@ import { createGpuFangs } from './gpuFangs.mjs';
 // One head per periodic tile and one next pointer per cell. Tile chains
 // have no occupancy cap. An unused cell cannot appear in a chain, so its
 // pointer doubles as a liveness flag for the swept strut pass.
-function spatialGrid(width, height) {
-  const cols = Math.max(1, Math.floor(width / 24));
-  const rows = Math.max(1, Math.floor(height / 24));
+export function spatialGrid(width, height, pitch=24) {
+  const cols = Math.max(1, Math.floor(width / pitch));
+  const rows = Math.max(1, Math.floor(height / pitch));
   const buckets = cols * rows;
   return { buckets, wgsl: /* wgsl */`
 const CONTACT_DIMS = vec2i(${cols}, ${rows});

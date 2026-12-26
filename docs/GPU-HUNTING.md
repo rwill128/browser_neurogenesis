@@ -10,6 +10,47 @@ Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&siz
 
 Mint marks a fang collecting raw prey. A gold sac fills as prey accumulates and its rim brightens when digestion occurs. Orange marks drained tissue. A brief blue flash marks a blocked strike. A permanent blue hexagon identifies an armor plate. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
 
+## Mouths that sense fangs
+
+Pause and select **Live cell types → Mouths**. Cycle through the animals and look for **Fang avoidance gene**. An active gene shows a range and the maximum share of steering it can take. A mouth can collect food even as the animal turns away.
+
+Each working mouth checks the distance to nearby fang cells. The nearest dangerous pair determines the direction away. A tooth must be powered, extended and supported by the live mesh. A thorn, the animal's own tooth or a tooth whose owner spares this relative never qualifies. Sensing wraps across the world seam. It measures proximity without checking for intervening rocks or armor, so a sheltered animal can waste a stroke.
+
+The inherited switch, range (24–96 world units) and maximum steering share (0–100%) can mutate independently. Starting plans draw a 50% chance of enabling the response and a maximum share between 35% and 100%. A pre-542 save assigns these starting values once per ancestral slot from the world seed. Subsequent saves preserve them, including silent variants. The saved world below had many relatives, so 7,517 of 9,778 living mouth carriers started with the response enabled. That proportion reflects the initial assignment.
+
+The weight rises smoothly from zero at the edge of the range to its inherited maximum within the closest 15% of the range. Other steering signals and rhythm share what remains. The result drives ordinary swimming, jet thrust and walking with their existing timing, orientation and local energy costs. A body needs a functioning motor to act on the signal.
+
+### One animal under both settings
+
+![Two recordings from the same saved tick. At 52 ticks, organism 1905998 still has 13 cells on the left and five on the right.](images/gpu-avoidance.jpg)
+
+Organism #1905998 carried seven mouths, four jets, one swimmer and one gut. Its range was 91.1 units and its maximum steering share was 55.4%. In two replays of the 32× Archipelago from tick 924,413, the only manual change was switching off this animal's avoidance in the second replay. The brackets follow its living cells. With avoidance off, the count fell from 13 to eight by tick +26 and to five by +34. With avoidance on, it passed around the rock intact. By +164 the count had fallen to eight. This example was chosen for visibility. Repeated GPU runs can diverge even with the same inputs.
+
+### Short replay of the Archipelago
+
+An instrumented run recorded the mouth, fang and steering share selected on the first tick. We tracked the same 1,029 responding animals by lifetime ID after restoring the save and switching off avoidance for the entire starting population. Both runs began with matching poses and living anatomy for these pairs.
+
+| Ticks elapsed | Fewer cells with inherited settings | Fewer cells with avoidance off | Original pairs still present in both runs | Median extra separation with inherited settings |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 63 | 71 | 1,028 | 0.31 units |
+| 48 | 110 | 134 | 1,017 | 1.46 units |
+| 96 | 151 | 199 | 972 | 3.04 units |
+| 160 | 196 | 260 | 946 | 4.85 units |
+| 256 | 234 | 321 | 888 | 5.76 units |
+
+“Fewer cells” counts any net loss from the opening size, including death. Growth can mask a loss. Separation uses the shortest wrapped distance between the two mean cell positions in each pair. At +256, 1,009 of the 1,029 initial animals still had living cells under inherited settings and 1,002 did with avoidance off. This comparison includes indirect effects of changing nearby animals. Test several habitats and lineages across generations before attributing a reproductive advantage to the trait.
+
+### GPU cost
+
+The GPU indexes only deployed, powered teeth in a temporary spatial grid. Each mouth searches local bins. The grid uses about 5.4 MiB for this save. The three genes occupy unused words of the existing pursuit record. Nothing is read back for steering.
+
+[Ten alternating rounds](data/gpu-avoidance-cost.csv) in one Chrome instance started from 23,112 animals and 334,889 active cells. Each build had a 64-tick warmup (round zero), then ran 64 ticks per round with one draw and GPU completion wait per eight ticks. The median was 30.9 ticks/s before and 31.0 after, with a median within-round change of +0.26 ms per tick. Rendering was enabled. Displayed frame rate was not measured.
+
+| Build | Final animals | Live cells | Births | Deaths | Blocked births |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 541 | 23,304 | 326,047 | 1,668 | 1,476 | 0 |
+| 542 | 23,323 | 326,929 | 1,602 | 1,391 | 0 |
+
 ## Losing a limb to a fang
 
 Watch the red fang just above and left of center. In the 32× Archipelago, #1904366 reached the swimmer on the end of #1897613's arm. The bite took the swimmer and its attached mouth. The two orange rings show the gap. The attacker's gut received 28.73 units of raw prey. At tick 924,499 the victim still had the other 15 cells.

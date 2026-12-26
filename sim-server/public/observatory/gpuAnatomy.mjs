@@ -1,5 +1,6 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { CELL_ROLES } from './gpuPopulation.mjs';
+import { PURSUIT_WORDS, AVOIDANCE_OFFSET } from './gpuPursuit.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
 import { fangUpkeepFactor } from './gpuFangUpkeep.mjs';
@@ -11,6 +12,30 @@ import { nodeNames } from './tissues.mjs';
 function cellName(kind) {
   return kind===DIGESTER ? 'Gut' : kind===VIOLET_POISON ? 'Poison' : kind===BLUE_ARMOR ? 'Blue armor' :
     kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
+}
+
+// Build this once from the first requested finder snapshot of a pause.
+// Cell searches carry plain roles. The other finders carry render codes
+// with growth and inherited additions in the high bits.
+export function indexFangAvoidance({records,live,pattern,pigments,pursuit}) {
+  const byId = new Map();
+  if (!pursuit) return byId;
+  const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
+  for (let o=0; o<words.length; o+=RECORD_WORDS) {
+    const first=words[o], end=first+words[o+1];
+    let mouth=false, motor=false;
+    for (let j=first; j<end; j++) {
+      if (live[4*j+2]<=0) continue;
+      const role=pattern ? pattern[4*j+2] : (pigments[4*j+3]+1)%16-1;
+      if (role===NodeType.EATER) mouth=true;
+      if (role===NodeType.JET || role===NodeType.FOOT || role===NodeType.SWIMMER) motor=true;
+      if (mouth && motor) break;
+    }
+    if (!mouth) continue;
+    const k=PURSUIT_WORDS*(o/RECORD_WORDS)+AVOIDANCE_OFFSET;
+    byId.set(words[o+4],{ enabled:pursuit[k]>0, range:pursuit[k+1], strength:pursuit[k+2], motor });
+  }
+  return byId;
 }
 
 // Build one compact index on the first cell search of a pause. Keep only
@@ -214,16 +239,19 @@ export function anatomyFinder(sim,camera,readScene) {
   const legend = document.createElement('small');
   const gut = document.createElement('span');
   gut.id = 'gpuDigestion';
+  const avoidance = document.createElement('span');
+  avoidance.id = 'gpuAvoidance';
+  avoidance.title = 'A working mouth can sense nearby fangs. The closer a fang gets, the more strongly escape competes with feeding. Movement still requires a powered swimmer, jet or foot.';
   const key = document.createElement('div');
   key.id = 'gpuBiteKey';
   key.innerHTML = '<span>Took prey</span><span>Injured</span><span>Blocked</span><span>Self-injury</span>';
   const kin = document.createElement('button');
   kin.id = 'gpuRelative';
   kin.type = 'button';
-  nav.firstElementChild.append(novelty,gut,legend,key,kin);
+  nav.firstElementChild.append(novelty,gut,legend,avoidance,key,kin);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
-  let compare, pause, active, novel, selected, comparing, byCell;
+  let compare, pause, active, novel, selected, comparing, byCell, avoidanceById;
 
   function hide() {
     nav.hidden = tag.hidden = true;
@@ -232,7 +260,7 @@ export function anatomyFinder(sim,camera,readScene) {
   }
   function clear() {
     hide();
-    pause = active = novel = byCell = null;
+    pause = active = novel = byCell = avoidanceById = null;
     for (const list of lists) list.examples = null;
   }
   function show(census) {
@@ -379,6 +407,14 @@ export function anatomyFinder(sim,camera,readScene) {
     if (active.role!=null) showCells(body);
     else if (active===feeders) showFeeder(body);
     else showParts(body,relative,example);
+    const trait = avoidanceById.get(body.id);
+    avoidance.hidden = !trait;
+    if (trait) {
+      avoidance.textContent = trait.enabled ?
+        'Fang avoidance gene · on\n'+Math.round(trait.range)+' units · '+Math.round(100*trait.strength)+
+          '% max steering'+(trait.motor ? '' : '\nNo live movement cells') :
+        'Fang avoidance gene · off';
+    }
     frame(body);
     tag.firstElementChild.textContent = 'Organism #'+body.id;
     draw();
@@ -413,24 +449,30 @@ export function anatomyFinder(sim,camera,readScene) {
 
   async function collect(list,current) {
     const scene = sim.scene;
+    async function read(names) {
+      const pursuit = !avoidanceById && scene.tracked.get('Pursuit inclinations and memory');
+      const snapshot = await readScene({ ...scene, pursuit, pigments:scene.tracked.get('Cell identity'),
+        events:scene.fangView?.events, digestion:scene.tracked.get('Digestion') },
+        pursuit ? [...names,'pursuit'] : names);
+      if (current===pause && !avoidanceById) avoidanceById=indexFangAvoidance(snapshot);
+      return snapshot;
+    }
     if (list.role!=null) {
       if (!byCell) {
-        const snapshot = await readScene(scene,['records','positions','live','pattern']);
+        const snapshot = await read(['records','positions','live','pattern']);
         if (current!==pause) return;
         byCell = indexCellTypes(snapshot,current.cells);
       }
       return byCell(list.role);
     }
-    const shared = { ...scene, pigments:scene.tracked.get('Cell identity') };
     if (list===feeders) {
-      const snapshot = await readScene({ ...shared, events:scene.fangView.events, digestion:scene.tracked.get('Digestion') },
-        ['records','positions','live','pigments','events','digestion']);
+      const snapshot = await read(['records','positions','live','pigments','events','digestion']);
       if (current!==pause) return;
       const results = fangFeeders(snapshot,current.tick);
       $('gpuFangCount').textContent = results.length.toLocaleString();
       return results;
     }
-    const snapshot = await readScene(shared,['records','positions','live','plan','pigments','edges']);
+    const snapshot = await read(['records','positions','live','plan','pigments','edges']);
     if (current!==pause) return;
     if (!compare) {
       const { meshCensus } = await import('./gpuMeshCensus.mjs');

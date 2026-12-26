@@ -1,0 +1,136 @@
+import { spatialGrid } from './gpuContacts.mjs';
+import { digestionRecord, mouthActivity } from './gpuFood.mjs';
+import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
+
+export const hunterLayout = /* wgsl */`
+struct Hunter {
+  span:vec4f, response:vec4f, tracking:vec4f, appetite:vec4f,
+  // Last prey ID and three heritable traits in formerly unused words.
+  previous:f32, avoid:f32, range:f32, strength:f32,
+}`;
+
+const near = PREY_RANGE/4;
+const span = PREY_RANGE-near;
+export const inheritAvoidance = /* wgsl */`
+  if(mutated(1411u,job.seed)){ h.avoid=-h.avoid; }
+  h.range=clamp(h.range+${span}.*vary(0.,1412u,job.seed),${near}.,${PREY_RANGE}.);
+  h.strength=clamp(vary(h.strength,1413u,job.seed),0.,1.);`;
+
+// Zero identifies an uninitialized record. A new world and a legacy
+// archive draw the same starting traits for each ancestral slot. Never
+// reshuffle living relatives or overwrite an inherited "off" on reopen.
+export async function prepareAvoidance(scene,biology) {
+  const data=scene.tracked.get('Pursuit inclinations and memory');
+  if(!data)return;
+  const seed=await scene.kernel('Initialize mouth avoidance genes',biology+hunterLayout+/* wgsl */`
+@group(0) @binding(0) var<storage> animals:array<Animal>;
+@group(0) @binding(1) var<storage,read_write> genes:array<Hunter>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id:vec3u){
+  let i=id.x;
+  if(i>=arrayLength(&animals) || animals[i].span.y==0u || genes[i].avoid!=0.){return;}
+  let key=scramble(animals[i].line.w^${scene.world.seed>>>0}u);
+  genes[i].avoid=select(-1.,1.,draw(key^1411u)<.5);
+  genes[i].range=${near}.+${span}.*draw(key^1412u);
+  genes[i].strength=.35+.65*draw(key^1413u);
+}`,[scene.records,data]);
+  return ()=>{
+    const encoder=scene.device.createCommandEncoder(), pass=encoder.beginComputePass();
+    seed(pass,Math.ceil(scene.bodyCapacity/64));
+    pass.end();
+    scene.device.queue.submit([encoder.finish()]);
+  };
+}
+
+// A sparse index of armed teeth keeps a mouth from rechecking every
+// nearby leaf and projecting the same fang for every observer. Two words
+// per reserved cell, rebuilt on the GPU. Neither is part of a save.
+export async function createAvoidance(scene,contacts,genes,projection) {
+  const {capacity:n, bodyCapacity:count, positions,live,tracked}=scene;
+  const bodies=tracked.get('Digestion'), mouths=tracked.get('Mouths');
+  if(!bodies || !mouths || !contacts.sites)return;
+  const {buckets,wgsl}=spatialGrid(scene.width,scene.height,PREY_RANGE/2);
+  const index=scene.storage('Working fang bins',4*(2+buckets+2*n),0,{save:false});
+  const common=wgsl+contacts.familyWGSL+/* wgsl */`
+const OWNER=CONTACT_NEXT+${n}u;
+@group(0) @binding(0) var<storage,read_write> grid:array<atomic<u32>>;
+@group(0) @binding(1) var<storage> pos:array<vec4f>;
+@group(0) @binding(2) var<storage> live:array<vec4f>;
+@group(0) @binding(3) var<storage> sites:array<vec4f>;
+fn image(d:vec2f)->vec2f { return d-floor(d/CONTACT_SPAN+.5)*CONTACT_SPAN; }
+`;
+  const shared=[index,positions,live,contacts.sites];
+  const [clear,insert,steer]=await Promise.all([
+    scene.kernel('Clear working fang bins',common+/* wgsl */`
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x<CONTACT_BUCKETS){atomicStore(&grid[contactBucket(id.x)],CONTACT_NONE);}
+}`,[index]),
+    scene.kernel('Index working fangs',common+projection+/* wgsl */`
+@group(0) @binding(4) var<storage> traits:array<vec4f>;
+fn perp(v:vec2f)->vec2f {return vec2f(-v.y,v.x);}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id:vec3u){
+  let i=id.x;
+  if(i>=${n}u){return;}
+  let tooth=project(i);
+  if(tooth.reach<=0.){return;}
+  let head=contactBucket(contactKey(contactBin(pos[i].xy)));
+  atomicStore(&grid[OWNER+i],2u*u32(traits[i].z)+u32(tooth.spare));
+  atomicStore(&grid[CONTACT_NEXT+i],atomicExchange(&grid[head],i));
+}`,[...shared,scene.traits]),
+    scene.kernel('Mouth response to nearby fangs',common+hunterLayout+digestionRecord+mouthActivity+/* wgsl */`
+@group(0) @binding(4) var<storage> genes:array<Hunter>;
+@group(0) @binding(5) var<storage> bodies:array<Body>;
+@group(0) @binding(6) var<storage> mouths:array<vec4f>;
+@group(0) @binding(7) var<storage,read_write> cues:array<vec4f>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id:vec3u){
+  let i=id.x;
+  if(i>=arrayLength(&genes)){return;}
+  let g=genes[i];
+  if(g.avoid<=0. || g.strength<=0.){return;}
+  let b=bodies[i];
+  var best=g.range*g.range;
+  var chosen=CONTACT_NONE;
+  var away=vec2f();
+  for(var k=b.fromMouth;k<b.toMouth;k++){
+    let mouth=mouths[k];
+    if(activity(b,mouth)<=0.){continue;}
+    let p=pos[u32(mouth.x)].xy;
+    let radius=sqrt(best);
+    let lo=contactBin(p-radius);
+    let hi=min(lo+CONTACT_DIMS,contactBin(p+radius)+vec2i(1));
+    for(var y=lo.y;y<hi.y;y++){
+      for(var x=lo.x;x<hi.x;x++){
+        for(var q=contactFirst(vec2i(x,y));q!=CONTACT_NONE;q=contactNext(q)){
+          let d=image(p-pos[q].xy);
+          let d2=dot(d,d);
+          if(d2>best || (d2==best && q>=chosen) || d2<=1e-12){continue;}
+          let tag=atomicLoad(&grid[OWNER+q]);
+          let other=tag/2u;
+          if(other==i || ((tag&1u)!=0u && family(other,i))){continue;}
+          best=d2; chosen=q; away=d;
+        }
+      }
+    }
+  }
+  if(chosen==CONTACT_NONE){return;}
+  // Blend into the same stroke as food, pursuit, spacing, terrain and
+  // rhythm. Preserve the meal observation. Motors still pay for the work.
+  let distance=sqrt(best);
+  let gain=g.strength*(1.-smoothstep(.15*g.range,g.range,distance));
+  let turn=vec3f(away/distance,0.);
+  for(var j=b.first;j<b.end;j++){
+    if(live[j].z<=0.){continue;}
+    let cue=cues[j];
+    cues[j]=vec4f(mix(cue.xyz,turn,gain),cue.w);
+  }
+}`,[...shared,genes,bodies,mouths,scene.cues]),
+  ]);
+  return pass=>{
+    clear(pass,Math.ceil(buckets/64));
+    insert(pass,Math.ceil(n/64));
+    steer(pass,Math.ceil(count/64));
+  };
+}

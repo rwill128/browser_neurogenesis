@@ -1,3 +1,4 @@
+import { prepareAvoidance } from './gpuAvoidance.mjs';
 import { vascularBinding, prepareFangRestore } from './gpuFangUpkeep.mjs';
 import { createPopulationCensus } from './gpuPopulation.mjs';
 import { DRAFT_BYTES, candidateLayout, variantWGSL, morphologyStorage, prepareEdits, copyPlan, VIOLET_POISON } from './gpuMorphology.mjs';
@@ -563,6 +564,8 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
   const extend=await settlements(scene,growth,requests);
   scene.spawnHooks.push(...consumers);
   const groups=Math.ceil(B/64);
+  const seedAvoidance=await prepareAvoidance(scene,biology);
+  const restoreFangs=await prepareFangRestore(scene);
   return {
     encode(pass,tick) {
       if(tick%PERIOD)return;
@@ -579,7 +582,7 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       for(const run of scene.spawnHooks)run(pass,groups);
       contacts.buildGrid(pass);
     },
-    restored:await prepareFangRestore(scene),
+    restored(){ restoreFangs?.(); seedAvoidance?.(); },
     census:await createPopulationCensus(scene,biology),
   };
 }

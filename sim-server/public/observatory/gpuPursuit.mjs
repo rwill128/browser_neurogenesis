@@ -1,6 +1,7 @@
 // One decision per hunting body, reusing the collision hash and the
 // attacking sockets' adjacency and kin markers. Only the remembered owner
 // changes here. Pose, reserves and the actual strike belong to other passes.
+import { createAvoidance, inheritAvoidance, hunterLayout } from './gpuAvoidance.mjs';
 import { createPreferences } from './gpuPreferences.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { motionPhenotype } from '../full-sim/js/classes/geneticMotion.mjs';
@@ -9,8 +10,11 @@ import { fangProjectionWGSL } from './gpuFangs.mjs';
 import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
 import { FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 
+export const PURSUIT_WORDS = 20;
+export const AVOIDANCE_OFFSET = 17;
+
 function pursuitTable({world,bodies,points,dynamic,bodyCapacity}) {
-  const hunters = new Float32Array(20*(bodyCapacity ?? bodies.length));
+  const hunters = new Float32Array(PURSUIT_WORDS*(bodyCapacity ?? bodies.length));
   let end = 0, teeth = 0, any = false;
   for (const [index,b] of bodies.entries()) {
     const first = end;
@@ -34,15 +38,10 @@ function pursuitTable({world,bodies,points,dynamic,bodyCapacity}) {
       g.preyApproach,g.preyCross,g.preyLead,+g.preySense,
       g.targetFidelity ?? 0,g.interceptGain ?? 0,g.pursuitTurn ?? 0,Number(g.mealBias!==undefined),
       g.mealBias ?? 0,g.hungerBias ?? 0,g.mealValue ?? 0,g.preyExposure ?? 0,
-      b.preyTargetId ?? -1,0,0,0],index*20);
+      b.preyTargetId ?? -1,0,0,0],index*PURSUIT_WORDS);
   }
   return {hunters,any};
 }
-
-const hunterLayout = /* wgsl */`
-struct Hunter {
-  span:vec4f, response:vec4f, tracking:vec4f, appetite:vec4f, previous:vec4f,
-}`;
 
 async function inheritPursuit(scene, hunters) {
   await scene.onSpawn('Pursuit inheritance',[hunters], /* wgsl */`
@@ -50,9 +49,11 @@ ${hunterLayout}
 @group(0) @binding(1) var<storage,read_write> hunters:array<Hunter>;
 fn spawn(job:Birth) {
   var h=hunters[job.parent];
-  if(h.span.y<=h.span.x) { hunters[job.child]=Hunter(); return; }
+  h.previous=-1.;
+  ${inheritAvoidance}
+  // Bodies without hunting sockets still pass on avoidance.
+  if(h.span.y<=h.span.x) { hunters[job.child]=h; return; }
   h.span=vec4f(vec2f(f32(job.dst),f32(job.dst+job.n)).xyxy);
-  h.previous=vec4f(-1.,0.,0.,0.);
   if(mutated(1400u,job.seed)) { h.response.w=1.-h.response.w; }
   h.response.x=clamp(vary(h.response.x,1401u,job.seed),-1.,1.);
   h.response.y=clamp(vary(h.response.y,1402u,job.seed),-1.,1.);
@@ -68,30 +69,35 @@ fn retire(job:Birth) { hunters[job.parent]=Hunter(); }`);
 }
 
 export async function createGpuPursuit(scene, contacts) {
-  const [hunt, prefer] = await Promise.all([createHunt(scene, contacts), createPreferences(scene,contacts)]);
+  const {hunters,any} = pursuitTable(scene);
+  const data = (any || (scene.dynamic && contacts.sites)) ?
+    scene.storage('Pursuit inclinations and memory',hunters) : null;
+  const resident = scene.dynamic && data;
+  const [hunt, prefer, avoid] = await Promise.all([
+    any ? createHunt(scene,contacts,data,hunters.length/PURSUIT_WORDS) : null,
+    createPreferences(scene,contacts),
+    resident ? createAvoidance(scene,contacts,data,projection) : null,
+    resident && inheritPursuit(scene,data),
+  ]);
   let opening = true;
   return {
     // The tick-zero archive predates the very first collision grid.
     // Other archives already have the opening grid for their next tick.
     restored(tick) { opening=tick===scene.world.tick; },
     encode(pass) {
-      if (!hunt && !prefer) return;
+      if (!hunt && !prefer && !avoid) return;
       // Later ticks reuse the last collision grid. Its reach includes
       // position corrections made since the bins were built.
-      if (opening) { contacts.buildGrid(pass); opening = false; }
+      if (opening && (hunt || prefer)) { contacts.buildGrid(pass); opening = false; }
       hunt?.(pass);
       prefer?.(pass);
+      avoid?.(pass);
     },
   };
 }
 
-async function createHunt(scene,contacts) {
-  const {hunters,any} = pursuitTable(scene);
-  if (!any) return;
-  const count = hunters.length/20;
-  const data = scene.storage('Pursuit inclinations and memory',hunters);
+async function createHunt(scene,contacts,data,count) {
   const slots = [contacts.grid,scene.positions,scene.traits,scene.live,contacts.sites,scene.cues,data];
-  if (scene.dynamic) await inheritPursuit(scene,data);
   const code = `
 const INDEXED_SOCKETS = ${!!scene.dynamic};
 const RANGE2 = f32(${PREY_RANGE ** 2});
@@ -99,11 +105,31 @@ const YIELD = f32(${FOOD_YIELD});
 ${contacts.gridWGSL}
 ${contacts.familyWGSL}
 ${hunterLayout}
-${fangProjectionWGSL}
+${projection}
 ${pursuitShader}`;
   const run = await scene.kernel('Fang pursuit',code,slots);
   return pass => run(pass,count);
 }
+
+const projection = /* wgsl */`
+${fangProjectionWGSL}
+struct Socket {
+  point:u32, spare:bool, axis:vec2f, reach:f32,
+}
+fn project(k:u32) -> Socket {
+  let at = TEETH+3u*k;
+  let tooth = sites[at];
+  if (tooth.w<=0.) { return Socket(); }
+  let angle = sites[at+1u];
+  let p = u32(tooth.x);
+  if (angle.w>0. || live[p].z<=0.) { return Socket(); }
+  let power = smoothstep(.02,.30,live[p].x/max(1e-9,live[p].y))*sites[at+2u].x;
+  if (power<=0.) { return Socket(); }
+  let shape = fangPose(p,tooth,angle);
+  if (shape.w<=0.) { return Socket(); }
+  return Socket(p,angle.z>0.,shape.xy,shape.z+shape.w);
+}
+`;
 
 const pursuitShader = /* wgsl */`
 @group(0) @binding(0) var<storage,read_write> grid:array<atomic<u32>>;
@@ -124,24 +150,7 @@ fn meal(amount:f32) -> f32 {
 // Share one projection per socket across all 32 search lanes. A dormant
 // or folded tooth must not win a target over a working sibling. Test the
 // current body before searching, so a newly supported tip works at once.
-struct Socket {
-  point:u32, spare:bool, axis:vec2f, reach:f32,
-}
 var<workgroup> projected:array<Socket,64>;
-fn project(k:u32) -> Socket {
-  let at = TEETH+3u*k;
-  let tooth = sites[at];
-  if (tooth.w<=0.) { return Socket(); }
-  let angle = sites[at+1u];
-  let p = u32(tooth.x);
-  if (angle.w>0. || live[p].z<=0.) { return Socket(); }
-  let power = smoothstep(.02,.30,live[p].x/max(1e-9,live[p].y))*sites[at+2u].x;
-  if (power<=0.) { return Socket(); }
-  let shape = fangPose(p,tooth,angle);
-  if (shape.w<=0.) { return Socket(); }
-  return Socket(p,angle.z>0.,shape.xy,shape.z+shape.w);
-}
-
 struct Observation {
   socket:u32, victim:u32, delta:vec2f,
 }
@@ -175,7 +184,7 @@ fn observe(h:Hunter, owner:u32, lane:u32) -> Choice {
           let d2 = dot(d,d);
           if (d2 >= RANGE2) { continue; }
           // Slot reuse must never identify a new animal as remembered prey.
-          let same = sites[KIN+3u*u32(other)].x == h.previous.x;
+          let same = sites[KIN+3u*u32(other)].x == h.previous;
           let score = select(d2,d2/h.tracking.x,same);
           if (!wins(score,k,q,best,chosen)) { continue; }
           if (tooth.spare && family(owner,u32(other))) { continue; }
@@ -269,8 +278,8 @@ fn main(@builtin(workgroup_id) id:vec3u,@builtin(local_invocation_index) lane:u3
   }
   if(lane!=0u){return;}
   let obs=choices[0].obs;
-  if (obs.victim==CONTACT_NONE) { hunters[id.x].previous.x=-1.; return; }
-  hunters[id.x].previous.x=sites[KIN+3u*u32(traits[obs.victim].z)].x;
+  if (obs.victim==CONTACT_NONE) { hunters[id.x].previous=-1.; return; }
+  hunters[id.x].previous=sites[KIN+3u*u32(traits[obs.victim].z)].x;
   let own = motion(first,end);
   let prey = aim(h,obs,own);
   let food = cues[projected[obs.socket].point];

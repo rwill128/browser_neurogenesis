@@ -4888,6 +4888,7 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 .gpu-preview #watchNav small.blue { color: #a6d9ff; }
 .gpu-preview #watchNav small.violet { color: #e6bfff; }
 #gpuDigestion { display: block; white-space: pre-line; color: #ffbd86; }
+#gpuAvoidance { display: block; white-space: pre-line; color: #aacbff; }
 #gpuBiteKey {
   display: grid;
   grid-template-columns: auto 1fr;

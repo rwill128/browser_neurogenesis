@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Mouths can steer away from fangs · checkpoint 542
+
+GPU mouth carriers can inherit a response to working fangs. The switch, sensing distance and maximum share of steering vary independently. The same stroke also has to serve feeding, hunting, habitat, spacing and rhythm. Pause and choose **Live cell types → Mouths** to see each animal's settings. Older saves initialize the three genes consistently within each ancestral line.
+
+[Two replays of #1905998](docs/GPU-HUNTING.md#mouths-that-sense-fangs) show how one animal got past a predator with its body intact, then lost tissue later. In a separate 256-tick comparison from the same 32× save, 234 of 1,029 opening responders had fewer cells with inherited settings versus 321 with avoidance switched off across the population. The evidence concerns a short escape window. Compare missed meals, work and reproduction over multiple generations before changing the weights or fang strength. The 32× median remained about 31 ticks/s in both builds.
+
 ## Fangs remove connected tissue · checkpoint 541
 
 A clean fang strike can now eat its target and the edible cells one spring away. The surviving piece keeps the inherited plan, including missing cells. [Watch a swimmer and mouth disappear in one tick](docs/GPU-HUNTING.md#losing-a-limb-to-a-fang). The record separates the cells bitten directly, neighbors taken and fragments shed. The GPU resolves contested withdrawals and checks connectivity only on bodies that lost tissue. The archive layout stays unchanged.

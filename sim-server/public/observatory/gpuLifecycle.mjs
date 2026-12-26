@@ -32,6 +32,14 @@ fn sourcePoint(job:Birth,j:u32)->u32 {
   }
   return job.src+j+select(0u,job.edit.y-job.edit.z,j>=job.edit.x);
 }
+// Edit 6 changes organ identity only. Each bit names a local point,
+// including unexpressed stages. Its mass, radius, anchors and age stay put.
+fn sourceTissue(job:Birth,j:u32)->u32 {
+  if(job.graft.w==6u && (job.motif[j/32u] & (1u<<(j%32u)))!=0u){
+    return job.src+job.motif.z;
+  }
+  return sourcePoint(job,j);
+}
 fn sourceEdge(job:Birth,k:u32)->u32 {
   if(isNewEdge(job,k)){
     return job.edgeSrc+select(job.graft.x,job.motif.z,job.motif.x==2u && (k-job.graft.z)%2u!=0u);
@@ -362,7 +370,10 @@ fn spawn(job:Birth) {
   p.history.x++;p.time.y=now+u32(p.traits.y);
   animals[job.parent]=p;
   let core=p.phase.x+job.edit.z-job.edit.y;
-  if(job.graft.w!=0u){
+  if(job.graft.w==6u){
+    atomicAdd(&stats[22],1u);
+    atomicAdd(&stats[23],job.motif.w);
+  }else if(job.graft.w!=0u){
     atomicAdd(&stats[13],1u);
     atomicAdd(&stats[15],job.edit.z);
     atomicAdd(&stats[16],job.edit.y);
@@ -512,7 +523,8 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
         mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
         descendantGrowth:v[12],evolved,structuralBirths:v[13],inheritedPlans:v[14],
         addedCells:v[15],prunedCells:v[16],repeatedBirths:v[17],reattachments:v[18],
-        recursiveBirths:v[19],shaftSplits:v[20],shaftMerges:v[21],bodyCapacity:B,cellCapacity:N,edgeCapacity:L};
+        recursiveBirths:v[19],shaftSplits:v[20],shaftMerges:v[21],roleBirths:v[22],changedRoles:v[23],
+        bodyCapacity:B,cellCapacity:N,edgeCapacity:L};
     }
   };
 }

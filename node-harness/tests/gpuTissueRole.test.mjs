@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startChrome } from '../../scripts/webgpu-world.mjs';
+
+// Inject a birth instruction, bypassing only its probability and placement
+// search. The usual GPU hooks write the plan, mesh, tissues and renderer.
+async function experiment(world) {
+  const {createScene,readScene} = await import('./observatory/gpuWorld.mjs');
+  const {setupLifecycle,createLifecycle} = await import('./observatory/gpuLifecycle.mjs');
+  const {createGpuFood} = await import('./observatory/gpuFood.mjs');
+  const {createGpuMotion} = await import('./observatory/gpuMotion.mjs');
+  const {createGpuLife} = await import('./observatory/gpuLife.mjs');
+  const {createGpuContacts} = await import('./observatory/gpuContacts.mjs');
+  const {createGpuBodyView} = await import('./observatory/gpuBodyView.mjs');
+  const {NodeType:N} = await import('./full-sim/js/classes/constants.js');
+  const {copyLinkGenes} = await import('./full-sim/js/engine/linkGenes.mjs');
+
+  // Sites 0 and 32 have different radii. Site 33 is still a bud. Verify
+  // both mask words and keep a swimmer next to the changing tissue.
+  const n=34, links=n-1;
+  const roles={0:N.EATER,1:N.SWIMMER,2:N.PREDATOR,4:N.EATER,32:N.EATER,33:N.EATER};
+  const massPoints=Array.from({length:n},(_,i)=>{
+    const pos={x:100+16*i,y:100};
+    const radius=({0:3,2:4,32:2.5,33:1.5})[i] ?? 2;
+    return {pos,prevPos:pos,nodeType:roles[i] ?? N.PHOTOSYNTHETIC, radius,
+      mass:radius,invMass:1/radius,localReserve:50,thorn:false,spareKin:false,
+      predatorRadiusGene:7,linkCount:i===0||i===n-1 ? 1 : 2,rigidLinkCount:0,
+      gpuBud:i===n-1 ? [32,31] : undefined};
+  });
+  const springs=massPoints.slice(1).map((p,i)=>copyLinkGenes({
+    p1:massPoints[i],p2:p,stiffness:100,dampingFactor:10,restLength:16,
+  }));
+  const body={id:1,massPoints,springs,currentMaxEnergy:100*(n-1),effectiveReproductionCooldown:900,
+    reproductionEnergyThreshold:2000,offspringSpawnRadius:50,fluidEntrainment:0,fluidCurrentStrength:0,
+    motionGene:world.population[0].motionGene,surfaceGenes:{...world.population[0].surfaceGenes,fringe:0},
+    getAveragePosition:()=>massPoints[16].pos,_computeEffectiveActuationInterval:()=>1};
+  const particles=[100,100+16*33].map((x,i)=>({pos:{x,y:900},vel:{x:0,y:0},radius:1,
+    life:1,walkKey:i+1,walkAge:0,detritusEnergy:12}));
+  world.fluid.land.fill(1);
+  const source={...world,population:[body],rocks:[],controls:{...world.controls,food:0},
+    state:{...world.state,particles}};
+  const scene=createScene(source,{dynamic:true,expansion:5});
+  const {device,tracked,bodyCapacity:B}=scene;
+  // Supply the one scheduled visit normally compiled from a growth genome.
+  scene.bodies[0].core=n-1;
+  scene.bodies[0].stages=[{first:33,end:34,age:480,cost:25,threshold:.2,interval:50}];
+  setupLifecycle(scene);
+  device.pushErrorScope('validation');
+  const contacts=await createGpuContacts(scene);
+  const food=await createGpuFood(scene);
+  await createGpuLife(scene);
+  await createGpuMotion(scene);
+  const view=await createGpuBodyView(scene,new OffscreenCanvas(192,128));
+  const cycle=await createLifecycle(scene,contacts);
+  function run(encode) {
+    const commands=device.createCommandEncoder(), pass=commands.beginComputePass();
+    encode(pass); pass.end(); device.queue.submit([commands.finish()]);
+  }
+  function hatch(parent,child,x,y,donor,changed=[]) {
+    const words=new Uint32Array(36);
+    words[0]=1;
+    words.set([parent,child,parent*n,child*n,n,parent*links,child*links,links,0,child+1,parent+1,0],4);
+    new Float32Array(words.buffer).set([x+16*16,y,1,0,40,1,0,0],16);
+    words.set([0,n,links,changed.length ? 6 : 0,0,0,donor ?? 0,changed.length],28);
+    for(const j of changed) words[32+(j>>>5)] |= 1<<(j&31);
+    device.queue.writeBuffer(scene.jobs,0,words);
+    run(pass=>{for(const hook of scene.spawnHooks) hook(pass,1);});
+  }
+  try {
+    // The left tip of the first child can reach the parent's right end.
+    hatch(0,1,619,100,2,[0,32,33]);
+    hatch(1,2,1400,400); // unmutated descendant
+    hatch(2,3,100,900,4,[0,2,32,33]);
+    hatch(3,4,1400,1000,3,[0,2,4,32,33]);
+    const tables={device,positions:scene.positions,traits:scene.traits,edges:scene.edges,
+      live:scene.live,pattern:scene.pattern,plan:scene.plan,stats:scene.stats,sites:contacts.sites,
+      pigments:tracked.get('Cell identity'),motors:tracked.get('Body frame and motor genes'),
+      rates:tracked.get('Metabolism and vascular graph'),digestion:tracked.get('Digestion'),
+      mouths:tracked.get('Mouths')};
+    const s=await readScene(tables,Object.keys(tables).slice(1));
+    const stats=new Uint32Array(s.stats.buffer);
+    const digest=new Uint32Array(s.digestion.buffer);
+    const errors=[];
+    function check(ok,message) { if (!ok && errors.length<12) errors.push(message); }
+    for(let b=0;b<B;b++) {
+      let mouth=digest[14*b+2];
+      for(let j=0;j<n;j++) {
+        const i=b*n+j, p=4*i;
+        const original=massPoints[j];
+        let kind=original.nodeType;
+        if ([0,2,32,33].includes(j) && b) kind=b<3 ? N.PREDATOR : N.EATER;
+        if (b===4 && kind===N.EATER) kind=N.PHOTOSYNTHETIC;
+        const tag='body '+b+' site '+j;
+        const motor=16*B+12*i, rate=4*B+12*i, socket=4*(scene.fangView.first+3*i);
+        check(s.pattern[p+2]===kind && s.motors[motor+3]===kind &&
+          s.pigments[p+3]===kind+(j===33 ? 16 : 0),tag+' identity');
+        check(s.traits[p]===original.radius && s.traits[p+1]===original.mass &&
+          s.traits[p+2]===b && s.motors[motor]===original.mass,tag+' geometry');
+        check(s.positions[p]-s.positions[4*b*n]===16*j && s.positions[p+1]===s.positions[4*b*n+1],
+          tag+' pose');
+        check(s.plan.subarray(12*i,12*i+12).every((v,k)=>v===s.plan[12*j+k]) &&
+          s.live[p+2]===+(j<33),tag+' growth plan');
+        check(s.rates[rate]===original.radius &&
+          s.rates[rate+1]===Math.fround(kind===N.PHOTOSYNTHETIC ? original.radius/5 : 0) &&
+          s.rates[rate+2]===s.rates[4*B+(kind===N.PREDATOR ? 24 : 0)+2],tag+' metabolism');
+        check(kind===N.PREDATOR ? s.sites[socket]===i && s.sites[socket+3]>0 &&
+          s.sites[socket+2]===.5 : s.sites[socket+3]===0,tag+' socket');
+        if(kind===N.EATER) {
+          check(s.mouths[4*mouth]===i && s.mouths[4*mouth+1]===original.radius &&
+            s.mouths[4*mouth+2]===original.radius,tag+' feeding radius');
+          mouth++;
+        }
+        if(j<links) {
+          const k=4*(b*links+j);
+          check(s.edges[k]===i && s.edges[k+1]===i+1 &&
+            s.edges[k+2]===16 && s.edges[k+3]===s.edges[4*j+3],tag+' spring');
+        }
+      }
+      check(mouth===digest[14*b+3],'body '+b+' mouth count');
+    }
+    run(pass=>{food.encode(pass);contacts.encode(pass);});
+    const after=await readScene(scene,['food','live']);
+    // Advance the growth clock to the inherited visit, without aging the
+    // two grains. The second mouth only gains access once this cell grows.
+    device.queue.writeBuffer(scene.clock,0,new Uint32Array([world.tick+480]));
+    run(pass=>{cycle.encode(pass,480);food.encode(pass);});
+    const grown=await readScene(scene,['food','live']);
+    const result={errors,roleBirths:stats[22],changed:stats[23],meshBirths:stats[13],
+      bite:after.live[4*n]-s.live[4*n],lost:s.live[4*32]-after.live[4*32],
+      mouth:after.live[4*3*n]-s.live[4*3*n],budFood:after.food[7],
+      active:grown.live[4*(3*n+33)+2],remaining:grown.food[7],
+      validation:(await device.popErrorScope())?.message};
+    return result;
+  } finally {
+    view.destroy();food.destroy();contacts.destroy();scene.destroy();
+  }
+}
+
+test('GPU feeding roles change across both mask words, survive cloning and preserve geometry and dormant visits', {
+  skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+},async t=>{
+  const basin=await startChrome({seed:1467904446,scale:4,habitat:'tidelands',
+    controller:'genetic',dyes:false,fieldOrgans:false,spawnEyes:false,planFloorEnabled:false},{intervene:experiment});
+  t.after(()=>basin.dispose());
+  const result=await basin.intervene();
+  assert.equal(result.validation,undefined);
+  assert.deepEqual(result.errors,[]);
+  assert.deepEqual([result.roleBirths,result.changed,result.meshBirths],[3,12,0]);
+  assert.ok(result.bite>0 && result.lost>0 && result.mouth>0,JSON.stringify(result));
+  assert.equal(result.budFood,12);
+  assert.equal(result.active,1,JSON.stringify(result));
+  assert.ok(result.remaining<result.budFood);
+});

@@ -500,7 +500,7 @@ ${segmentBarrier}` });
       stage('indexSegments',[1,3,4,5,6,10],l),
       stage('findCrossings',[1,2,3,5,6,9,10],l,64,RELAXATIONS),
       stage('separateMeshes',[0,1,3,4,6,7,9,10],b,64,RELAXATIONS),
-      createGpuFangs(scene,grid,gridWGSL,buckets,allocate,wounds),
+      createGpuFangs(scene,grid,gridWGSL,buckets,allocate,wounds,data),
       stage('clearContacts',[0,7], Math.max(buckets+1,4*(n+b)),128),
       stage('buildContacts',[0,1,2,3,4,6], n+b),
       stage('solveContacts',[0,1,2,3,5,6,7,8,9],sources,64,5),

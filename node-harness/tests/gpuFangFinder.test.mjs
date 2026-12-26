@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
+import { fangFeeders } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
+import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
+
+test('Fang finder checks lifetime diets, active fangs and credits since birth', () => {
+  const records = new Uint32Array(11*RECORD_WORDS), pulse = new Uint32Array(11*4*4);
+  const positions = new Float32Array(pulse.length), pigments = positions.slice(), live = positions.slice();
+  function body(id,roles,active,meals,born=0) {
+    const k = id*16;
+    records.set([4*id,roles.length,0,0,id,0,1,0,born],id*RECORD_WORDS);
+    roles.forEach((role,j) => {
+      const p = k+4*j;
+      pigments[p+3] = role;
+      live[p+2] = Number(j<active);
+      pulse.set([meals[j]??0,99,99,99],p);
+      positions[p] = p;
+    });
+  }
+  body(1,[-1,15,31],3,[100]); // thorns, including a grown and an added thorn
+  body(2,[0,17],1,[95]); // unexpressed mouth
+  body(3,[32,18],1,[96]); // added fang and unexpressed chloroplast
+  body(4,[5,16],1,[0,99]); // no active fang
+  body(5,[0],0,[100]); // dead
+  body(6,[0],1,[91],92); // stale timestamp
+  body(7,[0,16],2,[82,88]);
+  body(8,[0,2,33],3,[100]);
+  body(9,[32],1,[74]);
+  body(10,[0],1,[101]);
+  const matches = fangFeeders({records:new Float32Array(records.buffer),positions,live,pigments,
+    events:new Float32Array(pulse.buffer)},100);
+  assert.deepEqual(matches.map(b=>[b.id,b.strict,b.fangs,b.lastMeal]),[
+    [7,true,2,88],[9,true,1,74],[6,true,1,0],[10,true,1,0],
+    [8,false,1,100],[3,false,1,96],[2,false,1,95],
+  ]);
+  assert.equal(matches.at(-1).sites.length,1);
+  assert.deepEqual([...matches[0].span],[28,2,0,0]);
+});
+
+test('Fang finder shares paused navigation, reuses one read and reports actual feeding', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+}, async t => {
+  const { chromium } = createRequire(new URL('../../sim-server/package.json',import.meta.url))('playwright-core');
+  const browser = await chromium.launch({ channel:'chrome', headless:true, ...supervisedChrome(), args:['--enable-gpu'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport:{ width:960,height:660 } });
+  const errors = [];
+  page.on('pageerror',e => errors.push(e.message));
+  const root = new URL('../../sim-server/public/',import.meta.url);
+  await page.route('http://localhost/**',async route => {
+    let path = new URL(route.request().url()).pathname.slice(1);
+    if (path==='observatory/') path += 'index.html';
+    const type = { html:'text/html', css:'text/css', mjs:'text/javascript', js:'text/javascript', svg:'image/svg+xml' };
+    const contentType = type[path.split('.').at(-1)];
+    if (!contentType || !/^(observatory|full-sim)\//.test(path)) return route.abort();
+    const body = await readFile(new URL(path,root));
+    return route.fulfill({ contentType,body });
+  });
+  await page.goto('http://localhost/observatory/?gpu=resident&bench=1&paused=1&size=4&seed=1467904446&habitat=archipelago');
+  await page.waitForFunction(() => window.gpuPreviewStats?.census || document.querySelector('#status').textContent.includes('stopped'));
+  assert.ok(await page.locator('#status').isHidden(),await page.locator('#status').textContent());
+  const find = page.locator('#gpuFindFangs'), nav = page.locator('#watchNav');
+  await page.evaluate(() => {
+    window.reads = 0;
+    const map = GPUBuffer.prototype.mapAsync;
+    GPUBuffer.prototype.mapAsync = function(...args) {
+      window.reads++;
+      return map.apply(this,args);
+    };
+  });
+  await find.click();
+  await nav.waitFor();
+  await page.waitForFunction(()=>window.gpuPreviewStats.camera?.focus?.[1]>0);
+  assert.equal(await page.locator('#gpuNovelty').textContent(),'No fang meal recorded');
+  assert.match(await page.locator('#watchSubject').textContent(),/fangs? · /);
+  assert.ok(await page.locator('#gpuBirthPlans').isHidden());
+  assert.ok(await page.locator('#gpuBiteKey').isVisible());
+  assert.deepEqual(await page.locator('#gpuBiteKey span').allTextContents(),['Fed','Injured','Blocked','Self-injury']);
+  const first = await page.locator('#watchKind').textContent();
+  await page.keyboard.press('ArrowLeft');
+  assert.notEqual(await page.locator('#watchKind').textContent(),first);
+  await nav.locator('[data-step="1"]').click();
+  assert.equal(await page.locator('#watchKind').textContent(),first);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!window.gpuPreviewStats.camera?.focus);
+  assert.ok(await find.evaluate(el=>document.activeElement===el));
+  await find.click();
+  assert.equal(await page.locator('#watchKind').textContent(),first);
+  assert.equal(await page.evaluate(()=>window.reads),1);
+  await page.locator('#closeWatch').click();
+  await page.evaluate(async () => {
+    const sim = window.gpuPreview;
+    for (let i=0;i<8;i++) {
+      sim.submit(64,window.gpuPreviewStats.camera);
+      await sim.done();
+    }
+  });
+  await page.locator('#advance').click();
+  await page.waitForFunction(()=>window.gpuPreviewStats.census?.tick===513);
+  await find.click();
+  await nav.waitFor();
+  const found = await nav.evaluate(el=>{
+    const n=Number(el.querySelector('output').textContent.split('/')[1]);
+    for (let i=0;i<n;i++) {
+      if (el.querySelector('#gpuNovelty.new')) return true;
+      el.querySelector('[data-step="1"]').click();
+    }
+    return false;
+  });
+  assert.ok(found);
+  assert.match(await page.locator('#gpuNovelty').textContent(),/Last fang meal|Fed by fang/);
+  await page.setViewportSize({width:390,height:650});
+  await page.waitForFunction(()=>document.querySelector('#focus span').getBoundingClientRect().bottom <=
+    document.querySelector('#watchNav').getBoundingClientRect().top);
+  assert.ok(await page.locator('#focus span').isVisible());
+  await page.locator('#play').click();
+  assert.ok(await nav.isHidden());
+  assert.ok(await find.isHidden());
+  assert.deepEqual(errors,[]);
+});

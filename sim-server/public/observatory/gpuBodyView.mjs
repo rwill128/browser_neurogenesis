@@ -42,7 +42,7 @@ export async function createGpuBodyView(scene, canvas) {
       vertex:{ module, entryPoint:name+'Vertex' },
       fragment:{ module, entryPoint:name+'Fragment', targets:[{ format, blend:name==='sea' ? undefined : blend }] },
       primitive:{ topology:'triangle-strip' },
-    }).then(pipeline => ({ pipeline, count, slots }));
+    }).then(pipeline => ({ name, pipeline, count, slots }));
   }
   const layers = await Promise.all([
     layer('sea', 1, [9,10,11]),
@@ -52,6 +52,8 @@ export async function createGpuBodyView(scene, canvas) {
     layer('membrane', cellCount, [1,2,3,4]),
     layer('tooth', fangView?.count ?? 0, [1,2,3,12]),
     layer('organ', cellCount, [1,2,3,4]),
+    layer('bite', fangView?.events && scene.clock ? cellCount : 0, [1,2,3,16,17]),
+    layer('veil', 1, []),
   ]);
   const compactor = await device.createComputePipelineAsync({
     label:'Visible plankton', layout:'auto', compute:{module,entryPoint:'listFood'},
@@ -107,6 +109,11 @@ export async function createGpuBodyView(scene, canvas) {
       // +16 for postnatal growth, and survives repeated duplication.
       for (var j=0u; j<job.n; j++) {
         var cell = pigments[sourcePoint(job,j)];
+        let organ=sourceTissue(job,j);
+        if(organ!=sourcePoint(job,j)){
+          let base=16.*floor((cell.w+1.)/16.);
+          cell.w=base+(pigments[organ].w+1.)%16.-1.;
+        }
         if (isNewPoint(job,j)) { cell.w = 31. + (cell.w+1.)%16.; }
         pigments[job.dst+j] = cell;
       }
@@ -124,6 +131,9 @@ export async function createGpuBodyView(scene, canvas) {
     device.createSampler({ magFilter:'linear', minFilter:'linear', addressModeU:'repeat', addressModeV:'repeat' }),
     fangView?.sites,foodList,
   ];
+  // Bindings 14 and 15 belong to the food compaction pass.
+  bindings[16] = fangView?.events;
+  bindings[17] = scene.clock;
   for (const layer of layers) {
     if (!layer.count) continue;
     layer.group = device.createBindGroup({
@@ -135,7 +145,7 @@ export async function createGpuBodyView(scene, canvas) {
   }
   context.configure({ device, format, alphaMode:'opaque' });
   return {
-    encode(encoder, { x, y, zoom }) {
+    encode(encoder, { x, y, zoom, focus }) {
       const w = canvas.width, h = canvas.height;
       const scale = zoom * w / (canvas.clientWidth || w);
       // One period at most, centered on the camera. A close view needs
@@ -164,12 +174,21 @@ export async function createGpuBodyView(scene, canvas) {
       });
       const sw = Math.min(w, Math.round(width * scale)), sh = Math.min(h, Math.round(height * scale));
       pass.setScissorRect((w-sw)>>1, (h-sh)>>1, sw, sh);
-      for (const { pipeline, count, group } of layers) {
-        if (!count) continue;
+      for (const { name, pipeline, count, group } of layers) {
+        if (!count || name==='veil' && !focus) continue;
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
-        if (pipeline === layers[2].pipeline) pass.drawIndirect(drawFood,0);
-        else pass.draw(4, count * (pipeline === layers[0].pipeline ? 1 : nx * ny));
+        if (name==='plankton') pass.drawIndirect(drawFood,0);
+        else pass.draw(4, count * (name==='sea' || name==='veil' ? 1 : nx * ny));
+      }
+      // Only at a completed pause. In a dynamic world each cell owns
+      // one tooth slot, and each body owns contiguous cells and strands.
+      if (focus) for (const { name, pipeline, count, group } of layers) {
+        if (!count || name==='sea' || name==='reef' || name==='plankton' || name==='veil') continue;
+        const k = name==='strand' ? 2 : 0;
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0,group);
+        pass.draw(4,focus[k+1]*nx*ny,0,focus[k]*nx*ny);
       }
       pass.end();
     },

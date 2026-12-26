@@ -97,10 +97,11 @@ struct Body {
 `;
 
 async function inheritMouths(scene,bodies,mouths) {
-  await scene.onSpawn('Feeding inheritance',[bodies,mouths], /* wgsl */`
+  await scene.onSpawn('Feeding inheritance',[bodies,mouths,scene.traits], /* wgsl */`
 ${digestionRecord}
 @group(0) @binding(1) var<storage,read_write> digestion:array<Body>;
 @group(0) @binding(2) var<storage,read_write> mouths:array<vec4f>;
+@group(0) @binding(3) var<storage> geometry:array<vec4f>;
 fn spawn(job:Birth) {
   let source = digestion[job.parent];
   var b = source;
@@ -123,12 +124,13 @@ fn spawn(job:Birth) {
       lookup[u32(mouths[k].x)-job.src]=k+1u;
     }
     for (var j=0u; j<job.n; j++) {
-      let slot=lookup[sourcePoint(job,j)-job.src];
+      let slot=lookup[sourceTissue(job,j)-job.src];
       if (slot==0u) { continue; }
       // Inherit the fringe without the parent's venom or fouling load.
       let donor=mouths[slot-1u];
-      let reach=donor.y*(1.+f32(${feedingRadius(1,1,scene.world.rules)-1})*b.fringe);
-      mouths[b.toMouth]=vec4f(f32(job.dst+j),donor.y,select(donor.z,reach,b.fringe!=source.fringe),1.);
+      let radius=geometry[sourcePoint(job,j)].x;
+      let reach=radius*(1.+f32(${feedingRadius(1,1,scene.world.rules)-1})*b.fringe);
+      mouths[b.toMouth]=vec4f(f32(job.dst+j),radius,select(donor.z,reach,b.fringe!=source.fringe || donor.y!=radius),1.);
       b.toMouth++;
     }
   }

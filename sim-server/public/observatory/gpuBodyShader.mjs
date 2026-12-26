@@ -23,6 +23,8 @@ struct Camera {
 @group(0) @binding(13) var<storage,read> visibleFood:array<u32>;
 @group(0) @binding(14) var<storage,read_write> drawFood:array<atomic<u32>>;
 @group(0) @binding(15) var<storage,read_write> list:array<u32>;
+@group(0) @binding(16) var<storage,read> biteEvents:array<vec4u>;
+@group(0) @binding(17) var<storage,read> clock:array<u32>;
 
 fn corner(v:u32) -> vec2f {
   return vec2f(f32(v & 1u), f32(v >> 1u)) * 2. - 1.;
@@ -56,6 +58,15 @@ fn noise(p:vec2f) -> f32 {
   let f = smoothstep(vec2f(0.),vec2f(1.),fract(p));
   return mix(mix(hash(a),hash(a+vec2f(1.,0.)),f.x),
              mix(hash(a+vec2f(0.,1.)),hash(a+1.),f.x),f.y);
+}
+
+// Tint the crowd during a paused inspection. The selected cell and edge
+// ranges are then redrawn in full color from their actual GPU buffers.
+@vertex fn veilVertex(@builtin(vertex_index) v:u32) -> @builtin(position) vec4f {
+  return clip(corner(v)*view.screen*.5,true);
+}
+@fragment fn veilFragment() -> @location(0) vec4f {
+  return vec4f(.015,.032,.066,.59);
 }
 
 @vertex fn seaVertex(@builtin(vertex_index) v:u32) -> @builtin(position) vec4f {
@@ -237,12 +248,15 @@ ${fangPoseWGSL}
   let shape = fangPose(p,fang,orientation);
   let axis = shape.xy;
   let r = traits[p].x;
-  let halfLength = .5*(shape.z-r)*view.scale;
+  // The socket can flex far enough that the tip's centre is inside the
+  // cell. Collapse the visible shaft to the tip, keeping its true reach.
+  let root = min(r,shape.z);
+  let halfLength = .5*(shape.z-root)*view.scale;
   let tip = shape.w*view.scale;
-  let center = spriteCenter(pos[p].xy+axis*(.5*(r+shape.z)),i);
-  let q = corner(v)*vec2f(abs(halfLength)+tip+1.,tip+1.);
+  let center = spriteCenter(pos[p].xy+axis*(.5*(root+shape.z)),i);
+  let q = corner(v)*vec2f(halfLength+tip+1.,tip+1.);
   let xy = center + q.x*axis + q.y*perp(axis);
-  return Sprite(clip(xy,shape.w>0.),q,orientation,vec4f(max(0.,halfLength),tip,r*view.scale,0.));
+  return Sprite(clip(xy,shape.w>0.),q,orientation,vec4f(halfLength,tip,r*view.scale,0.));
 }
 @fragment fn toothFragment(s:Sprite) -> @location(0) vec4f {
   let reach = s.shape.x;
@@ -326,5 +340,43 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
   rgb += vec3f(.247,.337,.391)*disk(abs(r-.951),.023,aa)*(.68-.27*(s.local.x+s.local.y));
   rgb += .535*disk(length(s.local+vec2f(.37,.429)),.09,aa);
   return vec4f(rgb,disk(r,.986,aa)*detail);
+}
+
+// Timestamps come from the ledger, including hits between displayed
+// frames. Keep the flash attached to the moving tissue and freeze on pause.
+@vertex fn biteVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
+  let p = item(i);
+  let t = biteEvents[p]; // fed, wounded, blocked, injured by own fang
+  let last = max(max(t.x,t.y),max(t.z,t.w));
+  let now = clock[0];
+  if (last==0u || last>now || now-last>=36u || live[p].z<=0.) { return hidden(); }
+  let age = f32(now-last)/36.;
+  let radius = max(1.22,traits[p].x*view.scale);
+  let scale = max(3.3,radius);
+  // A block lights the existing shell. Energy drains flare outwards and
+  // credits contract into the fang. Self-wounds override a simultaneous hit.
+  var tint = vec3f(.075,.58,1.);
+  var wave = 1.36;
+  if (last==t.w) {
+    tint = vec3f(1.,.13,.74);
+    wave = 1.12+.64*age;
+  } else if (last==t.x) {
+    tint = vec3f(.055,1.,.55);
+    wave = 1.59-.81*age;
+  } else if (last==t.y) {
+    tint = vec3f(1.,.245,.059);
+    wave = 1.12+.64*age;
+  }
+  let q = corner(v)*(1.98+1./scale);
+  return Sprite(clip(spriteCenter(pos[p].xy,i)+q*scale,true),q,
+                vec4f(tint,1.-smoothstep(.1,1.,age)),vec4f(scale,radius/scale,wave,0.));
+}
+@fragment fn biteFragment(s:Sprite) -> @location(0) vec4f {
+  let r = length(s.local);
+  let aa = .77/s.shape.x;
+  let ring = disk(abs(r-s.shape.z),max(.084,aa),aa);
+  let gel = disk(r,1.42*s.shape.y,aa)*(.18+.56*smoothstep(.58,.99,r/s.shape.y));
+  let glow = disk(abs(r-s.shape.z),.17,.29);
+  return vec4f(s.ink.rgb+.29*ring,max(gel,.76*ring+.21*glow)*s.ink.a);
 }
 `;

@@ -69,7 +69,14 @@ fn spawn(job:Birth){
   for(var j=0u;j<job.n;j++){
     let donor=sourcePoint(job,j);
     let a=indexRow(donor); let b=indexRow(job.dst+j);
-    let tissue=graph[a-2u]; graph[b-2u]=tissue;
+    var tissue=graph[a-2u];
+    let organ=sourceTissue(job,j);
+    if(organ!=donor){
+      let rates=graph[indexRow(organ)-2u];
+      tissue.y=select(0.,tissue.x/5.,rates.y>0.);
+      tissue.z=rates.z;
+    }
+    graph[b-2u]=tissue;
     var shell=graph[a-1u];
     shell.x=clamp(vary(shell.x,1100u+(donor-job.src),job.seed),0.,1.);
     let hardness=clamp(vary(graph[a].z,4400u,job.seed),0.,1.);

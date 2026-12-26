@@ -1,6 +1,7 @@
 // Project inherited sockets from the live, deformed spring
 // mesh. The common post-impact pose stays read-only until all teeth have
 // submitted withdrawals, local recoil and coat damage.
+import { CAPACITY } from '../full-sim/js/classes/provisions.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
 import { feedingActivity, tissueActivity } from '../full-sim/js/classes/dyeChemistry.mjs';
@@ -32,8 +33,7 @@ fn family(a: u32, b: u32) -> bool {
 
 // Both contact testing and drawing project from the socket's actual
 // support. A tooth can fold back inside a cell as the mesh flexes.
-export const fangPoseWGSL = /* wgsl */`
-${supportWGSL}
+export const fangProjectionWGSL = /* wgsl */`
 fn fangPose(p:u32,fang:vec4f,rotation:vec4f) -> vec4f {
   if (live[p].z <= 0 || fang.w <= 0) { return vec4f(); }
   let span = vec2u(sites[p].xy);
@@ -58,6 +58,8 @@ fn fangPose(p:u32,fang:vec4f,rotation:vec4f) -> vec4f {
 }
 `;
 
+export const fangPoseWGSL = supportWGSL + fangProjectionWGSL;
+
 const shader = /* wgsl */`
 @group(0) @binding(0) var<storage,read_write> grid: array<atomic<u32>>;
 @group(0) @binding(1) var<storage,read_write> pos: array<vec4f>;
@@ -68,7 +70,49 @@ const shader = /* wgsl */`
 // remaining armor. Only the debit side can spend opening reserves.
 @group(0) @binding(5) var<storage,read_write> ledger: array<atomic<i32>>;
 @group(0) @binding(6) var<storage,read_write> wounds: array<atomic<u32>>;
-@group(0) @binding(7) var<storage,read> clock: array<u32>;
+// Persistent visual marks occupy the first four words per cell. The
+// following scratch rows are rebuilt each tick. Neither enters the archive.
+@group(0) @binding(7) var<storage,read_write> pulse:array<atomic<u32>>;
+@group(0) @binding(8) var<storage> motion:array<vec4f>;
+@group(0) @binding(9) var<storage> clock:array<u32>;
+@group(0) @binding(10) var<storage,read_write> stomach:array<f32>;
+@group(0) @binding(11) var<storage,read_write> audit:array<f32>;
+const TIME = 4u*N;
+fn row(body:u32)->u32 {return TIME+1u+body*STRIDE;}
+fn mark(i:u32,channel:u32) {
+  atomicStore(&pulse[4u*i+channel],max(1u,atomicLoad(&pulse[TIME])));
+}
+fn note(body:u32,channel:u32,value:u32) {
+  if(AUDIT){atomicAdd(&pulse[row(body)+channel],value);}
+}
+@compute @workgroup_size(64)
+fn appetite(@builtin(global_invocation_id) tid:vec3u) {
+  let b=tid.x;
+  if(b>=B){return;}
+  if(b==0u){atomicStore(&pulse[TIME],clock[0]);}
+  let range=vec2u(motion[b].xy);
+  if(range.y<=range.x){return;}
+  var free=0.;
+  for(var i=range.x;i<range.y;i++){
+    if(live[i].z>0.){free+=live[i].y-live[i].x;}
+  }
+  atomicStore(&pulse[row(b)],u32(max(0.,free)*SCALE));
+  for(var k=1u;k<STRIDE;k++){atomicStore(&pulse[row(b)+k],0u);}
+}
+// Reserve space before debiting prey. Return unfilled units if another
+// attacker has already drained that tissue. Never credit a contested claim twice.
+fn reserveMeal(body:u32,amount:f32)->u32 {
+  let at=row(body);
+  var left=atomicLoad(&pulse[at]);
+  let want=u32(max(0.,amount)*SCALE);
+  while(left>0u && want>0u){
+    let take=min(left,want);
+    let exchange=atomicCompareExchangeWeak(&pulse[at],left,left-take);
+    if(exchange.exchanged){return take;}
+    left=exchange.old_value;
+  }
+  return 0u;
+}
 fn image(d: vec2f) -> vec2f { return d-floor(d/CONTACT_SPAN+0.5)*CONTACT_SPAN; }
 fn perp(d: vec2f) -> vec2f { return vec2f(-d.y,d.x); }
 fn im(i: u32) -> f32 { return select(1.0/max(1e-12,traits[i].y),0.0,traits[i].w != 0); }
@@ -91,7 +135,7 @@ fn debit(p: u32, amount: f32) -> i32 {
 // Zero denotes no previous penetration in this cell's lifetime.
 fn wound(p: u32, amount: f32) -> i32 {
   let taken = debit(p,amount);
-  if (taken > 0) { atomicStore(&wounds[p],clock[0]+1u); }
+  if (taken > 0) { atomicStore(&wounds[p],atomicLoad(&pulse[TIME])+1u); mark(p,1u); }
   return taken;
 }
 fn recoil(p: u32, impulse: vec2f) {
@@ -209,11 +253,13 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   let v = pos[p].zw-mix(pos[h.a].zw,pos[h.b].zw,h.t);
   let closing = dot(v,n);
   let power = smoothstep(0.02,0.30,live[p].x/max(1e-9,live[p].y))*activity.x;
-  let request = select(min(0.52,reach-max(h.first,r-tip))*power*max(0.0,dot(axis,n)),0.0,thorn);
+  let request = select(min(0.52,reach-max(h.first,r-tip))*power*max(0.0,dot(axis,n)),0.0,thorn || sameBody);
   var speed = max(0.0,request);
   let cost = speed*max(0.0,closing+speed)/(inv*0.1);
   if (cost > 0) {
-    let paid = f32(debit(p,cost))/SCALE;
+    let payment=debit(p,cost);
+    note(u32(traits[p].z),1u,u32(payment));
+    let paid=f32(payment)/SCALE;
     speed = min(speed,0.5*(sqrt(closing*closing+0.4*paid*inv)-closing));
   }
   let approach = max(0.0,closing+speed);
@@ -227,44 +273,118 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   let work = (0.5*impulse*approach+friction*(slide-0.5*friction*inv))*activity.y;
   let layer = 2*tip*0.015*(1+3*sites[h.a].w);
   let rate = power*(1-0.3*live[p].w)*select((1+1.7*fang.z)/2.7,1.0,thorn);
-  let room = max(0.0,live[p].y-live[p].x);
-  var meal = 0;
+  let attacker=u32(traits[p].z);
+  let victim=u32(traits[h.a].z);
+  var meal=0u;
+  var space=0u;
   if (h.a == h.b) {
     let armor = i32(live[h.a].w*SCALE);
     let removed = claim(5u*h.a+2u,armor,i32(SCALE*work/layer));
     let penetration = max(0.0,work-layer*f32(removed)/SCALE);
-    if (atomicLoad(&ledger[5u*h.a+2u]) < armor || penetration <= 0) { return; }
+    if (atomicLoad(&ledger[5u*h.a+2u]) < armor || penetration <= 0) {
+      if(removed>0){mark(h.a,2u);if(!thorn && !sameBody){note(attacker,4u,1u);}}
+      return;
+    }
     let intake = live[h.a].x*sites[h.a].z*rate*(1-exp(-penetration/(0.0005*tip)));
-    meal = wound(h.a,select(min(room,intake),intake,sameBody || thorn));
+    if(sameBody){
+      // An inward-facing tooth still collides. Only passive work beyond
+      // the coat can injure its owner, without any powered extraction.
+      let loss=debit(h.a,min(penetration,intake));
+      if(loss>0){
+        atomicStore(&wounds[h.a],atomicLoad(&pulse[TIME])+1u);
+        mark(h.a,3u);
+        if(!thorn){note(attacker,2u,u32(loss));note(attacker,3u,1u);}
+      }
+      return;
+    }
+    if(thorn){wound(h.a,intake);return;}
+    space=reserveMeal(attacker,intake);
+    meal=u32(wound(h.a,f32(space)/SCALE));
   } else {
     if (h.material.w <= 0) { return; }
     let slot = 5u*N+u32(h.material.y);
-    claim(slot,0,i32(SCALE*work/layer));
-    if (sameBody || thorn || atomicLoad(&ledger[slot]) < 0) { return; }
+    let removed=claim(slot,0,i32(SCALE*work/layer));
+    if (atomicLoad(&ledger[slot]) < 0) {
+      if(removed>0){
+        mark(select(h.a,h.b,h.t>.5),2u);
+        if(!thorn && !sameBody){note(attacker,4u,1u);}
+      }
+      return;
+    }
+    if (sameBody || thorn) { return; }
     let stock = vec2f((1-h.t)*live[h.a].x*sites[h.a].z,h.t*live[h.b].x*sites[h.b].z);
-    let amount = stock*min(room/max(1e-10,stock.x+stock.y),rate*h.material.w);
-    meal = wound(h.a,amount.x)+wound(h.b,amount.y);
+    let sum=stock.x+stock.y;
+    space=reserveMeal(attacker,sum*rate*h.material.w);
+    let a=min(space,u32(f32(space)*stock.x/max(sum,1e-10)));
+    meal=u32(wound(h.a,f32(a)/SCALE)+wound(h.b,f32(space-a)/SCALE));
   }
-  if (!thorn && !sameBody) { atomicAdd(&ledger[5u*p+1u],meal); }
+  if(space>meal){atomicAdd(&pulse[row(attacker)],space-meal);}
+  if(meal>0u){
+    note(victim,5u,1u);
+    if(CREDIT){
+      atomicAdd(&ledger[5u*p+1u],i32(meal));
+      mark(p,0u);
+      if(AUDIT){
+        // One invocation owns this tooth. Lifetime IDs survive slot reuse.
+        let at=row(B)+4u*p;
+        atomicStore(&pulse[at],u32(sites[KIN+3u*victim].x));
+        atomicStore(&pulse[at+1u],meal);
+        atomicStore(&pulse[at+2u],u32(sites[KIN+3u*attacker].x));
+        atomicStore(&pulse[at+3u],atomicLoad(&pulse[TIME]));
+      }
+    }
+  }
 }
 
+// One writer per body packs the inherited share of prey income in the
+// same finite provision store used by mouths and the birth allocator.
+// Local metabolism redistributes overflow through the remaining free space.
 @compute @workgroup_size(64)
 fn settle(@builtin(global_invocation_id) tid: vec3u) {
-  let i = tid.x;
-  if (i >= N || live[i].z <= 0) { return; }
-  let slot = 5u*i;
-  let balance = atomicExchange(&ledger[slot+1u],0)-atomicExchange(&ledger[slot],0);
-  let damage = atomicExchange(&ledger[slot+2u],0);
-  let impulse = vec2f(f32(atomicExchange(&ledger[slot+3u],0)),f32(atomicExchange(&ledger[slot+4u],0)));
-  if (balance != 0) { live[i].x = max(0.0, live[i].x+f32(balance)/SCALE); }
-  if (damage != 0) { live[i].w = max(0.0, live[i].w-f32(damage)/SCALE); }
-  if (any(impulse != vec2f())) { pos[i] += vec4f(0,0,impulse*(im(i)/SCALE)); }
+  let b=tid.x;
+  if(b>=B){return;}
+  let range=vec2u(motion[b].xy);
+  if(range.x>=range.y){return;}
+  let bag=14u*b;
+  let initial=stomach[bag+11u];
+  var held=initial;
+  var gross=0.;
+  var feeds=0.;
+  for(var i=range.x;i<range.y;i++){
+    if(live[i].z<=0.){continue;}
+    let slot=5u*i;
+    let credit=atomicExchange(&ledger[slot+1u],0);
+    var balance=f32(credit-atomicExchange(&ledger[slot],0))/SCALE;
+    if(credit>0){
+      let meal=f32(credit)/SCALE;
+      let saved=min(PROVISIONS,held+stomach[bag+10u]*meal);
+      balance-=saved-held;
+      held=saved;gross+=meal;feeds+=1.;
+    }
+    let damage=atomicExchange(&ledger[slot+2u],0);
+    let impulse=vec2f(f32(atomicExchange(&ledger[slot+3u],0)),f32(atomicExchange(&ledger[slot+4u],0)));
+    if(balance!=0.){live[i].x=max(0.,live[i].x+balance);}
+    if(damage!=0){live[i].w=max(0.,live[i].w-f32(damage)/SCALE);}
+    if(any(impulse!=vec2f())){pos[i]+=vec4f(0,0,impulse*(im(i)/SCALE));}
+  }
+  if(held!=initial){stomach[bag+11u]=held;}
+  if(AUDIT){
+    let at=8u*b;let k=row(b);
+    audit[at]+=gross;
+    audit[at+1u]+=f32(atomicLoad(&pulse[k+1u]))/SCALE;
+    audit[at+2u]+=f32(atomicLoad(&pulse[k+2u]))/SCALE;
+    audit[at+3u]+=held-initial;
+    audit[at+4u]+=feeds;
+    audit[at+5u]+=f32(atomicLoad(&pulse[k+3u]));
+    audit[at+6u]+=f32(atomicLoad(&pulse[k+4u]));
+    audit[at+7u]+=f32(atomicLoad(&pulse[k+5u]));
+  }
 }
 `;
 
 // Dormant tissue already carries its socket. Birth copies that gene, not
 // the parent's wounds, into the new slot. Growth needs no topology upload.
-export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, wounds) {
+export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, wounds, motion) {
   const { device, points, bodies, links, world, width, height } = scene;
   const n = scene.capacity ?? points.length, rules = world.rules ?? 223;
   const bodySlots = scene.bodyCapacity ?? bodies.length;
@@ -281,6 +401,12 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   }
   if (!teeth.length) return;
   const rocks = world.rocks ?? [];
+  const auditEnabled=!!scene.auditFangs;
+  const stride=auditEnabled?6:1;
+  const transient=GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST;
+  const payments=4*n+1+stride*bodySlots;
+  const events=allocate('bite events',4*(payments+(auditEnabled?4*n:0)),null,transient);
+  const audit=allocate('feeding audit',auditEnabled?32*bodySlots:16,null,transient);
   const ledger = allocate('wounds',4*(5*n+linkSlots), bytes => {
     const units = new Int32Array(bytes);
     for (const [i,{spring:s}] of links.entries()) units[5*n+i] = -Math.floor(SCALE*(s.coat ?? s.armor ?? 0));
@@ -334,6 +460,13 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
     }
   });
   if (scene.dynamic) {
+    await scene.onSpawn('Clear newborn bite marks',[events,audit], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> pulse:array<u32>;
+@group(0) @binding(2) var<storage,read_write> audit:array<f32>;
+fn spawn(job:Birth){
+  for(var k=0u;k<4u*job.n;k++){pulse[4u*job.dst+k]=0u;}
+  if(${auditEnabled}){for(var k=0u;k<8u;k++){audit[8u*job.child+k]=0.;}}
+}`);
     await scene.onSpawn('Inherit fang sockets and kin markers', [sites,ledger,scene.edges,scene.traits], /* wgsl */`
 @group(0) @binding(1) var<storage,read_write> graph:array<vec4f>;
 @group(0) @binding(2) var<storage,read_write> ledger:array<i32>;
@@ -367,7 +500,7 @@ fn spawn(job:Birth) {
     let donor=sourcePoint(job,i);
     graph[job.dst+i].z=graph[donor].z;
     graph[job.dst+i].w=graph[child+1u].x;
-    let a = ${fangs}u+3u*donor;
+    let a = ${fangs}u+3u*sourceTissue(job,i);
     let b = ${fangs}u+3u*(job.dst+i);
     let socket = graph[a];
     if (socket.y <= 0.) {
@@ -398,6 +531,11 @@ ${family}`;
   const module = device.createShaderModule({label:'Fang contacts', code:`
 const N = ${n}u;
 const F = ${count}u;
+const B = ${bodySlots}u;
+const STRIDE = ${stride}u;
+const PROVISIONS: f32 = ${CAPACITY};
+const AUDIT = ${auditEnabled};
+const CREDIT = ${!scene.disableFangFeeding};
 ${familyWGSL}
 const ROCKS = ${rockStart}u;
 const ROCK_RADIUS: f32 = ${rockRadius};
@@ -407,22 +545,38 @@ ${shader}`});
   const errors = (await module.getCompilationInfo()).messages.filter(m=>m.type==='error');
   if (errors.length) throw new Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'));
   const clock = scene.clock ?? allocate('opening clock',16,null,GPUBufferUsage.STORAGE);
-  const buffers = [grid, scene.positions, scene.traits, scene.live, sites, ledger, wounds, clock];
+  const buffers = [grid, scene.positions, scene.traits, scene.live, sites, ledger, wounds, events, motion, clock, null, audit];
   async function stage(entryPoint, bindings, count) {
     const pipeline = await device.createComputePipelineAsync({label:entryPoint,layout:'auto',
       compute:{module,entryPoint}});
-    const group = device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
-      entries:bindings.map(binding=>({binding,resource:{buffer:buffers[binding]}}))});
+    // Food and contact kernels compile concurrently. By first dispatch
+    // the digestion table exists. Isolated physics fixtures omit food.
+    let group;
     return pass => {
+      if (!group) {
+        if (bindings.includes(10)) buffers[10] = scene.tracked?.get('Digestion') ??
+          allocate('isolated provisions',56*bodySlots,null,GPUBufferUsage.STORAGE);
+        group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
+          entries:bindings.map(binding=>({binding,resource:{buffer:buffers[binding]}}))});
+      }
       pass.setPipeline(pipeline);
       pass.setBindGroup(0,group);
       pass.dispatchWorkgroups(Math.ceil(count/64));
     };
   }
-  const [strike, settle] = await Promise.all([
+  const [appetite, strike, settle] = await Promise.all([
+    stage('appetite',[3,7,8,9],bodySlots),
     stage('strike',[0,1,2,3,4,5,6,7],count),
-    stage('settle',[1,2,3,5],n),
+    stage('settle',[1,2,3,5,7,8,10,11],bodySlots),
   ]);
-  scene.fangView = { sites, first:fangs, count };
-  return { sites, familyWGSL:familyWGSL+supportWGSL, encode(pass) { strike(pass); settle(pass); } };
+  scene.fangView = { sites, first:fangs, count, events, audit:auditEnabled?audit:undefined,
+    payments:auditEnabled?payments:undefined,
+    clearHistory() {
+      const encoder=device.createCommandEncoder();
+      encoder.clearBuffer(events);
+      if(auditEnabled)encoder.clearBuffer(audit);
+      device.queue.submit([encoder.finish()]);
+    }
+  };
+  return { sites, familyWGSL:familyWGSL+supportWGSL, encode(pass) { appetite(pass); strike(pass); settle(pass); } };
 }

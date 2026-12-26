@@ -1,5 +1,6 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
+import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
 
 // Only run this search on request, against one completed pause. Slots are
@@ -43,7 +44,7 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
       if (a!==b && a<core && b<core) layout.push(a,b,edges[k+2]);
     }
     const body = { founder:words[o+7], id:words[o+4], parent:words[o+5], generation:words[o+6],
-      children:words[o+24], core, original, added, grown, roles, sites, layout };
+      children:words[o+24], core, original, added, grown, roles, sites, layout, span:words.slice(o,o+4) };
     bodies.set(o,body);
     return body;
   }
@@ -89,26 +90,64 @@ export function orderByShape(matches,novel) {
   return first.concat(rest);
 }
 
+// A fang is present only if its cell is alive. A competing source of
+// energy anywhere in the blueprint counts, even before that part grows.
+// Bite timestamps are transient, cleared on birth and on opening a save.
+export function fangFeeders({records,positions,live,pigments,events},tick) {
+  const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
+  const pulse = new Uint32Array(events.buffer,events.byteOffset,events.length);
+  const matches = [];
+  for (let o=0; o<words.length; o+=RECORD_WORDS) {
+    const first = words[o], count = words[o+1];
+    if (!count || !live[4*first+2]) continue;
+    let fangs = 0, lastMeal = 0, mouth = false, leaf = false;
+    for (let j=first; j<first+count; j++) {
+      const k = 4*j;
+      // Strip growth (+16) and inherited addition (+32) markers while
+      // preserving the distinct thorn code (-1).
+      const organ = (pigments[k+3]+1)%16-1;
+      if (organ===NodeType.EATER) mouth = true;
+      if (organ===NodeType.PHOTOSYNTHETIC) leaf = true;
+      if (organ!==NodeType.PREDATOR) continue;
+      if (live[k+2]) fangs++;
+      if (pulse[k]>words[o+8] && pulse[k]<=tick) lastMeal = Math.max(lastMeal,pulse[k]);
+    }
+    if (!fangs) continue;
+    const sites = [];
+    for (let j=first; j<first+count; j++) {
+      const k = 4*j;
+      if (live[k+2]) sites.push({x:positions[k],y:positions[k+1]});
+    }
+    matches.push({id:words[o+4], generation:words[o+6], children:words[o+24], sites,
+      fangs, mouth, leaf, strict:!mouth && !leaf, lastMeal, span:words.slice(o,o+4)});
+  }
+  return matches.sort((a,b)=>b.strict-a.strict || b.lastMeal-a.lastMeal || a.id-b.id);
+}
+
 export function anatomyFinder(sim,camera,readScene) {
   const $ = id => document.getElementById(id);
   const panel = $('gpuCensus'), find = $('gpuFind'), nav = $('watchNav'), tag = $('focus');
   const plans = birthPlans(sim.scene,nav.parentElement);
   const steps = [...nav.querySelectorAll('[data-step]')];
   const close = $('closeWatch'), details = $('watchSubject');
-  nav.setAttribute('aria-label','Browse organisms with added parts');
+  const parts = { button:find, label:$('gpuFindLabel'), name:'added parts' };
+  const feeders = { button:$('gpuFindFangs'), label:$('gpuFangLabel'), name:'fang feeders' };
   close.title = 'Back to population (Esc)';
   close.setAttribute('aria-label','Back to population');
   const novelty = document.createElement('span');
   novelty.id='gpuNovelty';
-  novelty.title='Compares the connections at birth with every starting body and its later growth stages. Ignores cell numbering, size and organ type.';
+  const shapeHint='Compares the connections at birth with every starting body and its later growth stages. Ignores cell numbering, size and organ type.';
   const legend = document.createElement('small');
+  const key = document.createElement('div');
+  key.id = 'gpuBiteKey';
+  key.innerHTML = '<span>Fed</span><span>Injured</span><span>Blocked</span><span>Self-injury</span>';
   const kin = document.createElement('button');
   kin.id = 'gpuRelative';
   kin.type = 'button';
-  nav.firstElementChild.append(novelty,legend,kin);
+  nav.firstElementChild.append(novelty,legend,key,kin);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
-  let compare, pause, examples, novel, index, selected, comparing;
+  let compare, pause, active, novel, selected, comparing;
 
   function hide() {
     nav.hidden = tag.hidden = true;
@@ -117,10 +156,13 @@ export function anatomyFinder(sim,camera,readScene) {
   }
   function clear() {
     hide();
-    pause = examples = novel = null;
+    pause = active = parts.examples = feeders.examples = novel = null;
   }
   function show(census) {
     pause = census;
+    feeders.button.disabled = !census.population || !sim.scene.fangView?.events;
+    feeders.label.textContent = feeders.button.disabled ? 'No active fangs' : 'Find fang feeders';
+    $('gpuFangCount').textContent = '';
     $('gpuCountNovel').hidden=true;
     find.disabled = !census.evolved;
     $('gpuFindLabel').textContent = census.evolved ? 'Find added parts' : 'No living bodies with additions';
@@ -130,6 +172,7 @@ export function anatomyFinder(sim,camera,readScene) {
   }
   function draw() {
     if (!selected) return;
+    if (selected.w!==camera.view.w || selected.h!==camera.view.h) frame(selected.body);
     const {x,y} = camera.screenPos(selected);
     const bottom = y+selected.depth*camera.view.z;
     tag.hidden = x<0 || x>camera.view.w || bottom<0 || bottom>camera.view.h-40;
@@ -139,18 +182,9 @@ export function anatomyFinder(sim,camera,readScene) {
     }
   }
 
-  function choose(step,compare = false) {
-    index = (index+step+examples.length)%examples.length;
-    const example = examples[index];
-    comparing = compare;
-    const body = compare ? example.relative : example;
-    const relative = compare ? example : example.relative;
-    panel.hidden = true;
-    nav.hidden = false;
-    nav.querySelector('output').textContent = (index+1)+' / '+examples.length;
-    for (const b of steps) b.disabled = examples.length===1;
-    $('watchKind').textContent = '#'+body.id+' · Gen '+body.generation+' · '+body.children+
-      (body.children===1 ? ' child' : ' children');
+  function showParts(body,relative,example) {
+    novelty.title = shapeHint;
+    details.removeAttribute('title');
     details.textContent = 'At birth · '+body.original+' original + '+body.added+' added';
     novelty.textContent = novel.has(body.id) ? 'New pattern of connections' : 'Matches a starting plan';
     novelty.classList.toggle('new',novel.has(body.id));
@@ -167,70 +201,133 @@ export function anatomyFinder(sim,camera,readScene) {
     legend.textContent = [roles && 'Gold · '+roles, body.grown && 'White · '+body.grown+' grown'].filter(Boolean).join('  /  ');
     legend.title = 'Gold marks inherited additions. White marks cells grown after birth.';
     plans.show(body,relative);
+  }
+
+  function showFeeder(body) {
+    const diet = body.strict ? 'No mouth or chloroplast' :
+      body.mouth && body.leaf ? 'Mouth and chloroplast' : body.mouth ? 'Mouth in plan' : 'Chloroplast in plan';
+    details.title = 'Other food sources include dormant cells in the inherited plan.';
+    details.textContent = body.fangs+(body.fangs===1 ? ' fang' : ' fangs')+' · '+diet;
+    const age = pause.tick-body.lastMeal;
+    novelty.textContent = !body.lastMeal ? 'No fang meal recorded' : age===0 ? 'Fed by fang this tick' :
+      'Last fang meal '+age.toLocaleString()+(age===1 ? ' tick ago' : ' ticks ago');
+    novelty.title = 'Only bites that gained energy count. Opening a save resets this history.';
+    novelty.classList.toggle('new',!!body.lastMeal);
+    kin.hidden = true;
+  }
+
+  function choose(step,compare = false) {
+    const { examples } = active;
+    const index = active.index = (active.index+step+examples.length)%examples.length;
+    const example = examples[index];
+    comparing = compare;
+    const body = compare ? example.relative : example;
+    const relative = compare ? example : example.relative;
+    panel.hidden = true;
+    nav.hidden = false;
+    nav.querySelector('output').textContent = (index+1)+' / '+examples.length;
+    for (const b of steps) b.disabled = examples.length===1;
+    $('watchKind').textContent = '#'+body.id+' · Gen '+body.generation+' · '+body.children+
+      (body.children===1 ? ' child' : ' children');
+    if (active===feeders) showFeeder(body);
+    else showParts(body,relative,example);
+    frame(body);
+    tag.firstElementChild.textContent = 'Organism #'+body.id;
+    draw();
+  }
+  function frame(body) {
     camera.frameSites(body.sites);
     const { x,y } = camera.view;
     // frameSites uses the shortest span across each world seam. Work in
     // that same coordinate frame when anchoring the ID beneath the body.
     const height = sim.scene.height;
-    const depth = Math.max(...body.sites.map(p=>p.y-y-height*Math.round((p.y-y)/height)));
+    // The fang finder uses cell centers to avoid reading a separate
+    // plane of radii. Leave a little space beneath the outermost tip.
+    const margin = active===feeders ? 6 : 0;
+    const depth = margin+Math.max(...body.sites.map(p=>p.y-y-height*Math.round((p.y-y)/height)));
     // On narrow displays the controls share the bottom of the canvas.
     // Fit the body above them and leave room for the organism label.
     const shift = Math.max(0,camera.view.h/2+depth*camera.view.z+37-nav.offsetTop);
     camera.view.y += Math.min(shift,camera.view.h*.15)/camera.view.z;
-    selected = { x,y,depth };
-    tag.firstElementChild.textContent = 'Organism #'+body.id;
-    draw();
+    selected = { x,y,depth,body,w:camera.view.w,h:camera.view.h };
   }
   kin.onclick = () => choose(0,!comparing);
-  for (const b of steps) {
-    const step = Number(b.dataset.step);
-    const name = (step===1 ? 'Next' : 'Previous')+' organism with added parts';
-    b.title = name+(step===1 ? ' (])' : ' ([)');
-    b.setAttribute('aria-label',name);
-    b.onclick = () => choose(step);
-  }
+  for (const b of steps) b.onclick = () => choose(Number(b.dataset.step));
   close.onclick = () => {
     hide();
     panel.hidden = false;
-    find.focus();
+    active.button.focus();
   };
-  find.onclick = async () => {
+
+  async function collect(list,current) {
+    const scene = sim.scene;
+    const shared = { ...scene, pigments:scene.tracked.get('Cell identity') };
+    if (list===feeders) {
+      const snapshot = await readScene({ ...shared, events:scene.fangView.events },
+        ['records','positions','live','pigments','events']);
+      if (current!==pause) return;
+      const results = fangFeeders(snapshot,current.tick);
+      $('gpuFangCount').textContent = results.length.toLocaleString();
+      return results;
+    }
+    const snapshot = await readScene(shared,['records','positions','live','plan','pigments','edges']);
+    if (current!==pause) return;
+    if (!compare) {
+      const { meshCensus } = await import('./gpuMeshCensus.mjs');
+      if (current!==pause) return;
+      compare = meshCensus().compareOpening(scene);
+    }
+    novel = compare(snapshot);
+    $('gpuCountNovel').hidden = false;
+    $('gpuShapes').textContent = new Set(novel.values()).size.toLocaleString();
+    return orderByShape(addedAnatomy(snapshot),novel);
+  }
+
+  // Read each list at most once per pause. A step or restore can finish
+  // before the GPU read does, so never attach stale results to a new pause.
+  for (const list of [parts,feeders]) list.button.onclick = async () => {
     const current = pause;
-    if (!current || find.disabled) return;
-    if (!examples) {
-      find.disabled = true;
-      $('gpuFindLabel').textContent = 'Finding added parts…';
+    if (!current || list.button.disabled) return;
+    if (!list.examples) {
+      const other = list===parts ? feeders : parts;
+      const disabled = other.button.disabled;
+      list.button.disabled = other.button.disabled = true;
+      list.label.textContent = 'Finding '+list.name+'…';
       try {
-        const scene = sim.scene;
-        const snapshot = await readScene({ ...scene, pigments:scene.tracked.get('Cell identity') },
-          ['records','positions','live','plan','pigments','edges']);
+        const results = await collect(list,current);
         if (current!==pause) return;
-        if (!compare) {
-          const { meshCensus } = await import('./gpuMeshCensus.mjs');
-          if (current!==pause) return;
-          compare = meshCensus().compareOpening(scene);
-        }
-        novel = compare(snapshot);
-        examples = orderByShape(addedAnatomy(snapshot),novel);
-        $('gpuCountNovel').hidden=false;
-        $('gpuShapes').textContent=new Set(novel.values()).size.toLocaleString();
-        if (!examples.length) {
-          $('gpuFindLabel').textContent = 'No added parts visible';
+        list.examples = results;
+        if (!results.length) {
+          list.label.textContent = list===parts ? 'No added parts visible' : 'No active fangs';
           return;
         }
-        index = 0;
-        $('gpuFindLabel').textContent = 'Find added parts';
+        list.index = 0;
+        list.label.textContent = 'Find '+list.name;
       } catch (error) {
         if (current!==pause) return;
-        $('gpuFindLabel').textContent = 'Retry finding added parts';
+        list.label.textContent = 'Retry finding '+list.name;
         console.error(error);
         return;
       } finally {
-        if (current===pause) find.disabled = examples?.length===0;
+        if (current===pause) {
+          list.button.disabled = list.examples?.length===0;
+          other.button.disabled = disabled;
+        }
       }
     }
+    active = list;
+    key.hidden = list!==feeders;
+    legend.hidden = list!==parts;
+    const subject = list===parts ? 'with added parts' : 'with fangs';
+    nav.setAttribute('aria-label','Browse organisms '+subject);
+    for (const b of steps) {
+      const next = b.dataset.step==='1';
+      const name = (next ? 'Next' : 'Previous')+' organism '+subject;
+      b.title = name+(next ? ' (])' : ' ([)');
+      b.setAttribute('aria-label',name);
+    }
     choose(0);
-    (examples.length>1 ? steps[1] : close).focus();
+    (list.examples.length>1 ? steps[1] : close).focus();
   };
   function shortcut(e) {
     if (nav.hidden) return false;
@@ -241,5 +338,5 @@ export function anatomyFinder(sim,camera,readScene) {
     e.preventDefault();
     return true;
   }
-  return { show,clear,draw,shortcut };
+  return { show,clear,draw,shortcut,get focus(){return selected?.body.span;} };
 }

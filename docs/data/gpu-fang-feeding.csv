@@ -1,0 +1,11 @@
+habitat,scale,seed,ticks,credit,opening,final,capacityDenials,roleBirths,specialistFounders,newSpecialists,specialistDescendants,fed,alive,parents,births,confirmedBirths,childrenBred,longestChain
+tidelands,4,1321,24576,1,176,1232,29435,68,0,17,150,146,118,70,133,133,61,12
+tidelands,4,1321,24576,0,176,1050,7831,88,0,11,11,0,1,0,0,0,0,0
+archipelago,4,1467904446,24576,1,176,401,0,49,0,8,50,50,31,23,42,42,18,4
+archipelago,4,1467904446,24576,0,176,760,0,53,0,3,3,0,0,0,0,0,0,0
+tidelands,4,502223776,24576,1,176,1159,774,62,0,8,11,9,8,3,3,3,0,1
+tidelands,4,502223776,24576,0,176,1045,14,68,0,3,3,0,0,0,0,0,0,0
+archipelago,4,1351,24576,1,176,472,0,34,0,12,15,8,2,2,3,3,0,1
+archipelago,4,1351,24576,0,176,440,0,21,0,2,2,0,0,0,0,0,0,0
+tidelands,8,1321,16384,1,704,4440,8456,184,0,23,47,41,26,14,24,24,7,3
+tidelands,8,1321,16384,0,704,4287,783,188,0,22,22,0,6,0,0,0,0,0

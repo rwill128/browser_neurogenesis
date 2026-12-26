@@ -135,7 +135,7 @@ async function start() {
   // wait while the solver takes or restores the snapshot.
   async function transfer(file) {
     if (busy || !paused || !stats.census || stopped) return;
-    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button, #gpuFind');
+    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button, #gpuAdditions button');
     const hint = $('gpuFileHint');
     const enabled = [...controls].filter(button => !button.disabled);
     busy = true;
@@ -202,7 +202,7 @@ async function start() {
     stats.census = null;
     finder.clear();
     if (!busy) $('gpuFileHint').textContent = fileHelp;
-    $('regionHere').textContent = paused ? 'Genetic rhythms' : 'Pause to find new anatomy';
+    $('regionHere').textContent = paused ? 'Genetic rhythms' : 'Pause to browse organisms';
     resetClock();
     displayed = -1;
     play.innerHTML = icon(paused ? 'play' : 'pause');
@@ -249,16 +249,16 @@ async function start() {
     const count = steps ? 1 : Math.min(batchLimit, Math.floor(credit));
     const { x, y, z } = camera.view;
     const prior = stats.camera;
-    const dirty = !prior || x!==prior.x || y!==prior.y || z!==prior.zoom ||
+    const dirty = !prior || prior.focus!==finder.focus || x!==prior.x || y!==prior.y || z!==prior.zoom ||
       canvasWidth!==canvas.width || canvasHeight!==canvas.height;
     if (stats.pending < 2 && (dirty || count)) {
       if (steps) steps--;
       else credit -= count;
-      stats.camera = { x, y, zoom:z };
-      canvasWidth = canvas.width;
-      canvasHeight = canvas.height;
       try {
         if (paused && dirty) finder.draw();
+        stats.camera = { x:camera.view.x, y:camera.view.y, zoom:camera.view.z, focus:finder.focus };
+        canvasWidth = canvas.width;
+        canvasHeight = canvas.height;
         sim.submit(count,stats.camera);
         const submitted = sim.tick;
         stats.pending++;

@@ -88,7 +88,48 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   requests.drafts[slot].motif=vec4u(0u);
   requests.drafts[slot].price=vec4f(b.shape.zw,0.,0.);
   let m=variant(now,b.line.x);
-  if(m==0u || draw(m+751u)>.75 || s.w==0u){return;}
+  if(m==0u){return;}
+  // Use the quarter of variants previously reserved for non-structural
+  // change. Give each available intake function one draw, regardless of
+  // how many times a radial or segmented program repeats it. No organ
+  // comes from outside this parent's genome. Exclude thorns (role -1).
+  if(draw(m+751u)>.75){
+    var donor=0u; var best=0xffffffffu;
+    let origin=scramble(m+6100u)%s.y;
+    for(var t=0u;t<s.y;t++){
+      let j=(origin+t)%s.y;
+      let code=pattern[s.x+j].z;
+      if(code<0. || code>2.){continue;}
+      let rank=scramble(m+6101u+u32(code));
+      if(rank<best){best=rank;donor=j;}
+    }
+    if(best==0xffffffffu){return;}
+    let role=pattern[s.x+donor].z;
+    var targetSite=0u;var choices=0u;
+    for(var j=0u;j<s.y;j++){
+      let code=pattern[s.x+j].z;
+      if(code<0. || code>2. || code==role){continue;}
+      choices++;
+      if(scramble(m+6200u+j)%choices==0u){targetSite=j;}
+    }
+    if(choices==0u){return;}
+    // Change a single site, all copies of that tissue or the whole
+    // feeding program. A single locus can thus outlive its founder role.
+    let mode=draw(m+6300u);
+    let old=pattern[s.x+targetSite].z;
+    var bits=vec2u(0u);
+    for(var j=0u;j<s.y;j++){
+      let code=pattern[s.x+j].z;
+      if(code<0. || code>2. || code==role){continue;}
+      if(mode<.25 && j!=targetSite){continue;}
+      if(mode<.5 && code!=old){continue;}
+      bits[j/32u] |= 1u<<(j%32u);
+    }
+    requests.drafts[slot].graft.w=6u;
+    requests.drafts[slot].motif=vec4u(bits,donor,countOneBits(bits.x)+countOneBits(bits.y));
+    return;
+  }
+  if(s.w==0u){return;}
   let n=b.phase.x; let base=b.phase.w;
   var start=n; var remove=0u; var add=0u;
   var kind=1u;
@@ -306,6 +347,7 @@ fn spawn(job:Birth) {
     let src=sourcePoint(job,j);
     var c=plan[src];
     var locus=pattern[src];
+    locus.z=pattern[sourceTissue(job,j)].z;
     if(moved(job,j)){
       let t=j-job.edit.x;
       let tip=requests.drafts[job.parent].tips[t];

@@ -11,6 +11,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Fang feeding and reproduction at checkpoint 530
+
+[Open GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=tidelands&seed=1321&speed=4). Pause and choose **Find fang feeders**. Use the arrows to look through living animals. A mint flash marks actual income. The finder checks the entire plan for mouths and chloroplasts, including dormant organs. Meal times start over when a save opens.
+
+[The feeding study](docs/GPU-HUNTING.md) follows five pairs of GPU worlds. Fang-only specialists appeared by mutation and reproduced for up to 12 consecutive generations. Revoking the transfer while retaining physical damage prevented specialist reproduction in all five controls. In two of the runs, the specialists produced children but no grandchildren. Most gross income in the two strongest replays involved animals that also bit the attacker. Separate net transfer between unrelated groups from feeding among relatives, and measure active approach before crediting pursuit. Preserve the whole-body budget, atomic prey debits and paid nursery provisions when optimizing.
+
 ## GPU contact and growth at checkpoint 529
 
 The resident GPU world is the development priority from here. Keep the evolving state and all simulation steps on the device. Use the host for setup, submitting work, controls, saves and explicit observation. Keep the full worker simulator available for existing worlds and comparisons.

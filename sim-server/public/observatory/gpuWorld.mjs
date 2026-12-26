@@ -8,7 +8,7 @@ import { elasticSteps } from '../full-sim/js/engine/elasticSteps.mjs';
 import { compileBody } from './gpuBlueprint.mjs';
 import { setupLifecycle, createLifecycle } from './gpuLifecycle.mjs';
 
-export function createScene(world, {dynamic=false, expansion}={}) {
+export function createScene(world, {dynamic=false, expansion, auditFangs=false, disableFangFeeding=false}={}) {
   const device = world.fluid.solver?.device;
   if (!device) throw new Error('Resident physics needs WebGPU on the same device as the fluid solver.');
 
@@ -93,7 +93,7 @@ export function createScene(world, {dynamic=false, expansion}={}) {
     for (const [i,p] of particles.entries())
       supply.set([p.pos.x, p.pos.y, p.radius, looseStock(p) ?? 0], 4*i);
     return { device, world, points, bodies, links, capacity, width, height, fieldSize,
-      storage, kernel, destroy, index, dynamic, bodyCapacity, edgeCapacity, track, tracked,
+      storage, kernel, destroy, index, dynamic, bodyCapacity, edgeCapacity, track, tracked, auditFangs, disableFangFeeding,
       positions:storage('Position and displacement', new Float32Array(pose),16*capacity),
       previousPositions:storage('Opening pose', new Float32Array(pose),16*capacity),
       traits:storage('Tissue geometry', new Float32Array(shape),16*capacity),
@@ -173,7 +173,7 @@ export async function createGpuWorld(world, canvas, options={}) {
     if (view) resources.push(view);
     const cycle = await createLifecycle(scene,contacts);
     return {
-      ...gpuArchive(scene,()=>tick,t=>{tick=t;pursuit.restored(t);}),
+      ...gpuArchive(scene,()=>tick,t=>{tick=t;pursuit.restored(t);scene.fangView?.clearHistory();}),
       scene, destroy, get tick() { return tick; },
       census:()=>cycle.census(readScene),
       done:()=>device.queue.onSubmittedWorkDone(),

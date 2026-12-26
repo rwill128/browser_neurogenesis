@@ -4818,7 +4818,7 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 }
 #gpuAdditions div { display: flex; justify-content: space-between; margin-bottom: 5px; }
 #gpuAdditions div b { color: var(--ink); }
-#gpuFind {
+#gpuAdditions button {
   width: 100%;
   margin-top: 9px;
   padding: 9px;
@@ -4829,9 +4829,9 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
   background: #152b35;
   font-size: 13px;
 }
-#gpuFind b { margin-left: auto; }
-#gpuFind:enabled:hover { background: #20414c; }
-#gpuFind:disabled { background: #14212d; color: #aabbd0; opacity: 1; }
+#gpuAdditions button b { margin-left: auto; }
+#gpuAdditions button:enabled:hover { background: #20414c; }
+#gpuAdditions button:disabled { background: #14212d; color: #aabbd0; opacity: 1; }
 .gpu-preview #watchNav {
   align-items: center;
   bottom: 20px;
@@ -4843,6 +4843,26 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 }
 .gpu-preview #watchNav > div:first-child { width: 224px; }
 .gpu-preview #watchNav small { display: block; color: #ffdb74; font-size: 12px; }
+#gpuBiteKey {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 14px;
+  margin-top: 4px;
+  color: #cad6e4;
+}
+#gpuBiteKey span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pulse);
+}
+#gpuBiteKey span:nth-child(1) { --pulse: #14ff91; }
+#gpuBiteKey span:nth-child(2) { --pulse: #ff6327; }
+#gpuBiteKey span:nth-child(3) { --pulse: #299dff; }
+#gpuBiteKey span:nth-child(4) { --pulse: #ff40bf; }
 @media (max-width: 860px) {
   .gpu-preview #watchNav { bottom: 77px; }
   .gpu-preview #ocean:has(#watchNav:not([hidden])) #engine { display: none; }

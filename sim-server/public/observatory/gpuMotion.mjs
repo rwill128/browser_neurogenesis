@@ -78,6 +78,7 @@ fn spawn(job:Birth) {
     let src=${tissueStart}u+3u*donor;
     let dst=${tissueStart}u+3u*(job.dst+j);
     var tissue=motors[src];
+    tissue.w=motors[${tissueStart}u+3u*sourceTissue(job,j)].w;
     if(hasEdges && tissue.z>0. && (isNewPoint(job,j)||degrees[donor-job.src].x!=degrees[j].y)){
       let rods=select(round(tissue.z*f32(degrees[donor-job.src].x)),0.,isNewPoint(job,j));
       let rigid=min(1.,rods/f32(max(1u,degrees[j].y)));

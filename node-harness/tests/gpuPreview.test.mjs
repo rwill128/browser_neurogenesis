@@ -205,6 +205,89 @@ async function previewPage(t) {
   return {page,errors,url};
 }
 
+test('GPU setup launches the chosen plans and the paused finder cycles live matches without restarting', {
+  skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+}, async t=>{
+  const {page,errors,url} = await previewPage(t);
+  const ready = () => page.waitForFunction(()=>window.gpuPreviewStats?.census?.tick===0);
+  const founders = () => page.evaluate(async()=>{
+    const {planCounts} = await import('./planFloor.mjs');
+    return planCounts(window.gpuPreview.scene.world.population);
+  });
+  const checked = () => page.locator('#bodyPlans input[name=plan]:checked').evaluateAll(inputs=>inputs.map(b=>b.value));
+  const clickPlan = value=>page.locator('#bodyPlans input[value="'+value+'"]').click();
+  const launch = async plans=>{
+    await Promise.all([
+      page.waitForURL(u=>u.searchParams.get('plans')===plans),
+      page.click('#newForm .primary'),
+    ]);
+    await ready();
+  };
+  await page.goto(url);
+  await ready();
+  const initial = await founders();
+  await page.click('#gpuPlans');
+  assert.deepEqual(await checked(),['segmented','radial','bilateral']);
+  for (const id of ['startFloor','controller','repeat','gpuTest']) assert.ok(await page.isHidden('#'+id));
+  assert.equal(await page.inputValue('#seed'),'1467904446');
+  assert.match(await page.locator('#worldSize option:checked').innerText(),/2,700 × 1,980/);
+  for (const kind of await checked()) await clickPlan(kind);
+  await page.click('#newForm .primary');
+  assert.ok(await page.isVisible('#newWorld'));
+  assert.equal(await page.locator('#bodyPlans input').first().evaluate(el=>el.validity.valid),false);
+  await page.keyboard.press('Escape');
+  assert.equal(page.url(),url);
+  await page.selectOption('#gpuType','segmented');
+  await page.waitForSelector('#watchNav');
+  const counter = page.locator('#watchNav output');
+  assert.equal(await counter.innerText(),'1 / '+initial.segmented);
+  const first = await page.innerText('#watchKind');
+  await page.keyboard.press('ArrowRight');
+  assert.notEqual(await page.innerText('#watchKind'),first);
+  assert.equal(await counter.innerText(),'2 / '+initial.segmented);
+  await page.click('#habitat');
+  assert.deepEqual(await checked(),['segmented','radial','bilateral']);
+  await page.keyboard.press('Escape');
+  assert.equal(await counter.innerText(),'2 / '+initial.segmented);
+  await page.keyboard.press('Escape');
+  await page.selectOption('#gpuType','free');
+  await page.waitForFunction(()=>document.querySelector('#gpuTypeStatus').textContent.includes('No matches'));
+  assert.equal(await page.evaluate(()=>window.gpuPreviewStats.ticks),0);
+  await page.click('#speed button:last-child');
+  await page.click('#gpuPlans');
+  await clickPlan('radial');
+  await clickPlan('bilateral');
+  await launch('segmented');
+  assert.deepEqual(await founders(),{segmented:176,radial:0,bilateral:0,free:0});
+  assert.equal(new URL(page.url()).searchParams.get('speed'),'4');
+  await page.selectOption('#gpuType','segmented');
+  await page.waitForSelector('#watchNav');
+  assert.equal(await counter.innerText(),'1 / 176');
+  await page.keyboard.press('Escape');
+  await page.click('#habitat');
+  assert.deepEqual(await checked(),['segmented']);
+  await clickPlan('segmented');
+  await clickPlan('free');
+  await clickPlan('radial');
+  await page.selectOption('#preset','tidelands');
+  await page.selectOption('#bodyScale','0.5');
+  await launch('radial,free');
+  const mixed = await founders();
+  assert.ok(mixed.radial>0 && mixed.free>0 && mixed.radial+mixed.free===176);
+  assert.equal(await page.innerText('#habitatName'),'Tidelands');
+  assert.ok(await page.isVisible('#bodyScaleLabel'));
+  await page.click('#play');
+  await page.waitForFunction(()=>window.gpuPreviewStats.ticks>1);
+  await page.click('#gpuPlans');
+  await page.waitForFunction(()=>!window.gpuPreviewStats.pending);
+  const tick = await page.evaluate(()=>window.gpuPreviewStats.ticks);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  assert.equal(await page.evaluate(()=>window.gpuPreview.tick),tick);
+  await page.click('#newForm .close');
+  await page.waitForFunction(t=>window.gpuPreviewStats.ticks>t,tick);
+  assert.deepEqual(errors,[]);
+});
+
 test('GPU swivel pointer follows the arm across the seam and sleeve collars travel with the ends', {
   skip: process.env.BASIN_TEST_WEBGPU !== '1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
 }, async t=>{
@@ -426,6 +509,17 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   assert.ok(status.includes('Links +'+leafSummary.percent+'% · '+leafSummary.linked+'/'+leafSummary.leaves+' linked'),status);
   assert.match(status,/Green dye \+0\.0% · \d+\/\d+ emitting/);
   await page.keyboard.press('Escape');
+  await page.selectOption('#gpuType','all');
+  await nav.waitFor();
+  assert.equal(await nav.locator('output').innerText(),'1 / '+start.census.population);
+  assert.match(await page.innerText('#gpuNovelty'),/^Starting plan · (Worms|Radial|Bilateral)$/);
+  await page.keyboard.press('Escape');
+  await page.selectOption('#gpuType','hunters');
+  await nav.waitFor();
+  assert.match(await page.innerText('#watchSubject'),/fangs/i);
+  assert.ok(await nav.locator('#gpuDigestion').isVisible());
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>window.maps),1);
   const bearings=start.census.carrierCounts[SWIVEL+1];
   assert.ok(bearings>0);
   // A pre-swivel archive can be opened in the same viewer as a new run.

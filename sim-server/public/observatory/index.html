@@ -47,6 +47,10 @@
         </button>
       </div>
       <div class="actions">
+        <button id="gpuPlans" class="subtle" type="button" hidden aria-haspopup="dialog" aria-controls="newWorld"
+          title="Choose starting body plans" aria-label="Choose starting body plans">
+          <i data-icon="sliders"></i><span>Body plans</span>
+        </button>
         <button id="archive" class="subtle" title="Save or load a world" aria-label="Save or load a world">
           <i data-icon="folder"></i><span>Worlds</span>
         </button>
@@ -201,6 +205,14 @@
             </button>
           </summary>
           <dl></dl>
+          <div id="gpuTypeFinder">
+            <label for="gpuType">Find an organism</label>
+            <div class="search-row">
+              <select id="gpuType" aria-label="Creature type"></select>
+              <button type="button" id="gpuTypeGo" title="Browse matches" aria-label="Browse matches"><i data-icon="follow"></i></button>
+            </div>
+            <small id="gpuTypeStatus" role="status" hidden></small>
+          </div>
           <details id="gpuCellMix" open>
             <summary>Live cell types</summary>
             <div class="cellBar" aria-hidden="true"></div>
@@ -892,10 +904,10 @@
       <p id="editCensusText"></p>
       <button class="primary" type="button" id="confirmCensus"></button>
     </dialog>
-    <dialog id="newWorld">
+    <dialog id="newWorld" aria-labelledby="newWorldTitle">
       <form id="newForm">
         <button type="button" class="close icon" aria-label="Close"><i data-icon="close"></i></button>
-        <h2>Start a world</h2>
+        <h2 id="newWorldTitle">Start a world</h2>
         <p>Starting a new world replaces the current population.</p>
         <label
           >Habitat<select id="preset">

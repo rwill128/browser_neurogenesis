@@ -2221,7 +2221,7 @@ dialog select,
   gap: 6px;
   margin: 12px 0 8px;
 }
-.search-row select, #another, #clearTrait {
+.search-row select, #another, #clearTrait, #gpuTypeGo {
   border-radius: 7px;
   border: 1px solid #304052;
   background-color: #152230;
@@ -2233,7 +2233,7 @@ dialog select,
   flex: 1;
   padding: 0 8px;
 }
-#another, #clearTrait {
+#another, #clearTrait, #gpuTypeGo {
   width: 36px;
   color: var(--mint);
 }
@@ -2246,7 +2246,7 @@ dialog select,
 .bank-route { padding: 8px 12px; margin: 8px 0; background:#112931; border-left:2px solid var(--mint); }
 .bank-route h3 { color:var(--mint); font-size:13px; margin:0 0 3px; }
 .bank-route p { margin:3px 0; }
-#another:enabled:hover, #clearTrait:hover, .search-row select:hover { background-color: #1c3040; }
+#another:enabled:hover, #gpuTypeGo:enabled:hover, #clearTrait:hover, .search-row select:hover { background-color: #1c3040; }
 .region-scope {
   color: #b5c3d4;
   font-size: 12px;
@@ -4764,6 +4764,19 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 .gpu-preview #zoom { bottom: 25px; }
 .gpu-preview #advance { display: inline-flex; }
 .gpu-preview #regionHere { display: block; color: var(--mint); }
+@media (min-width: 931px) {
+  .gpu-preview #guide span { display: inline; }
+}
+#gpuPlans { white-space: nowrap; color: var(--mint); }
+#gpuTypeFinder {
+  border-top: 1px solid var(--edge);
+  padding: 10px 15px 12px;
+  font-size: 13px;
+}
+#gpuTypeFinder label { font-weight: 600; }
+#gpuTypeFinder .search-row { margin: 7px 0 0; }
+#gpuTypeStatus { display: block; margin-top: 6px; color: #ffd190; font-size: 12px; }
+#gpuTypeGo:disabled { opacity: .45; }
 #gpuCensus {
   position: absolute;
   right: 20px;
@@ -4854,6 +4867,8 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
   #gpuCensus #gpuAdditions button { margin-top: 6px; padding-block: 7px; }
 }
 @media (max-width: 760px) {
+  #gpuPlans span { display: none; }
+  #gpuPlans { padding: 6px; }
   .gpu-preview #seedLabel, .gpu-preview #clock + .slash { display: none; }
   .gpu-preview .identity h1 { display: none; }
   .gpu-preview #guide { white-space: nowrap; }

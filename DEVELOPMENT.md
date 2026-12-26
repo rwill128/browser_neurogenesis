@@ -17,6 +17,14 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## GPU creature selection · checkpoint 554
+
+Open **Body plans** or the habitat menu in the GPU preview to choose Worms, Radial, Bilateral, Freeform or any combination. Setup suspends playback. Cancel keeps the current world and selection. Start replaces the world and stores the settings in its URL. The mix controls the starting population only. Descendants can change shape and the GPU still runs without restocking.
+
+Pause and open **Population → Find an organism**. A starting plan identifies the shape of the original ancestor. Feeding groups count the organs alive at the paused tick, so a creature with unused fangs can still appear in a fang group. Use the arrows to cycle matches and Escape to return. Switching groups reuses the cell browser’s paused snapshot.
+
+In Chrome on Archipelago seed 1467904446, a 4× worms-only start produced 176 segmented bodies. With only Worms and Radial selected at 32×, all 11,264 organisms matched the selection (5,587 segmented and 5,677 radial, 155,332 living cells). Browsing both plans, fangs with gut cells, mouths only and all organisms used one GPU buffer mapping after the census. These are initial counts, before selection or reproduction.
+
 ## Chloroplast junctions · checkpoint 553
 
 This replaces the conversion curve from checkpoint 551. A living chloroplast gets 1%, 3%, 6%, 10%, 15% or 21% for one through six directly connected living chloroplasts. Each further neighbor closes half the remaining gap to 30%. Green dye and self-shading are unchanged.

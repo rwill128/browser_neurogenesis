@@ -87,6 +87,7 @@ import { recoveryPanel } from './recoveryPanel.mjs';
 import { arrivalFilters } from './bankArrivals.mjs';
 import { filterGroups, observeLife } from './activity.mjs';
 import { habitats, browserScales, DEFAULT_HABITAT, DEFAULT_SCALE, dimensions, DT } from './world.mjs';
+import { bindWorldSetup } from './worldSetup.mjs';
 import { browserLaunch, controllerNames, parallelAvailable, writeBrowserLaunch } from './browserLaunch.mjs';
 import { TOUCH_RULES } from '../full-sim/js/classes/touchResponse.mjs';
 import { spacingChoices, supportsSpacing, spacingDetail } from './spacingWatch.mjs';
@@ -1492,67 +1493,28 @@ export function mountViewer(source) {
   document.addEventListener('pointerdown', (e) => {
     if (!$('layers').hidden && !e.target.closest('#viewMode,#layers')) showLayers(false);
   });
-  const descriptions = {
-    basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
-    archipelago: 'Rocky coves shelter some shoals. Open channels cross deep water between feeding grounds. Ridges rise and sink over generations.',
-    tidelands: 'Swim through channels or crawl ashore. Feet push against the ground. Grippers hold while muscles pull. Coating limits water loss. Plankton grows in the sea.',
-    twilight: 'Dim water favors organisms that can forage for food.',
-    rapids: 'Strong currents carry organisms away from their feeding grounds.',
-  };
-  const ordinarySizeHint = $('worldSizeHint').textContent;
-  function showSizeHint() {
-    $('worldSizeHint').textContent = Number($('worldSize').value) >= 32
-      ? 'Experimental. A 32× world starts with 11,264 organisms. It can take several gigabytes of memory and run at only a few ticks per second. Save your current world before starting.'
-      : ordinarySizeHint;
-  }
-  $('worldSize').onchange = showSizeHint;
-  function showSizes(selected) {
-    const preset = $('preset').value;
-    $('presetText').textContent = descriptions[preset];
-    const scales = browserScales(preset);
-    selected = Math.min(selected, scales.at(-1));
-    $('worldSize').replaceChildren(...scales.map((n) => {
-      const d = dimensions(n, undefined, preset);
-      const text = n + '×  ·  ' + d.width.toLocaleString() + ' × ' + d.height.toLocaleString() +
-        ' · ' + d.founders.toLocaleString() + ' organisms';
-      return new Option(text, String(n), false, n === selected);
-    }));
-    showSizeHint();
-  }
-  const planInputs = [...$('bodyPlans').querySelectorAll('input[name="plan"]')];
-  function selectedPlans() {
-    return planInputs.filter(box => box.checked).map(box => box.value);
-  }
-  $('bodyPlans').onchange = () => {
-    planInputs[0].setCustomValidity(selectedPlans().length ? '' : 'Choose at least one body plan.');
-  };
+  const setup = bindWorldSetup();
   $('choosePlans').hidden = !!token;
   $('choosePlans').onclick = () => {
     newDialog(false);
-    if ($('newWorld').open) planInputs[0].focus();
+    if ($('newWorld').open) setup.focusPlans();
   };
   function newDialog(randomize) {
     if (review || token || !world) return;
-    $('seed').value = world.seed;
-    $('preset').value = world.habitat;
-    $('bodyScale').value = String(world.bodyScale ?? 1);
+    setup.reset(world);
     $('controller').value = world.controller ?? 'neural';
     $('allowDyes').checked = world.dyes !== false;
     $('allowFieldOrgans').checked = world.rules >= FIELD_ORGAN_RULES && world.fieldOrgans === true;
     $('startFloor').checked = world.planFloor?.enabled ?? true;
-    for (const input of planInputs) input.checked = world.planKinds?.includes(input.value) ?? true;
-    planInputs[0].setCustomValidity('');
     $('spawnEyes').checked = world.spawnEyes ?? world.rules < EYE_SPAWN_RULES;
     updateControllerHint();
     $('repeat').checked = world.fluid.backend === 'CPU';
     $('parallel').checked = launch.parallel;
     updateParallelOption();
-    showSizes(world.scale);
     if (randomize) $('shuffle').click();
     $('newWorld').showModal();
     syncClock();
   }
-  $('preset').onchange = () => showSizes(Number($('worldSize').value));
   function updateControllerHint() {
     const hints = {
       adaptive: 'Movement follows an inherited rhythm. Whether a brain develops and how strongly it steers can both evolve.',
@@ -1566,18 +1528,13 @@ export function mountViewer(source) {
     $('parallelOption').hidden = !canUseWorkers || $('repeat').checked;
   }
   $('repeat').onchange = updateParallelOption;
-  $('shuffle').onclick = () => ($('seed').value = crypto.getRandomValues(new Uint32Array(1))[0]);
   $('habitat').onclick = $('restart').onclick = () => newDialog(false);
   $('reseed').onclick = () => newDialog(true);
   $('gpuTest').hidden = !!source || !navigator.gpu;
   $('newForm').onsubmit = async (e) => {
     e.preventDefault();
-    const planKinds = selectedPlans();
-    if (!planKinds.length) {
-      planInputs[0].setCustomValidity('Choose at least one body plan.');
-      planInputs[0].reportValidity();
-      return;
-    }
+    const planKinds = setup.readPlans();
+    if (!planKinds) return;
     const url = new URL(location.href);
     url.searchParams.delete('paused');
     url.searchParams.delete('follow');

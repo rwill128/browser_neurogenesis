@@ -12,6 +12,7 @@ import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
 import { SWIVEL } from './gpuSwivel.mjs';
+import { feedingGroup, matchesCreatureType, populateCreatureTypes, startingPlanLabel } from './gpuCreatureTypes.mjs';
 
 const EXTENSIBLE='extensible';
 
@@ -90,12 +91,14 @@ export function indexCellTypes({records,positions,live,pattern,jointIndex},cellC
     }
     if (at===start) continue;
     const k=4*(o/RECORD_WORDS);
-    bodies.push({id:words[o+4], generation:words[o+6], children:words[o+24],
+    bodies.push({id:words[o+4], generation:words[o+6], founder:words[o+7], children:words[o+24],
       tracking:jointIndex?.[k]??0, telescopes:jointIndex?.[k+1]??0,
       extension:jointIndex?.[k+2]??0, limit:jointIndex?.[k+3]??0,
       counts, cells:(at-start)/2, xy:xy.subarray(start,at), span:words.slice(o,o+4)});
   }
   return role => {
+    if (typeof role==='function') return bodies.filter(role).sort((a,b)=>
+      b.cells-a.cells || b.children-a.children || a.id-b.id);
     if(role===EXTENSIBLE) return bodies.filter(b=>b.telescopes).sort((a,b)=>
       b.extension-a.extension || b.telescopes-a.telescopes || b.limit-a.limit || a.id-b.id);
     const k=role+1;
@@ -256,6 +259,8 @@ export function anatomyFinder(sim,camera,readScene) {
   const $ = id => document.getElementById(id);
   const panel = $('gpuCensus'), find = $('gpuFind'), nav = $('watchNav'), tag = $('focus');
   const cellMix = $('gpuCellMix');
+  const typeSelect = $('gpuType'), typeGo = $('gpuTypeGo'), typeStatus = $('gpuTypeStatus');
+  populateCreatureTypes(typeSelect);
   const plans = birthPlans(()=>sim.scene,nav.parentElement);
   const steps = [...nav.querySelectorAll('[data-step]')];
   const close = $('closeWatch'), details = $('watchSubject');
@@ -339,6 +344,8 @@ export function anatomyFinder(sim,camera,readScene) {
   }
   function show(census) {
     pause = census;
+    typeSelect.disabled = typeGo.disabled = !census.population;
+    typeStatus.hidden = true;
     feeders.button.disabled = !census.population || !sim.scene.fangView?.events;
     feeders.label.textContent = feeders.button.disabled ? 'No active fangs' : 'Find fang feeders';
     $('gpuFangCount').textContent = '';
@@ -473,14 +480,22 @@ export function anatomyFinder(sim,camera,readScene) {
       legend.title=novelty.title;
       return;
     }
-    const k = active.role+1, count = body.counts[k];
-    details.textContent = active.name+' · '+count+' of '+body.cells+(body.cells===1 ? ' cell' : ' cells');
-    details.title = 'Ordered by the share of living cells of this type, highest first.';
-    const percent = (count/body.cells).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1});
-    novelty.textContent = percent+' of its living cells';
+    const k = active.button===typeGo ? -1 : active.role+1;
+    if (active.button===typeGo) {
+      details.textContent = feedingGroup(body)[1]+' · '+body.cells+(body.cells===1 ? ' live cell' : ' live cells');
+      details.title = 'Largest living bodies first. Feeding groups use the organs present now.';
+      novelty.textContent = 'Starting plan · '+startingPlanLabel(body,sim.scene.world.population);
+      novelty.title = 'The original ancestor’s body plan. Descendants can evolve different shapes.';
+    } else {
+      const count = body.counts[k];
+      details.textContent = active.name+' · '+count+' of '+body.cells+(body.cells===1 ? ' cell' : ' cells');
+      details.title = 'Ordered by the share of living cells of this type, highest first.';
+      const percent = (count/body.cells).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1});
+      novelty.textContent = percent+' of its living cells';
+    }
     if(active.role===SWIVEL){
       details.title='Organisms with the most swivels tracking targets come first.';
-      novelty.textContent=body.tracking+' of '+count+' tracking a target';
+      novelty.textContent=body.tracking+' of '+body.counts[k]+' tracking a target';
       legend.textContent='The pointer follows the arm and turns mint while tracking.';
       legend.title=active.button.title;
       return;
@@ -643,8 +658,10 @@ export function anatomyFinder(sim,camera,readScene) {
   async function browse(list) {
     const current = pause;
     if (!current || list.button.disabled) return;
+    const byType = list.button===typeGo;
+    typeStatus.hidden = !byType;
     if (!list.examples) {
-      const enabled = [...lists.map(item=>item.button),...cellMix.querySelectorAll('button')].filter(b=>!b.disabled);
+      const enabled = [typeSelect,typeGo,...lists.map(item=>item.button),...cellMix.querySelectorAll('button')].filter(b=>!b.disabled);
       for (const button of enabled) button.disabled = true;
       list.label.textContent = list.role!=null ? 'Finding…' : 'Finding '+list.name+'…';
       try {
@@ -652,26 +669,27 @@ export function anatomyFinder(sim,camera,readScene) {
         if (current!==pause) return;
         list.examples = results;
         if (!results.length) {
-          list.label.textContent = 'No '+list.name+' found';
+          list.label.textContent = byType ? 'No matches at this tick.' : 'No '+list.name+' found';
           return;
         }
         list.index = 0;
-        list.label.textContent = typeof list.role==='number' ? list.name : 'Find '+list.name;
+        if (byType) typeStatus.textContent = results.length.toLocaleString()+(results.length===1?' match':' matches');
+        else list.label.textContent = typeof list.role==='number' ? list.name : 'Find '+list.name;
       } catch (error) {
         if (current!==pause) return;
-        list.label.textContent = list.role!=null ? list.name : 'Retry finding '+list.name;
+        list.label.textContent = byType ? 'Search failed. Try again.' : list.role!=null ? list.name : 'Retry finding '+list.name;
         console.error(error);
         return;
       } finally {
         if (current===pause) {
           for (const button of enabled) button.disabled = false;
-          list.button.disabled = list.examples?.length===0;
+          list.button.disabled = !byType && list.examples?.length===0;
         }
       }
     }
     active = list;
     key.hidden = list!==feeders;
-    const subject = list===feeders ? 'with fangs' : 'with '+list.name.toLowerCase();
+    const subject = byType ? 'matching '+list.name : list===feeders ? 'with fangs' : 'with '+list.name.toLowerCase();
     nav.setAttribute('aria-label','Browse organisms '+subject);
     for (const b of steps) {
       const next = b.dataset.step==='1';
@@ -683,6 +701,11 @@ export function anatomyFinder(sim,camera,readScene) {
     (list.examples.length>1 ? steps[1] : close).focus();
   }
   for (const list of lists) list.button.onclick = () => browse(list);
+  typeSelect.onchange = typeGo.onclick = () => {
+    const value = typeSelect.value;
+    browse({button:typeGo, label:typeStatus, name:typeSelect.selectedOptions[0].textContent,
+      role:body=>matchesCreatureType(value,body,sim.scene.world.population)});
+  };
   cellMix.addEventListener('click',event=>{
     const button = event.target.closest('button[data-role]');
     if (!button) return;

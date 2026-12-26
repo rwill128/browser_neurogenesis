@@ -1,4 +1,5 @@
-import { browserLaunch } from './browserLaunch.mjs';
+import { browserLaunch, writeBrowserLaunch } from './browserLaunch.mjs';
+import { bindWorldSetup } from './worldSetup.mjs';
 import { createCamera } from './camera.mjs';
 import { createGpuWorld, readScene } from './gpuWorld.mjs';
 import { usesAlternateMap } from './gpuArchive.mjs';
@@ -20,6 +21,7 @@ const canvas = $('water');
 const status = $('status');
 const play = $('play');
 const panel = $('gpuCensus');
+const dialog = $('newWorld');
 const fileHelp = $('gpuFileHint').textContent;
 
 function showCensus(census) {
@@ -70,14 +72,15 @@ function prepare() {
   document.querySelector('aside').hidden = true;
   canvas.setAttribute('aria-label','GPU preview. Drag to pan and scroll or pinch to zoom.');
   $('habitat').disabled = true;
-  $('habitat').removeAttribute('title');
+  $('habitat').title = 'Choose habitat and starting body plans';
+  $('habitat').setAttribute('aria-haspopup','dialog');
   $('habitatName').textContent = habitats[habitat].name;
   $('controllerLabel').hidden = false;
   $('controllerLabel').textContent = 'GPU preview';
   $('worldScale').textContent = scale+'×';
   $('bodyScaleLabel').hidden = bodyScale !== .5;
   const exit = $('guide');
-  exit.innerHTML = icon('close')+'Exit preview';
+  exit.innerHTML = icon('close')+'<span>Exit preview</span>';
   exit.title = 'Start this seed in the full simulator';
   exit.setAttribute('aria-label',exit.title);
   exit.onclick = () => {
@@ -101,6 +104,9 @@ function stop(error) {
   world?.dispose();
   if (error) {
     console.error(error);
+    dialog.close();
+    $('habitat').disabled = true;
+    $('gpuPlans').hidden = true;
     status.hidden = false;
     panel.hidden = $('watchNav').hidden = $('focus').hidden = true;
     status.textContent = 'GPU preview stopped. '+error.message;
@@ -241,7 +247,7 @@ async function start() {
   // wait while the solver takes or restores the snapshot.
   async function transfer(file) {
     if (busy || !paused || !stats.census || stopped) return;
-    const controls = document.querySelectorAll('.transport button, #guide, #gpuCensus button');
+    const controls = document.querySelectorAll('.transport button, #guide, #habitat, #gpuPlans, #gpuCensus button, #gpuType');
     const hint = $('gpuFileHint');
     const enabled = [...controls].filter(button => !button.disabled);
     busy = true;
@@ -332,10 +338,53 @@ async function start() {
   setPause(params.get('paused')==='1');
   play.onclick = () => setPause(!paused);
   $('advance').onclick = () => { setPause(true); steps++; };
+
+  // The preview seeds the same plans but has no population floor or
+  // selectable controller. Opening setup leaves the paused census intact.
+  const setup = bindWorldSetup();
+  $('newWorldTitle').textContent = 'Start a GPU world';
+  $('bodyPlans').querySelector('legend').textContent = 'Starting body plans';
+  $('planHint').textContent = 'Choose one or more types for the starting population. Descendants can evolve new shapes.';
+  $('startFloor').closest('label').hidden = true;
+  $('controller').closest('.world-setup').hidden = true;
+  $('controllerHint').hidden = true;
+  $('repeat').closest('.compute-options').hidden = true;
+  $('newForm').querySelector('.primary').textContent = 'Start GPU world';
+  $('habitat').disabled = false;
+  $('gpuPlans').hidden = false;
+  $('habitat').onclick = $('gpuPlans').onclick = e => {
+    if (busy || stopped || dialog.open) return;
+    setup.reset(world,wide ? WATER_SCALE : 1);
+    dialog.showModal();
+    if (e.currentTarget === $('gpuPlans')) setup.focusPlans();
+    else $('preset').focus();
+  };
+  dialog.querySelector('.close').onclick = () => dialog.close();
+  dialog.onclick = e => {
+    if (e.target !== dialog) return;
+    const {left,right,top,bottom} = dialog.getBoundingClientRect();
+    if (e.clientX<left || e.clientX>right || e.clientY<top || e.clientY>bottom) dialog.close();
+  };
+  dialog.onclose = resetClock;
+  $('newForm').onsubmit = e => {
+    e.preventDefault();
+    const kinds = setup.readPlans();
+    if (!kinds || busy || stopped) return;
+    const url = new URL(location.href), p = url.searchParams;
+    p.set('size',$('worldSize').value);
+    p.set('habitat',$('preset').value);
+    p.set('seed',$('seed').value);
+    p.set('speed',String(speed));
+    if (paused) p.set('paused','1');
+    else p.delete('paused');
+    writeBrowserLaunch(p,{...browserLaunch(p),bodyScale:Number($('bodyScale').value),planKinds:kinds});
+    location.assign(url.href);
+  };
   document.addEventListener('keydown', e => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.target.matches?.('input,select,textarea')) return;
     if (finder.shortcut(e)) return;
-    if (e.key===' ' && (panel.contains(e.target) || $('watchNav').contains(e.target))) return;
+    if (e.key===' ' && (panel.contains(e.target) || $('watchNav').contains(e.target) ||
+      e.target === $('gpuPlans') || e.target === $('habitat'))) return;
     if (e.key===' ') play.click();
     else if (e.key==='.') $('advance').click();
     else if (e.key==='0') camera.reset(true);
@@ -351,7 +400,7 @@ async function start() {
   // The command fence, not the RAF callback, advances the visible counter.
   function draw(now) {
     if (stopped) return;
-    if (busy) { frame = requestAnimationFrame(draw); return; }
+    if (busy || dialog.open) { frame = requestAnimationFrame(draw); return; }
     if (sim.resizing) {
       $('engine').textContent = 'Expanding GPU storage…';
       displayed = -1;

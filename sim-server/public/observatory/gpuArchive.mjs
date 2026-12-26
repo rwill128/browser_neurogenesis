@@ -95,14 +95,17 @@ function checkSettings(scene,settings) {
     throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
 }
 
-// Route only between the two known maps for this launch. Never allocate a
-// basin using dimensions from the file. The destination scene still checks
-// every setting, buffer size and payload checksum before accepting the save.
-export async function usesAlternateMap(scene,blob,{width,height,fieldSize}) {
+// Choose among the two map layouts and two supported creature sizes.
+// Never allocate a basin using arbitrary dimensions from a file. The new
+// scene checks every setting, buffer size and checksum before it takes over.
+export async function archiveLayout(scene,blob,{width,height,fieldSize}) {
   const {manifest:{settings}}=await readManifest(blob);
   const alternate=settings?.width===width && settings.height===height && settings.fieldSize===fieldSize;
-  checkSettings(alternate ? {...scene,width,height,fieldSize} : scene,settings);
-  return alternate;
+  const bodyScale=settings?.bodyScale;
+  if(bodyScale!==1 && bodyScale!==.5)throw corrupt();
+  const map=alternate ? {...scene,width,height,fieldSize} : scene;
+  checkSettings({...map,world:{...scene.world,bodyScale}},settings);
+  return {alternate,bodyScale};
 }
 
 // The file can describe a larger or smaller arena than the one currently

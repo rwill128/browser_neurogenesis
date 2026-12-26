@@ -17,6 +17,10 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Half-size GPU worlds · checkpoint 556
+
+Open **Body plans & size → Half size** to start with half-scale anatomy. Both launchers show both choices. GPU world setup already supported the size flag, but some new anatomical edits used fixed world distances. Brace length, branch clearance, shaft splitting, growth and repair margins now follow creature size. The camera can zoom twice as far into a half-size world. A GPU save can switch the viewer between sizes after validation without rescaling living bodies. [Matched views and a 12,000-tick run](docs/CREATURE-SIZE.md).
+
 ## GPU seeds · checkpoint 555
 
 GPU parents can now release a paid, independently stored embryo or give birth directly. Dispersal probability, buoyancy, dormancy, current response, coat and mouth compatibility are heritable. A seed retains its developmental plan, mutations and remaining energy through parent death, arena expansion and save/load. No expiry or metabolic drain. Mouths sense compatible seeds every tick. Feeding and opening resolve every eight ticks, so a brief contact can be missed. Pollen and two-parent reproduction remain separate work.

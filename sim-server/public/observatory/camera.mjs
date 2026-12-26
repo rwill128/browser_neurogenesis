@@ -6,7 +6,7 @@ import { FOOD_RANGE } from '../full-sim/js/classes/foodCourse.mjs';
 import { WIDTH as UNIT_WIDTH, HEIGHT as UNIT_HEIGHT } from './world.mjs';
 
 /** Shared CSS-pixel transform for WebGL, hit testing, panning and pinch zoom. */
-export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, rules }) {
+export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, rules, bodyScale=1 }) {
   let periodic = rules >= PERIODIC_RULES;
   const view = { x: WIDTH / 2, y: HEIGHT / 2, z: 1, w: 1, h: 1 };
   const pointers = new Map();
@@ -62,7 +62,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
   function zoom(factor, x = view.w / 2, y = view.h / 2) {
     resized = false;
     const p = rawPos(x, y);
-    view.z = Math.max(fit, Math.min(base * 6, view.z * factor));
+    view.z = Math.max(fit, Math.min(base * 6 / bodyScale, view.z * factor));
     const q = rawPos(x, y);
     view.x += p.x - q.x;
     view.y += p.y - q.y;
@@ -157,7 +157,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
     const [y0, y1] = periodic ? cover(ys, HEIGHT) : [Math.min(...ys), Math.max(...ys)];
     view.x = (x0 + x1) / 2;
     view.y = (y0 + y1) / 2;
-    view.z = Math.max(fit, Math.min(base * 5, 0.58 * view.w / Math.max(1, x1 - x0),
+    view.z = Math.max(fit, Math.min(base * 5 / bodyScale, 0.58 * view.w / Math.max(1, x1 - x0),
       0.51 * view.h / Math.max(1, y1 - y0), maxHeight / Math.max(1, y1 - y0 + 2 * margin)));
     clamp();
   }
@@ -302,6 +302,7 @@ export function createCamera(canvas, actions, { width: WIDTH, height: HEIGHT, ru
   }
   function setWorld(world) {
     periodic = world.rules >= PERIODIC_RULES;
+    bodyScale = world.bodyScale ?? 1;
     WIDTH = world.width;
     HEIGHT = world.height;
     resize();

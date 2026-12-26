@@ -572,7 +572,7 @@ export function anatomyFinder(sim,camera,readScene) {
     // Leave room above for the world readout and below for the ID.
     // The digestion rows can make the panel taller on a narrow screen.
     const bottom = nav.offsetTop-37;
-    const margin = active===feeders || active.role!=null ? 6 : 0;
+    const margin = active===feeders || active.role!=null ? 6*(sim.scene.world.bodyScale ?? 1) : 0;
     const sites = body.sites ?? Array.from({length:body.cells},(_,i)=>({x:body.xy[2*i],y:body.xy[2*i+1]}));
     camera.frameSites(sites,{maxHeight:Math.max(1,bottom-84),margin});
     const { x,y } = camera.view;

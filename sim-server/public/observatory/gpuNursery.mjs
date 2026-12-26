@@ -251,6 +251,7 @@ ${contacts.gridWGSL}
 ${contacts.segmentWGSL}
 ${hatchEdgeWGSL}
 const F=${scene.fieldSize}u;
+const budGap=.15*f32(${scene.world.bodyScale ?? 1});
 fn tile(p:vec2f)->u32 {
   let v=vec2u(fract(p/CONTACT_SPAN)*f32(F))%F;
   return v.x+v.y*F;
@@ -299,7 +300,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     if(scale>1e-6){
       let rotation=vec2f(dot(before,after),cross2(before,after))/scale;
       let p=a+turn(rotation,c.rest.xy-rest);
-      if(clearSite(p,c.arm.z+.15) && clearSpan(a,p,width,anchor)){
+      if(clearSite(p,c.arm.z+budGap) && clearSpan(a,p,width,anchor)){
         let radius=max(length(periodic(center-a))+width,length(periodic(center-p))+c.arm.z);
         job.child=job.parent;job.place=vec4f(center,p);
         let cost=job.bill.w;
@@ -317,7 +318,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       let d=delta(a-pose[job.src+u32(c.rest.w)].xy,CONTACT_SPAN);
       if(dot(d,d)<1e-8){ok=false;break;}
       let p=a+turn(normalize(d),c.arm.xy*job.place.z);
-      if(!clearSite(p,c.arm.z+.15)){ok=false;break;}
+      if(!clearSite(p,c.arm.z+budGap)){ok=false;break;}
       var width=0.;
       for(var k=job.edgeSrc;k<job.edgeSrc+job.links;k++){
         let ij=vec2u(edges[k].xy);

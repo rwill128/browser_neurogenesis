@@ -1,6 +1,20 @@
 # Half-size creatures
 
-Open the habitat selector and choose **Creature size → Half size**. The two launches below use Tidelands at 4×, seed 1321, with adaptive rhythms.
+In the GPU preview, choose **Body plans & size → Half size → Start GPU world**. Normal is the default. Starting a new world replaces the current population. Save first to keep a running world.
+
+Both views below show the same founder at the same zoom in 4× Tidelands, seed 1321.
+
+| [Normal GPU world](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=tidelands&seed=1321) | [Half-size GPU world](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=tidelands&seed=1321&bodyScale=0.5) |
+| --- | --- |
+| ![Nine cells at normal size](images/gpu-size-normal.jpg) | ![The same nine cells at half size](images/gpu-size-half.jpg) |
+
+Each GPU launch starts with 176 organisms in a 2,700 × 1,980 world. At half size, the same map spans twice as many body lengths in each direction. Zoom can reach 1,200% for inspecting small features. An archive restores its own creature size when the habitat, starting plans, seed and world size match.
+
+In one 12,000-tick run at half size, the population reached 1,130 living organisms at generation 11. There were 2,162 births, including 458 germinations, and 1,208 deaths. All sampled cell positions and spring lengths were finite at 1,200-tick intervals. At the last sample the 99th percentile of current length divided by rest length was 1.43. These results cover one world. They leave the long-term effects on ecosystem balance open.
+
+## Worker version
+
+Open the habitat selector and choose **Creature size → Half size**. The two launches below use Tidelands at 4×, seed 1321.
 
 - [Normal size](http://127.0.0.1:8754/observatory/?size=4&habitat=tidelands&seed=1321)
 - [Half size](http://127.0.0.1:8754/observatory/?size=4&habitat=tidelands&seed=1321&bodyScale=0.5)

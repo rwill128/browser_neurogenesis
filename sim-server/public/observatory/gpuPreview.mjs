@@ -2,7 +2,7 @@ import { browserLaunch, writeBrowserLaunch } from './browserLaunch.mjs';
 import { bindWorldSetup } from './worldSetup.mjs';
 import { createCamera } from './camera.mjs';
 import { createGpuWorld, readScene } from './gpuWorld.mjs';
-import { usesAlternateMap } from './gpuArchive.mjs';
+import { archiveLayout } from './gpuArchive.mjs';
 import { createResidentBasin, WATER_SCALE } from './gpuSpacing.mjs';
 import { showCellMix } from './gpuCellMix.mjs';
 import { GUT_STORAGE } from './gpuDigestion.mjs';
@@ -17,7 +17,7 @@ const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : 1321;
 const habitat = Object.hasOwn(habitats, params.get('habitat')) ? params.get('habitat') : DEFAULT_HABITAT;
 const size = Number(params.get('size'));
 const scale = browserScales(habitat).includes(size) ? size : DEFAULT_SCALE;
-const { bodyScale, planKinds } = browserLaunch(params);
+const { bodyScale: initialBodyScale=1, planKinds } = browserLaunch(params);
 const canvas = $('water');
 const status = $('status');
 const play = $('play');
@@ -75,13 +75,13 @@ function prepare() {
   document.querySelector('aside').hidden = true;
   canvas.setAttribute('aria-label','GPU preview. Drag to pan and scroll or pinch to zoom.');
   $('habitat').disabled = true;
-  $('habitat').title = 'Choose habitat and starting body plans';
+  $('habitat').title = 'Choose habitat, creature size and starting body plans';
   $('habitat').setAttribute('aria-haspopup','dialog');
   $('habitatName').textContent = habitats[habitat].name;
   $('controllerLabel').hidden = false;
   $('controllerLabel').textContent = 'GPU preview';
   $('worldScale').textContent = scale+'×';
-  $('bodyScaleLabel').hidden = bodyScale !== .5;
+  $('bodyScaleLabel').hidden = initialBodyScale !== .5;
   const exit = $('guide');
   exit.innerHTML = icon('close')+'<span>Exit preview</span>';
   exit.title = 'Start this seed in the full simulator';
@@ -119,7 +119,7 @@ function stop(error) {
   }
 }
 
-function basin(wide) {
+function basin(wide,bodyScale=initialBodyScale) {
   return createResidentBasin({ habitat, scale, seed, planKinds, bodyScale, wide, controller:'genetic',
     gpu:{api:navigator.gpu,globals:globalThis,resident:true},
     dyes:false, spawnEyes:false, fieldOrgans:false, planFloorEnabled:false });
@@ -190,15 +190,16 @@ async function start() {
   async function openWorld(file) {
     const {width,height,fieldSize}=dimensions(scale,world.rules,habitat);
     const k=wide ? 1 : WATER_SCALE;
-    const alternate={width:width*k,height:height*k,fieldSize:fieldSize*k};
-    if (!await usesAlternateMap(sim.scene,file,alternate)) return sim.restore(file);
+    const {alternate,bodyScale}=await archiveLayout(sim.scene,file,{width:width*k,height:height*k,fieldSize:fieldSize*k});
+    if (!alternate && bodyScale===world.bodyScale) return sim.restore(file);
 
-    // Map dimensions are baked into the water solver and spatial grids.
+    // Map dimensions and creature clearances are baked into GPU kernels.
     // Keep the paused world alive until the other solver accepts every
     // chunk. Both renderers use this canvas, so rebind whichever survives.
     const context=canvas.getContext('webgpu');
     const original=context.getConfiguration();
-    const nextWorld=await basin(!wide);
+    const nextWide=alternate ? !wide : wide;
+    const nextWorld=await basin(nextWide,bodyScale);
     let candidate,result;
     try {
       candidate=await createGpuWorld(nextWorld,canvas);
@@ -219,7 +220,8 @@ async function start() {
     world.dispose();
     sim=candidate;
     world=nextWorld;
-    wide=!wide;
+    wide=nextWide;
+    $('bodyScaleLabel').hidden = bodyScale !== .5;
     context.configure(replacement);
     watchDevice();
     camera.setWorld(world);
@@ -229,6 +231,8 @@ async function start() {
     const url=new URL(location.href);
     if (wide) url.searchParams.delete('spacing');
     else url.searchParams.set('spacing','classic');
+    if (bodyScale===.5) url.searchParams.set('bodyScale','0.5');
+    else url.searchParams.delete('bodyScale');
     history.replaceState(history.state,'',url);
     return result;
   }
@@ -274,7 +278,8 @@ async function start() {
       } else {
         const data = await sim.save();
         const anchor = document.createElement('a');
-        anchor.download = 'neurogenesis-'+habitat+'-'+scale+'x-'+seed+'-tick-'+sim.tick+'.basin-gpu';
+        const tag=world.bodyScale===.5 ? '-half' : '';
+        anchor.download = 'neurogenesis-'+habitat+'-'+scale+'x-'+seed+tag+'-tick-'+sim.tick+'.basin-gpu';
         anchor.href = URL.createObjectURL(data);
         anchor.click();
         setTimeout(() => URL.revokeObjectURL(anchor.href),60_000);
@@ -385,7 +390,7 @@ async function start() {
     p.set('speed',String(speed));
     if (paused) p.set('paused','1');
     else p.delete('paused');
-    writeBrowserLaunch(p,{...browserLaunch(p),bodyScale:Number($('bodyScale').value),planKinds:kinds});
+    writeBrowserLaunch(p,{...browserLaunch(p),bodyScale:setup.bodyScale,planKinds:kinds});
     location.assign(url.href);
   };
   document.addEventListener('keydown', e => {

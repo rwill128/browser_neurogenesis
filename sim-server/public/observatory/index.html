@@ -48,8 +48,8 @@
       </div>
       <div class="actions">
         <button id="gpuPlans" class="subtle" type="button" hidden aria-haspopup="dialog" aria-controls="newWorld"
-          title="Choose starting body plans" aria-label="Choose starting body plans">
-          <i data-icon="sliders"></i><span>Body plans</span>
+          title="Choose starting body plans and creature size" aria-label="Choose starting body plans and creature size">
+          <i data-icon="sliders"></i><span>Body plans &amp; size</span>
         </button>
         <button id="archive" class="subtle" title="Save or load a world" aria-label="Save or load a world">
           <i data-icon="folder"></i><span>Worlds</span>
@@ -281,7 +281,7 @@
             <button class="secondary" id="gpuSave" type="button">Save world</button>
             <button class="secondary" id="gpuOpen" type="button">Open file</button>
             <input id="gpuFile" type="file" accept=".basin-gpu" hidden />
-            <small id="gpuFileHint" role="status">Open a GPU save with the same seed, habitat, size and body settings.</small>
+            <small id="gpuFileHint" role="status">Use the same seed, habitat, world size and starting plans. Creature size loads from the save.</small>
           </div>
         </details>
         <div id="status" role="status">Preparing the world…</div>
@@ -948,12 +948,13 @@
               </button>
             </div>
           </div>
-          <label>Creature size
-            <select id="bodyScale">
-              <option value="1">Normal</option>
-              <option value="0.5">Half size</option>
-            </select>
-          </label>
+          <fieldset id="bodyScale">
+            <legend>Creature size</legend>
+            <div class="inputrow">
+              <label><input type="radio" name="bodyScale" value="1" checked />Normal</label>
+              <label><input type="radio" name="bodyScale" value="0.5" />Half size</label>
+            </div>
+          </fieldset>
         </div>
         <fieldset id="bodyPlans" aria-describedby="planHint">
           <legend>Body plans</legend>

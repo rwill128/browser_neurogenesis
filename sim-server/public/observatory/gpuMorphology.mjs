@@ -85,6 +85,11 @@ export function prepareEdits(scene,requests,biology) {
 @group(0) @binding(4) var<storage> pattern:array<vec4f>;
 @group(0) @binding(5) var<storage,read_write> requests:Candidates;
 const N=${scene.capacity}u;
+// Plans, radii and springs already use physical distances. Scale only
+// the extra margins and the maximum span of a new armor brace.
+const bodyScale=f32(${scene.world.bodyScale ?? 1});
+const tipGap=.12*bodyScale;
+const armGap=.35*bodyScale;
 ${materials(scene)}
 fn segmentDistance(p:vec2f,a:vec2f,b:vec2f)->f32 {
   let v=b-a;
@@ -167,7 +172,7 @@ fn brace(slot:u32,m:u32,first:u32)->bool {
   let b=animals[slot];let s=b.span;let n=b.phase.x;
   let tag=pattern[s.x+first].x;
   let repeat=tag!=0. && draw(m+7111u)<.72;
-  var limit=24.;var count=0u;var chargeSum=0.;
+  var limit=24.*bodyScale;var count=0u;var chargeSum=0.;
   var donor=0u;
   for(var t=0u;t<n && count<8u;t++){
     let i=(first+t)%n;
@@ -197,14 +202,14 @@ fn brace(slot:u32,m:u32,first:u32)->bool {
       for(var k=0u;k<n;k++){
         if(k==i || k==j){continue;}
         let c=plan[s.x+k];
-        if(segmentDistance(c.rest.xy,a,z)<c.arm.z+.35){ok=false;break;}
+        if(segmentDistance(c.rest.xy,a,z)<c.arm.z+armGap){ok=false;break;}
       }
       if(ok){best=d;to=j;}
     }
     if(to==n){continue;}
     requests.drafts[slot].tips[count]=vec4f(f32(i),f32(to),best,0.);
     chargeSum+=defenseCost(best,false,false);
-    limit=best+.01;
+    limit=best+.01*bodyScale;
     count++;
     if(!repeat){break;}
   }
@@ -402,7 +407,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
           let e=edges[s.z+k]; let uv=vec2u(e.xy)-s.x;
           if(max(uv.x,uv.y)>=n || pattern[N+s.z+k].w<0.){continue;}
           let a=plan[s.x+uv.x];let z=plan[s.x+uv.y];
-          if(length(a.rest.xy-z.rest.xy)>a.arm.z+z.arm.z+2.*plan[s.x+root].arm.z+.3){
+          if(length(a.rest.xy-z.rest.xy)>a.arm.z+z.arm.z+2.*plan[s.x+root].arm.z+.3*bodyScale){
             picked=k;break;
           }
         }
@@ -495,13 +500,13 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
         let rad=plan[s.x+select(donor,distal,end)].arm.z;
         let originRadius=plan[s.x+select(anchor,donor,end)].arm.z;
         let k=s.z+select(firstEdge,second,end);
-        var d=max(originRadius+rad+.35,edges[k].z*scale);
+        var d=max(originRadius+rad+armGap,edges[k].z*scale);
         var p=a+d*dir;
         if(split && !end){
           let e=edges[s.z+socketEdge];
           let far=plan[u32(e.y)];
-          let lo=originRadius+rad+.12;
-          let hi=length(arm)-far.arm.z-rad-.12;
+          let lo=originRadius+rad+tipGap;
+          let hi=length(arm)-far.arm.z-rad-tipGap;
           if(hi<lo){ok=false;break;}
           d=mix(lo,hi,.25+.5*draw(r+27u));
           p=a+normalize(arm)*d;
@@ -512,7 +517,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
         for(var j=0u;j<start;j++){
           if(j==socket){continue;}
           let c=plan[s.x+j];
-          if(length(p-c.rest.xy)<rad+c.arm.z+.12 || segmentDistance(c.rest.xy,a,p)<c.arm.z){ok=false;break;}
+          if(length(p-c.rest.xy)<rad+c.arm.z+tipGap || segmentDistance(c.rest.xy,a,p)<c.arm.z){ok=false;break;}
         }
         if(!ok){break;}
         for(var j=0u;j<s.w;j++){
@@ -528,7 +533,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
           var x=vec2f(0.);
           if(u<start){x=plan[s.x+u].rest.xy;}else{x=tips[u-start].xy;}
           let rr=plan[s.x+select(donor,distal,j%unit==1u)].arm.z;
-          if(length(p-v)<rad+rr+.12 || segmentDistance(p,x,v)<rad || crosses(a,p,x,v)
+          if(length(p-v)<rad+rr+tipGap || segmentDistance(p,x,v)<rad || crosses(a,p,x,v)
             || (start+j!=socket && segmentDistance(v,a,p)<rr)){ok=false;break;}
         }
         if(!ok){break;}

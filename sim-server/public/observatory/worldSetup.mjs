@@ -4,6 +4,7 @@ import { browserScales, dimensions } from './dimensions.mjs';
 // controls once and restore them from the active world on each open.
 export function bindWorldSetup() {
   const $ = id => document.getElementById(id);
+  const sizes = $('newForm').elements.namedItem('bodyScale');
   const descriptions = {
     basin: 'Dense starting population. Broad sunlit water and gentle currents can support one large, crowded community.',
     archipelago: 'Rocky coves shelter some shoals. Deep channels separate feeding grounds.',
@@ -46,7 +47,7 @@ export function bindWorldSetup() {
     spacing = mapSpacing;
     $('seed').value = world.seed;
     $('preset').value = world.habitat;
-    $('bodyScale').value = String(world.bodyScale ?? 1);
+    sizes.value = String(world.bodyScale ?? 1);
     for (const input of planInputs) input.checked = world.planKinds?.includes(input.value) ?? true;
     planInputs[0].setCustomValidity('');
     showSizes(world.scale);
@@ -58,5 +59,5 @@ export function bindWorldSetup() {
     planInputs[0].reportValidity();
     return null;
   }
-  return { reset, readPlans, focusPlans: () => planInputs[0].focus() };
+  return { reset, readPlans, get bodyScale(){return Number(sizes.value);}, focusPlans: () => planInputs[0].focus() };
 }

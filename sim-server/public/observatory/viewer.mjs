@@ -1546,14 +1546,14 @@ export function mountViewer(source) {
       for (const key of ['habitat', 'size', 'seed']) preview.searchParams.set(key, url.searchParams.get(key));
       preview.searchParams.set('gpu', 'resident');
       writeBrowserLaunch(preview.searchParams, {
-        bodyScale:Number($('bodyScale').value), planKinds, controller:'genetic', gpu:true, parallel:true,
+        bodyScale:setup.bodyScale, planKinds, controller:'genetic', gpu:true, parallel:true,
       });
       window.open(preview.href, '_blank', 'noopener');
       return;
     }
     writeBrowserLaunch(url.searchParams, {
       controller: $('controller').value,
-      bodyScale: Number($('bodyScale').value),
+      bodyScale: setup.bodyScale,
       spawnEyes: $('spawnEyes').checked,
       dyes: $('allowDyes').checked,
       fieldOrgans: $('allowFieldOrgans').checked,

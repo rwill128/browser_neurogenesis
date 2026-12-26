@@ -434,7 +434,7 @@ try {
   assert.equal(await page.inputValue('#worldSize'), '8');
   assert.equal(await page.isChecked('#spawnEyes'), false);
   assert.equal(await page.inputValue('#controller'), 'genetic');
-  assert.equal(await page.inputValue('#bodyScale'), '1');
+  assert.equal(await page.inputValue('#bodyScale input:checked'), '1');
   assert.equal(await page.isVisible('#bodyScaleLabel'), false);
   assert.deepEqual(await page.locator('#worldSize option').evaluateAll(list => list.map(o => o.value)), ['4', '8', '12', '16', '24', '32']);
   assert.equal(await page.inputValue('#preset'), 'tidelands');
@@ -512,7 +512,7 @@ try {
   await page.locator('#follow').waitFor({ state: 'visible' });
   await click('#panel');
   await click('#habitat');
-  await page.locator('#bodyScale').selectOption('0.5');
+  await page.locator('#bodyScale input[value="0.5"]').check();
   await page.locator('#controller').selectOption('adaptive');
   await page.locator('#preset').selectOption('tidelands');
   await click('#newForm .primary');
@@ -521,7 +521,7 @@ try {
   assert.equal(new URL(page.url()).searchParams.get('controller'), 'adaptive');
   assert.equal(await text('#worldScale'), '4×');
   await click('#habitat');
-  assert.equal(await page.inputValue('#bodyScale'), '0.5');
+  assert.equal(await page.inputValue('#bodyScale input:checked'), '0.5');
   assert.equal(await page.inputValue('#controller'), 'adaptive');
   assert.equal(await page.inputValue('#seed'), '77');
   await click('#newWorld .close');

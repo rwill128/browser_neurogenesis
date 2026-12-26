@@ -79,7 +79,7 @@ test('GPU save restores ordered storage and both water planes only after verifyi
 
 async function inspect(world) {
   const { createScene } = await import('./observatory/gpuWorld.mjs');
-  const { gpuArchive, inspectGpuArchive, usesAlternateMap } = await import('./observatory/gpuArchive.mjs');
+  const { gpuArchive, inspectGpuArchive, archiveLayout } = await import('./observatory/gpuArchive.mjs');
   const small=createScene(world,{dynamic:true,expansion:2});
   const large=createScene(world,{dynamic:true,expansion:4});
   for(const scene of [small,large]){
@@ -107,21 +107,22 @@ async function inspect(world) {
         await crypto.subtle.digest('SHA-256',header),header,file.slice(44+length)]);
     };
     const map={width:2700,height:1980,fieldSize:432};
-    if(await usesAlternateMap(small,file,map))throw Error('Incorrect routing for the same map');
+    if((await archiveLayout(small,file,map)).alternate)throw Error('Incorrect routing for the same map');
     // A correctly checksummed header may switch maps only as a complete
     // tuple. It cannot change the underlying seed or other world options.
     for(const change of [
       h=>h.settings.width=map.width,
       h=>Object.assign(h.settings,{width:map.width,height:map.height}),
       h=>Object.assign(h.settings,map,{seed:h.settings.seed+1}),
-      h=>Object.assign(h.settings,map,{bodyScale:h.settings.bodyScale===1 ? .5 : 1}),
+      h=>Object.assign(h.settings,map,{bodyScale:.75}),
     ]){
       const modified=await altered(change);
-      try{await usesAlternateMap(small,modified,map);}catch{continue;}
+      try{await archiveLayout(small,modified,map);}catch{continue;}
       throw Error('Routed an incompatible GPU archive');
     }
     const changes=[
       h=>h.settings.seed++,
+      h=>h.settings.bodyScale=h.settings.bodyScale===1 ? .5 : 1,
       h=>Object.assign(h.settings,map),
       h=>h.settings.capacity++,
       h=>h.settings.bodyCapacity=1,
@@ -154,7 +155,7 @@ test('A GPU archive can request larger or smaller storage only for a matching wo
   const host=await startChrome({seed:1467904446,scale:4,habitat:'tidelands',...launchFeatures(),
     controller:'genetic'},{intervene:inspect});
   try {
-    assert.deepEqual(await host.intervene(),{grow:true,shrink:true,rejected:10});
+    assert.deepEqual(await host.intervene(),{grow:true,shrink:true,rejected:11});
   }finally{await host.dispose();}
 });
 

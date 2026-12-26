@@ -227,6 +227,8 @@ test('GPU setup launches the chosen plans and the paused finder cycles live matc
   await ready();
   const initial = await founders();
   await page.click('#gpuPlans');
+  assert.ok(await page.getByRole('radio',{name:'Normal'}).isChecked());
+  assert.ok(await page.getByRole('radio',{name:'Half size'}).isVisible());
   assert.deepEqual(await checked(),['segmented','radial','bilateral']);
   for (const id of ['startFloor','controller','repeat','gpuTest']) assert.ok(await page.isHidden('#'+id));
   assert.equal(await page.inputValue('#seed'),'1467904446');
@@ -270,7 +272,7 @@ test('GPU setup launches the chosen plans and the paused finder cycles live matc
   await clickPlan('free');
   await clickPlan('radial');
   await page.selectOption('#preset','tidelands');
-  await page.selectOption('#bodyScale','0.5');
+  await page.getByRole('radio',{name:'Half size'}).check();
   await launch('radial,free');
   const mixed = await founders();
   assert.ok(mixed.radial>0 && mixed.free>0 && mixed.radial+mixed.free===176);
@@ -279,12 +281,57 @@ test('GPU setup launches the chosen plans and the paused finder cycles live matc
   await page.click('#play');
   await page.waitForFunction(()=>window.gpuPreviewStats.ticks>1);
   await page.click('#gpuPlans');
+  assert.ok(await page.getByRole('radio',{name:'Half size'}).isChecked());
   await page.waitForFunction(()=>!window.gpuPreviewStats.pending);
   const tick = await page.evaluate(()=>window.gpuPreviewStats.ticks);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   assert.equal(await page.evaluate(()=>window.gpuPreview.tick),tick);
   await page.click('#newForm .close');
   await page.waitForFunction(t=>window.gpuPreviewStats.ticks>t,tick);
+  assert.deepEqual(errors,[]);
+});
+
+test('Half size scales resident bodies and restores their physical size across GPU saves', {
+  skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
+},async t=>{
+  const {page,url,errors}=await previewPage(t);
+  const ready=()=>page.waitForFunction(()=>window.gpuPreviewStats?.census?.tick===0);
+  const sizes=()=>page.evaluate(async()=>{
+    const {readScene}=await import('./gpuWorld.mjs');
+    const s=window.gpuPreview.scene;
+    const {traits,edges,plan}=await readScene(s,['traits','edges','plan']);
+    return {world:[s.width,s.height,s.world.population.length],scale:s.world.bodyScale,
+      radius:traits[0],mass:traits[1],length:edges[2],inheritedRadius:plan[6]};
+  });
+  const save=async()=>{
+    const pending=page.waitForEvent('download');
+    await page.click('#gpuSave');
+    const file=await pending;
+    return {path:await file.path(),name:file.suggestedFilename()};
+  };
+  await page.goto(url);
+  await ready();
+  const normal=await sizes(),full=await save();
+  await page.click('#gpuPlans');
+  await page.getByRole('radio',{name:'Half size'}).check();
+  await Promise.all([page.waitForURL(/bodyScale=0.5/),page.click('#newForm .primary')]);
+  await ready();
+  const half=await sizes(),small=await save();
+  assert.deepEqual(half,{...normal,scale:.5,radius:normal.radius/2,length:normal.length/2,
+    inheritedRadius:normal.inheritedRadius/2});
+  assert.match(small.name,/-half-tick-/);
+  await page.setViewportSize({width:780,height:660});
+  assert.ok(await page.locator('#guide').evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+  for(const [file,expected] of [[full,normal],[small,half]]){
+    await page.locator('#gpuFile').setInputFiles(file.path);
+    await page.waitForFunction(size=>window.gpuPreview.scene.world.bodyScale===size &&
+      window.gpuPreviewStats.census?.tick===0 && document.querySelector('#gpuFileHint').textContent.includes('Opened GPU save'),expected.scale);
+    assert.deepEqual(await sizes(),expected);
+    assert.equal(await page.isVisible('#bodyScaleLabel'),expected===half);
+    assert.equal(new URL(page.url()).searchParams.get('bodyScale'),expected===half?'0.5':null);
+    await page.evaluate(()=>{for(let i=0;i<30;i++)document.querySelector('#plus').click()});
+    assert.equal(await page.innerText('#scale'),expected===half?'1200%':'600%');
+  }
   assert.deepEqual(errors,[]);
 });
 
@@ -365,7 +412,7 @@ test('GPU preview opens classic and wider maps in either direction and survives 
     return {path:await (await saved).path(),tick,census:await page.evaluate(()=>window.gpuPreviewStats.census)};
   };
   const wide=await capture('',0);
-  const classic=await capture('&spacing=classic',1);
+  const classic=await capture('&spacing=classic&bodyScale=0.5',1);
   const input=page.locator('#gpuFile');
   // Corrupt the last payload byte, after the header has passed. This
   // exercises rollback after the candidate has configured the canvas.
@@ -375,6 +422,7 @@ test('GPU preview opens classic and wider maps in either direction and survives 
   await input.setInputFiles({name:'damaged.basin-gpu',mimeType:'application/octet-stream',buffer:damaged});
   await page.waitForFunction(()=>document.querySelector('#gpuFileHint').textContent.includes('damaged'));
   assert.ok(await page.evaluate(()=>window.originalDevice===window.gpuPreview.scene.device));
+  assert.ok(await page.isVisible('#bodyScaleLabel'));
   await advance(2);
   for (const file of [wide,classic]) {
     await input.setInputFiles(file.path);
@@ -391,6 +439,7 @@ test('GPU preview opens classic and wider maps in either direction and survives 
     assert.deepEqual([width,height,fieldSize],file===wide ? [2700,1980,432] : [2400,1760,384]);
     assert.deepEqual([view.x,view.y],[width/2,height/2]);
     assert.equal(new URL(page.url()).searchParams.get('spacing'),file===wide ? null : 'classic');
+    assert.equal(await page.isVisible('#bodyScaleLabel'),file===classic);
     assert.deepEqual(census,file.census);
     await page.locator('#gpuFindVent').click();
     await page.waitForFunction(({x,y})=>{

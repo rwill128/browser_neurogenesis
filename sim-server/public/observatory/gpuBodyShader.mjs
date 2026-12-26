@@ -108,6 +108,11 @@ struct Sprite {
   @location(1) @interpolate(flat) ink:vec4f,
   @location(2) @interpolate(flat) shape:vec4f,
 };
+fn hidden() -> Sprite {
+  var s:Sprite;
+  s.pos = vec4f(2.,2.,0.,1.);
+  return s;
+}
 
 @vertex fn reefVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
   let rock = reefs[item(i)];
@@ -164,6 +169,7 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
 
 @vertex fn strandVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
   let edge = vec2u(edges[item(i)].xy);
+  if (edge.x==edge.y || live[edge.x].z<=0. || live[edge.y].z<=0.) { return hidden(); }
   let ink = tissue[item(i)];
   let a = pos[edge.x].xy;
   let dist = image(pos[edge.y].xy-a);
@@ -173,8 +179,7 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
   let center = spriteCenter(a+.5*dist,i);
   let radius = max(.76,ink.w*view.scale);
   let offset = corner(v)*vec2f(.5*run*view.scale,radius+.84);
-  let alive = live[edge.x].z>0. && live[edge.y].z>0.;
-  return Sprite(clip(center+offset.x*along+offset.y*across,alive),offset,ink,vec4f(radius,0.,0.,0.));
+  return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,vec4f(radius,0.,0.,0.));
 }
 @fragment fn strandFragment(s:Sprite) -> @location(0) vec4f {
   let y = s.local.y/s.shape.x;
@@ -185,11 +190,15 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
 fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let k = item(i);
   let reserve = live[k];
+  if (reserve.z<=0.) { return hidden(); }
   let radius = max(1.22,traits[k].x*view.scale);
   let q = corner(v)*(pad+.84/radius);
   let health = clamp(reserve.x/max(.001,reserve.y),0.,1.);
-  return Sprite(clip(spriteCenter(pos[k].xy,i)+q*radius,reserve.z>0.),q,cells[k],
-                vec4f(radius,reserve.w,health,0.));
+  var identity = cells[k];
+  let grown = step(15.,identity.w);
+  identity.w -= 16.*grown;
+  return Sprite(clip(spriteCenter(pos[k].xy,i)+q*radius,true),q,identity,
+                vec4f(radius,reserve.w,health,grown));
 }
 // Draw all membranes before all organs. A neighbour's gel can overlap
 // without concealing the cell underneath it.
@@ -207,7 +216,8 @@ fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let specular = disk(abs(r-1.18),.085,aa)*light;
   let edge = .46+.33*light+.14*armor;
   let rgb = gel*mix(1.16,edge,detail)+rim*(.19+.46*light)+.268*specular;
-  return vec4f(rgb,disk(r,1.434,aa)*(.89+.09*armor));
+  let growthRing = s.shape.w*smoothstep(3.,7.,s.shape.x)*disk(abs(r-1.258),.046,aa);
+  return vec4f(mix(rgb,vec3f(.975,1.,1.),growthRing),disk(r,1.434,aa)*(.89+.09*armor));
 }
 
 fn perp(d:vec2f) -> vec2f { return vec2f(-d.y,d.x); }
@@ -215,8 +225,9 @@ ${fangPoseWGSL}
 @vertex fn toothVertex(@builtin(vertex_index) v:u32, @builtin(instance_index) i:u32) -> Sprite {
   let j = u32(view.firstFang)+3u*item(i);
   let fang = sites[j];
-  let orientation = sites[j+1];
   let p = u32(fang.x);
+  if (fang.w<=0. || live[p].z<=0. || live[p].x<=0.) { return hidden(); }
+  let orientation = sites[j+1];
   let shape = fangPose(p,fang,orientation);
   let axis = shape.xy;
   let r = traits[p].x;
@@ -225,8 +236,7 @@ ${fangPoseWGSL}
   let center = spriteCenter(pos[p].xy+axis*(.5*(r+shape.z)),i);
   let q = corner(v)*vec2f(abs(halfLength)+tip+1.,tip+1.);
   let xy = center + q.x*axis + q.y*perp(axis);
-  let activeTooth = live[p].z>0. && live[p].x>0. && fang.w>0. && shape.w>0.;
-  return Sprite(clip(xy,activeTooth),q,orientation,vec4f(max(0.,halfLength),tip,r*view.scale,0.));
+  return Sprite(clip(xy,shape.w>0.),q,orientation,vec4f(max(0.,halfLength),tip,r*view.scale,0.));
 }
 @fragment fn toothFragment(s:Sprite) -> @location(0) vec4f {
   let reach = s.shape.x;

@@ -3,9 +3,8 @@ import { compactLinkColor } from './linkDraw.mjs';
 import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { bodyViewShader } from './gpuBodyShader.mjs';
 
-// The device owns motion and reserves. Build the immutable visual attributes
-// once for this topology. Camera changes and subsequent frames do not visit
-// the population or move its geometry through JS.
+// The device owns motion, birth slots and reserves. JS supplies the opening
+// pigments, including those of dormant cells, once per world.
 function rgba(hex, w) {
   const n = Number.parseInt(hex.slice(1), 16);
   return [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, w];
@@ -27,6 +26,7 @@ function terrainPixels(world, side) {
 
 export async function createGpuBodyView(scene, canvas) {
   const { device, world, points, links, bodies, width, height, fieldSize: side, fangView } = scene;
+  const cellCount = scene.capacity ?? points.length, linkCount = scene.edgeCapacity ?? links.length;
   const context = canvas.getContext('webgpu');
   const format = navigator.gpu.getPreferredCanvasFormat();
   const module = device.createShaderModule({ label:'Living basin', code:bodyViewShader });
@@ -48,10 +48,10 @@ export async function createGpuBodyView(scene, canvas) {
     layer('sea', 1, [9,10,11]),
     layer('reef', world.rocks.length, [7]),
     layer('plankton', scene.food.size / 16, [8,13]),
-    layer('strand', links.length, [1,3,5,6]),
-    layer('membrane', points.length, [1,2,3,4]),
+    layer('strand', linkCount, [1,3,5,6]),
+    layer('membrane', cellCount, [1,2,3,4]),
     layer('tooth', fangView?.count ?? 0, [1,2,3,12]),
-    layer('organ', points.length, [1,2,3,4]),
+    layer('organ', cellCount, [1,2,3,4]),
   ]);
   const compactor = await device.createComputePipelineAsync({
     label:'Visible plankton', layout:'auto', compute:{module,entryPoint:'listFood'},
@@ -62,10 +62,12 @@ export async function createGpuBodyView(scene, canvas) {
     owned.push(buffer);
     return buffer;
   }
-  function table(label, rows, at) {
+  function table(label, rows, at, capacity) {
     const data = new Float32Array(Math.max(1, rows.length) * 4);
     for (let i = 0; i < rows.length; i++) data.set(at(rows[i], i), i * 4);
-    const buffer = allocate(label, data.byteLength, GPUBufferUsage.STORAGE);
+    // Mutable colors must travel with the rest of a saved GPU world.
+    const buffer = scene.dynamic && capacity!==undefined ? scene.storage(label, Math.max(1,capacity)*16)
+      : allocate(label, data.byteLength, GPUBufferUsage.STORAGE);
     device.queue.writeBuffer(buffer, 0, data);
     return buffer;
   }
@@ -87,12 +89,26 @@ export async function createGpuBodyView(scene, canvas) {
     })),
   });
   const pigments = bodies.flatMap(b => Array(b.massPoints.length).fill(formColor(b)));
+  const cells = table('Cell identity', points, (p,i) => {
+    const organ = p.nodeType===0 && p.thorn ? -1 : p.nodeType;
+    // -1 … 10 are the normal organ codes. Reserve an offset for parts
+    // that first appear during a later developmental stage.
+    return rgba(pigments[i], organ+(p.gpuBud ? 16 : 0));
+  }, cellCount);
+  const strands = table('Strand tissue', links, ({ a,b,spring }) =>
+    rgba(compactLinkColor(spring) ?? pigments[a], linkRadius(spring, points[a].radius, points[b].radius)), linkCount);
+  // Abandoned slots immediately vanish via live.z and empty edge endpoints.
+  // The next birth overwrites all the reused slots, including future buds.
+  if (scene.dynamic) await scene.onSpawn('Inherited cell and link pigments',[cells,strands], /* wgsl */`
+    @group(0) @binding(1) var<storage,read_write> pigments:array<vec4f>;
+    @group(0) @binding(2) var<storage,read_write> tissue:array<vec4f>;
+    fn spawn(job:Birth) {
+      for (var j=0u; j<job.n; j++) { pigments[job.dst+j] = pigments[job.src+j]; }
+      for (var j=0u; j<job.links; j++) { tissue[job.edgeDst+j] = tissue[job.edgeSrc+j]; }
+    }
+  `);
   const bindings = [
-    camera, scene.positions, scene.traits, scene.live,
-    table('Cell identity', points, (p, i) => rgba(pigments[i], p.nodeType===0 && p.thorn ? -1 : p.nodeType)),
-    scene.edges,
-    table('Strand tissue', links, ({ a, b, spring }) =>
-      rgba(compactLinkColor(spring) ?? pigments[a], linkRadius(spring, points[a].radius, points[b].radius))),
+    camera, scene.positions, scene.traits, scene.live, cells, scene.edges, strands,
     table('Reefs', world.rocks, r => [r.x, r.y, r.radius, +!!r.fixed]),
     scene.food, scene.flow, relief.createView(),
     device.createSampler({ magFilter:'linear', minFilter:'linear', addressModeU:'repeat', addressModeV:'repeat' }),

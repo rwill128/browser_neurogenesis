@@ -16,33 +16,35 @@ const LANES = 64;
 // participate in the grid query. Their chosen direction drives the other
 // cells via cues.xy, with the signed genetic turn and lead already applied.
 // The pursuit pass uses z (rhythm remaining) and w (opening meal value).
-function mouthTable({bodies, points, world}) {
-  const body = new Float32Array(14 * bodies.length);
+function mouthTable({bodies, points, world, bodyCapacity, capacity}) {
+  const body = new Float32Array(14 * (bodyCapacity ?? bodies.length));
   const indices = new Uint32Array(body.buffer);
-  const mouth = [];
+  const mouth = new Float32Array(4 * (capacity ?? points.length));
   let first = 0;
   for (const [i, b] of bodies.entries()) {
     const base = 14 * i, end = first + b.massPoints.length;
     const g = b.motionGene && motionPhenotype(b.motionGene);
     const s = b.surfaceGenes ?? {};
-    indices.set([first, end, mouth.length / 4], base);
+    // Keep a compact eater list inside the owning slot. Newly allocated
+    // slots may begin at any cell, independent of the body index.
+    let cursor = first;
+    indices.set([first, end, first], base);
     for (let j = first; j < end; j++) {
       const p = points[j];
       if (p.nodeType !== NodeType.EATER || p.detached) continue;
       const activity = feedingActivity({...p, localPower: 1}) * Math.max(0, 1 - (p.venomLoad ?? 0));
-      if (activity > 0) mouth.push(j, p.radius, feedingRadius(p.radius, s.fringe, world.rules), activity);
+      mouth.set([j,p.radius,feedingRadius(p.radius,s.fringe,world.rules),activity],4*cursor++);
     }
-    indices[base+3] = mouth.length / 4;
-    if (g?.foodSense) {
-      const scale = Math.max(1, Math.hypot(g.foodApproach, g.foodCross));
-      body.set([g.foodApproach / scale, g.foodCross / scale, g.foodLead], base+4);
-      body[base+12] = Math.min(1, Math.hypot(g.foodApproach,g.foodCross));
+    indices[base+3] = cursor;
+    if (g?.foodSense !== undefined) {
+      body.set([g.foodApproach,g.foodCross,g.foodLead],base+4);
+      body[base+12] = +g.foodSense;
     }
     body.set([b.tunedDepth ?? s.optimum ?? 0, .32 + .75 * (s.breadth ?? 0) ** 2,
       s.affinity ?? 0, b.provisions ? .25 * (s.packing ?? 0) : 0, b.provisions?.held ?? 0], base+7);
     first = end;
   }
-  return [body, new Float32Array(mouth)];
+  return [body,mouth];
 }
 
 // Grid holds bin heads, next indices, winning claims, a free stack, and
@@ -86,8 +88,48 @@ function terrainTable({world, fieldSize:n, width, height}, emit) {
   return terrain;
 }
 
+const digestionRecord = /* wgsl */`
+struct Body {
+  first:u32, end:u32, fromMouth:u32, toMouth:u32,
+  axis:vec2f, lead:f32, tuned:f32, breadth:f32, affinity:f32, packing:f32, held:f32, sense:f32, pad:f32,
+}
+`;
+
+async function inheritMouths(scene,bodies,mouths) {
+  await scene.onSpawn('Feeding inheritance',[bodies,mouths], /* wgsl */`
+${digestionRecord}
+@group(0) @binding(1) var<storage,read_write> digestion:array<Body>;
+@group(0) @binding(2) var<storage,read_write> mouths:array<vec4f>;
+fn spawn(job:Birth) {
+  let source = digestion[job.parent];
+  var b = source;
+  b.first = job.dst; b.end = job.dst+job.n;
+  b.fromMouth = job.dst; b.toMouth = job.dst+(source.toMouth-source.fromMouth);
+  b.held = 0.;
+  // Same locus as membrane transport in gpuLife.
+  b.tuned = clamp(vary(b.tuned,1000u,job.seed),0.,1.);
+  if (mutated(1300u,job.seed)) { b.sense=1.-b.sense; }
+  b.axis.x = clamp(vary(b.axis.x,1301u,job.seed),-1.,1.);
+  b.axis.y = clamp(vary(b.axis.y,1302u,job.seed),-1.,1.);
+  if (mutated(1303u,job.seed)) { b.lead = 30.*clamp(vary(b.lead/30.,1303u,job.seed),-1.,1.); }
+  b.packing = .25*clamp(vary(4.*b.packing,1304u,job.seed),0.,1.);
+  for (var k=source.fromMouth; k<source.toMouth; k++) {
+    let m = mouths[k];
+    // The local radius is inherited. A parent's venom, fouling or dye
+    // load is not latent anatomy and must not disable a descendant.
+    mouths[job.dst+(k-source.fromMouth)] = vec4f(f32(job.dst+(u32(m.x)-job.src)),m.yz,1.);
+  }
+  digestion[job.child]=b;
+}`);
+  await scene.onRetire('Retire feeding',[bodies], /* wgsl */`
+${digestionRecord}
+@group(0) @binding(1) var<storage,read_write> digestion:array<Body>;
+fn retire(job:Birth) { digestion[job.parent]=Body(); }`);
+}
+
 export async function createGpuFood(scene) {
   const {device, world, width, height, bodies, positions, live, food, cues, flow} = scene;
+  const bodyCount = scene.bodyCapacity ?? bodies.length;
   const cols = Math.max(1, Math.floor(width / 40)), rows = Math.max(1, Math.floor(height / 40));
   const bins = cols*rows, count = Math.floor(food.size / 16);
   if (count < world.state.particles.length) throw new RangeError('Insufficient resident food slots.');
@@ -103,8 +145,9 @@ export async function createGpuFood(scene) {
   const owned = [];
   function storage(label, data) {
     const buffer = device.createBuffer({label, size: Math.max(64, data.byteLength),
-      usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, mappedAtCreation:true});
+      usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST, mappedAtCreation:true});
     owned.push(buffer);
+    scene.track?.(buffer);
     new data.constructor(buffer.getMappedRange()).set(data);
     buffer.unmap();
     return buffer;
@@ -114,13 +157,14 @@ export async function createGpuFood(scene) {
     const resources = [food, storage('Particle state', grains), storage('Food bins', grid),
       positions, live, storage('Digestion', body), storage('Mouths', mouth), cues,
       storage('Food source', terrain), flow];
+    if (scene.dynamic) await inheritMouths(scene,resources[5],resources[6]);
     // Each entry point uses at most eight storage buffers, including on
     // devices with the baseline WebGPU limits.
     const stages = await Promise.all([
       ['openGrid', Math.max(bins, Math.ceil(proposals)), [0,1,2,8,9]],
       ['indexFood', Math.max(count,1), [0,1,2]],
-      ['seek', bodies.length, [0,1,2,3,4,5,6,7]],
-      ['feed', bodies.length, [0,1,2,3,4,5,6,8]],
+      ['seek', bodyCount, [0,1,2,3,4,5,6,7]],
+      ['feed', bodyCount, [0,1,2,3,4,5,6,8]],
       ['drift', count, [0,1,2,8,9]],
     ].map(async ([entryPoint, n, bindings]) => {
       const pipeline = await device.createComputePipelineAsync({
@@ -144,7 +188,7 @@ export async function createGpuFood(scene) {
   } catch (error) { destroy(); throw error; }
 }
 
-function foodShader({world, width, height, fieldSize, bodies}, {cols, rows, count, maxRadius, proposals}) {
+function foodShader({world, width, height, fieldSize, bodies, bodyCapacity}, {cols, rows, count, maxRadius, proposals}) {
   const f = world.fluid, config = f.config ?? {};
   return /* wgsl */ `
 const span = vec2f(${width}, ${height});
@@ -159,7 +203,7 @@ const stack = claims + count;
 const top = stack + count;
 const tick = top + 1u;
 const carry = top + 2u;
-const nBodies = ${bodies.length}u;
+const nBodies = ${bodyCapacity ?? bodies.length}u;
 const step = 100.0 / 60.0;
 const attempts = f32(${proposals});
 const seed = ${world.seed >>> 0}u;
@@ -170,10 +214,7 @@ const invWord = 1.0 / 4294967296.0;
 struct Grain {
   v:vec2f, life:f32, fraction:f32, age:vec2u, key:vec2u, plankton:u32, occupied:u32,
 }
-struct Body {
-  first:u32, end:u32, fromMouth:u32, toMouth:u32,
-  axis:vec2f, lead:f32, tuned:f32, breadth:f32, affinity:f32, packing:f32, held:f32, gain:f32, pad:f32,
-}
+${digestionRecord}
 @group(0) @binding(0) var<storage, read_write> food:array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> grains:array<Grain>;
 @group(0) @binding(2) var<storage, read_write> grid:array<atomic<u32>>;
@@ -310,7 +351,10 @@ fn seek(@builtin(global_invocation_id) id:vec3u) {
   let i = id.x;
   if (i >= nBodies) { return; }
   let b = bodies[i];
-  let sense = b.gain > 0.;
+  if (b.first == b.end) { return; }
+  let gain = length(b.axis);
+  let sense = b.sense > 0. && gain > 0.;
+  let axis = b.axis/max(1.,gain);
   let hungry = b.fromMouth < b.toMouth && headroom(b) > 0.;
   var distance2 = f32(${FOOD_RANGE ** 2});
   var choice = count;
@@ -336,8 +380,8 @@ fn seek(@builtin(global_invocation_id) id:vec3u) {
             choice = j; winning = k; distance2 = d;
             let velocity = grains[j].v * step;
             let v = delta + velocity*b.lead;
-            let direction = (v*b.axis.x + vec2f(-v.y,v.x)*b.axis.y)*inverseSqrt(m.y*m.y+dot(v,v));
-            cue = vec4f(direction, 1.-b.gain, q.w);
+            let direction = (v*axis.x + vec2f(-v.y,v.x)*axis.y)*inverseSqrt(m.y*m.y+dot(v,v));
+            cue = vec4f(direction, 1.-min(1.,gain), q.w);
           }
         }
       }

@@ -4764,14 +4764,48 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 .gpu-preview #zoom { bottom: 25px; }
 .gpu-preview #advance { display: inline-flex; }
 .gpu-preview #regionHere { display: block; color: var(--mint); }
+#gpuCensus {
+  position: absolute;
+  right: 20px;
+  bottom: 69px;
+  z-index: 1;
+  width: min(314px, calc(100% - 40px));
+  color: var(--ink);
+  border: 1px solid #354758;
+  border-radius: 12px;
+  background: #0c1623f2;
+  box-shadow: 0 5px 16px #0003;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#gpuCensus summary { color: var(--mint); font-weight: 600; padding: 12px 15px; cursor: pointer; }
+#gpuCensus strong { float: right; font-size: 16px; line-height: 20px; }
+#gpuCensus dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 6px;
+  margin: 0;
+  padding: 12px 15px;
+  border-top: 1px solid var(--edge);
+}
+#gpuCensus dt { color: #aabbd0; font-size: 12px; }
+#gpuCensus dd { margin: 2px 0 0; font-weight: 560; font-size: 16px; }
+#gpuLimits { padding: 0 15px 12px; font-size: 12px; color: #ffd077; }
+#gpuFiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 15px 13px; }
+#gpuFiles button { font-size: 13px; padding: 7px; }
+#gpuFileHint { color: #aabbd0; grid-column: 1 / -1; font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .gpu-preview #seedLabel, .gpu-preview #clock + .slash { display: none; }
   .gpu-preview .identity h1 { display: none; }
   .gpu-preview #guide { white-space: nowrap; }
 }
 @media (max-width: 480px) {
+  #gpuCensus { bottom: 110px; left: 18px; }
   .gpu-preview #engine { bottom: 72px; left: 18px; right: auto; }
   .gpu-preview #regionHere { font-size: 10px; letter-spacing: 0; }
   .gpu-preview .transport { gap: 4px; }
   .gpu-preview .identity { display: none; }
+}
+@media (max-height: 500px) {
+  #gpuCensus { max-height: calc(100% - 86px); overflow: auto; }
 }

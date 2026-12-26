@@ -11,6 +11,7 @@ import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
 export async function createGpuLife(scene) {
   const {bodies,points,links,world,width,height,fieldSize:n,storage,kernel} = scene;
   const cfg = world.fluid.config;
+  const N=scene.capacity ?? points.length, B=scene.bodyCapacity ?? bodies.length;
   const nx = Math.round(width/40), ny = Math.round(height/40);
   const perTick = world.state.spatialGrid.nutrientExchange.perUnit/60;
   // The grain is one 65536th of one cell's demand. Integer claims make
@@ -38,9 +39,32 @@ export async function createGpuLife(scene) {
     }
     first+=b.massPoints.length;
   }
-  const rates = storage('Metabolism and vascular graph',new Float32Array(ranges.concat(genes,channels)));
+  const data = new Float32Array(4*B+12*N+channels.length);
+  data.set(ranges); data.set(genes,4*B); data.set(channels,4*B+12*N);
+  const rates = storage('Metabolism and vascular graph',data);
   const stores = storage('Reclaimed material and surface repair',new Float32Array(points.flatMap(p=>
-    [p.reclaim ?? 0,p.shell ?? 0,-100,0])));
+    [p.reclaim ?? 0,p.shell ?? 0,-100,0])),16*N);
+  if (scene.dynamic) {
+    await scene.onRetire('Retire vascular range',[rates],`
+@group(0) @binding(1) var<storage,read_write> rates:array<vec4f>;
+fn retire(job:Birth){ rates[job.parent]=vec4f(0.); }`);
+    await scene.onSpawn('Inherit metabolism',[rates,stores],`
+@group(0) @binding(1) var<storage,read_write> rates:array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> stores:array<vec4f>;
+fn spawn(job:Birth){
+  let p=rates[job.parent];
+  rates[job.child]=vec4f(f32(job.dst),p.y,clamp(vary(p.z,1000u,job.seed),0.,1.),p.w);
+  for(var j=0u;j<job.n;j++){
+    let a=${B}u+3u*(job.src+j); let b=${B}u+3u*(job.dst+j);
+    rates[b]=rates[a];
+    var shell=rates[a+1];
+    shell.x=clamp(vary(shell.x,1100u+j,job.seed),0.,1.);
+    rates[b+1]=shell;
+    rates[b+2]=rates[a+2];
+    stores[job.dst+j]=vec4f(0.,0.,-100.,0.);
+  }
+}`);
+  }
   const claims = /* wgsl */`
 const dims = vec2u(${nx},${ny});
 const span = vec2f(${width},${height});
@@ -72,8 +96,8 @@ fn main(@builtin(global_invocation_id) id:vec3u){
 @compute @workgroup_size(128)
 fn main(@builtin(global_invocation_id) id:vec3u) {
   let i=id.x;
-  if(i>=${points.length}u || life[i].z==0.) {return;}
-  let leaf=info[${bodies.length}u+3u*i].y;
+  if(i>=${N}u || life[i].z==0.) {return;}
+  let leaf=info[${B}u+3u*i].y;
   if(leaf>0.) {harvest(pose[i].xy,leaf,true);}
 }`,slots);
   const settle = await kernel('Local metabolism and circulation',claims+ /* wgsl */`
@@ -82,12 +106,13 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
 @group(0) @binding(6) var<storage> motor:array<vec4f>;
 @group(0) @binding(7) var<storage,read_write> stores:array<vec4f>;
 var<workgroup> reserve:array<f32,64>;
+var<workgroup> activeCell:array<bool,64>;
 var<workgroup> spill:f32;
 var<workgroup> remaining:f32;
 @compute @workgroup_size(64)
 fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32) {
   let body=info[group.x]; let start=u32(body.x); let count=u32(body.y);
-  let i=start+lane; let row=${bodies.length}u+3u*i;
+  let i=start+lane; let row=${B}u+3u*i;
   let valid=lane<count && life[i].z>0.;
   var amount=0.; var coat=0.; var cap=0.;
   if(valid) {
@@ -119,15 +144,19 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     stores[i]=vec4f(old.x,coat,hit,reused);
     amount=balance-repair*costs.y;
   }
+  activeCell[lane]=valid;
   reserve[lane]=amount;
   workgroupBarrier();
   // Settle deficits against the liquid total and distribute meal overflow
   // into spare capacity before diffusion along each joint.
   if(lane==0u) {
     var total=0.; var held=0.;
-    for(var j=0u;j<count;j++){total+=reserve[j];held+=clamp(reserve[j],0.,cap);}
-    remaining=clamp(total,0.,cap*f32(count));
-    spill=select((remaining-held)/max(held,1e-8),(remaining-held)/max(cap*f32(count)-held,1e-8),remaining>held);
+    var alive=0.;
+    for(var j=0u;j<count;j++){
+      if(activeCell[j]) {alive+=1.;total+=reserve[j];held+=clamp(reserve[j],0.,cap);}
+    }
+    remaining=clamp(total,0.,cap*alive);
+    spill=select((remaining-held)/max(held,1e-8),(remaining-held)/max(cap*alive-held,1e-8),remaining>held);
   }
   workgroupBarrier();
   let held=clamp(amount,0.,cap);
@@ -138,8 +167,9 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     let graph=vec2u(info[row+2].xy);
     var delta=0.;
     for(var j=0u;j<graph.y;j++) {
-      let link=info[${bodies.length+3*points.length}u+graph.x+j];
+      let link=info[${B+3*N}u+graph.x+j];
       let next=u32(link.x);
+      if(!activeCell[next]){continue;}
       let d=pose[i].xy-pose[start+next].xy;
       let r=d-span*round(d/span);
       delta+=(reserve[next]-before)*link.y*min(1.,link.z/max(1e-8,dot(r,r)));
@@ -158,13 +188,13 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
 @group(0) @binding(5) var<storage,read_write> stores:array<vec4f>;
 @compute @workgroup_size(128)
 fn main(@builtin(global_invocation_id) id:vec3u) {
-  let i=id.x; if(i>=${points.length}u || life[i].z==0.){return;}
+  let i=id.x; if(i>=${N}u || life[i].z==0.){return;}
   let uv=fract(pose[i].xy/vec2f(${width},${height}));
   let cell=vec2u(uv*${n})%${n}u;
   let k=cell.x+cell.y*${n}u;
   let demand=f32(claims[${nx*ny}u+k])*${perTick/65536};
   let share=min(1.,field[k].w/max(1e-20,demand));
-  let recycling=info[${bodies.length+1}u+3u*i].z;
+  let recycling=info[${B+1}u+3u*i].z;
   let used=stores[i].w;
   let collected=.9*recycling*mix(used,1.,share);
   stores[i].x=clamp(stores[i].x+(collected-used)/60.,0.,1.5*recycling);
@@ -194,14 +224,14 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let v=scratch[${n*n}u+i];
   field[i].w=select(v,mix(v,bed[i],${RECOVERY_SHARE}),tick[0]%${RECOVERY_INTERVAL}u==0u);
 }`,[scene.flow,solver.temp,bed,scene.clock]);
-  let tick = world.tick;
-  return {encode(pass){
+  let step = world.tick;
+  return {encode(pass,tick=++step){
     clear(pass,Math.ceil(nx*ny/128));
-    collect(pass,Math.ceil(points.length/128));
-    settle(pass,bodies.length);
-    deliver(pass,Math.ceil(points.length/128));
+    collect(pass,Math.ceil(N/128));
+    settle(pass,B);
+    deliver(pass,Math.ceil(N/128));
     debit(pass,Math.ceil(n*n/256));
-    if (++tick%TRANSPORT_INTERVAL===0) {
+    if (tick%TRANSPORT_INTERVAL===0) {
       pass.setBindGroup(0,solver.group);
       pass.setPipeline(solver.pipelines.carry);
       pass.dispatchWorkgroups(Math.ceil(n/8),Math.ceil(n/8));

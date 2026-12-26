@@ -1,17 +1,20 @@
 import { createGpuFangs } from './gpuFangs.mjs';
 
-// Resident collision pass. Spatial storage is proportional to the number
-// of cells, including in a mostly empty basin. Chains have no occupancy cap.
-// The same grid can service post-impact queries (e.g. fang contacts).
-function spatialHash(width, height, capacity) {
+// One head per periodic tile and one next pointer per cell. Tile chains
+// have no occupancy cap. An unused cell cannot appear in a chain, so its
+// pointer doubles as a liveness flag for the swept strut pass.
+function spatialGrid(width, height) {
   const cols = Math.max(1, Math.floor(width / 24));
   const rows = Math.max(1, Math.floor(height / 24));
-  const buckets = 2 ** Math.ceil(Math.log2(Math.max(16, capacity * 4)));
+  const buckets = cols * rows;
   return { buckets, wgsl: /* wgsl */`
 const CONTACT_DIMS = vec2i(${cols}, ${rows});
 const CONTACT_SPAN = vec2f(${width}, ${height});
 const CONTACT_BUCKETS = ${buckets}u;
 const CONTACT_NONE = 0xffffffffu;
+const CONTACT_INACTIVE = 0xfffffffeu;
+const CONTACT_LONGEST = 1u + CONTACT_BUCKETS;
+const CONTACT_NEXT = CONTACT_LONGEST + 1u;
 
 fn contactBin(p: vec2f) -> vec2i {
   return vec2i(floor(p * (vec2f(CONTACT_DIMS) / CONTACT_SPAN)));
@@ -25,16 +28,18 @@ fn contactKey(bin: vec2i) -> u32 {
   return b.x + b.y * u32(CONTACT_DIMS.x);
 }
 fn contactBucket(key: u32) -> u32 {
-  return 1u + ((key * 2654435761u) >> ${32 - Math.log2(buckets)}u);
+  return 1u + key;
 }
 fn contactFirst(bin: vec2i) -> u32 {
   return atomicLoad(&grid[contactBucket(contactKey(bin))]);
 }
 fn contactNext(i: u32) -> u32 {
-  return atomicLoad(&grid[1u + CONTACT_BUCKETS + 2u*i]);
+  return atomicLoad(&grid[CONTACT_NEXT+i]);
 }
+// Existing sensing and growth queries share this interface. A direct
+// head has no hash aliases to filter.
 fn contactTooFar(i: u32, bin: vec2i) -> bool {
-  return atomicLoad(&grid[2u + CONTACT_BUCKETS + 2u*i]) != contactKey(bin);
+  return false;
 }
 fn contactReach() -> f32 {
   return bitcast<f32>(atomicLoad(&grid[0]));
@@ -72,11 +77,18 @@ fn im(p: u32) -> f32 {
 }
 fn travel(i: u32) -> vec2f { return image(pos[i].xy - prior[i].xy); }
 
+fn resetHead(i: u32) {
+  if (i == 0u) { atomicStore(&grid[CONTACT_LONGEST],0u); }
+  if (i <= CONTACT_BUCKETS) { atomicStore(&grid[i], select(CONTACT_NONE, 0u, i == 0u)); }
+}
+@compute @workgroup_size(128)
+fn clearGrid(@builtin(global_invocation_id) tid: vec3u) {
+  resetHead(tid.x);
+}
 @compute @workgroup_size(128)
 fn clearContacts(@builtin(global_invocation_id) tid: vec3u) {
   let i = tid.x;
-  if (i == 0u) { atomicStore(&grid[1u+CONTACT_BUCKETS+2u*N],0u); }
-  if (i <= CONTACT_BUCKETS) { atomicStore(&grid[i], select(CONTACT_NONE, 0u, i == 0u)); }
+  resetHead(i);
   if (i < 4u*(N+B)) {
     for (var j = 0u; j < 4u; j++) { atomicStore(&delta[4u*i+j], 0); }
   }
@@ -86,6 +98,7 @@ fn clearContacts(@builtin(global_invocation_id) tid: vec3u) {
 // Translation and spin are mass-weighted, as in impactResponse.loadMotion.
 fn motion(body: u32) {
   let span = vec2u(data[body].xy);
+  if (span.x >= span.y) { return; }
   let origin = pos[span.x].xy;
   var mass = 0.0;
   var center = vec2f();
@@ -115,20 +128,23 @@ fn motion(body: u32) {
   data[M+3u*body+1u] = vec4f(inverse, ii, angular*ii, local);
 }
 
-@compute @workgroup_size(64)
-fn buildContacts(@builtin(global_invocation_id) tid: vec3u) {
-  let i = tid.x;
-  if (i >= N) {
-    if (i < N+B) { motion(i-N); }
-    return;
-  }
-  let slot = 1u + CONTACT_BUCKETS + 2u*i;
-  if (live[i].z <= 0) { atomicStore(&grid[slot+1u], CONTACT_NONE); return; }
+fn insertPoint(i: u32) {
+  let slot = CONTACT_NEXT+i;
+  if (live[i].z <= 0) { atomicStore(&grid[slot], CONTACT_INACTIVE); return; }
   let key = contactKey(contactBin(pos[i].xy));
-  atomicStore(&grid[slot+1u], key);
   atomicStore(&grid[slot], atomicExchange(&grid[contactBucket(key)], i));
   let v = abs(travel(i));
   atomicMax(&grid[0], bitcast<u32>(traits[i].x + max(v.x,v.y)));
+}
+@compute @workgroup_size(64)
+fn refreshGrid(@builtin(global_invocation_id) tid: vec3u) {
+  if (tid.x < N) { insertPoint(tid.x); }
+}
+@compute @workgroup_size(64)
+fn buildContacts(@builtin(global_invocation_id) tid: vec3u) {
+  let i = tid.x;
+  if (i < N) { insertPoint(i); }
+  else if (i < N+B) { motion(i-N); }
 }
 
 // Swept disk test. The first-impact normal still separates a disk that
@@ -309,14 +325,14 @@ fn solveContacts(@builtin(global_invocation_id) tid: vec3u) {
     a = i; b = i;
     if (i >= N) {
       a = u32(edges[i-N].x); b = u32(edges[i-N].y);
+      if (a == b) { return; }
     }
-    if (atomicLoad(&grid[2u+CONTACT_BUCKETS+2u*a]) == CONTACT_NONE ||
-        atomicLoad(&grid[2u+CONTACT_BUCKETS+2u*b]) == CONTACT_NONE) { return; }
+    if (contactNext(a) == CONTACT_INACTIVE || (a != b && contactNext(b) == CONTACT_INACTIVE)) { return; }
     x = pos[a].xy; v = travel(a); rad = traits[a].x;
     if (a != b) {
       rad = min(rad,traits[b].x)*data[B+R+(i-N)].x;
       e = image(pos[b].xy-x); de = travel(b)-v;
-      if (phase == 0u) { atomicMax(&grid[1u+CONTACT_BUCKETS+2u*N],bitcast<u32>(length(e))); }
+      if (phase == 0u) { atomicMax(&grid[CONTACT_LONGEST],bitcast<u32>(length(e))); }
     }
   }
   let margin = vec2f(rad + contactReach() + 0.001);
@@ -328,7 +344,6 @@ fn solveContacts(@builtin(global_invocation_id) tid: vec3u) {
     for (var col = lo.x; col < stop.x; col++) {
       let bin = vec2i(col,row);
       for (var p = contactFirst(bin); p != CONTACT_NONE; p = contactNext(p)) {
-        if (contactTooFar(p,bin)) { continue; }
         if (i < N && p <= i) { continue; }
         if (a != CONTACT_NONE && owner(a) == owner(p)) { continue; }
         let d = image(pos[p].xy - x);
@@ -373,11 +388,16 @@ fn applyContacts(@builtin(global_invocation_id) tid: vec3u) {
 export async function createGpuContacts(scene) {
   const { device, points, bodies, links, world, width, height, capacity } = scene;
   const reefs = world.rocks ?? [];
-  const n = capacity ?? points.length, b = bodies.length, l = links.length, r = reefs.length;
+  const n = capacity ?? points.length, b = scene.bodyCapacity ?? bodies.length;
+  const l = scene.edgeCapacity ?? links.length, r = reefs.length;
   const sources = n + l + r;
-  const { buckets, wgsl: gridWGSL } = spatialHash(width, height, n);
+  const { buckets, wgsl: gridWGSL } = spatialGrid(width, height);
   const owned = [];
-  function allocate(label, size, init, usage = GPUBufferUsage.STORAGE) {
+  function allocate(label, size, init, usage) {
+    // Only the opening grid and inherited or damaged tissue survive the
+    // tick boundary. Solver impulses and constraints are disposable.
+    const persistent = usage === undefined;
+    usage ??= GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
     const buffer = device.createBuffer({ label: 'contacts ' + label, size: Math.max(16,size),
       usage, mappedAtCreation: !!init });
     owned.push(buffer);
@@ -385,17 +405,19 @@ export async function createGpuContacts(scene) {
       init(buffer.getMappedRange());
       buffer.unmap();
     }
+    if (persistent) scene.track?.(buffer);
     return buffer;
   }
   function destroy() {
     for (const buffer of owned) buffer.destroy();
   }
   try {
-    const grid = allocate('grid', 4*(2+buckets+2*n));
+    const grid = allocate('grid', 4*(2+buckets+n));
+    const wounds = allocate('last penetrating strike',4*n);
     const data = allocate('body motion', 16*(4*b+r+l), bytes => {
       const f = new Float32Array(bytes);
       let first = 0;
-      for (let i = 0; i < b; i++) {
+      for (let i = 0; i < bodies.length; i++) {
         f[i*4] = first;
         first += bodies[i].massPoints.length;
         f[i*4+1] = first;
@@ -404,13 +426,32 @@ export async function createGpuContacts(scene) {
         const rock = reefs[i];
         f.set([rock.x, rock.y, rock.radius], 4*(b+i));
       }
-      for (let i = 0; i < l; i++) {
+      for (let i = 0; i < links.length; i++) {
         const girth = links[i].spring?.girth;
         f[4*(b+r+i)] = girth === undefined ? .32 : .11 + .21*girth;
       }
     });
-    const changes = allocate('corrections', 64*(b+n));
-    const hits = allocate('constraints', 40*sources);
+    if (scene.dynamic) {
+      await scene.onSpawn('Contact ranges and strut widths', [data,wounds], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> data: array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> wounds: array<u32>;
+fn spawn(job:Birth) {
+  data[job.child] = vec4f(f32(job.dst),f32(job.dst+job.n),0.,0.);
+  for(var i=0u;i<job.n;i++) { wounds[job.dst+i] = 0u; }
+  for(var i=0u;i<job.links;i++) {
+    data[${b+r}u+job.edgeDst+i] = data[${b+r}u+job.edgeSrc+i];
+  }
+}`);
+      await scene.onRetire('Clear retired contact range', [data,wounds], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> data: array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> wounds: array<u32>;
+fn retire(job:Birth) {
+  data[job.parent] = vec4f();
+  for (var i=0u;i<job.n;i++) { wounds[job.src+i] = 0u; }
+}`);
+    }
+    const changes = allocate('corrections', 64*(b+n), null, GPUBufferUsage.STORAGE);
+    const hits = allocate('constraints', 40*sources, null, GPUBufferUsage.STORAGE);
     const stride = device.limits.minUniformBufferOffsetAlignment;
     const phases = allocate('iterations', stride*5, bytes => {
       for (let i = 0; i < 5; i++) new Uint32Array(bytes)[stride*i/4] = i;
@@ -445,18 +486,19 @@ ${shader}` });
         }
       };
     }
-    const passes = await Promise.all([
+    const [reset, refresh, fangs, ...passes] = await Promise.all([
+      stage('clearGrid',[0],buckets+1,128),
+      stage('refreshGrid',[0,1,2,3,4],n),
+      createGpuFangs(scene,grid,gridWGSL,buckets,allocate,wounds),
       stage('clearContacts',[0,7], Math.max(buckets+1,4*(n+b)),128),
       stage('buildContacts',[0,1,2,3,4,6], n+b),
       stage('solveContacts',[0,1,2,3,5,6,7,8,9],sources,64,5),
       stage('applyContacts',[0,1,3,4,6,7],n),
-      createGpuFangs(scene,grid,gridWGSL,buckets,allocate),
     ]);
-    const fangs = passes.pop();
     if (fangs) passes.push(fangs.encode);
     return {
-      grid, gridWGSL, sites:fangs?.sites, familyWGSL:fangs?.familyWGSL,
-      buildGrid(pass) { passes[0](pass); passes[1](pass); },
+      grid, gridWGSL, wounds, sites:fangs?.sites, familyWGSL:fangs?.familyWGSL,
+      buildGrid(pass) { reset(pass); refresh(pass); },
       encode(pass) { for (const run of passes) run(pass); },
       destroy,
     };

@@ -5,26 +5,35 @@ import { MovementType } from '../full-sim/js/classes/constants.js';
 // so the ends of one rod cannot race with a neighbour sharing a joint.
 export async function createGpuElastic(scene) {
   const {world, bodies, points, links, index, kernel, storage} = scene;
+  const bodySlots = scene.bodyCapacity ?? bodies.length;
+  const cellSlots = scene.capacity ?? points.length;
   const cfg = world.fluid.config;
   const incidence = points.map(()=>[]), bends = points.map(()=>[]), rigid = bodies.map(()=>[]);
   const limits = bodies.map(()=>[]);
   const capFactor = Math.max(1.01, Number(cfg.EDGE_LENGTH_HARD_CAP_FACTOR) || 1.01);
   const mobility = p => p.movementType === MovementType.FIXED ? 0 : 1/Math.max(1e-6, Number(p.mass) || 1);
   const muscles = new Map();
+  // The first two tables belong to immutable blueprints. Each reusable
+  // body slot identifies the blueprint's points and its own live edges.
+  // Oscillator state must never alias that of a relative.
+  const slots = points.length + bodies.length, states = slots + bodySlots;
+  const records = new Array(4*(states + cellSlots)).fill(0);
   let edge = 0, first = 0;
   for (const [id,body] of bodies.entries()) {
+    const base = edge;
+    const row = 4*(slots+id);
+    records[row] = first; records[row+1] = base; records[row+2] = id;
     for (const spring of body.springs) {
       const {a,b} = links[edge];
-      const record = [edge, spring.dampingFactor, spring.muscleTension ?? 0, spring.fray ?? 0];
+      const record = [edge-base, spring.dampingFactor, spring.muscleTension ?? 0, spring.fray ?? 0];
       incidence[a].push(...record);
       incidence[b].push(...record);
-      if (spring.isRigid) rigid[id].push(edge,0,0,0);
+      if (spring.isRigid) rigid[id].push(edge-base,0,0,0);
       if (cfg.EDGE_LENGTH_HARD_CAP_ENABLED !== false) {
         // The cap, unlike ordinary integration, distinguishes permanent
         // anchors from a temporary grip. Bake the two mass shares once.
         const u = mobility(points[a]), v = mobility(points[b]);
-        if (u+v > 0) limits[id].push(a-first,b-first,
-          capFactor*Math.max(1e-9,Number(spring.restLength) || 1e-9),u/(u+v));
+        if (u+v > 0) limits[id].push(a-first,b-first,edge-base,u/(u+v));
       }
       edge++;
     }
@@ -47,7 +56,6 @@ export async function createGpuElastic(scene) {
     first += body.massPoints.length;
   }
   // Point ranges, rigid rod ranges, then variable length adjacency lists.
-  const records = new Array((points.length+bodies.length)*4);
   for (let i=0;i<points.length;i++) {
     records[4*i] = records.length/4;
     records.push(...incidence[i]);
@@ -56,7 +64,10 @@ export async function createGpuElastic(scene) {
     records[4*i+2] = records.length/4;
     const flexor = muscles.get(i);
     records[4*i+3] = flexor ? records.length/4 : 0;
-    if (flexor) records.push(...flexor);
+    if (flexor) {
+      records.push(...flexor);
+      for (let j=0;j<4;j++) records[4*(states+i)+j] = flexor[12+j];
+    }
   }
   for (const [id,list] of rigid.entries()) {
     const i = 4*(points.length+id);
@@ -68,6 +79,16 @@ export async function createGpuElastic(scene) {
     records[i+3] = records.length/4;
   }
   const adjacency = storage('Stretch, bend and rigid constraints', new Float32Array(records));
+  if (scene.dynamic) await scene.onSpawn('Inherit joints and flexors', [adjacency], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> adj: array<vec4f>;
+fn spawn(job:Birth) {
+  let first = u32(adj[${slots}u+job.parent].x);
+  adj[${slots}u+job.child] = vec4f(f32(first),f32(job.edgeDst),f32(job.founder),0.);
+  for(var i=0u;i<job.n;i++){
+    let motor = u32(adj[first+i].w);
+    if(motor!=0u) { adj[${states}u+job.dst+i] = adj[motor+3u]; }
+  }
+}`);
   const run = await kernel('Elastic mesh', /* wgsl */`
 @group(0) @binding(0) var<storage,read_write> pose: array<vec4f>;
 @group(0) @binding(1) var<storage,read_write> prior: array<vec4f>;
@@ -85,6 +106,7 @@ var<workgroup> radius: array<f32,64>;
 var<workgroup> oscillator:array<vec2f,64>;
 var<workgroup> muscle:array<vec2f,64>;
 var<workgroup> header: vec4u;
+var<workgroup> plan: vec3u;
 var<workgroup> origin: vec2f;
 fn cap(v:vec2f, m:f32) -> vec2f {
   return v * min(1., m * inverseSqrt(max(dot(v,v),1e-20)));
@@ -98,9 +120,11 @@ fn signal(i:u32, phase:f32) -> f32 {
 }
 fn activate(lane:u32,j:u32,stock:f32) -> f32 {
   let ids = vec4u(adj[j]);
+  if(radius[ids.x]==0. || radius[ids.y]==0.) { return 0.; }
   let hinge = adj[j+1];
   let rate = adj[j+2];
-  let priorState = adj[j+3];
+  let stateRow = ${states}u+header.x+lane;
+  let priorState = adj[stateRow];
   let phase = priorState.x;
   let power = oscillator[lane].y;
   let a = pos[ids.x]-pos[lane];
@@ -117,11 +141,12 @@ fn activate(lane:u32,j:u32,stock:f32) -> f32 {
   let paid = min(stock,demand);
   let delivered = effort*(paid/max(1e-20,demand));
   muscle[lane] = vec2f(.96*delivered*priorState.z,stock-paid);
-  adj[j+3] = vec4f(next,delivered,priorState.zw);
+  adj[stateRow] = vec4f(next,delivered,priorState.zw);
   return paid;
 }
 fn bend(j:u32,h:f32) -> vec3f {
   let ids = vec4u(adj[j]);
+  if(radius[ids.x]==0. || radius[ids.y]==0. || radius[ids.z]==0.) { return vec3f(); }
   let g = adj[j+1];
   let a = pos[ids.x] - pos[ids.z];
   let b = pos[ids.y] - pos[ids.z];
@@ -154,8 +179,10 @@ fn project(body:u32,first:u32) {
   let range = vec2u(adj[${points.length}u+body].xy);
   for(var it=0;it<${cfg.RIGID_CONSTRAINT_PROJECTION_ITERATIONS};it++) {
     for(var j=range.x;j<range.y;j++) {
-      let e = edge[u32(adj[j].x)];
+      let e = edge[plan.y+u32(adj[j].x)];
+      if(e.x==e.y) { continue; }
       let a = u32(e.x)-first; let b = u32(e.y)-first;
+      if(radius[a]==0. || radius[b]==0.) { continue; }
       let d = pos[a]-pos[b]; let l = length(d);
       if(l>1e-9 && abs(l-e.z)>${cfg.RIGID_CONSTRAINT_MAX_RELATIVE_ERROR}*e.z) {
         let shift = d*((l-e.z)/l/max(1e-9,inv[a]+inv[b]));
@@ -172,9 +199,13 @@ fn guardStretch(body:u32) {
   for(var j=range.x;j<range.y;j++) {
     let rule = adj[j];
     let a = u32(rule.x); let b = u32(rule.y);
+    if(radius[a]==0. || radius[b]==0.) { continue; }
+    let e = edge[plan.y+u32(rule.z)];
+    if(e.x==e.y) { continue; }
+    let limit = ${capFactor}*max(1e-9,e.z);
     let d = pos[a]-pos[b]; let sq = dot(d,d);
-    if(sq>rule.z*rule.z) {
-      let excess = d*(1.-rule.z*inverseSqrt(sq));
+    if(sq>limit*limit) {
+      let excess = d*(1.-limit*inverseSqrt(sq));
       pos[a] -= excess*rule.w;
       pos[b] += excess*(1.-rule.w);
     }
@@ -184,16 +215,18 @@ fn guardStretch(body:u32) {
 fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u32) {
   if(lane==0u) {
     header = headers[id.x];
-    header.w += 2u*u32(adj[${points.length}u+id.x].z);
-    origin = pose[header.x].xy;
-    if(life[header.x].z==0.) { header.y=0u; }
+    if(header.y>0u) {
+      plan = vec3u(adj[${slots}u+id.x].xyz);
+      header.w += 2u*u32(adj[${points.length}u+plan.z].z);
+      origin = pose[header.x].xy;
+    }
   }
   let body = workgroupUniformLoad(&header);
   if(body.y==0u) { return; }
   let steps = f32(body.z);
   let h = 1./(60.*steps);
   let i = body.x + lane;
-  let valid = lane<body.y;
+  let valid = lane<body.y && life[i].z>0.;
   var range = vec4u(0);
   var load = vec2f(0);
   var cost = 0.;
@@ -206,10 +239,10 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
     let g = shape[i];
     inv[lane] = select(1./g.y,0.,g.w>0.);
     radius[lane] = g.x;
-    range = vec4u(adj[i]);
+    range = vec4u(adj[plan.x+lane]);
     load = loads[i].xy;
     if(range.w!=0u) {
-      let f = adj[range.w+3];
+      let f = adj[${states}u+i];
       let power = smoothstep(.02,.30,life[i].x/max(.0001,life[i].y));
       oscillator[lane] = vec2f(f.x,select(0.,power*f.w,adj[range.w+1].w>0.));
     }
@@ -226,8 +259,10 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
       var force = load;
       for(var j=range.x;j<range.y;j++) {
         let spec = adj[j];
-        let e = edge[u32(spec.x)];
+        let e = edge[plan.y+u32(spec.x)];
+        if(e.x==e.y) { continue; }
         let other = u32(e.x)+u32(e.y)-i-body.x;
+        if(radius[other]==0.) { continue; }
         let d = pos[lane]-pos[other]; let l = length(d);
         if(l>1e-9) {
           let n = d/l;
@@ -242,6 +277,7 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
         work += result.z;
       }
       for(var k=0u;k<body.y;k++) {
+        if(radius[k]==0.) { continue; }
         let d = pos[lane]-pos[k]; let sq = dot(d,d);
         let contact = ${cfg.INTRA_BODY_REPULSION_RADIUS_FACTOR}*(radius[lane]+radius[k]);
         if(sq>1e-8 && sq<contact*contact) {
@@ -255,8 +291,8 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
     if(valid) { pos[lane] += dv; vel[lane] = dv; }
     if(range.w!=0u) { muscle[lane].y -= work; cost += work; }
     workgroupBarrier();
-    if(lane==0u && (body.w&1u)!=0u) { project(id.x,body.x); }
-    if(lane==0u && sub+1u==body.z) { guardStretch(id.x); }
+    if(lane==0u && (body.w&1u)!=0u) { project(plan.z,body.x); }
+    if(lane==0u && sub+1u==body.z) { guardStretch(plan.z); }
     workgroupBarrier();
   }
   if(valid) {
@@ -265,5 +301,5 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
     if(range.w!=0u) { loads[i].z += cost; }
   }
 }`, [scene.positions,scene.previousPositions,scene.traits,scene.headers,scene.edges,adjacency,scene.forces,scene.live]);
-  return { encode:pass=>run(pass,bodies.length) };
+  return { encode:pass=>run(pass,bodySlots) };
 }

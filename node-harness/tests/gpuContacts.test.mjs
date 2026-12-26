@@ -59,6 +59,8 @@ test('GPU swept contacts move real disks and spring spans, including across the 
       traits:make(cells.map(c=>[2,1,c[4],c[5]??0])),
       live:make(cells.map(c=>[1,2,c[6]?0:1,0])), edges:make([[11,12,20,.5]])};
     const contacts = await createGpuContacts(scene);
+    const tiles = Math.floor(scene.width/24)*Math.floor(scene.height/24);
+    if (contacts.grid.size !== 4*(2+tiles+cells.length)) throw Error('Unexpected contact grid storage');
     const readback = device.createBuffer({size:positions.size,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
     const encoder = device.createCommandEncoder(), pass = encoder.beginComputePass();
     contacts.encode(pass);
@@ -116,6 +118,12 @@ test('GPU fang contacts respect aperture, armor and kin while conserving contest
       body(i===5 ? [[55,y-13],[55,y+13]] : [[56.24,y,{shell:i===1?1:0}]],i===2?id:undefined);
       if (i===6) body([[68.48,y],[62.48,y,{nodeType:0}]]);
     }
+    // The same fang reaches through the periodic seam. Only the second
+    // pair has a small reef across its ray. A second rock shares its bin.
+    for(const y of [354,380]) {
+      body([[151,y],[157,y,{nodeType:0}]]);
+      body([[3.24,y]]);
+    }
     const make = values => {
       const bytes = new Float32Array(values);
       const b = device.createBuffer({size:bytes.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC,
@@ -124,7 +132,8 @@ test('GPU fang contacts respect aperture, armor and kin while conserving contest
       b.unmap(); return b;
     };
     const live = make(energy), positions = make(pose);
-    const contacts = await createGpuContacts({device,world:{},points,bodies,links,width:160,height:400,
+    const rocks = [{x:0,y:380,radius:.7},{x:16,y:396,radius:.7}];
+    const contacts = await createGpuContacts({device,world:{rocks},points,bodies,links,width:160,height:400,
       capacity:points.length,positions,previousPositions:make(pose),traits:make(traits),live,
       edges:make(links.flatMap(({a,b})=>[a,b,6,.5]))});
     const readback = device.createBuffer({size:live.size*2,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
@@ -154,4 +163,92 @@ test('GPU fang contacts respect aperture, armor and kin while conserving contest
   assert.ok(rows[21].energy>=0 && rows[21].energy<.01, 'two simultaneous fangs cannot overdraw');
   assert.ok(rows[20].energy+rows[21].energy+rows[23].energy<=13);
   assert.ok(rows[20].energy+rows[21].energy+rows[23].energy>12.5, 'net loss is bounded by socket work');
+  assert.ok(rows[25].energy>4 && rows[26].energy<5,'a tooth reaches over the seam');
+  assert.ok(rows[28].energy===4 && rows[29].energy===5,'a reef over the seam blocks the bite');
+});
+
+test('GPU descendants use their own joints and teeth through growth, retirement and slot reuse', chrome, async t => {
+  const page = await fixture(t);
+  const result = await page.evaluate(async () => {
+    const { createScene,readScene } = await import('/observatory/gpuWorld.mjs');
+    const { createGpuContacts } = await import('/observatory/gpuContacts.mjs');
+    const { createGpuElastic } = await import('/observatory/gpuElastic.mjs');
+    const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+    device.pushErrorScope('validation');
+    const cell = (x,y,extra={}) => ({nodeType:1,mass:1,invMass:1,radius:2,localReserve:5,
+      pos:{x,y},prevPos:{x,y},...extra});
+    const chain = [cell(20,20),cell(26,20),cell(32,20,{nodeType:0,predatorRadiusGene:7,gpuBud:[1,0]})];
+    const springs = [0,1].map(i=>({p1:chain[i],p2:chain[i+1],restLength:6,
+      dampingFactor:1,stiffness:120,isRigid:i===0}));
+    const population = [
+      {id:41,massPoints:chain,springs,currentMaxEnergy:30},
+      {id:42,massPoints:[cell(136.24,80)],springs:[],currentMaxEnergy:10},
+      {id:43,massPoints:[cell(236.24,80)],springs:[],currentMaxEnergy:10},
+    ];
+    const config = {PARTICLE_POPULATION_CEILING:0, RIGID_CONSTRAINT_PROJECTION_ITERATIONS:3,
+      RIGID_CONSTRAINT_MAX_RELATIVE_ERROR:.01, INTRA_BODY_REPULSION_RADIUS_FACTOR:1,
+      INTRA_BODY_REPULSION_STRENGTH:100, PHYSICS_MAX_ACCELERATION_MAGNITUDE:120000,
+      PHYSICS_MAX_IMPLICIT_VELOCITY_PER_STEP:240, EDGE_LENGTH_HARD_CAP_FACTOR:6};
+    const world = {width:320,height:200,tick:31,population,state:{particles:[],lightField:[1],
+      depthField:[0],nutrientField:[1]},fluid:{solver:{device},config,size:1,Vx:[0],Vy:[0]}};
+    const scene = createScene(world,{dynamic:true,expansion:4});
+    // Control the placement while using the same birth and retirement
+    // dispatches as the full lifecycle. Seed 56 mutates this fang's width.
+    const { setupLifecycle } = await import('/observatory/gpuLifecycle.mjs');
+    setupLifecycle(scene);
+    const {spawnHooks:inherit,retireHooks:retire}=scene;
+    const elastic = await createGpuElastic(scene);
+    const contacts = await createGpuContacts(scene);
+    const write = (buffer,slot,data,Type=Float32Array) =>
+      device.queue.writeBuffer(buffer,16*slot,new Type(data));
+    function install(body,dst,edge,x) {
+      write(scene.headers,body,[dst,3,1,1],Uint32Array);
+      write(scene.positions,dst,[x-12,80,0,0,x-6,80,0,0,x+39,80,0,0]);
+      write(scene.live,dst,[5,10,1,0,5,10,1,0,0,10,0,0]);
+      write(scene.traits,dst,Array(3).fill([2,1,body,0]).flat());
+      write(scene.edges,edge,[dst,dst+1,6,120,dst+1,dst+2,6,120]);
+    }
+    async function step(steps=[],job=[]) {
+      if (job.length) write(steps===retire?scene.lost:scene.jobs,0,[1,0,0,0,...job],Uint32Array);
+      const encoder=device.createCommandEncoder(), pass=encoder.beginComputePass();
+      for(const stage of steps) stage(pass,1);
+      contacts.buildGrid(pass);
+      elastic.encode(pass);
+      contacts.encode(pass);
+      pass.end(); device.queue.submit([encoder.finish()]);
+      const data = await readScene({...scene,...contacts},['positions','live','wounds','sites']);
+      const pressure = new Uint32Array(data.wounds.buffer);
+      const fang = i=>data.sites[4*(scene.fangView.first+3*i)+2];
+      return {first:data.live[12], second:data.live[16], parent:data.positions[0],
+        joint:data.positions[32], tip:data.positions[36], hit:pressure[3], hit2:pressure[4],
+        child:fang(9), grandchild:fang(2)};
+    }
+    install(3,7,5,130);
+    const dormant = await step(inherit,[0,3,0,7,3,0,5,2,0,44,41,56]);
+    write(scene.positions,9,[130,80,0,0]); write(scene.live,9,[4,10,1,0]);
+    const grown = await step();
+    write(scene.headers,0,[0,0,0,0],Uint32Array);
+    write(scene.live,0,Array(12).fill(0)); write(scene.edges,0,Array(8).fill(0));
+    await step(retire,[0,0,0,0,3,0,0,2,0,0,0,0]);
+    install(0,0,1,230);
+    write(scene.positions,2,[230,80,0,0]); write(scene.live,2,[4,10,1,0]);
+    write(scene.clock,0,[54],Uint32Array);
+    const reused = await step(inherit,[3,0,7,0,3,5,1,2,0,45,44,0]);
+    const error=await device.popErrorScope();
+    if (error) throw new Error(error.message);
+    const tracked = [contacts.sites,contacts.grid,contacts.wounds].every(
+      b => scene.tracked.get(b.label)===b && (b.usage & GPUBufferUsage.COPY_SRC) && (b.usage & GPUBufferUsage.COPY_DST));
+    contacts.destroy(); scene.destroy(); device.destroy();
+    return {dormant,grown,reused,tracked};
+  });
+  const {dormant,grown,reused,tracked} = result;
+  assert.ok(tracked);
+  assert.equal(dormant.joint,124,'the hidden bud cannot stretch a living spring');
+  assert.equal(dormant.tip,169,'the bud stays out of physics');
+  assert.equal(dormant.first,5);
+  assert.equal(dormant.hit,0);
+  assert.ok(grown.first<5 && grown.hit===32);
+  assert.ok(grown.child>.5);
+  assert.equal(reused.grandchild,grown.child);
+  assert.ok(reused.second<5 && reused.hit2===55);
 });

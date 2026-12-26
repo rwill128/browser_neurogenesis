@@ -50,12 +50,29 @@ async function comparePreferences(world) {
   add(440,1100);
   add(500,1300,seek); add(540,1300); // surface gap exactly 36
   add(500,1500,seek); add(610,1500); // beyond the sensing range
+  // The second limb crosses the seam. Its neighbor is outside the
+  // first cell's search radius but within range of that limb.
+  const seam = add(8,900,seek);
+  const x = world.width-50;
+  seam.massPoints.push({...seam.massPoints[0],pos:{x,y:900},prevPos:{x,y:900}});
+  add(x-60,900);
+  // This outline spans more bins than there are workgroup lanes. Only
+  // the last lane sees the closest live surface. The bud is still dormant.
+  const long = add(950,850,seek);
+  for (let j=1; j<64; j++) {
+    const p = {x:j===62 ? 1257 : 950+4*j,y:850};
+    long.massPoints.push({...long.massPoints[0],pos:p,prevPos:p,gpuBud:j===62});
+  }
+  add(1262,850);
+  add(950,930); // farther away, outside the winning lane's bin
+  const tie = add(950,1150,seek);
+  add(1010,1150); add(890,1150); // equal gaps, earlier column wins
   const source = {...world, state:{...state,particles:[]}, population, rocks:[]};
   const scene = createScene(source);
   const contacts = await createGpuContacts(scene);
   const steering = await createGpuPursuit(scene,contacts);
   const baseline = {x:0,y:.4,keep:.6};
-  const initial = new Float32Array(population.flatMap(()=>[baseline.x,baseline.y,baseline.keep,0]));
+  const initial = new Float32Array(scene.points.flatMap(()=>[baseline.x,baseline.y,baseline.keep,17]));
   device.queue.writeBuffer(scene.cues,0,initial);
   const encoder = device.createCommandEncoder();
   const pass = encoder.beginComputePass();
@@ -73,7 +90,9 @@ async function comparePreferences(world) {
     const v = mixPreference(baseline,cue);
     return [v.x,v.y,v.keep];
   });
-  return {expected, rows:population.map((_,i)=>Array.from(cues.slice(i*4,i*4+3)))};
+  const rows = scene.points.map((_,i)=>Array.from(cues.slice(i*4,i*4+4)));
+  return {expected, rows, seam:scene.index.get(seam.massPoints[0]), long:scene.index.get(long.massPoints[0]),
+    tie:scene.index.get(tie.massPoints[0])};
 }
 
 test('GPU spacing and habitat mix ring readings and preferred surface distance with other drives', chrome, async t => {
@@ -81,7 +100,7 @@ test('GPU spacing and habitat mix ring readings and preferred surface distance w
     controller:'genetic',dyes:false,fieldOrgans:false,spawnEyes:false,planFloorEnabled:false},
     {intervene:comparePreferences});
   t.after(()=>basin.dispose());
-  const {expected,rows} = await basin.intervene();
+  const {expected,rows,seam,long,tie} = await basin.intervene();
   function check(i, expected) {
     for (let k=0; k<3; k++) assert.ok(Math.abs(rows[i][k]-expected[k])<1e-4,
       'row '+i+' field '+k+' got '+rows[i][k]+' expected '+expected[k]);
@@ -93,4 +112,10 @@ test('GPU spacing and habitat mix ring readings and preferred surface distance w
   check(7,[-10/Math.hypot(20,12),.2,.3]);
   check(10,[0,.2,.3]);
   check(12,[0,.4,.6]);
+  const toward = 10/Math.hypot(20,12);
+  check(seam,[-toward,.2,.3]);
+  check(seam+1,[-toward,.2,.3]);
+  for (let j=0; j<64; j++) check(long+j,j===62 ? [0,.4,.6] : [toward,.2,.3]);
+  check(tie,[-toward,.2,.3]);
+  assert.ok(rows.every(row=>row[3]===17),'meal value must survive spacing and habitat mixing');
 });

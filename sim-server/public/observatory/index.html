@@ -193,6 +193,17 @@
           <button id="cancelRoute" class="icon" aria-label="Cancel trace"><i data-icon="close"></i></button>
         </div>
         <div id="engine"></div>
+        <details id="gpuCensus" open hidden>
+          <summary>Population <strong id="gpuPopulation"></strong></summary>
+          <dl></dl>
+          <p id="gpuLimits" hidden></p>
+          <div id="gpuFiles">
+            <button class="secondary" id="gpuSave" type="button">Save world</button>
+            <button class="secondary" id="gpuOpen" type="button">Open file</button>
+            <input id="gpuFile" type="file" accept=".basin-gpu" hidden />
+            <small id="gpuFileHint" role="status">Open a GPU save with the same seed, habitat, size and body settings.</small>
+          </div>
+        </details>
         <div id="status" role="status">Preparing the world…</div>
         <div id="extinct" class="popover" hidden>
           <h2>Extinction</h2>
@@ -929,7 +940,7 @@
         <button class="primary" type="submit">Start simulation</button>
         <div id="gpuTest" hidden>
           <button class="secondary" type="submit" id="openGpuPreview">Open GPU preview in a new tab</button>
-          <p>Test movement and feeding with these starting bodies. Genetic rhythms only. No births or saves.</p>
+          <p>Watch creatures grow and reproduce on the GPU using genetic rhythms. Pause for population counts and GPU saves.</p>
         </div>
       </form>
     </dialog>

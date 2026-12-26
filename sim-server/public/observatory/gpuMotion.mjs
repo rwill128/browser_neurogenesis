@@ -15,9 +15,13 @@ export async function createGpuMotion(scene) {
     Math.sqrt(cfg.JET_NODE_ENERGY_COST/cfg.SWIMMER_NODE_ENERGY_COST);
   const water = Math.sqrt(w.sx*w.sy), swimWater = water*w.swimmerFeedback;
   const meta = [], tissue = [];
-  for (const b of bodies) {
-    const g = motionPhenotype(b.motionGene), center = b.getAveragePosition();
-    const angle = bodyHeading(b,center);
+  const bodyCount = scene.bodyCapacity ?? bodies.length;
+  const tissueStart = 4 * bodyCount;
+  for (const [slot,b] of bodies.entries()) {
+    // The opening reference pose includes expressed tissue only.
+    const founder = scene.dynamic ? world.population[slot] : b;
+    const g = motionPhenotype(founder.motionGene), center = founder.getAveragePosition();
+    const angle = bodyHeading(founder,center);
     meta.push(tissue.length/12,b.massPoints.length,b.waterCoupling ?? 1,strokeShare(b.motorImpulseMagnitudeCap),
       g.period,g.phase,g.drive,g.pulse,
       angle+g.bearing,g.sweep,g.motionGain ?? 0,g.jetOffset ?? Math.PI,
@@ -26,11 +30,45 @@ export async function createGpuMotion(scene) {
       const gate = p.movementType===MovementType.FLOATING ? 1 : p.movementType===MovementType.NEUTRAL ? w.neutral : 0;
       const rigid = rigidShare(p);
       tissue.push(p.isFixed ? 0 : p.mass,gate*(1+rigid*w.boost),rigid,p.nodeType,
-        p.pos.x-center.x,p.pos.y-center.y,motorOffset(p,b.motionGene),p.maxEffectiveJetVelocity ?? 2,
+        p.pos.x-center.x,p.pos.y-center.y,motorOffset(p,founder.motionGene),p.maxEffectiveJetVelocity ?? 2,
         b._computeEffectiveActuationInterval(p,"node"),0,0,0);
     }
   }
-  const genes = storage('Body frame and motor genes',new Float32Array(meta.concat(tissue)));
+  const data = new Float32Array(4*tissueStart + 12*(scene.capacity ?? tissue.length/12));
+  data.set(meta);
+  data.set(tissue, 4*tissueStart);
+  const genes = storage('Body frame and motor genes',data);
+  if (scene.dynamic) {
+    // Cooldowns, the current motor request and the phase clock belong to
+    // the individual. Its offspring inherit the oscillator, not the stroke.
+    await scene.onSpawn('Motor inheritance',[genes,scene.clock], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> motors:array<vec4f>;
+@group(0) @binding(2) var<storage,read> time:array<u32>;
+fn spawn(job:Birth) {
+  let a=4u*job.parent; let b=4u*job.child;
+  let root=motors[a]; let rhythm=motors[a+1]; let aim=motors[a+2]; let carry=motors[a+3];
+  let pace=clamp(vary(log2(256./rhythm.x)*.25,1200u,job.seed),0.,1.);
+  let tau=6.283185307;
+  motors[b]=vec4f(f32(job.dst),f32(job.n),root.zw);
+  motors[b+1]=vec4f(round(256.*exp2(-4.*pace)),
+    select(rhythm.y,tau*fract(vary(rhythm.y/tau,1201u,job.seed)),mutated(1201u,job.seed)),
+    clamp(vary(rhythm.z,1202u,job.seed),-1.,1.),
+    clamp(vary(rhythm.w,1203u,job.seed),0.,1.));
+  motors[b+2]=vec4f(vary(aim.x,1204u,job.seed),clamp(vary(aim.y,1205u,job.seed),0.,3.14159265),
+    clamp(vary(aim.z,1206u,job.seed),-2.,2.),vary(aim.w,1207u,job.seed));
+  motors[b+3]=vec4f(clamp(vary(carry.x,1208u,job.seed),-1.,1.),carry.yz,f32(time[0]));
+  for(var j=0u;j<job.n;j++) {
+    let src=${tissueStart}u+3u*(job.src+j);
+    let dst=${tissueStart}u+3u*(job.dst+j);
+    motors[dst]=motors[src];
+    motors[dst+1]=motors[src+1];
+    motors[dst+2]=vec4f(motors[src+2].x,0.,0.,0.);
+  }
+}`);
+    await scene.onRetire('Retire motors',[genes], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> motors:array<vec4f>;
+fn retire(job:Birth) { motors[4u*job.parent]=vec4f(0.); }`);
+  }
   const run = await kernel('Propulsion and water reaction', /* wgsl */`
 @group(0) @binding(0) var<storage,read_write> pose:array<vec4f>;
 @group(0) @binding(1) var<storage,read_write> gene:array<vec4f>;
@@ -94,13 +132,18 @@ fn price(size:u32,share:f32){
 fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32) {
   let h=group.x*4u; let body=gene[h];
   let size=u32(body.y); let start=u32(body.x); let i=start+lane;
-  let valid=lane<size; let tag=${meta.length/4}u+3u*i;
+  let valid=lane<size && life[i].z>0.; let tag=${tissueStart}u+3u*i;
   var p=vec4f(0);
   if(valid) {
     p=pose[i];
     point[lane]=gene[tag];
     arm[lane]=gene[tag+1].xy;
     sample[lane]=p;
+  } else if (lane<size) {
+    // Empty slots and buds have no weight, stroke or heading vote. A
+    // newly expressed motor must compute its own first decision.
+    load[i]=vec4f(0.);
+    gene[tag+2]=vec4f(gene[tag+2].x,0.,0.,0.);
   }
   workgroupBarrier();
   let dr=sample[lane].xy-sample[0].xy;
@@ -114,7 +157,7 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
   var push=vec2f(0); var force=vec2f(0); var bill=0.;
   let tick=bitcast<u32>(bed[0].x);
   var k=0u; var wake=vec2f(0); var outlet=1.; var cap=0.;
-  if(valid && m>0. && life[i].z>0.) {
+  if(valid && m>0.) {
     let tissue=point[lane]; let kind=tissue.w;
     let cell=vec2u(floor((p.xy-span*floor(p.xy/span))/scale))%${n}u;
     k=cell.x+cell.y*${n}u;
@@ -132,7 +175,8 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     wake=rel*mix(${w.softFeed},${w.rigidFeed},tissue.z)*coupling*wet/scale;
     if(kind==${N.SWIMMER} || kind==${N.JET} || kind==${N.FOOT}) {
       let g=gene[h+1]; let aim=gene[h+2]; let site=gene[tag+1];
-      let phase=g.y+6.283185307*f32(tick%u32(g.x))/g.x+site.z;
+      let age=tick-u32(carry.w);
+      let phase=g.y+6.283185307*f32(age%u32(g.x))/g.x+site.z;
       let angle=heading+aim.x+aim.y*cos(phase);
       let axis=vec2f(cos(angle),sin(angle))+speed*aim.z*inverseSqrt(.0025+dot(speed,speed));
       let rhythm=max(0.,tanh(g.z+g.w*sin(phase)+carry.x*bed[k+1].x));
@@ -143,9 +187,9 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
       // Genetic cooldowns hold the requested vector. The local reserve
       // can still weaken an existing stroke between decisions.
       let memory=gene[tag+2];
-      let due=(tick-1u)%u32(memory.x)==0u;
+      let due=memory.w==0. || (age-1u)%max(1u,u32(memory.x))==0u;
       let request=select(memory.yz,limit(raw,1.),due);
-      if(due){ gene[tag+2]=vec4f(memory.x,request,0.); }
+      if(due){ gene[tag+2]=vec4f(memory.x,request,1.); }
       let cmd=request*capacity;
       let effort=length(cmd);
       if(kind==${N.FOOT}) {
@@ -203,5 +247,5 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     load[i]=vec4f(force+60.*mix(push,sharedPush,body.w),bill,f32(tick));
   }
 }`,[scene.positions,genes,scene.flow,scene.cues,scene.live,scene.forces,scene.wakes,scene.clock]);
-  return { encode:pass=>run(pass,bodies.length) };
+  return { encode:pass=>run(pass,bodyCount) };
 }

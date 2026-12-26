@@ -1,27 +1,46 @@
+import { gpuArchive } from './gpuArchive.mjs';
 // A resident cohort is built once from the actual basin. No shadow JS
 // geometry is advanced. All stages, including the renderer, share storage.
 import { axialScale } from '../full-sim/js/engine/linkTissue.mjs';
 import { looseStock } from '../full-sim/js/classes/plankton.mjs';
 import { elasticSteps } from '../full-sim/js/engine/elasticSteps.mjs';
 
-export function createScene(world) {
+import { compileBody } from './gpuBlueprint.mjs';
+import { setupLifecycle, createLifecycle } from './gpuLifecycle.mjs';
+
+export function createScene(world, {dynamic=false, expansion}={}) {
   const device = world.fluid.solver?.device;
   if (!device) throw new Error('Resident physics needs WebGPU on the same device as the fluid solver.');
-  const { population:bodies, width, height, fluid } = world;
+
+  const { width, height, fluid } = world;
+  const bodies = dynamic ? world.population.map(b=>compileBody(b,fluid.config)) : world.population;
   const points = bodies.flatMap(b => b.massPoints);
   const index = new Map(points.map((p, i) => [p, i]));
-  const capacity = points.length;
+  // Shorter plans can come to dominate. Keep extra identity slots so
+  // that a compact descendant can still use free mesh storage.
+  const factor = dynamic ? expansion ?? (bodies.length > 4000 ? 3 : bodies.length>1000 ? 4 : 6) : 1;
+  if (!(factor >= 1 && factor <= 16)) throw new RangeError('Invalid arena expansion');
+  const capacity = Math.ceil(points.length*factor);
+  const bodyCapacity = Math.ceil(bodies.length*(!dynamic || expansion!=null ? factor : factor+1));
+  if (bodyCapacity > device.limits.maxComputeWorkgroupsPerDimension)
+    throw new RangeError('Too many resident bodies for this GPU.');
   const links = bodies.flatMap(b => b.springs.map(spring =>
     ({ spring, a:index.get(spring.p1), b:index.get(spring.p2) })));
   if (!capacity || bodies.some(b => !b.massPoints.length || b.massPoints.length > 64))
     throw new RangeError('The resident solver supports 1 to 64 cells per body.');
-  const fieldSize = fluid.size, buffers = [];
-  const storage = (label, values) => {
-    const size = Math.max(16, typeof values === 'number' ? values : values.byteLength);
+  const edgeCapacity = Math.ceil(links.length*factor);
+  const fieldSize = fluid.size, buffers = [], tracked = new Map();
+  function track(buffer) {
+    if (tracked.has(buffer.label)) throw new Error('Duplicate GPU buffer ' + buffer.label);
+    tracked.set(buffer.label,buffer);
+  }
+  const storage = (label, values, bytes=0) => {
+    const size = Math.max(16, bytes, typeof values === 'number' ? values : values.byteLength);
     if (size > device.limits.maxStorageBufferBindingSize) throw new RangeError(label+' exceeds GPU storage.');
     const buffer = device.createBuffer({ label, size,
       usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     buffers.push(buffer);
+    if(dynamic) track(buffer);
     if (values.byteLength) device.queue.writeBuffer(buffer, 0, values);
     return buffer;
   };
@@ -43,11 +62,16 @@ export function createScene(world) {
     const shape = [], pose = [], energy = [], starts = [];
     for (const [id,b] of bodies.entries()) {
       const n = b.massPoints.length;
-      starts.push(pose.length/4, n, elasticSteps(b, 1/60), +b.springs.some(e => e.isRigid));
+      // Include dormant springs and the stiffest descendant allowed by
+      // the mutation bounds when calculating the integration margin.
+      starts.push(pose.length/4, n, elasticSteps(b, (dynamic ? Math.sqrt(1.25) : 1)/60), +b.springs.some(e => e.isRigid));
       for (const p of b.massPoints) {
-        pose.push(p.pos.x, p.pos.y, p.pos.x-p.prevPos.x, p.pos.y-p.prevPos.y);
+        pose.push(p.pos.x-width*Math.floor(p.pos.x/width), p.pos.y-height*Math.floor(p.pos.y/height),
+          p.pos.x-p.prevPos.x, p.pos.y-p.prevPos.y);
         shape.push(p.radius, p.mass, id, +!!p.isFixed);
-        energy.push(p.localReserve ?? b.creatureEnergy/n, b.currentMaxEnergy/n, 1, p.shell ?? 0);
+        const count = b.core ?? n;
+        energy.push(p.gpuBud ? 0 : p.localReserve ?? b.creatureEnergy/count,
+          b.currentMaxEnergy/count, p.gpuBud ? 0 : 1, p.gpuBud ? 0 : p.shell ?? 0);
       }
     }
     // The first word is the GPU clock. The fixed bed follows in cell order.
@@ -64,14 +88,14 @@ export function createScene(world) {
     for (const [i,p] of particles.entries())
       supply.set([p.pos.x, p.pos.y, p.radius, looseStock(p) ?? 0], 4*i);
     return { device, world, points, bodies, links, capacity, width, height, fieldSize,
-      storage, kernel, destroy, index,
-      positions:storage('Position and displacement', new Float32Array(pose)),
-      previousPositions:storage('Opening pose', new Float32Array(pose)),
-      traits:storage('Tissue geometry', new Float32Array(shape)),
-      headers:storage('Body ranges', new Uint32Array(starts)),
-      live:storage('Local reserves', new Float32Array(energy)),
+      storage, kernel, destroy, index, dynamic, bodyCapacity, edgeCapacity, track, tracked,
+      positions:storage('Position and displacement', new Float32Array(pose),16*capacity),
+      previousPositions:storage('Opening pose', new Float32Array(pose),16*capacity),
+      traits:storage('Tissue geometry', new Float32Array(shape),16*capacity),
+      headers:storage('Body ranges', new Uint32Array(starts),16*bodyCapacity),
+      live:storage('Local reserves', new Float32Array(energy),16*capacity),
       edges:storage('Anatomy', new Float32Array(links.flatMap(({a,b,spring:s}) =>
-        [a,b,s.restLength,s.stiffness*axialScale(s)]))),
+        [a,b,s.restLength,s.stiffness*axialScale(s)])),16*edgeCapacity),
       flow:storage('Water, light and nutrients', field), food:storage('Plankton', supply),
       forces:storage('External loads', 16*capacity), cues:storage('Motion signals', 16*capacity),
       wakes:storage('Water impulses', 8*fieldSize**2), clock:storage('Clock, depth and land',bed)
@@ -84,6 +108,14 @@ export function createScene(world) {
 export async function readScene(scene, names = ['positions','live']) {
   const {device} = scene;
   const size = names.reduce((sum,k) => sum + scene[k].size, 0);
+  // The combined diagnostic planes can exceed maxBufferSize on a 32×
+  // world even though each individual simulation buffer fits. Submit all
+  // chunks synchronously before awaiting any of the mapped results.
+  if (size>device.limits.maxBufferSize) {
+    const mid=Math.floor(names.length/2);
+    const parts=await Promise.all([readScene(scene,names.slice(0,mid)),readScene(scene,names.slice(mid))]);
+    return Object.assign(...parts);
+  }
   const stage = device.createBuffer({size, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
   try {
     const encoder = device.createCommandEncoder();
@@ -104,8 +136,8 @@ export async function readScene(scene, names = ['positions','live']) {
   } finally { stage.destroy(); }
 }
 
-export async function createGpuWorld(world, canvas) {
-  const scene = createScene(world), {device} = scene;
+export async function createGpuWorld(world, canvas, options={}) {
+  const scene = createScene(world, {...options,dynamic:true}), {device} = scene;
   let tick = world.tick, stopped = false;
   const resources = [scene];
   function destroy() {
@@ -113,6 +145,7 @@ export async function createGpuWorld(world, canvas) {
     for (const r of resources.splice(0).reverse()) r.destroy?.();
   }
   try {
+    setupLifecycle(scene);
     const factories = [
       import('./gpuWater.mjs').then(m=>m.createGpuWater),
       import('./gpuFood.mjs').then(m=>m.createGpuFood),
@@ -133,8 +166,11 @@ export async function createGpuWorld(world, canvas) {
     resources.push(pursuit);
     const view = canvas && await (await import('./gpuBodyView.mjs')).createGpuBodyView(scene, canvas);
     if (view) resources.push(view);
+    const cycle = await createLifecycle(scene,contacts);
     return {
+      ...gpuArchive(scene,()=>tick,t=>{tick=t;pursuit.restored(t);}),
       scene, destroy, get tick() { return tick; },
+      census:()=>cycle.census(readScene),
       done:()=>device.queue.onSubmittedWorkDone(),
       submit(count, camera) {
         if (stopped || world.fluid.solver?.device !== device) throw new Error('GPU world is no longer active.');
@@ -149,7 +185,8 @@ export async function createGpuWorld(world, canvas) {
             motion.encode(pass);
             elastic.encode(pass);
             contacts.encode(pass);
-            life.encode(pass);
+            life.encode(pass,tick+i+1);
+            cycle.encode(pass,tick+i+1);
           }
           pass.end();
         }

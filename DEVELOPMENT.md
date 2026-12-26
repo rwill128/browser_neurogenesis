@@ -11,9 +11,60 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
-## Resident GPU mechanics in the Observatory
+## GPU growth, inheritance and reproduction
 
-Checkpoint 526 adds **Open GPU preview in a new tab** to the new-world dialog. [Replay the 4× Archipelago setup locally](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&seed=1467904446&habitat=archipelago&speed=4). This is a new run from the selected seed and body plans. An existing simulation can stay open. Play, pause, step, restart, drag and zoom work. Exit preview starts the same seed in the ordinary simulator.
+Checkpoint 527 extends the resident WebGPU preview. [Open the 4× Archipelago](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&seed=1467904446&habitat=archipelago&speed=4) or [open 32×](http://127.0.0.1:8754/observatory/?gpu=resident&size=32&seed=1467904446&habitat=archipelago&speed=4). From the ordinary Observatory, use **Worlds** and **Open GPU preview in a new tab**. White rings mark tissue grown after birth. Pause to inspect turnover, save or open a GPU world. To resume a `.basin-gpu` file, start the same preview with matching seed, habitat, world size, body settings and simulator layout. The GPU file and the ordinary simulator's saves use different formats.
+
+### What happens to a body
+
+The initial compiler calls the simulator's scheduled growth constructors on private copies of real body plans. It preserves the attachment point, reference axis and selected tissue for each bud. A dormant organ occupies storage and contributes no contact, food intake, motion or metabolic capacity. Every eight ticks the GPU checks age, reserves and clearance in the moving body's current joint frame. A scheduled set grows together. A blocked set can retry. Growth consumes the construction price and redistributes the remaining energy. A drained terminal bud struck through its coating can be lost and rebuilt at a cost. Core tissue and arbitrary severed branches do not yet regenerate.
+
+A parent must wait out its inherited interval and fund the hatchling, link construction and reproductive overhead. Offshore depth limits and nursery nutrient charges apply. Packed food can pay a mineral shortfall. The GPU tests rotated hatch poses, reserves the site and allocates a body, cells and springs before charging the parent. A hatchling starts with its inherited core. The child's future buds, movement, sensory preferences, feeding, attack, surface and metabolism data remain available after its parent's space is reused. Lifetime identity is distinct from a reusable slot. There is no population floor in the GPU preview.
+
+The mutation setting controls the chance that a birth varies. At the default 10%, a variant changes its developmental tempo and reproduction timing, can change the length and stiffness of future growth, and can silence or reactivate a terminal growth stage. Other loci can vary independently, including steering, sensory switches, fang angle and strength. The mutation count reports offspring marked for variation, once per birth. Descendants can transmit those changes. They still draw their tissue roles and possible connectivity from the compiled programs. They cannot yet invent arbitrary new joints, roles or developmental instructions. Birth is direct, one child at a time.
+
+### Rendered measurements
+
+Chrome 159 on Apple Metal, seed 1467904446, full overview at 3,442 × 1,794 pixels. Each run requested 240 ticks/s and started timing after at least 250 completed ticks. Demographics include warmup and work already queued when paused. The larger worlds have shorter measurement windows. Independent checks scanned the actual live cells and links, verified finite state and checked the population balance. No timed run mapped a buffer, copied state to a readback buffer or wrote a buffer from JavaScript. Moving the camera can write its view uniform.
+
+| Habitat | Timed ticks | Ticks/s | Frames/s | Start → end | Births | Deaths | Max gen | Cells grown | Cells regrown |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Archipelago 4× | 12,000 | 240.0 | 60.0 | 176 → 754 | 1,298 | 720 | 10 | 3,104 | 389 |
+| Archipelago 8× | 1,452 | 240.0 | 60.0 | 704 → 730 | 81 | 55 | 2 | 1,358 | 16 |
+| Archipelago 16× | 1,452 | 240.0 | 60.0 | 2,816 → 2,895 | 305 | 226 | 2 | 5,952 | 79 |
+| Archipelago 32× | 1,452 | 97.7 | 24.4 | 11,264 → 11,640 | 1,282 | 906 | 3 | 24,379 | 344 |
+| Tidelands 8× | 2,200 | 240.0 | 60.0 | 704 → 972 | 446 | 178 | 3 | 3,247 | 65 |
+
+No birth was blocked by storage in those five measurement windows. The 4× run reached generation 10 by tick 12,256. Of the 3,104 new cells, 2,521 developed on descendants. The 32× run ended at tick 1,712 with 169,127 living cells and 189,329 active springs. Its 278,799,400-byte diagnostic snapshot crossed the 268,435,456-byte device limit for one buffer, so the diagnostic submits two copies at one queue boundary before mapping either result.
+
+Population and anatomy vary across runs because multiple simultaneous claims can settle in different orders. These measurements demonstrate multigenerational turnover and throughput. They do not establish stable diversity or a sustained balance between predation, feeding and photosynthesis.
+
+### Implementation and checks
+
+Most passes work in parallel by cell, link or creature. Prey sensing distributes search bins across 32 lanes per hunter. Neighbor spacing and habitat observations use 64 lanes per creature. The collision grid has a head per spatial tile and uncapped cell chains. One GPU invocation settles the compact batch of competing site and storage requests. Independent passes then initialize new meshes, rebase local references and reset transient state. Death returns ranges to a body stack and two allocation bitmaps. Large requests that exceed available contiguous storage leave smaller requests eligible. The finite arenas can still fragment or fill. The pause panel reports blocked attempts, which may include multiple retries by one parent.
+
+In an early 4× trial the 528-slot arena filled. At tick 12,258 there were 20,929 blocked attempts. The later build reserves 1,232 slots and 20,250 possible cells on this seed. Near tick 6,000 the combined prey and preference passes took about 10.45 ms per tick in a diagnostic run. After distributing queries over GPU lanes and replacing hashed bins with direct tile lookup, another run measured 0.49 ms with more live cells. Those are short GPU timestamp samples from separate runs. The table uses normal frame completion times.
+
+Controlled checks cover an unfunded whorl, paid growth, offshore and mineral-poor nurseries, no charges when full, a grandchild reusing its grandparent's slot, transmission of changed traits, and saved state before the first tick and after several generations. The dynamic run checks every allocated body, cell and link against ownership and allocator tables at intervals. Saving reads back the simulation in chunks while paused. Loading verifies the configuration, buffer layout and checksums before replacing storage. Loading needs enough host memory to hold the verified file.
+
+```sh
+node scripts/bench-resident-gpu.mjs 4 12000
+node scripts/bench-resident-gpu.mjs 8 1450
+node scripts/bench-resident-gpu.mjs 16 1450
+node scripts/bench-resident-gpu.mjs 32 1450
+node scripts/bench-resident-gpu.mjs 8 2200 tidelands
+node scripts/check-gpu-elastic.mjs
+BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/{gpuArchive,gpuContacts,gpuFood,gpuLife,gpuLifecycle,gpuMotion,gpuPreferences,gpuPreview,gpuPursuit}.test.mjs
+```
+
+### Open questions
+
+The worker simulator remains the default. Seed and pollen reproduction, neural learning, dyes, senescence, the full damage and grip model, free-form growth and most history tools still belong to that simulator. GPU placement checks disks and fixed reefs. Connecting spans can still cross between clear endpoints. Development adds a complete set on a funded visit, without the gradual tissue expansion of the full model. Longer multi-seed runs should measure selection, spatial isolation, capacity pressure and the frequency of new traits that persist.
+
+## Historical GPU baseline before growth and reproduction
+
+
+Checkpoint 526 added **Open GPU preview in a new tab** to the new-world dialog. [Replay the 4× Archipelago setup locally](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&seed=1467904446&habitat=archipelago&speed=4). This is a new run from the selected seed and body plans. An existing simulation can stay open. Play, pause, step, restart, drag and zoom work. Exit preview starts the same seed in the ordinary simulator.
 
 ### What the measurements mean
 

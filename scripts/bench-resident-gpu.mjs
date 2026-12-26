@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node scripts/bench-resident-gpu.mjs [scale] [ticks] [habitat] [seed]
-// Actual live page, fixed opening cohort. No birth, growth, or save logic.
-// Account completed work, instrument host transfers, inspect only after timing.
+// Actual live page with reproduction and growth. Count completed work and
+// host transfers during playback separately from both paused censuses.
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -30,11 +30,12 @@ try {
   });
   const query=new URLSearchParams({gpu:'resident',bench:1,paused:1,speed:4,size:scale,habitat,seed});
   await page.goto('http://localhost/observatory/?'+query);
-  await page.waitForFunction(()=>window.gpuPreviewStats?.frames || document.querySelector('#status').textContent.includes('stopped'));
+  await page.waitForFunction(()=>window.gpuPreviewStats?.census || document.querySelector('#status').textContent.includes('stopped'));
   assert(await page.locator('#status').isHidden(),await page.locator('#status').textContent());
   const report=await page.evaluate(async ticks=>{
     const {readScene}=await import('./gpuWorld.mjs');
     const sim=window.gpuPreview,s=sim.scene,stats=window.gpuPreviewStats;
+    const opening=stats.census;
     const gpu=s.device,adapter=gpu.adapterInfo;
     if(adapter.isFallbackAdapter || /swiftshader|llvmpipe|software/i.test(adapter.description))
       throw Error('Hardware WebGPU required');
@@ -54,9 +55,10 @@ try {
     const raf=()=>new Promise(resolve=>requestAnimationFrame(resolve));
     const play=document.getElementById('play');
     const until=async tick=>{
-      const start=performance.now();
+      let progress=performance.now(), seen=stats.ticks;
       while(stats.ticks<tick){
-        if(!document.getElementById('status').hidden || performance.now()-start>120000)
+        if(stats.ticks!==seen){seen=stats.ticks;progress=performance.now();}
+        if(!document.getElementById('status').hidden || performance.now()-progress>30000)
           throw Error('Preview stalled at '+stats.ticks+' '+document.querySelector('#status').textContent);
         await raf();
       }
@@ -67,15 +69,41 @@ try {
     await until(first+ticks);
     const ms=performance.now()-start, elapsed=stats.ticks-first, completed=stats.frames-frames;
     play.click();
-    await sim.done();
     const timed={...counts};
-    const {positions:p,live:a,food:f,flow:q,clock}=await readScene(s,['positions','live','food','flow','clock']);
+    await sim.done();
+    const pauseTime=performance.now();
+    while(stats.census?.tick!==sim.tick){
+      if(!document.getElementById('status').hidden || performance.now()-pauseTime>15000)
+        throw Error('Paused population count did not finish at tick '+sim.tick);
+      await raf();
+    }
+    const census=stats.census, afterCensus={...counts};
+    const planes=['positions','live','food','flow','clock','edges','headers'];
+    const snapshotBytes=planes.reduce((sum,x)=>sum+s[x].size,0);
+    const {positions:p,live:a,food:f,flow:q,clock,edges,headers}=await readScene(s,planes);
     const deviceTick=new Uint32Array(clock.buffer)[0];
-    let active=0,energy=0,stock=0,moving=0;
+    let active=0,energy=0,stock=0,moving=0,occupied=0,planned=0,allocated=0;
+    // Independently count the allocated slots. A dormant cell owns a
+    // place in the body plan but supplies no live geometry or link.
+    const ranges=new Uint32Array(headers.buffer,headers.byteOffset,headers.length);
+    for(let j=0;j<ranges.length;j+=4){
+      const n=ranges[j+1];
+      if(!n)continue;
+      if(n>64 || ranges[j]+n>a.length/4)throw Error('Invalid body range at '+j/4);
+      allocated++; planned+=n;
+      // A dead organism may wait for the next reclamation pass.
+      if(a[4*ranges[j]+2])occupied++;
+    }
     const diff=(d,size)=>d-size*Math.round(d/size);
-    const strain=s.links.map(({a,b,spring:e})=>Math.hypot(diff(p[4*a]-p[4*b],s.width),
-      diff(p[4*a+1]-p[4*b+1],s.height))/e.restLength).sort((a,b)=>a-b);
-    const survivors=s.bodies.filter(b=>a[4*s.index.get(b.massPoints[0])+2]>0).length;
+    const strain=[];
+    for(let j=0;j<edges.length;j+=4){
+      const i=4*edges[j], k=4*edges[j+1], rest=edges[j+2];
+      if(i===k)continue;
+      if(i<0 || k<0 || i>=a.length || k>=a.length || !(rest>0)) throw Error('Invalid link at '+j/4);
+      if(a[i+2]<=0 || a[k+2]<=0)continue;
+      strain.push(Math.hypot(diff(p[i]-p[k],s.width),diff(p[i+1]-p[k+1],s.height))/rest);
+    }
+    strain.sort((a,b)=>a-b);
     for(let j=0;j<f.length;j+=4)stock+=+(f[j+3]>0);
     for(let j=0;j<a.length;j+=4){
       if(a[j+2]===0)continue;
@@ -84,13 +112,14 @@ try {
         throw Error('Invalid state at point '+j/4);
     }
     const canvas=document.querySelector('#water');
-    return {backend:'resident fixed cohort',vendor:adapter.vendor,architecture:adapter.architecture,
+    return {backend:'resident WebGPU',vendor:adapter.vendor,architecture:adapter.architecture,
       seed:s.world.seed,habitat:s.world.habitat,scale:s.world.scale,canvas:[canvas.width,canvas.height],
-      openingBodies:s.bodies.length,openingCells:s.points.length,links:s.links.length,
+      openingBodies:opening.population,openingCells:opening.cells,openingLinks:opening.links,
       first,elapsed,ms,tps:elapsed*1000/ms,completed,fps:completed*1000/ms,
-      throughPause:timed,diagnosticMaps:counts.maps-timed.maps,submitted:sim.tick,deviceTick,
-      survivors,active,moving,energy,stock,finite:[p,a,f,q].every(v=>v.every(Number.isFinite)),
-      strain99:strain[Math.floor(.99*strain.length)],maxStrain:strain.at(-1)};
+      throughPause:timed,snapshotBytes,bufferLimit:gpu.limits.maxBufferSize,pauseMaps:afterCensus.maps-timed.maps,diagnosticMaps:counts.maps-afterCensus.maps,
+      submitted:sim.tick,deviceTick,census,occupied,allocated,unusedCells:planned-active,active,links:strain.length,
+      moving,energy,stock,finite:[p,a,f,q,edges].every(v=>v.every(Number.isFinite)),
+      strain99:strain[Math.floor(.99*strain.length)]??null,maxStrain:strain.at(-1)??null};
   },ticks);
   console.log(JSON.stringify({chrome:browser.version(),...report}));
   assert.deepEqual(errors,[]);
@@ -98,9 +127,16 @@ try {
   assert.equal(report.scale,Number(scale));
   assert.equal(report.habitat,habitat);
   assert.equal(report.deviceTick,report.submitted);
+  assert.equal(report.census.tick,report.deviceTick);
+  assert.equal(report.census.population,report.occupied);
+  assert.equal(report.census.population,report.openingBodies+report.census.births-report.census.deaths);
+  assert.equal(report.census.cells,report.active);
+  assert.equal(report.census.links,report.links);
+  assert.ok(report.unusedCells>=0);
   assert(report.finite && report.throughPause.frames>0 && report.completed>0);
   assert.equal(report.throughPause.maps+report.throughPause.writes+report.throughPause.readbacks,0);
-  assert.equal(report.diagnosticMaps,1);
+  if(report.snapshotBytes<=report.bufferLimit)assert.equal(report.diagnosticMaps,1);
+  else assert(report.diagnosticMaps>1);
 } finally {
   await browser.close();
 }

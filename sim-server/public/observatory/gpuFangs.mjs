@@ -1,4 +1,4 @@
-// Project the starting cohort's sockets from the live, deformed spring
+// Project inherited sockets from the live, deformed spring
 // mesh. The common post-impact pose stays read-only until all teeth have
 // submitted withdrawals, local recoil and coat damage.
 import { NodeType } from '../full-sim/js/classes/constants.js';
@@ -12,6 +12,11 @@ import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
 
 const SCALE = 65536;
+// Adjacency is stored once per blueprint. A signed offset always lands
+// in the current body, even when its founder's slot has been recycled.
+const supportWGSL = /* wgsl */`
+fn supportPoint(p:u32,j:u32) -> u32 { return u32(i32(p)+i32(sites[j].x)); }
+`;
 const family = /* wgsl */`
 fn family(a: u32, b: u32) -> bool {
   if (a == b) { return true; }
@@ -28,11 +33,13 @@ fn family(a: u32, b: u32) -> bool {
 // Both contact testing and drawing project from the socket's actual
 // support. A tooth can fold back inside a cell as the mesh flexes.
 export const fangPoseWGSL = /* wgsl */`
+${supportWGSL}
 fn fangPose(p:u32,fang:vec4f,rotation:vec4f) -> vec4f {
+  if (live[p].z <= 0 || fang.w <= 0) { return vec4f(); }
   let span = vec2u(sites[p].xy);
   var axis = vec2f();
   for (var k = span.x; k < span.y; k++) {
-    let q = u32(sites[k].x);
+    let q = supportPoint(p,k);
     if (live[q].z <= 0) { continue; }
     let v = image(pos[p].xy-pos[q].xy);
     axis += v / max(length(v),1e-8);
@@ -60,6 +67,8 @@ const shader = /* wgsl */`
 // Per cell: debit, income, coating loss, impulse x and y. Per link:
 // remaining armor. Only the debit side can spend opening reserves.
 @group(0) @binding(5) var<storage,read_write> ledger: array<atomic<i32>>;
+@group(0) @binding(6) var<storage,read_write> wounds: array<atomic<u32>>;
+@group(0) @binding(7) var<storage,read> clock: array<u32>;
 fn image(d: vec2f) -> vec2f { return d-floor(d/CONTACT_SPAN+0.5)*CONTACT_SPAN; }
 fn perp(d: vec2f) -> vec2f { return vec2f(-d.y,d.x); }
 fn im(i: u32) -> f32 { return select(1.0/max(1e-12,traits[i].y),0.0,traits[i].w != 0); }
@@ -77,6 +86,13 @@ fn claim(slot: u32, cap: i32, request: i32) -> i32 {
 }
 fn debit(p: u32, amount: f32) -> i32 {
   return claim(p*5u,i32(live[p].x*SCALE),i32(amount*SCALE));
+}
+// A powered socket or an abraded coat alone isn't evidence of injury.
+// Zero denotes no previous penetration in this cell's lifetime.
+fn wound(p: u32, amount: f32) -> i32 {
+  let taken = debit(p,amount);
+  if (taken > 0) { atomicStore(&wounds[p],clock[0]+1u); }
+  return taken;
 }
 fn recoil(p: u32, impulse: vec2f) {
   let q = vec2i(round(impulse*SCALE));
@@ -100,7 +116,7 @@ fn surface(p: u32, axis: vec2f, reach: f32, tip: f32) -> Surface {
   h.a = CONTACT_NONE; h.first = reach;
   // Any point on a span is within half its length of an endpoint. Allow
   // for both endpoints having shifted since the broad phase was built.
-  let halfSpan = 0.5*bitcast<f32>(atomicLoad(&grid[1u+CONTACT_BUCKETS+2u*N]));
+  let halfSpan = 0.5*bitcast<f32>(atomicLoad(&grid[CONTACT_LONGEST]));
   let radius = vec2f(reach+tip+halfSpan+2*contactReach()+0.001);
   let x = pos[p].xy;
   let lo = contactBin(x-radius);
@@ -109,7 +125,7 @@ fn surface(p: u32, axis: vec2f, reach: f32, tip: f32) -> Surface {
     for (var col = lo.x; col < stop.x; col++) {
       let bin = vec2i(col,row);
       for (var a = contactFirst(bin); a != CONTACT_NONE; a = contactNext(a)) {
-        if (a == p || contactTooFar(a,bin)) { continue; }
+        if (a == p) { continue; }
         let d = image(pos[a].xy-x);
         let u = entry(d,axis,traits[a].x+tip);
         if (u < h.first || (u == h.first && (h.a != h.b || a < h.a))) {
@@ -120,7 +136,7 @@ fn surface(p: u32, axis: vec2f, reach: f32, tip: f32) -> Surface {
         let span = vec2u(sites[a].xy);
         for (var k = span.x; k < span.y; k++) {
           let link = sites[k];
-          let b = u32(link.x);
+          let b = supportPoint(a,k);
           if (b == p || live[b].z <= 0) { continue; }
           let e = image(pos[b].xy-pos[a].xy);
           let d2 = dot(e,e);
@@ -219,15 +235,15 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
     let penetration = max(0.0,work-layer*f32(removed)/SCALE);
     if (atomicLoad(&ledger[5u*h.a+2u]) < armor || penetration <= 0) { return; }
     let intake = live[h.a].x*sites[h.a].z*rate*(1-exp(-penetration/(0.0005*tip)));
-    meal = debit(h.a,select(min(room,intake),intake,sameBody || thorn));
+    meal = wound(h.a,select(min(room,intake),intake,sameBody || thorn));
   } else {
     if (h.material.w <= 0) { return; }
-    let slot = 5u*N+u32(h.material.y);
+    let slot = 5u*N+u32(h.material.y+sites[OFFSET+u32(traits[h.a].z)].x);
     claim(slot,0,i32(SCALE*work/layer));
     if (sameBody || thorn || atomicLoad(&ledger[slot]) < 0) { return; }
     let stock = vec2f((1-h.t)*live[h.a].x*sites[h.a].z,h.t*live[h.b].x*sites[h.b].z);
     let amount = stock*min(room/max(1e-10,stock.x+stock.y),rate*h.material.w);
-    meal = debit(h.a,amount.x)+debit(h.b,amount.y);
+    meal = wound(h.a,amount.x)+wound(h.b,amount.y);
   }
   if (!thorn && !sameBody) { atomicAdd(&ledger[5u*p+1u],meal); }
 }
@@ -235,7 +251,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
 @compute @workgroup_size(64)
 fn settle(@builtin(global_invocation_id) tid: vec3u) {
   let i = tid.x;
-  if (i >= N) { return; }
+  if (i >= N || live[i].z <= 0) { return; }
   let slot = 5u*i;
   let balance = atomicExchange(&ledger[slot+1u],0)-atomicExchange(&ledger[slot],0);
   let damage = atomicExchange(&ledger[slot+2u],0);
@@ -246,11 +262,13 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
 }
 `;
 
-// The socket gene, kin markers, initial aperture and spring topology stay
-// fixed for the cohort. Orientation, support, supply and wear remain live.
-export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate) {
+// Dormant tissue already carries its socket. Birth copies that gene, not
+// the parent's wounds, into the new slot. Growth needs no topology upload.
+export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, wounds) {
   const { device, points, bodies, links, world, width, height } = scene;
-  const n = points.length, rules = world.rules ?? 223;
+  const n = scene.capacity ?? points.length, rules = world.rules ?? 223;
+  const bodySlots = scene.bodyCapacity ?? bodies.length;
+  const linkSlots = scene.edgeCapacity ?? links.length;
   const teeth = [];
   for (const [i,p] of points.entries()) {
     if (p.detached || (p.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(p,rules))) continue;
@@ -263,21 +281,24 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate) {
   }
   if (!teeth.length) return;
   const rocks = world.rocks ?? [];
-  const ledger = allocate('wounds',4*(5*n+links.length), bytes => {
+  const ledger = allocate('wounds',4*(5*n+linkSlots), bytes => {
     const units = new Int32Array(bytes);
     for (const [i,{spring:s}] of links.entries()) units[5*n+i] = -Math.floor(SCALE*(s.coat ?? s.armor ?? 0));
   });
-  const adjacency = Array.from({length:n},()=>[]);
+  const adjacency = points.map(()=>[]);
   for (const [id,{a,b,spring}] of links.entries()) {
     if (spring.detached) continue;
     const radius = linkRadius(spring,points[a].radius,points[b].radius);
     const flow = spring.isRigid ? 0 : Math.min(1,.25*linkTransport(spring)*(1-(spring.fray ?? 0)));
-    adjacency[a].push(b,id,radius,flow);
-    adjacency[b].push(a,id,radius,flow);
+    adjacency[a].push(b-a,id,radius,flow);
+    adjacency[b].push(a-b,id,radius,flow);
   }
   const fangs = n + 2*links.length;
-  const kin = fangs + teeth.length/4;
-  const rockStart = kin + 3*bodies.length;
+  const count = scene.dynamic ? n : teeth.length/12;
+  const kin = fangs + 3*count;
+  const offset = kin + 3*bodySlots;
+  const initial = offset + bodySlots;
+  const rockStart = initial + (scene.dynamic ? links.length : 0);
   let rockRadius = 0;
   const sites = allocate('weapons',16*(rockStart+buckets+1+rocks.length), bytes => {
     const sites = new Float32Array(bytes);
@@ -287,7 +308,10 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate) {
       sites.set([slot,slot+row.length/4,surfaceOpenness(points[i])],4*i);
       slot += row.length/4;
     }
-    sites.set(teeth,4*fangs);
+    if (scene.dynamic) {
+      for (let j=0;j<teeth.length;j+=12) sites.set(teeth.slice(j,j+12),4*fangs+12*teeth[j]);
+      for (const [i,{spring:s}] of links.entries()) sites[4*(initial+i)] = s.coat ?? s.armor ?? 0;
+    } else sites.set(teeth,4*fangs);
     slot = 0;
     for (const [i,b] of bodies.entries()) {
       const g = b.surfaceGenes;
@@ -300,20 +324,61 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate) {
     for (const [i,r] of rocks.entries()) {
       const x = Math.floor(r.x*cols/width), y = Math.floor(r.y*rows/height);
       const key = ((x%cols)+cols)%cols + cols*(((y%rows)+rows)%rows);
-      const bucket = Math.imul(key,2654435761) >>> (32-Math.log2(buckets));
-      const head = 4*(rockStart+1+bucket);
+      const head = 4*(rockStart+1+key);
       const index = rockStart+1+buckets+i;
       sites.set([r.x,r.y,r.radius,sites[head]],4*index);
       sites[head] = index;
       rockRadius = Math.max(rockRadius,r.radius);
     }
   });
-  const familyWGSL = `const KIN = ${kin}u;
+  if (scene.dynamic) {
+    await scene.onSpawn('Inherit fang sockets and kin markers', [sites,ledger], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> sites:array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> ledger:array<i32>;
+fn spawn(job:Birth) {
+  let parent = ${kin}u+3u*job.parent;
+  let child = ${kin}u+3u*job.child;
+  sites[child] = vec4f(f32(job.id),f32(job.parentId),-1.,sites[parent].w);
+  sites[child+1u] = sites[parent+1u];
+  sites[child+2u] = sites[parent+2u];
+  let base = i32(job.edgeSrc)-i32(sites[${offset}u+job.parent].x);
+  sites[${offset}u+job.child] = vec4f(f32(i32(job.edgeDst)-base),0.,0.,0.);
+  for (var i=0u;i<job.links;i++) {
+    let material = sites[${initial}u+u32(base)+i].x;
+    ledger[${5*n}u+job.edgeDst+i] = -i32(material*${SCALE}.);
+  }
+  for (var i=0u;i<job.n;i++) {
+    sites[job.dst+i] = sites[job.src+i];
+    let a = ${fangs}u+3u*(job.src+i);
+    let b = ${fangs}u+3u*(job.dst+i);
+    let socket = sites[a];
+    if (socket.y <= 0.) {
+      sites[b] = vec4f(); sites[b+1u] = vec4f(); sites[b+2u] = vec4f();
+      continue;
+    }
+    let rotation = sites[a+1u];
+    let strength = clamp(vary(socket.z,4100u+2u*i,job.seed),0.2/14.,1.);
+    let turn = vary(0.5,4101u+2u*i,job.seed)-0.5;
+    let axis = rotation.xy*cos(turn)+vec2f(-rotation.y,rotation.x)*sin(turn);
+    sites[b] = vec4f(f32(job.dst+i),socket.y,strength,socket.w);
+    sites[b+1u] = vec4f(axis,rotation.zw);
+    sites[b+2u] = sites[a+2u];
+  }
+}`);
+    await scene.onRetire('Retire fang sockets', [sites], /* wgsl */`
+@group(0) @binding(1) var<storage,read_write> sites:array<vec4f>;
+fn retire(job:Birth) {
+  sites[${kin}u+3u*job.parent] = vec4f(-1.,-1.,-1.,0.);
+  for (var i=0u;i<job.n;i++) { sites[${fangs}u+3u*(job.src+i)] = vec4f(); }
+}`);
+  }
+  const familyWGSL = `const TEETH = ${fangs}u;
+const KIN = ${kin}u;
 ${family}`;
   const module = device.createShaderModule({label:'Fang contacts', code:`
-const TEETH = ${fangs}u;
 const N = ${n}u;
-const F = ${teeth.length/12}u;
+const F = ${count}u;
+const OFFSET = ${offset}u;
 ${familyWGSL}
 const ROCKS = ${rockStart}u;
 const ROCK_RADIUS: f32 = ${rockRadius};
@@ -322,7 +387,8 @@ ${gridWGSL}
 ${shader}`});
   const errors = (await module.getCompilationInfo()).messages.filter(m=>m.type==='error');
   if (errors.length) throw new Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'));
-  const buffers = [grid, scene.positions, scene.traits, scene.live, sites, ledger];
+  const clock = scene.clock ?? allocate('opening clock',16,null,GPUBufferUsage.STORAGE);
+  const buffers = [grid, scene.positions, scene.traits, scene.live, sites, ledger, wounds, clock];
   async function stage(entryPoint, bindings, count) {
     const pipeline = await device.createComputePipelineAsync({label:entryPoint,layout:'auto',
       compute:{module,entryPoint}});
@@ -335,9 +401,9 @@ ${shader}`});
     };
   }
   const [strike, settle] = await Promise.all([
-    stage('strike',[0,1,2,3,4,5],teeth.length/12),
+    stage('strike',[0,1,2,3,4,5,6,7],count),
     stage('settle',[1,2,3,5],n),
   ]);
-  scene.fangView = { sites, first:fangs, count:teeth.length/12 };
-  return { sites, familyWGSL, encode(pass) { strike(pass); settle(pass); } };
+  scene.fangView = { sites, first:fangs, count };
+  return { sites, familyWGSL:familyWGSL+supportWGSL, encode(pass) { strike(pass); settle(pass); } };
 }

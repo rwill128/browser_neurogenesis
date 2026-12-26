@@ -1,0 +1,130 @@
+// A GPU save captures persistent device storage at a completed tick. The
+// binary layout is private to this version of the preview. The two fluid
+// planes belong to the shared water solver, outside the scene allocator.
+const magic = new TextEncoder().encode('BASINGPU');
+const version = 1;
+const prefixSize = magic.length + 4 + 32;
+const chunkSize = 16 * 1024 * 1024;
+const digest = async data => new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+const checksum = async data => Array.from(await digest(data),b=>b.toString(16).padStart(2,'0')).join('');
+const corrupt = () => new Error('The GPU save is incomplete or damaged.');
+
+function configuration(scene) {
+  const { world, width, height, fieldSize, capacity, bodyCapacity, edgeCapacity } = scene;
+  const { seed, habitat, scale, rules, bodyScale, controller, planKinds, spawnEyes, dyes, fieldOrgans } = world;
+  const { current, food, light, mutation } = world.controls;
+  return { seed, habitat, scale, rules, bodyScale, controller, planKinds, spawnEyes, dyes, fieldOrgans,
+    current, food, light, mutation, width, height, fieldSize, capacity, bodyCapacity, edgeCapacity };
+}
+
+// Keep every device copy four-byte aligned and bound the readback staging
+// allocation even when total world storage exceeds maxBufferSize.
+function layout(scene) {
+  const buffers = new Map(scene.tracked);
+  const { state, temp } = scene.world.fluid.solver;
+  const access = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+  for (const plane of [state,temp]) {
+    if (!plane || (plane.usage & access)!==access) continue;
+    if (buffers.has(plane.label) && buffers.get(plane.label)!==plane)
+      throw new Error('Duplicate GPU plane '+plane.label);
+    buffers.set(plane.label,plane);
+  }
+  const shape = [], chunks = [];
+  let total = 0;
+  // Shader creation is concurrent. Buffer registration order can differ
+  // upon reopening the exact same world in another tab.
+  for (const label of [...buffers.keys()].sort()) {
+    const buffer = buffers.get(label);
+    if ((buffer.usage & access)!==access || buffer.size%4) throw new Error('Cannot copy '+label);
+    shape.push([label,buffer.size]);
+    for (let at=0;at<buffer.size;) {
+      if (total%chunkSize===0) chunks.push({ size:0, parts:[] });
+      const chunk = chunks.at(-1);
+      const size = Math.min(buffer.size-at,chunkSize-chunk.size);
+      chunk.parts.push({ buffer, at, size, offset:chunk.size });
+      at += size;
+      total += size;
+      chunk.size += size;
+    }
+  }
+  return { shape,chunks,total };
+}
+
+export function gpuArchive(scene,getTick,setTick) {
+  const { device } = scene;
+  const { shape,chunks,total } = layout(scene);
+  const settings = configuration(scene);
+  function checkTick(start) {
+    if (getTick()!==start) throw new Error('Pause the world before saving or opening a file.');
+  }
+  async function save() {
+    const tick = getTick();
+    const staging = device.createBuffer({ label:'GPU save readback', size:Math.min(total,chunkSize),
+      usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const hashes = [], data = [];
+    try {
+      for (const chunk of chunks) {
+        const encoder = device.createCommandEncoder();
+        for (const { buffer,at,size,offset } of chunk.parts)
+          encoder.copyBufferToBuffer(buffer,at,staging,offset,size);
+        device.queue.submit([encoder.finish()]);
+        await staging.mapAsync(GPUMapMode.READ,0,chunk.size);
+        const bytes = staging.getMappedRange(0,chunk.size);
+        hashes.push(await checksum(bytes));
+        data.push(new Blob([bytes]));
+        staging.unmap();
+        checkTick(tick);
+      }
+    } finally { staging.destroy(); }
+    const header = new TextEncoder().encode(JSON.stringify({version,tick,settings,shape,hashes}));
+    const prefix = new Uint8Array(prefixSize);
+    prefix.set(magic);
+    new DataView(prefix.buffer).setUint32(magic.length,header.byteLength,true);
+    prefix.set(await digest(header),magic.length+4);
+    checkTick(tick);
+    return new Blob([prefix,header,...data],{type:'application/octet-stream'});
+  }
+
+  async function restore(blob) {
+    const start = getTick();
+    if (!(blob instanceof Blob) || blob.size<prefixSize) throw new Error('Choose a .basin-gpu file.');
+    const prefix = new Uint8Array(await blob.slice(0,prefixSize).arrayBuffer());
+    if (magic.some((b,i)=>prefix[i]!==b)) throw new Error('Choose a .basin-gpu file.');
+    const length = new DataView(prefix.buffer).getUint32(magic.length,true);
+    if (!length || length>1024*1024 || length+prefixSize>blob.size) throw corrupt();
+    const header = await blob.slice(prefixSize,prefixSize+length).arrayBuffer();
+    if ((await digest(header)).some((b,i)=>prefix[magic.length+4+i]!==b)) throw corrupt();
+    let manifest;
+    try { manifest = JSON.parse(new TextDecoder().decode(header)); } catch { throw corrupt(); }
+    if (manifest?.version!==version) throw new Error('This GPU save uses a different format version.');
+    if (JSON.stringify(manifest.settings)!==JSON.stringify(settings))
+      throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
+    if (JSON.stringify(manifest.shape)!==JSON.stringify(shape))
+      throw new Error('The saved GPU buffer layout does not match this simulator.');
+    const { tick, hashes } = manifest;
+    if (!Number.isSafeInteger(tick) || tick<0 || !Array.isArray(hashes) || hashes.length!==chunks.length ||
+        blob.size!==prefixSize+length+total) throw corrupt();
+
+    // Read and check every chunk before the first queue write. Keep those
+    // exact bytes until upload so a changed or unreadable file cannot leave
+    // half the live world replaced.
+    const data = [];
+    let offset = prefixSize+length;
+    for (const [i,chunk] of chunks.entries()) {
+      const bytes = await blob.slice(offset,offset+chunk.size).arrayBuffer();
+      if (bytes.byteLength!==chunk.size || await checksum(bytes)!==hashes[i]) throw corrupt();
+      const clock = chunk.parts.find(p=>p.buffer===scene.clock && p.at===0);
+      if (clock && new DataView(bytes).getUint32(clock.offset,true)!==(tick>>>0)) throw corrupt();
+      data.push(bytes);
+      offset += chunk.size;
+    }
+    checkTick(start);
+    for (const [i,chunk] of chunks.entries()) {
+      for (const { buffer,at,size,offset } of chunk.parts)
+        device.queue.writeBuffer(buffer,at,data[i],offset,size);
+    }
+    setTick(tick);
+    await device.queue.onSubmittedWorkDone();
+  }
+  return { save,restore };
+}

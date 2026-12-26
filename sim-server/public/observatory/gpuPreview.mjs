@@ -14,6 +14,31 @@ const { bodyScale, planKinds } = browserLaunch(params);
 const canvas = $('water');
 const status = $('status');
 const play = $('play');
+const panel = $('gpuCensus');
+const fileHelp = $('gpuFileHint').textContent;
+
+function showCensus({ population, births, deaths, maxGeneration, cells, links, mutations,
+  grown, regrown, peakPopulation, capacityBlocked }) {
+  $('gpuPopulation').textContent = population.toLocaleString();
+  const fields = [
+    ['Births',births], ['Deaths',deaths], ['Max gen',maxGeneration],
+    ['Live cells',cells], ['Links',links], ['Peak count',peakPopulation],
+    ['New cells',grown], ['Regrown',regrown], ['Mutations',mutations],
+  ];
+  panel.querySelector('dl').replaceChildren(...fields.map(([label,value]) => {
+    const row = document.createElement('div');
+    const term = document.createElement('dt');
+    term.textContent = label;
+    if (label==='New cells') row.title = 'At close zoom, white rings mark cells grown after birth.';
+    const amount = document.createElement('dd');
+    amount.textContent = value.toLocaleString();
+    row.append(term,amount);
+    return row;
+  }));
+  $('gpuLimits').hidden = !capacityBlocked;
+  $('gpuLimits').textContent = 'Birth attempts blocked by GPU capacity · '+capacityBlocked.toLocaleString();
+  panel.hidden = false;
+}
 
 function prepare() {
   installIcons();
@@ -41,7 +66,6 @@ function prepare() {
   $('restart').title = 'Restart GPU preview';
   $('restart').onclick = () => location.reload();
   $('seedLabel').textContent = 'Seed '+seed;
-  $('regionHere').textContent = 'Starting bodies only · No births or saves';
   for (const el of document.querySelectorAll('.transport button')) el.disabled = el.id !== 'restart';
   status.textContent = 'Preparing GPU preview…';
 }
@@ -56,8 +80,10 @@ function stop(error) {
   if (error) {
     console.error(error);
     status.hidden = false;
+    panel.hidden = true;
     status.textContent = 'GPU preview stopped. '+error.message;
     $('engine').textContent = '';
+    $('guide').disabled = false;
     for (const el of document.querySelectorAll('.transport button')) el.disabled = el.id !== 'restart';
   }
 }
@@ -78,13 +104,70 @@ async function start() {
   device.addEventListener('uncapturederror', e => stop(e.error));
   window.addEventListener('pagehide', e => { if (!e.persisted) stop(); });
 
-  const stats = { ticks:0, frames:0, pending:0, tps:0, camera:null };
+  const stats = { ticks:0, frames:0, pending:0, tps:0, camera:null, census:null };
   if (params.get('bench') === '1') {
     window.gpuPreview = sim;
     window.gpuPreviewStats = stats;
   }
   let paused, speed, steps = 0, credit = 0, batchLimit = 6;
   let lastFrame, sampleTime, startTick, displayed = -1, canvasWidth, canvasHeight;
+  let reading = false, revision = 0, busy = false;
+
+  // A population snapshot belongs to one completed pause. Panning and
+  // zooming reuse it. Discard results if playback or another step began.
+  async function snapshot() {
+    reading = true;
+    const request = revision, tick = stats.ticks;
+    try {
+      const result = await sim.census();
+      if (stopped || request !== revision || sim.tick !== tick) return;
+      if (result.tick !== tick) throw new Error('Population snapshot did not match the paused tick.');
+      stats.census = result;
+      showCensus(result);
+    } finally { reading = false; }
+  }
+
+  // The file belongs to this GPU configuration. The solver validates
+  // compatibility before replacing live storage. Camera-only redraws also
+  // wait while the solver takes or restores the snapshot.
+  async function transfer(file) {
+    if (busy || !paused || !stats.census || stopped) return;
+    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button');
+    const hint = $('gpuFileHint');
+    busy = true;
+    for (const button of controls) button.disabled = true;
+    hint.textContent = file ? 'Opening GPU save…' : 'Saving GPU world…';
+    try {
+      await sim.done();
+      if (file) {
+        await sim.restore(file);
+        stats.ticks = sim.tick;
+        stats.camera = null;
+        setPause(true);
+        hint.textContent = 'Opened GPU save at tick '+sim.tick.toLocaleString()+'.';
+      } else {
+        const data = await sim.save();
+        const anchor = document.createElement('a');
+        anchor.download = 'neurogenesis-'+habitat+'-'+scale+'x-'+seed+'-tick-'+sim.tick+'.basin-gpu';
+        anchor.href = URL.createObjectURL(data);
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(anchor.href),60_000);
+        hint.textContent = 'GPU save created at tick '+sim.tick.toLocaleString()+'.';
+      }
+    } catch (error) {
+      hint.textContent = (file ? 'Could not open file. ' : 'Could not save world. ')+error.message;
+    } finally {
+      busy = false;
+      if (!stopped) for (const button of controls) button.disabled = false;
+    }
+  }
+  $('gpuSave').onclick = () => transfer();
+  $('gpuOpen').onclick = () => $('gpuFile').click();
+  $('gpuFile').onchange = e => {
+    const [file] = e.target.files;
+    e.target.value = '';
+    if (file) transfer(file);
+  };
 
   function resetClock() {
     credit = 0;
@@ -110,6 +193,11 @@ async function start() {
   }
   function setPause(value) {
     paused = value;
+    revision++;
+    panel.hidden = true;
+    stats.census = null;
+    if (!busy) $('gpuFileHint').textContent = fileHelp;
+    $('regionHere').textContent = paused ? 'Genetic rhythms' : 'Pause for counts and saves';
     resetClock();
     displayed = -1;
     play.innerHTML = icon(paused ? 'play' : 'pause');
@@ -132,6 +220,7 @@ async function start() {
   $('advance').onclick = () => { setPause(true); steps++; };
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (e.key===' ' && panel.contains(e.target)) return;
     if (e.key===' ') play.click();
     else if (e.key==='.') $('advance').click();
     else if (e.key==='0') camera.reset(true);
@@ -147,6 +236,7 @@ async function start() {
   // The command fence, not the RAF callback, advances the visible counter.
   function draw(now) {
     if (stopped) return;
+    if (busy) { frame = requestAnimationFrame(draw); return; }
     const elapsed = Math.max(0,now-lastFrame);
     lastFrame = now;
     if (!paused) credit = Math.min(16,credit+elapsed*.06*speed);
@@ -173,6 +263,8 @@ async function start() {
       } catch (error) { stop(error); return; }
     }
     report(now);
+    if (paused && !steps && !reading && !stats.pending && !stats.census && sim.tick===stats.ticks)
+      snapshot().catch(stop);
     frame = requestAnimationFrame(draw);
   }
   frame = requestAnimationFrame(draw);

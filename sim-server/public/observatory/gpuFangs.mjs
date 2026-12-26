@@ -67,7 +67,7 @@ const shader = /* wgsl */`
 @group(0) @binding(2) var<storage,read> traits: array<vec4f>;
 @group(0) @binding(3) var<storage,read_write> live: array<vec4f>;
 @group(0) @binding(4) var<storage,read> sites: array<vec4f>;
-// Per cell: debit, income, poison discharge, impulse x and y. Per link:
+// Per cell: debit, income, removal (+ eaten, - poison), impulse x and y. Per link:
 // remaining armor. Only the debit side can spend opening reserves.
 @group(0) @binding(5) var<storage,read_write> ledger: array<atomic<i32>>;
 @group(0) @binding(6) var<storage,read_write> wounds: array<atomic<u32>>;
@@ -85,13 +85,16 @@ const shader = /* wgsl */`
 fn restoreTargets(@builtin(global_invocation_id) id:vec3u) {
   if(id.x>=N){return;}
   let role=pattern[id.x].z;
-  let spine=sites[TEETH+3u*id.x+1u].w>0.;
+  let hasSpine=sites[TEETH+3u*id.x+1u].w>0.;
   let risk=select(u32(role==${NodeType.EATER}.),2u,role==${NodeType.PREDATOR}.);
-  atomicStore(&pulse[TARGETS+id.x],select(select(risk,0u,spine),GUT,role==${DIGESTER}.));
+  atomicStore(&pulse[TARGETS+id.x],select(select(risk,SPINE,hasSpine),GUT,role==${DIGESTER}.));
 }
 const TIME = 4u*N;
 fn row(body:u32)->u32 {return TIME+1u+body*STRIDE;}
-fn lethal(body:u32)->u32 {return row(body)+STRIDE-1u;}
+// Each flag is set independently by all teeth in the same tick.
+const POISONED=1u;
+const TORN=2u;
+fn injury(body:u32)->u32 {return row(body)+STRIDE-1u;}
 fn mark(i:u32,channel:u32) {
   atomicStore(&pulse[4u*i+channel],max(1u,atomicLoad(&pulse[TIME])));
 }
@@ -125,10 +128,9 @@ fn appetite(@builtin(global_invocation_id) tid:vec3u) {
 }
 // Reserve space before debiting prey. Return unfilled units if another
 // attacker has already drained that tissue. Never credit a contested claim twice.
-fn reserveMeal(body:u32,amount:f32)->u32 {
+fn reserveUnits(body:u32,want:u32)->u32 {
   let at=row(body);
   var left=atomicLoad(&pulse[at]);
-  let want=u32(max(0.,amount)*SCALE);
   while(left>0u && want>0u){
     let take=min(left,want);
     let exchange=atomicCompareExchangeWeak(&pulse[at],left,left-take);
@@ -137,23 +139,28 @@ fn reserveMeal(body:u32,amount:f32)->u32 {
   }
   return 0u;
 }
+fn reserveMeal(body:u32,amount:f32)->u32 {
+  return reserveUnits(body,u32(max(0.,amount)*SCALE));
+}
 fn image(d: vec2f) -> vec2f { return d-floor(d/CONTACT_SPAN+0.5)*CONTACT_SPAN; }
 fn perp(d: vec2f) -> vec2f { return vec2f(-d.y,d.x); }
 fn im(i: u32) -> f32 { return select(1.0/max(1e-12,traits[i].y),0.0,traits[i].w != 0); }
 // Reserve a bounded integer amount. Concurrent withdrawals can never take
 // more than the donor owns, and the receiver credits only the amount won.
-fn claim(slot: u32, cap: i32, request: i32) -> i32 {
+// Only the invocation which withdrew the last unit may tear out a node.
+// A second load after the exchange would let several teeth win that right.
+fn claim(slot: u32, cap: i32, request: i32) -> vec2i {
   var old = atomicLoad(&ledger[slot]);
   while (old < cap && request > 0) {
     let take = min(cap-old,request);
     let result = atomicCompareExchangeWeak(&ledger[slot],old,old+take);
-    if (result.exchanged) { return take; }
+    if (result.exchanged) { return vec2i(take,cap-old-take); }
     old = result.old_value;
   }
-  return 0;
+  return vec2i(0);
 }
 fn debit(p: u32, amount: f32) -> i32 {
-  return claim(p*5u,i32(live[p].x*SCALE),i32(amount*SCALE));
+  return claim(p*5u,i32(live[p].x*SCALE),i32(amount*SCALE)).x;
 }
 // A powered socket alone isn't evidence of injury.
 // Zero denotes no previous penetration in this cell's lifetime.
@@ -161,6 +168,33 @@ fn wound(p: u32, amount: f32) -> i32 {
   let taken = debit(p,amount);
   if (taken > 0) { atomicStore(&wounds[p],atomicLoad(&pulse[TIME])+1u); mark(p,1u); }
   return taken;
+}
+fn spine(p:u32)->bool {return atomicLoad(&pulse[TARGETS+p])==SPINE;}
+fn eaten(p:u32,direct:bool)->bool {
+  if(atomicExchange(&ledger[5u*p+2u],1)!=0){return false;}
+  atomicAdd(&pulse[POISON+select(4u,3u,direct)],1u);
+  atomicStore(&wounds[p],atomicLoad(&pulse[TIME])+1u);
+  mark(p,1u);
+  return true;
+}
+// A bite tears along the incident springs just once. The neighbors don't
+// themselves initiate a second tear. Claim each reserve before crediting
+// it, even if another tooth struck the same cluster in this dispatch.
+fn tear(p:u32,attacker:u32,victim:u32)->u32 {
+  if(!eaten(p,true)){return 0u;}
+  atomicOr(&pulse[injury(victim)],TORN);
+  let links=vec2u(sites[p].xy);
+  var extra=0u;
+  for(var j=links.x;j<links.y;j++){
+    let q=supportPoint(p,j);
+    if(live[q].z<=0. || live[q].y==0. || spine(q)){continue;}
+    let amount=i32(live[q].x*SCALE);
+    if(eaten(q,false)){
+      extra+=u32(claim(5u*q,amount,amount).x);
+    }
+  }
+  // A torn-off cluster may be larger than the remaining gut space.
+  return reserveUnits(attacker,extra);
 }
 fn recoil(p: u32, impulse: vec2f) {
   let q = vec2i(round(impulse*SCALE));
@@ -291,7 +325,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
       }
       atomicStore(&wounds[q],atomicLoad(&pulse[TIME])+1u);
       mark(q,3u);
-      atomicStore(&pulse[lethal(u32(traits[p].z))],1u);
+      atomicOr(&pulse[injury(u32(traits[p].z))],POISONED);
       atomicAdd(&pulse[POISON+u32(stem)],1u);
     }
     return;
@@ -324,7 +358,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   // Passive defenses have zero reserve capacity. Either endpoint makes
   // the span itself impervious, without shielding the exposed support.
   // Resolve the first hit and its impulse before stopping the strike.
-  if(live[h.a].y==0. || live[h.b].y==0.){
+  if(live[h.a].y==0. || live[h.b].y==0. || (!thorn && h.a==h.b && spine(h.a))){
     if(approach>0.){
       // Flash the nearest defense on a chain, never the exposed support.
       mark(select(h.a,h.b,live[h.a].y!=0. || (live[h.b].y==0. && h.t>.5)),2u);
@@ -348,7 +382,8 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   var space=0u;
   if (h.a == h.b) {
     if(work<=0.){return;}
-    let intake = live[h.a].x*rate*(1-exp(-work/(0.0005*tip)))*susceptibility;
+    let bite=rate*(1-exp(-work/(0.0005*tip)));
+    let intake = live[h.a].x*bite*susceptibility;
     if(sameBody){
       // Inward-facing teeth can still injure their owner on impact.
       let loss=debit(h.a,min(work,intake));
@@ -360,14 +395,31 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
       return;
     }
     if(thorn){wound(h.a,intake);return;}
-    space=reserveMeal(attacker,intake);
-    meal=u32(wound(h.a,f32(space)/SCALE));
+    // Grazes still take a fraction of current reserves. A clean penetration
+    // cuts through 55–100% of full capacity. Circulation between blows
+    // can save a wounded cell. Gut room must cover the final withdrawal.
+    let clean=bite>=.32;
+    let cut=live[h.a].y*mix(.55,1.,smoothstep(.32,.8,bite));
+    let stock=live[h.a].x;
+    space=reserveMeal(attacker,select(intake,min(stock,cut),clean));
+    let paid=claim(5u*h.a,i32(stock*SCALE),i32(space));
+    meal=u32(paid.x);
+    if(space>meal){atomicAdd(&pulse[row(attacker)],space-meal);}
+    // Even a completely empty cell can be bitten through. The removal
+    // flag in eaten() gives exactly one tooth the neighboring cells.
+    let empty=stock*SCALE<1. && atomicLoad(&pulse[row(attacker)])>0u;
+    if(clean && ((meal>0u && paid.y==0) || empty)){
+      meal+=tear(h.a,attacker,victim);
+    }else if(meal>0u){
+      atomicStore(&wounds[h.a],atomicLoad(&pulse[TIME])+1u);
+      mark(h.a,1u);
+    }
   } else {
     if (h.material.w <= 0) { return; }
     // Ordinary connecting tissue has its own finite resistance to cutting.
     let layer = 2*tip*0.015*(1+3*sites[h.a].w);
     let slot = 5u*N+u32(h.material.y);
-    let removed=claim(slot,0,i32(SCALE*work/layer));
+    let removed=claim(slot,0,i32(SCALE*work/layer)).x;
     if (atomicLoad(&ledger[slot]) < 0) {
       if(removed>0){
         mark(select(h.a,h.b,h.t>.5),2u);
@@ -376,13 +428,13 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
       return;
     }
     if (sameBody) { return; }
-    let stock = vec2f((1-h.t)*live[h.a].x,h.t*live[h.b].x);
+    let stock = vec2f(select((1-h.t)*live[h.a].x,0.,spine(h.a)),select(h.t*live[h.b].x,0.,spine(h.b)));
     let sum=stock.x+stock.y;
     space=reserveMeal(attacker,sum*rate*h.material.w);
     let a=min(space,u32(f32(space)*stock.x/max(sum,1e-10)));
     meal=u32(wound(h.a,f32(a)/SCALE)+wound(h.b,f32(space-a)/SCALE));
+    if(space>meal){atomicAdd(&pulse[row(attacker)],space-meal);}
   }
-  if(space>meal){atomicAdd(&pulse[row(attacker)],space-meal);}
   if(meal>0u){
     note(victim,5u,1u);
     if(CREDIT){
@@ -396,6 +448,64 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
         atomicStore(&pulse[at+2u],u32(sites[KIN+3u*attacker].x));
         atomicStore(&pulse[at+3u],atomicLoad(&pulse[TIME]));
       }
+    }
+  }
+}
+
+// A bite can split a mesh. Disconnected pieces cannot keep using a
+// common stomach, motor frame and brood reserve. Keep the component
+// with the most reserve-bearing cells, breaking ties by stored energy.
+// Two words represent all 64 slots, including sparse post-bite bodies.
+fn cellBit(i:u32)->vec2u {
+  let bit=1u<<(i&31u);
+  return select(vec2u(bit,0u),vec2u(0u,bit),i>=32u);
+}
+fn firstBit(mask:vec2u)->u32 {
+  return select(firstTrailingBit(mask.x),32u+firstTrailingBit(mask.y),mask.x==0u);
+}
+@compute @workgroup_size(64)
+fn sever(@builtin(global_invocation_id) tid: vec3u) {
+  let b=tid.x;
+  if(b>=B || atomicLoad(&pulse[injury(b)])!=TORN){return;}
+  let range=vec2u(motion[b].xy);
+  var present=vec2u();
+  for(var i=range.x;i<range.y;i++){
+    if(live[i].z>0.){present|=cellBit(i-range.x);}
+  }
+  var unseen=present;
+  var keep=vec2u(); var best=0u; var stock=0.;
+  while(any(unseen!=vec2u())){
+    var frontier=cellBit(firstBit(unseen));
+    var part=vec2u(); var size=0u; var energy=0.;
+    while(any(frontier!=vec2u())){
+      let j=firstBit(frontier);
+      let bit=cellBit(j);
+      frontier^=bit;
+      part|=bit;
+      unseen^=bit;
+      let p=range.x+j;
+      size+=u32(live[p].y>0.);
+      energy+=live[p].x;
+      let links=vec2u(sites[p].xy);
+      for(var k=links.x;k<links.y;k++){
+        frontier|=unseen & cellBit(supportPoint(p,k)-range.x);
+      }
+    }
+    if(size>best || (size==best && energy>stock)){
+      keep=part;best=size;stock=energy;
+    }
+  }
+  // Detached pieces do not pay the predator. Preserve the inherited
+  // material, including the violet marker, but disable every function.
+  var shed=present & ~keep;
+  if(any(shed!=vec2u())){
+    let lost=countOneBits(shed);
+    atomicAdd(&pulse[POISON+5u],lost.x+lost.y);
+    while(any(shed!=vec2u())){
+      let j=firstBit(shed);
+      let p=range.x+j;
+      live[p]=vec4f(0.,live[p].y,0.,live[p].w);
+      shed^=cellBit(j);
     }
   }
 }
@@ -431,15 +541,21 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
       live[i]=vec4f(0.,0.,0.,f32(damage));
       continue;
     }
+    if(any(impulse!=vec2f())){pos[i]+=vec4f(0,0,impulse*(im(i)/SCALE));}
+    if(credit>0){gross+=f32(credit)/SCALE;feeds+=1.;}
+    if(damage>0){
+      // Keep capacity for the inherited plan. This cell and its incident
+      // springs leave physics, metabolism and rendering at the same time.
+      live[i]=vec4f(0.,live[i].y,0.,0.);
+      continue;
+    }
     var balance=-f32(spent)/SCALE;
     if(perGut>0. && atomicLoad(&pulse[TARGETS+i])==GUT){balance+=perGut;}
-    if(credit>0){gross+=f32(credit)/SCALE;feeds+=1.;}
     if(balance!=0.){live[i].x=max(0.,live[i].x+balance);}
-    if(any(impulse!=vec2f())){pos[i]+=vec4f(0,0,impulse*(im(i)/SCALE));}
   }
   // Retire after all simultaneous claims and impulses have been drained.
   // A meal from another tooth in this tick cannot revive the body.
-  if(atomicLoad(&pulse[lethal(b)])!=0u){
+  if((atomicLoad(&pulse[injury(b)])&POISONED)!=0u){
     for(var i=range.x;i<range.y;i++){live[i]=vec4f(0.,live[i].y,0.,0.);}
     held=0.;
     for(var j=0u;j<4u;j++){stomach[bank+j]=0.;}
@@ -485,19 +601,19 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   if (!teeth.length) return;
   const rocks = world.rocks ?? [];
   const auditEnabled=!!scene.auditFangs;
-  const stride=auditEnabled?7:2; // Appetite, optional audit channels, lethal contact.
+  const stride=auditEnabled?7:2; // Appetite, optional audit channels, injury flags.
   const transient=GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST;
   const payments=4*n+1+stride*bodySlots;
   // Keep strike within eight storage bindings. Encode the response once
   // per tissue at setup and copy it from the organ donor at each birth.
   const targets=payments+(auditEnabled?4*n:0);
-  // Tip discharges, stalk discharges, and unique attacker deaths since load.
+  // Tip and stalk discharges, poison deaths, direct bites, neighbors eaten and shed cells.
   const poison=targets+n;
-  const events=allocate('bite events',4*(poison+3),bytes=>{
+  const events=allocate('bite events',4*(poison+6),bytes=>{
     const risk=new Uint32Array(bytes,4*targets,n);
     for(const [i,p] of points.entries()){
       if(p.nodeType===DIGESTER){risk[i]=4;continue;}
-      if(isSurfaceThorn(p,rules))continue;
+      if(isSurfaceThorn(p,rules) || (p.nodeType===NodeType.PREDATOR && p.thorn)){risk[i]=8;continue;}
       if(p.nodeType===NodeType.PREDATOR && !p.thorn)risk[i]=2;
       if(p.nodeType===NodeType.EATER)risk[i]=1;
     }
@@ -642,6 +758,7 @@ const PROVISIONS: f32 = ${CAPACITY};
 const GUT_CAPACITY: f32 = ${GUT_CAPACITY};
 const DIGEST_RATE: f32 = ${DIGEST_RATE};
 const GUT = 4u; // low two bits remain the response to a thorn
+const SPINE = 8u;
 const AUDIT = ${auditEnabled};
 const CREDIT = ${!scene.disableFangFeeding};
 ${familyWGSL}
@@ -674,10 +791,11 @@ ${shader}`});
       pass.dispatchWorkgroups(Math.ceil(count/64));
     };
   }
-  const [appetite, strike, settle, restoreTargets] = await Promise.all([
+  const [appetite, strike, settle, sever, restoreTargets] = await Promise.all([
     stage('appetite',[3,7,8,9,10],bodySlots),
     stage('strike',[0,1,2,3,4,5,6,7],count),
     stage('settle',[1,2,3,5,7,8,10,11],bodySlots),
+    stage('sever',[3,4,7,8],bodySlots),
     scene.dynamic && stage('restoreTargets',[4,7,12],n),
   ]);
   scene.fangView = { get digestion(){ return buffers[10]; }, sites, first:fangs, count, events, targets, poison, audit:auditEnabled?audit:undefined,
@@ -685,7 +803,7 @@ ${shader}`});
     clearHistory() {
       const encoder=device.createCommandEncoder();
       encoder.clearBuffer(events,0,4*targets);
-      encoder.clearBuffer(events,4*poison,12);
+      encoder.clearBuffer(events,4*poison,24);
       if(auditEnabled)encoder.clearBuffer(audit);
       if(restoreTargets){
         const pass=encoder.beginComputePass();
@@ -695,5 +813,5 @@ ${shader}`});
       device.queue.submit([encoder.finish()]);
     }
   };
-  return { sites, familyWGSL:familyWGSL+supportWGSL, encode(pass) { appetite(pass); strike(pass); settle(pass); } };
+  return { sites, familyWGSL:familyWGSL+supportWGSL, encode(pass) { appetite(pass); strike(pass); settle(pass); sever(pass); } };
 }

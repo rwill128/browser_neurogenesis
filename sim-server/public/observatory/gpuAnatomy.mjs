@@ -23,7 +23,7 @@ export function indexCellTypes({records,positions,live,pattern},cellCount) {
   let at = 0;
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
     const first = words[o], count = words[o+1];
-    if (!count || live[4*first+2]<=0) continue;
+    if (!count) continue;
     const start = at;
     // Role -1 is a thorn. A body has at most 64 sites.
     const counts = new Uint8Array(CELL_ROLES.length);
@@ -34,6 +34,7 @@ export function indexCellTypes({records,positions,live,pattern},cellCount) {
       xy[at++] = positions[k];
       xy[at++] = positions[k+1];
     }
+    if (at===start) continue;
     bodies.push({id:words[o+4], generation:words[o+6], children:words[o+24],
       counts, cells:(at-start)/2, xy:xy.subarray(start,at), span:words.slice(o,o+4)});
   }
@@ -52,7 +53,13 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
   const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
   const alive = new Map(), bodies = new Map(), partners = new Map();
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
-    if (words[o+1] && live[4*words[o]+2]) alive.set(words[o+4],o);
+    // A living relative can have lost any cell, including the first.
+    const first = words[o], end = first+words[o+1];
+    for (let i=first; i<end; i++) {
+      if (live[4*i+2]<=0) continue;
+      alive.set(words[o+4],o);
+      break;
+    }
   }
 
   // Materialize sites only for matches and their living relatives.
@@ -61,7 +68,7 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
     const first = words[o], count = words[o+1], core = words[o+12], original = words[o+15];
     const sites = [], roles = new Map(), layout = [];
     const added = core-original;
-    let grown = 0, blue = 0, blueLinks = 0, violet = 0, spent = 0;
+    let grown = 0, blue = 0, blueLinks = 0, violet = 0, spent = 0, detached = 0;
     for (let j=0; j<count; j++) {
       const k = 4*(first+j), instruction = 12*(first+j);
       // Offsets relative to the first cell ignore centroid shifts when
@@ -72,6 +79,7 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
       // geometry to frame until its parent body pays for a replacement.
       if (pigments[k+3]%16===VIOLET_POISON) {
         if (live[k+2]) violet++;
+        else if (live[k+3]===-1) detached++;
         else spent++;
       }
       if (!live[k+2]) continue;
@@ -96,7 +104,7 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
       if (a!==b && a<core && b<core) layout.push(a,b,edges[k+2]);
     }
     const body = { founder:words[o+7], id:words[o+4], parent:words[o+5], generation:words[o+6],
-      children:words[o+24], core, original, added, grown, blue, blueLinks, violet, spent,
+      children:words[o+24], core, original, added, grown, blue, blueLinks, violet, spent, detached,
       roles, sites, layout, span:words.slice(o,o+4) };
     bodies.set(o,body);
     return body;
@@ -153,7 +161,7 @@ export function fangFeeders({records,positions,live,pigments,events,digestion},t
   const matches = [];
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
     const first = words[o], count = words[o+1];
-    if (!count || !live[4*first+2]) continue;
+    if (!count) continue;
     let fangs = 0, guts = 0, activeTissues = 0, lastMeal = 0, mouth = false, leaf = false;
     for (let j=first; j<first+count; j++) {
       const k = 4*j;
@@ -242,6 +250,13 @@ export function anatomyFinder(sim,camera,readScene) {
     poison.button.title = poisonHint+(census.violetPoison ?
       ' Armed organisms · '+census.violetReady.toLocaleString()+' / Living parents · '+census.violetPoisonParents.toLocaleString() : '');
     $('gpuPoisonCount').textContent = census.violetPoison.toLocaleString();
+    const eaten = $('gpuEaten');
+    const total = census.bittenCells + census.eatenNeighbors;
+    eaten.hidden = !total;
+    eaten.querySelector('b').textContent = total.toLocaleString();
+    eaten.title = census.bittenCells.toLocaleString()+' struck directly and '+
+      census.eatenNeighbors.toLocaleString()+' torn from neighboring joints. Another '+
+      census.shedCells.toLocaleString()+' detached without feeding the attacker.';
     const deaths = $('gpuPoisonDeaths');
     deaths.hidden = !census.poisonDeaths;
     deaths.querySelector('b').textContent = census.poisonDeaths.toLocaleString();
@@ -284,10 +299,11 @@ export function anatomyFinder(sim,camera,readScene) {
     legend.classList.toggle('blue',active===armor);
     legend.classList.toggle('violet',active===poison);
     if (active===poison) {
-      details.textContent = 'Poison · '+body.violet+' armed · '+body.spent+' spent';
+      details.textContent = 'Poison · '+body.violet+' armed · '+body.spent+' spent'+
+        (body.detached ? ' · '+body.detached+' detached' : '');
       legend.textContent = body.violet || body.spent ?
-        'A fang touching the tip or stem kills the attacker. Regrowth needs '+VIOLET_REGROW_TICKS+' ticks, energy and space.' :
-        'This relative has no poison.';
+        'A fang touching the tip or stem kills the attacker. A spent tip needs its support, '+VIOLET_REGROW_TICKS+' ticks, energy and space to regrow.' :
+        body.detached ? 'The poison tip broke away when its support was eaten.' : 'This relative has no poison.';
       legend.title = poisonHint;
     } else if (active===armor) {
       details.textContent = body.blue+(body.blue===1 ? ' blue cell' : ' blue cells')+' · '+
@@ -306,8 +322,8 @@ export function anatomyFinder(sim,camera,readScene) {
 
   function showFeeder(body) {
     const diet = body.strict ? 'No mouth or chloroplast' :
-      body.mouth && body.leaf ? 'Mouth and chloroplast' : body.mouth ? 'Mouth in plan' : 'Chloroplast in plan';
-    details.title = 'Other food sources include dormant cells in the inherited plan.';
+      body.mouth && body.leaf ? 'Mouth and chloroplast in plan' : body.mouth ? 'Mouth in plan' : 'Chloroplast in plan';
+    details.title = 'The inherited plan includes food sources lost to bites or still to grow.';
     details.textContent = body.fangs+(body.fangs===1 ? ' fang' : ' fangs')+' · '+diet;
     const factor = fangUpkeepFactor(body.fangs,body.activeTissues);
     legend.classList.remove('blue','violet');
@@ -429,7 +445,7 @@ export function anatomyFinder(sim,camera,readScene) {
     const added = addedAnatomy(snapshot);
     parts.examples = orderByShape(added,novel);
     armor.examples = orderByShape(added.filter(b=>b.blue).sort((a,b)=>b.blueLinks-a.blueLinks || b.blue-a.blue),novel);
-    poison.examples = orderByShape(added.filter(b=>b.violet || b.spent).sort((a,b)=>b.violet-a.violet || b.spent-a.spent),novel);
+    poison.examples = orderByShape(added.filter(b=>b.violet || b.spent || b.detached).sort((a,b)=>b.violet-a.violet || b.spent-a.spent),novel);
     parts.index = armor.index = poison.index = 0;
     return list.examples;
   }

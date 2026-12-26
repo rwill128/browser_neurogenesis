@@ -186,8 +186,9 @@ function lineageData(scene) {
   scene.stats=storage('Birth and death totals',counters);
 }
 
-// A death or bite may invalidate a tip before it can be used as an
-// attachment. Retract only a drained, newly wounded, distal bud.
+// The first cell can be consumed while the rest of the body survives.
+// A missing cell keeps its capacity and plan for offspring, but only a
+// still-living, exhausted distal bud can enter ordinary tip repair.
 function retirement(scene,contacts) {
   return scene.kernel('Retire exhausted bodies and injured tips',biology+/* wgsl */`
 @group(0) @binding(0) var<storage,read_write> animals:array<Animal>;
@@ -203,28 +204,50 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let slot=id.x; if(slot>=arrayLength(&animals)){return;}
   let b=animals[slot]; let s=b.span;
   if(s.y==0u){return;}
-  if(live[s.x].z==0.){
-    var job:Birth;
-    job.parent=slot; job.src=s.x; job.n=s.y; job.edgeSrc=s.z; job.links=s.w;
-    lost.data[atomicAdd(&lost.count,1u)]=job;
-    animals[slot]=Animal(); return;
+  // A pending bud repair cannot use a joint lost in a later bite.
+  // Release its place in the queue for growth on surviving branches.
+  var repair=b.history.w;
+  if(repair!=0u){
+    let frame=vec2u(plan[b.time.w+repair-1u].rest.zw);
+    if(live[s.x+frame.x].z==0. || live[s.x+frame.y].z==0.){
+      repair=0u;
+      animals[slot].history.w=0u;
+    }
   }
-  if(b.history.w!=0u){return;}
-  for(var j=b.phase.x;j<b.phase.y;j++){
+  // Check the compact wound timestamps before loading cell state. A
+  // missing leaf changes the fraction of the body supporting its fangs.
+  var reprice=false;
+  for(var j=0u;j<b.phase.y;j++){
     let i=s.x+j;
-    if(wounds[i]==0u || clock[0]+1u-wounds[i]>=${PERIOD}u || live[i].x>.02*live[i].y){continue;}
+    if(wounds[i]==0u || clock[0]+1u-wounds[i]>=${PERIOD}u){continue;}
+    if(live[i].z==0.){
+      if(live[i].y>0.){reprice=true;}
+      continue;
+    }
+    if(j<b.phase.x || repair!=0u || live[i].x>.02*live[i].y){continue;}
     var terminal=true;
     for(var k=j+1u;k<b.phase.y;k++){
       if(u32(plan[b.time.w+k].rest.z)==j){terminal=false;break;}
     }
     if(terminal){
       live[i]=vec4f(0.,live[i].y,0.,0.);
-      priceFangs(s.x,s.y);
+      reprice=true;
       animals[slot].history.w=j+1u;
       animals[slot].time.z=clock[0]+u32(plan[b.time.w+j].arm.w);
       atomicAdd(&stats[10],1u); break;
     }
   }
+  // Check after retraction in case the tip was the last living tissue.
+  // A shell or an armed poison gland cannot sustain a body on its own.
+  var survivor=s.x;
+  while(survivor<s.x+b.phase.y && (live[survivor].z==0. || live[survivor].y==0.)){survivor++;}
+  if(survivor==s.x+b.phase.y){
+    var job:Birth;
+    job.parent=slot; job.src=s.x; job.n=s.y; job.edgeSrc=s.z; job.links=s.w;
+    lost.data[atomicAdd(&lost.count,1u)]=job;
+    animals[slot]=Animal(); return;
+  }
+  if(reprice){priceFangs(s.x,s.y);}
 }`,[scene.records,scene.live,scene.lost,contacts.wounds,scene.clock,scene.plan,scene.stats,scene.metabolism].filter(Boolean));
 }
 

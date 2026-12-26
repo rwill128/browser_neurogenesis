@@ -93,6 +93,7 @@ async function createHunt(scene,contacts) {
   const slots = [contacts.grid,scene.positions,scene.traits,scene.live,contacts.sites,scene.cues,data];
   if (scene.dynamic) await inheritPursuit(scene,data);
   const code = `
+const INDEXED_SOCKETS = ${!!scene.dynamic};
 const RANGE2 = f32(${PREY_RANGE ** 2});
 const YIELD = f32(${FOOD_YIELD});
 ${contacts.gridWGSL}
@@ -192,12 +193,13 @@ struct Motion {
   center:vec2f, velocity:vec2f, spin:f32, hunger:f32,
 }
 fn motion(first:u32, end:u32) -> Motion {
-  let origin = pos[first].xy;
+  var origin = vec2f();
   var center = vec2f(0.); var velocity = vec2f(0.);
   var mass = 0.; var reserves = vec2f(0.);
   var angular = 0.; var moment = 0.;
   for (var j=first; j<end; j++) {
     if (live[j].z <= 0.) { continue; }
+    if(mass==0.){origin=pos[j].xy;}
     let r = image(pos[j].xy-origin);
     let v = select(pos[j].zw,vec2f(0.),traits[j].w>0.);
     let m = traits[j].y;
@@ -283,9 +285,12 @@ fn main(@builtin(workgroup_id) id:vec3u,@builtin(local_invocation_index) lane:u3
       let targetState = live[obs.victim];
       // Only a living energy-bearing target can be bitten for food.
       // The zero-capacity surfaces are solid armor and poison glands.
-      let exposure = f32(targetState.y>0.);
+      // Resident worlds index sockets by cell. A thorn can hold
+      // reserves without offering any of them to an attacking fang.
+      let spine=INDEXED_SOCKETS && sites[TEETH+3u*obs.victim+1u].w>0.;
+      let exposure = f32(targetState.y>0. && !spine);
       let shift = dot(h.appetite,vec4f(1., 2.*own.hunger-1.,
-        meal(targetState.x)-meal(food.w), 2.*exposure-1.));
+        meal(targetState.x*exposure)-meal(food.w), 2.*exposure-1.));
       let tilt = exp(2.*shift);
       let scale = budget/(f+p*tilt);
       preyScale = scale*tilt;

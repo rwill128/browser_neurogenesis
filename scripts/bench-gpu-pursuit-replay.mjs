@@ -64,7 +64,10 @@ fn main(@builtin(global_invocation_id) id:vec3u){
     const wrap=(d,span)=>d-Math.round(d/span)*span;
     function lookup(frame,origins){
       const a=new Uint32Array(frame.records.buffer),map=new Map();
-      for(let k=0;k<a.length;k+=RECORD_WORDS)if(a[k+1]&&frame.live[4*a[k]+2]){
+      for(let k=0;k<a.length;k+=RECORD_WORDS){
+        let i=a[k];
+        while(i<a[k]+a[k+1] && !frame.live[4*i+2])i++;
+        if(i===a[k]+a[k+1])continue;
         map.set(a[k+4],k);
         origins.set(a[k+4],a[k+7]);
       }

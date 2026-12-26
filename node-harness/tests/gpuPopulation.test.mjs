@@ -42,7 +42,7 @@ async function inspectPopulation(world) {
       violetPoison:0, violetPoisonParents:0, violetReady:0 };
     for (let k=0;k<words.length;k+=RECORD_WORDS) {
       const start = words[k], count = words[k+1];
-      if (!count || !live[4*start+2]) continue;
+      if (!live.subarray(4*start,4*(start+count)).some((value,j)=>j%4===2 && value)) continue;
       expected.population++;
       if (words[k+13]<words[k+14]) expected.juveniles++;
       if (words[k+12]>words[k+15]) expected.evolved++;
@@ -92,7 +92,7 @@ async function inspectPopulation(world) {
     sim.submit(3,camera); // Between lifecycle visits, before dead slots are reclaimed.
     // Session counts are transient, like the flashes that mark the hits.
     const { events,poison } = scene.fangView;
-    scene.device.queue.writeBuffer(events,4*poison,Uint32Array.of(7,6,11));
+    scene.device.queue.writeBuffer(events,4*poison,Uint32Array.of(7,6,11,8,15,4));
     const grown = await inspect();
     const saved = await sim.save();
     sim.submit(64,camera);
@@ -106,7 +106,7 @@ async function inspectPopulation(world) {
     const pattern = new Float32Array(45*4), live = new Float32Array(45*4);
     for(let i=0;i<45;i++) {
       pattern[4*i+2]=i%15-1;
-      live[4*i+2]=+(i<30);
+      live[4*i+2]=+(i>=15); // First 15 slots missing, two live copies of each role.
     }
     scene.device.queue.writeBuffer(scene.records,0,records);
     scene.device.queue.writeBuffer(scene.pattern,0,pattern);
@@ -129,8 +129,8 @@ test('GPU cell, carrier and inherited plan counts match full snapshots through s
   assert.deepEqual(allRoles.cellCounts,Array(15).fill(2));
   assert.deepEqual(allRoles.carrierCounts,Array(15).fill(1));
   for (const { census,expected,sizes } of [opening,grown,restored]) {
-    // One read for 23 counters, two role histograms, the clock and 24 stats.
-    assert.deepEqual(sizes,[4*(23+2*CELL_ROLES.length+1+24)]);
+    // One read for 26 counters, two role histograms, the clock and 24 stats.
+    assert.deepEqual(sizes,[4*(26+2*CELL_ROLES.length+1+24)]);
     assert.equal(census.cellCounts.reduce((a,b)=>a+b,0),census.cells);
     for (const key of Object.keys(expected)) assert.deepEqual(census[key],expected[key],key+' at tick '+expected.tick);
   }
@@ -140,5 +140,7 @@ test('GPU cell, carrier and inherited plan counts match full snapshots through s
   assert.ok(Object.values(grown.census.reproducingPlans).some(n=>n>0));
   const { violetTipHits,violetStemHits,poisonDeaths } = grown.census;
   assert.deepEqual([violetTipHits,violetStemHits,poisonDeaths],[7,6,11]);
-  assert.deepEqual(restored.census,{...grown.census,violetTipHits:0,violetStemHits:0,poisonDeaths:0});
+  assert.deepEqual([grown.census.bittenCells,grown.census.eatenNeighbors,grown.census.shedCells],[8,15,4]);
+  assert.deepEqual(restored.census,{...grown.census,violetTipHits:0,violetStemHits:0,poisonDeaths:0,
+    bittenCells:0,eatenNeighbors:0,shedCells:0});
 });

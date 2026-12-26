@@ -60,7 +60,9 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   let span=records[k].xy;
   let dest=outputRow(slot);
   rows[dest+2]=vec4u(0u,0u,0u,clock[0]);
-  if(span.y==0u || live[span.x].z==0.){
+  var first=span.x;
+  while(first<span.x+span.y && live[first].z==0.){first++;}
+  if(first==span.x+span.y){
     rows[dest]=vec4u(0xffffffffu);
     return;
   }

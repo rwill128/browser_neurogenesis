@@ -89,11 +89,15 @@ async function render() {
   const selected = await frame([3,1,0,0]);
   device.queue.writeBuffer(scene.live,4*14,Float32Array.of(0));
   const inactive = await frame();
+  events[15]=0;
+  events[13]=136;
+  device.queue.writeBuffer(scene.fangView.events,0,events);
+  const eaten = await frame();
   device.queue.writeBuffer(scene.fangView.events,0,new Uint32Array(events.length));
   const unmarked = await frame();
   view.destroy();
   device.destroy();
-  return {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,unmarked};
+  return {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,eaten,unmarked};
 }
 
 test('Resident fang reach and tissue feedback for feeding, injury, armor and self-wounds', {
@@ -111,7 +115,7 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
     return route.fulfill({contentType:'text/javascript',body:await readFile(new URL(path.slice(1),root))});
   });
   await page.goto('http://localhost/');
-  const {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,unmarked}=await page.evaluate(render);
+  const {without,normal,legacy,full,flash,batched,expired,sparse,selected,inactive,eaten,unmarked}=await page.evaluate(render);
   assert.deepEqual(legacy.leaf,normal.leaf,'an old shell cannot tint ordinary tissue');
   const [core,rim]=normal.leaf;
   assert.ok(core[1]>core[0] && core[1]>core[2],'the chloroplast is green');
@@ -134,4 +138,5 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
   assert.deepEqual(sparse.gel[3],self);
   assert.ok(selected.gel[3][0]>selected.gel[3][1] && selected.gel[3][2]>selected.gel[3][1]);
   assert.deepEqual(inactive,unmarked);
+  assert.ok(eaten.leaf[3][0]>unmarked.leaf[3][0]+80,'lost tissue leaves a visible ring');
 });

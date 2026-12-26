@@ -113,7 +113,11 @@ export function meshCensus() {
       const start=words[row],n=words[row+1];
       if(!n)continue;
       if(4*(start+n)>live.length)throw Error('Cell range outside the arena');
-      if(!(live[4*start+2]>0))continue;
+      // The body can survive a missing first cell. Compare its intact
+      // inherited mesh so a bite cannot count as a new body plan.
+      let i=start;
+      while(i<start+n && !(live[4*i+2]>0))i++;
+      if(i===start+n)continue;
       const id=words[row+4],core=words[row+12],original=words[row+15];
       if(alive.has(id))throw Error('Duplicate living id '+id);
       alive.add(id);

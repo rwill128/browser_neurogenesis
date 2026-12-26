@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Fangs remove connected tissue · checkpoint 541
+
+A clean fang strike can now eat its target and the edible cells one spring away. The surviving piece keeps the inherited plan, including missing cells. [Watch a swimmer and mouth disappear in one tick](docs/GPU-HUNTING.md#losing-a-limb-to-a-fang). The record separates the cells bitten directly, neighbors taken and fragments shed. The GPU resolves contested withdrawals and checks connectivity only on bodies that lost tissue. The archive layout stays unchanged.
+
+In the 32× Archipelago at tick 924,413, the starting specialist predators took about three times as much raw food per paid contact, but their total intake fell slightly. Other specialists supplied 67.8% of their haul. In two longer replays the world had more organisms but fewer live fangs than at checkpoint 540. Track disarmament and feeding between close relatives separately from successful attacks on chloroplast carriers. Test other saves before changing weapon strength again.
+
 ## Blue armor on predators · checkpoint 540
 
 Blue plates can grow on any tissue in a GPU hatch plan and persist through diet changes. At a disposable poison tip a plate can split the stem, keeping the dose outermost. A direct poison stem still needs a chloroplast or plate. The mutation setting, armor costs, weapon rules and archive layout are unchanged. Existing GPU saves use the new rules for future offspring.

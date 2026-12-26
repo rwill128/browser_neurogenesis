@@ -415,7 +415,8 @@ fn fresh(last:u32,now:u32) -> bool { return last>0u && last<=now && now-last<36u
 fn visibleHit(p:u32,t:vec4u,now:u32) -> bool {
   // A detonated tip disappears before the first draw. Its last position
   // remains in the reserved slot until the defender rebuilds the tip.
-  return fresh(latest(t),now) && (live[p].z>0. || (live[p].w<0. && t.w>0u));
+  return fresh(latest(t),now) && (live[p].z>0. || (live[p].w<0. && t.w>0u)
+    || (live[p].y>0. && latest(t)==t.y));
 }
 @compute @workgroup_size(128)
 fn listBites(@builtin(global_invocation_id) gid:vec3u) {
@@ -437,6 +438,12 @@ fn biteAt(v:u32,i:u32) -> Sprite {
     let q = corner(v)*(2.55+1./scale);
     return Sprite(clip(spriteCenter(pos[p].xy,i)+q*scale,true),q,
       vec4f(.76,.21,1.,1.-smoothstep(.17,1.,age)),vec4f(scale,radius/scale,.61+1.61*sqrt(age),1.));
+  }
+  if(live[p].z<=0. && last==t.y) {
+    // The cell is gone. Contract an orange ring at its last position.
+    let q=corner(v)*(1.98+1./scale);
+    return Sprite(clip(spriteCenter(pos[p].xy,i)+q*scale,true),q,
+      vec4f(1.,.31,.06,1.-smoothstep(.14,1.,age)),vec4f(scale,radius/scale,1.38-1.24*age,1.));
   }
   // A block lights the impact site. Energy drains flare outwards and
   // credits contract into the fang. Self-wounds override a simultaneous hit.

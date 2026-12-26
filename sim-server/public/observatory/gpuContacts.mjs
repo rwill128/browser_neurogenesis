@@ -100,7 +100,10 @@ fn clearContacts(@builtin(global_invocation_id) tid: vec3u) {
 fn motion(body: u32) {
   let span = vec2u(data[body].xy);
   if (span.x >= span.y) { return; }
-  let origin = pos[span.x].xy;
+  var first=span.x;
+  while(first<span.y && live[first].z<=0.){first++;}
+  if(first==span.y){return;}
+  let origin = pos[first].xy;
   var mass = 0.0;
   var center = vec2f();
   var velocity = vec2f();

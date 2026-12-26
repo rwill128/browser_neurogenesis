@@ -95,7 +95,11 @@ test('Poison leaves a real opening until regrowth has time, energy and space, in
     assert.equal(first.census.deaths,2);
     assert.equal(follow.census.poisonDeaths,2);
     assert.ok(follow.energy[0]<first.energy[0],'second attacker failed to feed');
-    for(const stage of [first,follow,early,blocked])assert.deepEqual(stage.state,[-2,-3]);
+    assert.equal(follow.energy[0],0);
+    assert.equal(follow.census.deaths,3);
+    assert.deepEqual(follow.state,[0,-3]); // The last pair of exposed cells was consumed.
+    assert.deepEqual([follow.census.bittenCells,follow.census.eatenNeighbors],[1,1]);
+    for(const stage of [first,early,blocked])assert.deepEqual(stage.state,[-2,-3]);
     assert.equal(early.census.poisonDeaths,0);
     assert.deepEqual(early.energy,[100,100]);
     assert.equal(blocked.energy[0],100);

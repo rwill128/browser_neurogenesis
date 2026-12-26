@@ -186,7 +186,10 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     gene[tag+2]=vec4f(gene[tag+2].x,0.,0.,0.);
   }
   workgroupBarrier();
-  let dr=sample[lane].xy-sample[0].xy;
+  // An eaten first cell has no pose in the moving body.
+  var first=0u;
+  while(first<size && point[first].x==0.){first++;}
+  let dr=sample[lane].xy-sample[min(first,63u)].xy;
   workgroupBarrier();
   sample[lane]=vec4f(dr-span*round(dr/span),p.zw);
   workgroupBarrier();

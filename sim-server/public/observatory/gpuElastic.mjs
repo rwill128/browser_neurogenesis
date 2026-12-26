@@ -287,7 +287,9 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
     if(header.y>0u) {
       plan = vec3u(adj[${slots}u+id.x].xyz);
       header.w += 2u*u32(adj[${cellSlots}u+plan.z].z);
-      origin = pose[header.x].xy;
+      var j=header.x;
+      while(j<header.x+header.y && life[j].z<=0.){j++;}
+      if(j<header.x+header.y){origin=pose[j].xy;}
     }
   }
   let body = workgroupUniformLoad(&header);

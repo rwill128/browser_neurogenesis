@@ -64,6 +64,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   // The wound timestamp and missing part both survive a save/load.
   let visit=now/${period}u;
   var gland=b.phase.x;
+  var glandFrame=0u;
   // Older saves stored a nonnegative growth interval in extra.y. Only
   // actual poison carriers have a negative first-site index to search.
   if(b.extra.y<0.){
@@ -72,15 +73,24 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     for(var t=0u;t<added;t++){
       let j=first+(visit/2u+t)%added;
       let i=s.x+j;
-      if(live[i].w< -1. && now+1u-wounds[i]>=${VIOLET_REGROW_TICKS}u){gland=j;break;}
+      if(live[i].w>= -1. || now+1u-wounds[i]<${VIOLET_REGROW_TICKS}u){continue;}
+      let anchor=u32(plan[i].rest.z);
+      if(live[s.x+anchor].z==0.){continue;}
+      // Use the first surviving reference distinct from the anchor. The
+      // original orientation is available for every hatch cell.
+      var frame=0u;
+      while(frame<b.phase.x && (frame==anchor || live[s.x+frame].z==0.)){frame++;}
+      if(frame==b.phase.x){continue;}
+      gland=j;glandFrame=frame;break;
     }
   }
   if(!grow && now<b.time.y && gland==b.phase.x){return;}
-  let origin=pose[s.x].xy;
+  var origin=vec2f();
   var total=0.; var count=0.; var passive=0u; var stores=0.; var center=vec2f(0.);
   for(var k=s.x;k<s.x+b.phase.y;k++){
     passive+=u32(live[k].y==0.);
     if(live[k].z==0.){continue;}
+    if(count==0.){origin=pose[k].xy;}
     total+=live[k].x;count+=1.;
     stores+=f32(live[k].y>0.);
     center+=delta(pose[k].xy-origin,span);
@@ -88,6 +98,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   // An inert disk still affects the centroid and clearance. It cannot
   // make an embryo richer or raise the reserve needed to reproduce.
   // Missing poison still counts as passive in the inherited hatch plan.
+  if(stores==0.){return;}
   let capacity=stores*b.extra.x;
   var job:Birth;
   job.id=now;job.parent=id.x;job.src=s.x;job.n=s.y;job.edgeSrc=s.z;job.links=s.w;
@@ -103,8 +114,18 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       cost/=row.z-f32(start);
     }
     if(total>=capacity*row.w && total>cost){
-      job.dst=next;job.edgeDst=select(u32(row.z),next+1u,repair);
-      job.bill.w=cost;
+      // The placement pass uses the exact attachment and frame stored
+      // in each instruction. Never grow a group from a missing joint's
+      // stale pose. An unrelated brood can still use the inherited plan.
+      let end=select(u32(row.z),next+1u,repair);
+      for(var j=next;j<end;j++){
+        let frame=vec2u(plan[b.time.w+j].rest.zw);
+        if(live[s.x+frame.x].z==0. || live[s.x+frame.y].z==0.){grow=false;break;}
+      }
+      if(grow){
+        job.dst=next;job.edgeDst=end;
+        job.bill.w=cost;
+      }
     }
   }
   // Alternate turns if both kinds of growth are due. A blocked bud
@@ -116,7 +137,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     let cost=${cfg.GROWTH_ENERGY_COST_SCALAR*VIOLET_BUILD_SHARE}*select(stem,f32(${cfg.GROWTH_COST_PER_NODE}),live[s.x+gland].w== -2.);
     if(total>cost){
       job.dst=gland;job.edgeDst=gland+1u;
-      job.graft.w=10u;job.bill.w=cost;
+      job.graft.x=glandFrame;job.graft.w=10u;job.bill.w=cost;
     }
   }
   if(now>=b.time.y && total>=capacity*b.traits.x){
@@ -247,7 +268,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     // direction in the current body frame, never from its stale impact pose.
     let c=plan.cells[job.src+next];
     let anchor=job.src+u32(c.rest.z);
-    let framePoint=job.src+u32(anchor==job.src);
+    let framePoint=job.src+job.graft.x;
     let a=pose[anchor].xy;
     let rest=plan.cells[anchor].rest.xy;
     let before=rest-plan.cells[framePoint].rest.xy;

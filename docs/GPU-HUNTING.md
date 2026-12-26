@@ -10,6 +10,37 @@ Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&siz
 
 Mint marks a fang collecting raw prey. A gold sac fills as prey accumulates and its rim brightens when digestion occurs. Orange marks drained tissue. A brief blue flash marks a blocked strike. A permanent blue hexagon identifies an armor plate. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
 
+## Losing a limb to a fang
+
+Watch the red fang just above and left of center. In the 32× Archipelago, #1904366 reached the swimmer on the end of #1897613's arm. The bite took the swimmer and its attached mouth. The two orange rings show the gap. The attacker's gut received 28.73 units of raw prey. At tick 924,499 the victim still had the other 15 cells.
+
+| Tick 924,413 | Tick 924,414 |
+| --- | --- |
+| ![A teal swimmer overlaps a red fang. A thin purple link joins the swimmer to a black and gold mouth.](images/gpu-bite-before.jpg) | ![Two orange rings mark the vanished cells. A mint flash marks the feeding fang.](images/gpu-bite-after.jpg) |
+
+A clean strike removes 55–100% of a cell's full reserve capacity, limited by the reserves still there and the attacker's free gut space. The contact calculation combines fang size, power and the work done on impact. A score of 0.32 starts a clean strike and a score of 0.8 reaches full damage. A weaker hit can still drain energy. With enough gut space, one strong hit or two clean hits in quick succession can eat a full cell. Circulation and feeding between strikes can keep it alive.
+
+When a clean strike empties a cell, the fang takes that cell and the edible cells one joint away. The bite stops there. A nearby cell on another branch only counts if it shares a joint with the target. This applies to other fangs and digestive cells too. Thorns, blue armor and violet glands are inedible. Actual fang contact with an armed violet tip or stem still kills the attacker. Self-injury, thorn strikes and feeding through a link cannot tear out a group.
+
+All fangs share the 160-unit raw prey store. Any surplus from torn neighbors is lost. If a body splits, the piece with the most energy-storing cells stays alive, with total reserves breaking ties. Disconnected pieces drop away without paying the attacker. Eaten cells stay gone for that individual. Its offspring still inherit the full plan.
+
+Pause and hover over **Cells eaten since opening** for the counts of direct hits, neighbors taken and other pieces shed. Opening a save resets these counts and the flashes. The holes in the body persist.
+
+### Replay of the chloroplast-rich Archipelago
+
+Two runs per build began at tick 924,413 with 23,112 organisms and 334,889 living cells. Each ran for 1,536 ticks in Chrome WebGPU. No births were blocked by arena capacity. The table counts live fangs across all organisms. Specialists have feeding fangs but no mouth or chloroplast in their inherited plans, even if a bite subsequently removed the last fang.
+
+| Build | Final population | Living cells | Live fangs | Specialists | Births | Deaths | Eaten directly | Neighbors eaten | Shed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 540 A | 23,519 | 341,172 | 5,663 | 421 | 2,993 | 2,586 | — | — | — |
+| 540 B | 23,477 | 340,553 | 5,589 | 414 | 2,950 | 2,585 | — | — | — |
+| 541 A | 23,854 | 328,316 | 3,658 | 410 | 3,755 | 3,013 | 6,361 | 9,562 | 9,178 |
+| 541 B | 23,850 | 328,638 | 3,662 | 399 | 3,780 | 3,042 | 6,487 | 9,619 | 9,022 |
+
+In a separate 192-tick replay per build, the 446 starting specialists collected 68,617 units from 47,606 paid contacts before the change and 64,869 from 14,174 afterward. Mean raw food per payment rose from 1.44 to 4.58. Other starting specialists supplied 70.5% before and 67.8% afterward. These amounts include feeding through links and repeated contacts. They measure raw intake before digestion, strike costs and upkeep. The same save can produce different outcomes on replay. This short window gives no evidence of increased specialist abundance or a long-term shift toward eating plants.
+
+The long runs submitted one draw every 64 ticks. Throughput ranged from 41.2 to 50.1 ticks/s for 541 against 53.4 for both earlier runs. Machine load varied substantially. In a separate [alternating comparison](data/gpu-bite-pairs.csv), each build advanced 64 ticks at a time with a draw and GPU completion wait every eight ticks. After warmup the median throughput was 31.1 ticks/s on 540 and 31.6 on 541. These are simulation rates. Displayed frames per second were not measured. The revised world ended this comparison with 325,968 live cells against 336,274, so this does not isolate the cost of the extra GPU pass.
+
 ## Live cell types
 
 Pause and open **Population → Live cell types**. **Cells** counts each living node once. **Share** divides that number by all living cells in the world. **Bodies** counts each organism once per type it carries. A creature with six fangs and two gut cells contributes six cells to the fang row, two to the gut row and one body to each. Dormant buds, destroyed tissue and links are excluded. A dedicated thorn has its own row.

@@ -5,9 +5,9 @@ import { DIGESTER } from './gpuDigestion.mjs';
 // The morphology table uses -1 for dedicated thorns and 0 for feeding
 // fangs. Both histograms use role + 1 as their index.
 export const CELL_ROLES=Object.freeze([-1,...Object.values(NodeType),BLUE_ARMOR,VIOLET_POISON,DIGESTER]);
-// Keep the first 23 counters for population, inherited plans and defenses.
+// Keep the first 26 counters for population, inherited plans and defenses.
 // The clock and cumulative statistics follow the two live histograms.
-const CELLS=23, CARRIERS=CELLS+CELL_ROLES.length, COUNTS=CARRIERS+CELL_ROLES.length;
+const CELLS=26, CARRIERS=CELLS+CELL_ROLES.length, COUNTS=CARRIERS+CELL_ROLES.length;
 const plans=(u,i)=>({fang:u[i],mouth:u[i+1],leaf:u[i+2],mixed:u[i+3],none:u[i+4]});
 
 export async function createPopulationCensus(scene,biology) {
@@ -25,7 +25,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   if(id.x>=arrayLength(&animals)){return;}
   let b=animals[id.x];
   let s=b.span;
-  if(s.y==0u || live[s.x].z<=0.){return;}
+  if(s.y==0u){return;}
   var cells=0u;
   var links=0u;
   var mask=0u;
@@ -56,6 +56,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     if(role==${NodeType.EATER}.){mask|=2u;}
     if(role==${NodeType.PHOTOSYNTHETIC}.){mask|=4u;}
   }
+  // A bite can remove the first cell without killing the rest of the body.
+  if(cells==0u){return;}
   for(var i=s.z;i<s.z+s.w;i++){
     let e=vec2u(edges[i].xy);
     links+=u32(e.x!=e.y && live[e.x].z>0. && live[e.y].z>0.);
@@ -85,7 +87,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     // Contact counters belong to this viewing session. Opening an archive
     // resets them while preserving the actual state of every poison tip.
     const view=scene.fangView;
-    if(view?.poison!=null)encoder.copyBufferToBuffer(view.events,4*view.poison,summary,4*20,12);
+    if(view?.poison!=null)encoder.copyBufferToBuffer(view.events,4*view.poison,summary,4*20,24);
     encoder.copyBufferToBuffer(scene.clock,0,summary,4*COUNTS,4);
     encoder.copyBufferToBuffer(stats,0,summary,4*(COUNTS+1),stats.size);
     const pass=encoder.beginComputePass();
@@ -103,6 +105,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       blueArmor:u[15],blueArmorParents:u[16],
       violetPoison:u[17],violetPoisonParents:u[18],violetReady:u[19],
       violetTipHits:u[20],violetStemHits:u[21],poisonDeaths:u[22],
+      bittenCells:u[23],eatenNeighbors:u[24],shedCells:u[25],
       peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-population,grown:v[5],regrown:v[6],
       mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
       descendantGrowth:v[12],structuralBirths:v[13],inheritedPlans:v[14],

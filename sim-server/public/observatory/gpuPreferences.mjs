@@ -94,6 +94,7 @@ fn similar(a:Preference,b:Preference) -> bool {
 // spatial query across lanes without imposing a limit on bin occupancy.
 var<workgroup> request:Preference;
 var<workgroup> enabled:u32;
+var<workgroup> reference:vec2f;
 var<workgroup> tissue:array<vec4f,64>;
 var<workgroup> sensors:u32;
 var<workgroup> centroid:vec2f;
@@ -219,8 +220,13 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
     if (!HAS_LAND) { h.enabled.y=0.; }
     h.weight = vec4f(h.weight.xyz*h.enabled.xyz,h.weight.w);
     if (h.span.y>h.span.x && (h.span.z>0. || any(h.weight.xyz>vec3f(0.)))) {
-      request = h;
-      enabled = 1u;
+      var first=u32(h.span.x);
+      while(first<u32(h.span.y) && live[first].z==0.){first++;}
+      if(first<u32(h.span.y)){
+        reference=pose[first].xy;
+        request=h;
+        enabled=1u;
+      }
     }
   }
   if (workgroupUniformLoad(&enabled)==0u) { return; }
@@ -228,7 +234,7 @@ fn main(@builtin(workgroup_id) id:vec3u, @builtin(local_invocation_index) lane:u
   let size = u32(request.span.y)-first;
   let j = first+lane;
   let valid = lane<size && live[j].z>0.;
-  let origin = pose[first].xy;
+  let origin = reference;
   if (valid) {
     let sensing = request.span.z>0. && live[j].x>.02*live[j].y;
     tissue[lane] = vec4f(image(pose[j].xy-origin),select(0.,traits[j].x,sensing),1.);

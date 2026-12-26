@@ -8,7 +8,7 @@ const setup={scale:4,habitat:'archipelago',seed:1467904446,controller:'genetic',
 
 // Isolate a scheduled whorl from the rest of metabolism. Only lifecycle
 // passes run, so its construction cost and every birth debit are measurable.
-async function balance(w) {
+async function balance(w,loseRoot=false) {
   const {createScene,readScene}=await import('./observatory/gpuWorld.mjs');
   const {setupLifecycle,createLifecycle}=await import('./observatory/gpuLifecycle.mjs');
   const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
@@ -54,6 +54,12 @@ async function balance(w) {
     const grown=await step(due+8);
     const live=grown.live.slice();
     for(let i=0;i<core;i++)live[4*i]=live[4*i+1];
+    if(loseRoot){
+      // Feed the lifecycle the same empty slot produced by a bite.
+      // Its inherited capacity and geometry are still present.
+      live[0]=live[2]=0;
+      device.queue.writeBuffer(contacts.wounds,0,Uint32Array.of(3001));
+    }
     set('live',live);
     // Freeze further growth to identify only reproductive expenditure.
     const raw=new Uint32Array(grown.records.buffer);
@@ -71,7 +77,7 @@ async function balance(w) {
     const child=await step(3016);
     const ids=new Uint32Array(child.records.buffer);
     const share=w.fluid.config.OFFSPRING_INITIAL_ENERGY_SHARE;
-    const grant=Math.min(core*grown.records[28],stage.end*grown.records[28]*share);
+    const grant=Math.min(core*grown.records[28],(stage.end-Number(loseRoot))*grown.records[28]*share);
     const expected=(energy(deep)-grant-grown.records[22])*(1-w.fluid.config.REPRODUCTION_ADDITIONAL_COST_FACTOR);
     const newborn=child.live.slice(4*n);
     // The arena is full. Both funded parents must retain all their energy.
@@ -91,6 +97,7 @@ async function balance(w) {
     const grand=new Uint32Array(reused.records.buffer);
     return {validation:(await device.popErrorScope())?.message,core,end:stage.end,
       prices:[price(before,0),price(grown,0),price(child,n),price(reused,0)],
+      parentRoot:child.live[2],childRoot:newborn[2],
       inactive:hungry.live[core*4+2],growth:energy(before)-energy(grown),cost:stage.cost,
       deep:energy(deep)-energy({live}),poorSite:energy(poorSite)-energy(deep),grant,expected,
       paid:energy({live:child.live.slice(0,4*n)}),received:energy({live:newborn}),
@@ -122,6 +129,18 @@ test('Paid growth, blocked nurseries and reuse of an ancestral slot on the GPU',
   assert.equal(r.final.births,2);
 });
 
+test('A parent with a missing first cell can fund a child with the entire inherited core',gpu,async t=>{
+  const host=await startChrome(setup,{intervene:balance});
+  t.after(()=>host.dispose());
+  const r=await host.intervene(true);
+  assert.equal(r.validation,undefined);
+  assert.equal(r.parentRoot,0);
+  assert.equal(r.childRoot,1);
+  assert.equal(r.newbornCells,r.core);
+  assert.equal(r.parent,0);
+  assert(Math.abs(r.paid-r.expected)<.001 && Math.abs(r.received-r.grant)<.001,JSON.stringify(r));
+});
+
 // No injected food, forced growth, test-only births or population floor.
 // Check ownership of all three arenas, including the holes after deaths.
 async function natural(w) {
@@ -132,7 +151,8 @@ async function natural(w) {
   s.device.pushErrorScope('validation');
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const inspect=async()=>{
-    const snap=await readScene(s,['headers','records','traits','live','positions','edges','arena','plan','pattern','metabolism']);
+    const snap=await readScene({...s,wounds:s.tracked.get('contacts last penetrating strike')},['wounds','headers','records','traits','live','positions','edges','arena','plan','pattern','metabolism']);
+    const wounds=new Uint32Array(snap.wounds.buffer);
     const stats=await sim.census();
     const h=new Uint32Array(snap.headers.buffer), a=new Uint32Array(snap.records.buffer);
     const heap=new Uint32Array(snap.arena.buffer), N=s.capacity, L=s.edgeCapacity, B=s.bodyCapacity;
@@ -156,9 +176,10 @@ async function natural(w) {
       check(a[k+11]===u && a[k+15]===founder.core,'genome alias');
       check(n<=64 && delta>=0 && founder.massPoints.length+delta===n,'inconsistent mesh size');
       check(core>0 && core<=end && end<=limit && limit<=n,'invalid developmental state');
-      let active=0, fangs=0;
+      let active=0, fangs=0, bitten=false;
       for(let j=u;j<u+n;j++){
         const p=j*4;
+        if(!snap.live[p+2] && snap.live[p+1] && j-u<end && j-u+1!==a[k+27] && wounds[j])bitten=true;
         if(snap.live[p+2] && snap.live[p+1]){
           active++;
           if(snap.pattern[p+2]===0)fangs++;
@@ -189,7 +210,8 @@ async function natural(w) {
         const violet=snap.pattern[p+2]===12;
         check((snap.pattern[p+2]===11 || violet)===(cap===0),'defense storage mismatch');
         check(violet===(snap.live[p+3]<0),'poison marker mismatch');
-        check(on===+(j-u<end && j-u+1!==a[k+27] && snap.live[p+3]>=-1),'incorrect stage activation');
+        const expected=j-u<end && j-u+1!==a[k+27] && snap.live[p+3]>=-1;
+        check(on===+expected || (bitten && expected && !on),'incorrect stage activation');
         check(reserve>=0 && reserve<=cap+.001 && (on||!reserve),'invalid reserve');
         check(x>=0 && x<s.width && y>=0 && y<s.height,'invalid position');
         tissue+=on;
@@ -271,9 +293,10 @@ async function natural(w) {
       const original=new Uint32Array(saved[key].buffer);
       check(new Uint32Array(restored[key].buffer).every((v,i)=>v===original[i]),'restore changed '+key);
     }
-    // The damage and repair clock are persistent. Only the three counters
+    // The damage and repair clock are persistent. Only the counters
     // explicitly labeled "since opening" restart when an archive opens.
-    const expected={...rows.at(-1),violetTipHits:0,violetStemHits:0,poisonDeaths:0};
+    const expected={...rows.at(-1),violetTipHits:0,violetStemHits:0,poisonDeaths:0,
+      bittenCells:0,eatenNeighbors:0,shedCells:0};
     const loaded=await inspect();
     for(const key of Object.keys(expected)){
       check(JSON.stringify(loaded[key])===JSON.stringify(expected[key]),'restore mismatch for '+key);

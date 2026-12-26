@@ -81,6 +81,9 @@ test('Paused anatomy finder distinguishes permanent additions from growth, unexp
   assert.equal(spent.spent,1);
   assert.equal(spent.added,1);
   assert.equal(spent.sites.length,2);
+  live[4*17+3]=-1;
+  const lost = addedAnatomy({records,live,positions,plan,pigments,edges}).find(b=>b.id===41);
+  assert.deepEqual([lost.violet,lost.spent,lost.detached],[0,0,1]);
 });
 
 test('Finder puts changed parent-child layouts before matches whose birth plan was copied', () => {
@@ -303,7 +306,11 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   assert.ok(Number(await page.locator('#gpuShapes').textContent())>0);
   // The armor finder should reuse the completed anatomy search, even in
   // a run where no mutation produced surviving armor at this pause.
-  const { blueArmor, blueArmorParents, violetPoison, violetReady } = await page.evaluate(()=>window.gpuPreviewStats.census);
+  const { blueArmor, blueArmorParents, violetPoison, violetReady, bittenCells, eatenNeighbors, shedCells } =
+    await page.evaluate(()=>window.gpuPreviewStats.census);
+  assert.ok(bittenCells>0 && eatenNeighbors>0);
+  assert.equal(await page.locator('#gpuEaten b').textContent(),(bittenCells+eatenNeighbors).toLocaleString());
+  assert.ok((await page.locator('#gpuEaten').getAttribute('title')).includes(shedCells.toLocaleString()+' detached'));
   assert.ok(blueArmorParents>=0 && blueArmorParents<=blueArmor);
   assert.equal(await page.locator('#gpuArmorCount').textContent(),blueArmor.toLocaleString());
   assert.equal(await page.locator('#gpuFindArmor').isEnabled(),blueArmor>0);
@@ -325,7 +332,7 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   if (violetPoison) {
     await page.locator('#gpuFindPoison').click();
     await page.waitForSelector('#gpuBirthPlans');
-    assert.match(await page.locator('#watchSubject').textContent(),/^Poison · \d+ armed · \d+ spent$/);
+    assert.match(await page.locator('#watchSubject').textContent(),/^Poison · \d+ armed · \d+ spent(?: · [1-9]\d* detached)?$/);
     assert.equal(await page.locator('#watchNav output').textContent(),'1 / '+violetPoison);
     if (violetPoison>1) {
       await page.keyboard.press('ArrowLeft');

@@ -32,7 +32,9 @@ export function crossingCensus() {
     let population=0,count=0;
     for(let base=0;base<ids.length;base+=32) {
       const first=ids[base],n=ids[base+1],edge=ids[base+2],size=ids[base+3],id=ids[base+4];
-      if(!n || !live[4*first+2])continue;
+      let survivor=first;
+      while(survivor<first+n && !live[4*survivor+2])survivor++;
+      if(survivor===first+n)continue;
       if(n>64 || first+n>live.length/4 || edge+size>edges.length/4)throw Error('Bad live range');
       if(organisms.has(id))throw Error('Reused living ID '+id);
       organisms.add(id);

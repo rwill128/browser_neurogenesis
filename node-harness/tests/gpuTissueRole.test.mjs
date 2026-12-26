@@ -76,10 +76,11 @@ async function experiment(world) {
       live:scene.live,pattern:scene.pattern,plan:scene.plan,stats:scene.stats,sites:contacts.sites,
       pigments:tracked.get('Cell identity'),motors:tracked.get('Body frame and motor genes'),
       rates:tracked.get('Metabolism and vascular graph'),digestion:tracked.get('Digestion'),
-      mouths:tracked.get('Mouths')};
+      mouths:tracked.get('Mouths'),events:scene.fangView.events};
     const s=await readScene(tables,Object.keys(tables).slice(1));
     const stats=new Uint32Array(s.stats.buffer);
     const digest=new Uint32Array(s.digestion.buffer);
+    const thornRisk=new Uint32Array(s.events.buffer,4*scene.fangView.targets);
     const errors=[];
     function check(ok,message) { if (!ok && errors.length<12) errors.push(message); }
     for(let b=0;b<B;b++) {
@@ -94,6 +95,7 @@ async function experiment(world) {
         const motor=16*B+12*i, rate=4*B+12*i, socket=4*(scene.fangView.first+3*i);
         check(s.pattern[p+2]===kind && s.motors[motor+3]===kind &&
           s.pigments[p+3]===kind+(j===33 ? 16 : 0),tag+' identity');
+        check(thornRisk[i]===(kind===N.PREDATOR ? 2 : kind===N.EATER ? 1 : 0),tag+' thorn response');
         check(s.traits[p]===original.radius && s.traits[p+1]===original.mass &&
           s.traits[p+2]===b && s.motors[motor]===original.mass,tag+' geometry');
         check(s.positions[p]-s.positions[4*b*n]===16*j && s.positions[p+1]===s.positions[4*b*n+1],

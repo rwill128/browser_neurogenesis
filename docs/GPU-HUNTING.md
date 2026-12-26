@@ -10,6 +10,14 @@ Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&siz
 
 Mint contracts into a feeding fang. Orange marks drained tissue. Blue shows a coating absorbing a blow. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
 
+## What a thorn can hurt
+
+Since checkpoint 533 a thorn can injure an exposed mouth or feeding fang on impact. At equal reserves, exposure and penetration, a fang loses twice as much energy as a mouth. The fang takes the previous full wound and the mouth takes half. Coating absorbs impact before that calculation. The thorn gets no food. A motionless thorn resting against another cell cannot power a strike.
+
+The first surface still stops the point and takes its share of the impulse. A thorn cannot injure a chloroplast, another thorn, a connecting segment or other nonfeeding tissue, even by wearing away its coating. A mouth carrying a projected thorn is also protected. A plant with an exposed mouth can still be stung there. Ordinary fangs can still bite chloroplasts and feed through links.
+
+In a six-tick replay from tick 64,193 in a 32× Archipelago, thorns caused 269 energy withdrawals from chloroplasts and 80 from other thorns under the previous rules. Both fell to zero. Withdrawals from mouths and fangs remained at 66 and 64 respectively. These are individual wound events across organisms, including repeated hits. The sample tests contact mechanics only.
+
 ## What changed
 
 - The GPU constructs a fang's axis from its current supporting joints. Target selection ignores folded, unpowered and unextended teeth. Turning uses the projected axis. The actual strike still has to clear other tissue and rocks. An obstructed tooth can still waste an approach.
@@ -98,7 +106,7 @@ BASIN_SAVE=tidelands.basin-gpu node scripts/bench-gpu-hunters.mjs 24576 1321 tid
 node scripts/bench-gpu-pursuit-replay.mjs tidelands.basin-gpu 1200
 node scripts/bench-gpu-hunters.mjs 16384 1321 tidelands paired 8
 node scripts/bench-gpu-hunters.mjs 8192 1467904446 archipelago paired 32
-BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{Population,FangFinder,FangMeals,FangView,Hunters,TissueRole,Pursuit,Contacts,Preview,Archive}.test.mjs
+BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{Population,Thorns,FangFinder,FangMeals,FangView,Hunters,TissueRole,Pursuit,Contacts,Preview,Archive}.test.mjs
 node scripts/bench-resident-gpu.mjs 4 12000
 node scripts/bench-resident-gpu.mjs 32 1450
 previous=$(mktemp -d)

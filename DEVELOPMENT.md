@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Selective thorn damage · checkpoint 533
+
+[Thorn impacts](docs/GPU-HUNTING.md#what-a-thorn-can-hurt) now injure exposed mouths and fangs only. Other contacts transfer momentum and stop the point without consuming coating. The response follows the inherited organ when a mutation switches its role, even at dormant sites. The GPU rebuilds the response from the plan and socket table when opening an older save. It uses four bytes per reserved cell and no additional per-tick pass.
+
+Twelve paired replays restored a 32× Archipelago at tick 64,193 before each 48-tick block. There were 17,930 living bodies and 245,295 cells. Alternating which build ran first, with a 3,442 × 1,794 overview rendered every four ticks, median cost was 27.81 ms/tick on 532 and 27.40 on 533. The median within-pair difference was −0.09 ms/tick. Timing varied more than that difference. The long-term effect on grazing and predation remains open.
+
 ## Feeding and reproduction at 32× · checkpoint 532
 
 [Open the 32× GPU Archipelago](http://127.0.0.1:8754/observatory/?gpu=resident&size=32&habitat=archipelago&seed=1467904446&speed=4). Pause and expand **Inherited feeding organs**. The GPU counts living bodies and living parents by their complete plan, including dormant parts. The census returns 160 bytes. Saves and the two finders can request more data separately.

@@ -70,13 +70,24 @@ const shader = /* wgsl */`
 // remaining armor. Only the debit side can spend opening reserves.
 @group(0) @binding(5) var<storage,read_write> ledger: array<atomic<i32>>;
 @group(0) @binding(6) var<storage,read_write> wounds: array<atomic<u32>>;
-// Persistent visual marks occupy the first four words per cell. The
-// following scratch rows are rebuilt each tick. Neither enters the archive.
+// Persistent visual marks occupy the first four words per cell.
+// Scratch rows and a per-cell thorn response follow them. None enter the archive.
 @group(0) @binding(7) var<storage,read_write> pulse:array<atomic<u32>>;
 @group(0) @binding(8) var<storage> motion:array<vec4f>;
 @group(0) @binding(9) var<storage> clock:array<u32>;
 @group(0) @binding(10) var<storage,read_write> stomach:array<f32>;
 @group(0) @binding(11) var<storage,read_write> audit:array<f32>;
+@group(0) @binding(12) var<storage> pattern:array<vec4f>;
+// A thorn faces the tissue it actually touched, including a defensive
+// spine on a feeding cell. Rebuild this cache only when loading a save.
+@compute @workgroup_size(64)
+fn restoreTargets(@builtin(global_invocation_id) id:vec3u) {
+  if(id.x>=N){return;}
+  let role=pattern[id.x].z;
+  let spine=sites[TEETH+3u*id.x+1u].w>0.;
+  let risk=select(u32(role==${NodeType.EATER}.),2u,role==${NodeType.PREDATOR}.);
+  atomicStore(&pulse[TARGETS+id.x],select(risk,0u,spine));
+}
 const TIME = 4u*N;
 fn row(body:u32)->u32 {return TIME+1u+body*STRIDE;}
 fn mark(i:u32,channel:u32) {
@@ -270,6 +281,14 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   recoil(p,-reaction);
   recoil(h.a,reaction*(1-h.t));
   if (h.a != h.b) { recoil(h.b,reaction*h.t); }
+  // Keep first contact and its impulse even for a harmless impact.
+  // A thorn cannot strip a joint or stab through a leaf into a mouth.
+  var susceptibility=1.;
+  if(thorn){
+    if(h.a!=h.b){return;}
+    susceptibility=.5*f32(atomicLoad(&pulse[TARGETS+h.a]));
+    if(susceptibility==0.){return;}
+  }
   let work = (0.5*impulse*approach+friction*(slide-0.5*friction*inv))*activity.y;
   let layer = 2*tip*0.015*(1+3*sites[h.a].w);
   let rate = power*(1-0.3*live[p].w)*select((1+1.7*fang.z)/2.7,1.0,thorn);
@@ -285,7 +304,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
       if(removed>0){mark(h.a,2u);if(!thorn && !sameBody){note(attacker,4u,1u);}}
       return;
     }
-    let intake = live[h.a].x*sites[h.a].z*rate*(1-exp(-penetration/(0.0005*tip)));
+    let intake = live[h.a].x*sites[h.a].z*rate*(1-exp(-penetration/(0.0005*tip)))*susceptibility;
     if(sameBody){
       // An inward-facing tooth still collides. Only passive work beyond
       // the coat can injure its owner, without any powered extraction.
@@ -311,7 +330,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
       }
       return;
     }
-    if (sameBody || thorn) { return; }
+    if (sameBody) { return; }
     let stock = vec2f((1-h.t)*live[h.a].x*sites[h.a].z,h.t*live[h.b].x*sites[h.b].z);
     let sum=stock.x+stock.y;
     space=reserveMeal(attacker,sum*rate*h.material.w);
@@ -405,7 +424,17 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   const stride=auditEnabled?6:1;
   const transient=GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST;
   const payments=4*n+1+stride*bodySlots;
-  const events=allocate('bite events',4*(payments+(auditEnabled?4*n:0)),null,transient);
+  // Keep strike within eight storage bindings. Encode the response once
+  // per tissue at setup and copy it from the organ donor at each birth.
+  const targets=payments+(auditEnabled?4*n:0);
+  const events=allocate('bite events',4*(targets+n),bytes=>{
+    const risk=new Uint32Array(bytes,4*targets,n);
+    for(const [i,p] of points.entries()){
+      if(isSurfaceThorn(p,rules))continue;
+      if(p.nodeType===NodeType.PREDATOR && !p.thorn)risk[i]=2;
+      if(p.nodeType===NodeType.EATER)risk[i]=1;
+    }
+  },transient);
   const audit=allocate('feeding audit',auditEnabled?32*bodySlots:16,null,transient);
   const ledger = allocate('wounds',4*(5*n+linkSlots), bytes => {
     const units = new Int32Array(bytes);
@@ -460,11 +489,15 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
     }
   });
   if (scene.dynamic) {
-    await scene.onSpawn('Clear newborn bite marks',[events,audit], /* wgsl */`
+    await scene.onSpawn('Clear newborn bite marks and inherit thorn response',[events,audit], /* wgsl */`
 @group(0) @binding(1) var<storage,read_write> pulse:array<u32>;
 @group(0) @binding(2) var<storage,read_write> audit:array<f32>;
 fn spawn(job:Birth){
-  for(var k=0u;k<4u*job.n;k++){pulse[4u*job.dst+k]=0u;}
+  for(var i=0u;i<job.n;i++){
+    let p=job.dst+i;
+    for(var k=0u;k<4u;k++){pulse[4u*p+k]=0u;}
+    pulse[${targets}u+p]=pulse[${targets}u+sourceTissue(job,i)];
+  }
   if(${auditEnabled}){for(var k=0u;k<8u;k++){audit[8u*job.child+k]=0.;}}
 }`);
     await scene.onSpawn('Inherit fang sockets and kin markers', [sites,ledger,scene.edges,scene.traits], /* wgsl */`
@@ -533,6 +566,7 @@ const N = ${n}u;
 const F = ${count}u;
 const B = ${bodySlots}u;
 const STRIDE = ${stride}u;
+const TARGETS = ${targets}u;
 const PROVISIONS: f32 = ${CAPACITY};
 const AUDIT = ${auditEnabled};
 const CREDIT = ${!scene.disableFangFeeding};
@@ -551,9 +585,11 @@ ${shader}`});
       compute:{module,entryPoint}});
     // Food and contact kernels compile concurrently. By first dispatch
     // the digestion table exists. Isolated physics fixtures omit food.
+    // The inherited plan table is created later, before the first restore.
     let group;
     return pass => {
       if (!group) {
+        if (bindings.includes(12)) buffers[12]=scene.pattern;
         if (bindings.includes(10)) buffers[10] = scene.tracked?.get('Digestion') ??
           allocate('isolated provisions',56*bodySlots,null,GPUBufferUsage.STORAGE);
         group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
@@ -564,17 +600,23 @@ ${shader}`});
       pass.dispatchWorkgroups(Math.ceil(count/64));
     };
   }
-  const [appetite, strike, settle] = await Promise.all([
+  const [appetite, strike, settle, restoreTargets] = await Promise.all([
     stage('appetite',[3,7,8,9],bodySlots),
     stage('strike',[0,1,2,3,4,5,6,7],count),
     stage('settle',[1,2,3,5,7,8,10,11],bodySlots),
+    scene.dynamic && stage('restoreTargets',[4,7,12],n),
   ]);
-  scene.fangView = { sites, first:fangs, count, events, audit:auditEnabled?audit:undefined,
+  scene.fangView = { sites, first:fangs, count, events, targets, audit:auditEnabled?audit:undefined,
     payments:auditEnabled?payments:undefined,
     clearHistory() {
       const encoder=device.createCommandEncoder();
-      encoder.clearBuffer(events);
+      encoder.clearBuffer(events,0,4*targets);
       if(auditEnabled)encoder.clearBuffer(audit);
+      if(restoreTargets){
+        const pass=encoder.beginComputePass();
+        restoreTargets(pass);
+        pass.end();
+      }
       device.queue.submit([encoder.finish()]);
     }
   };

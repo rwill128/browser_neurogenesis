@@ -1,6 +1,7 @@
 import { browserLaunch } from './browserLaunch.mjs';
 import { createCamera } from './camera.mjs';
 import { createGpuWorld, readScene } from './gpuWorld.mjs';
+import { showCellMix } from './gpuCellMix.mjs';
 import { anatomyFinder } from './gpuAnatomy.mjs';
 import { icon, installIcons } from './icons.mjs';
 import { browserScales, createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, habitats } from './world.mjs';
@@ -18,36 +19,9 @@ const play = $('play');
 const panel = $('gpuCensus');
 const fileHelp = $('gpuFileHint').textContent;
 
-const foodSources = [
-  ['leaf','Chloroplasts only','#9ad875'],
-  ['mouth','Mouths only','#faba62'],
-  ['fang','Fangs only','#ff757b'],
-  ['mixed','Mixed','#8bafff'],
-  ['none','None','#91a1b2'],
-];
-function showFeedingPlans(living,parents) {
-  const table = $('gpuDiets').querySelector('tbody');
-  const bar = $('gpuDiets').querySelector('.planBar');
-  table.replaceChildren();
-  bar.replaceChildren();
-  for (const [key,label,color] of foodSources) {
-    const segment = document.createElement('span');
-    segment.style.flex = String(living[key]);
-    segment.style.background = color;
-    bar.append(segment);
-    const row = table.insertRow();
-    const name = document.createElement('th');
-    name.scope = 'row';
-    name.textContent = label;
-    name.style.setProperty('--organ',color);
-    row.append(name);
-    row.insertCell().textContent = living[key].toLocaleString();
-    row.insertCell().textContent = parents[key].toLocaleString();
-  }
-}
-
-function showCensus({ population, births, deaths, maxGeneration, cells, links, mutations, feedingPlans, reproducingPlans,
-  grown, regrown, peakPopulation, capacityBlocked }) {
+function showCensus(census) {
+  const { population, births, deaths, maxGeneration, cells, links, mutations,
+    grown, regrown, peakPopulation, capacityBlocked } = census;
   $('gpuPopulation').textContent = population.toLocaleString();
   const fields = [
     ['Births',births], ['Deaths',deaths], ['Max gen',maxGeneration],
@@ -64,7 +38,7 @@ function showCensus({ population, births, deaths, maxGeneration, cells, links, m
     row.append(term,amount);
     return row;
   }));
-  showFeedingPlans(feedingPlans,reproducingPlans);
+  showCellMix($('gpuCellMix'),census);
   $('gpuLimits').hidden = !capacityBlocked;
   $('gpuLimits').textContent = 'Birth attempts blocked by GPU capacity · '+capacityBlocked.toLocaleString();
   panel.hidden = false;
@@ -74,7 +48,7 @@ function prepare() {
   installIcons();
   document.title = 'GPU preview · Neurogenesis';
   document.body.classList.add('hide-panel','gpu-preview');
-  $('gpuDiets').open = window.innerHeight>=805 && window.innerWidth>710;
+  $('gpuCellMix').open = window.innerWidth>710;
   for (const id of ['tools','viewMode','renderOff','archive','panel','readout']) $(id).hidden = true;
   document.querySelector('aside').hidden = true;
   canvas.setAttribute('aria-label','GPU preview. Drag to pan and scroll or pinch to zoom.');
@@ -165,7 +139,7 @@ async function start() {
   // wait while the solver takes or restores the snapshot.
   async function transfer(file) {
     if (busy || !paused || !stats.census || stopped) return;
-    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button, #gpuAdditions button');
+    const controls = document.querySelectorAll('.transport button, #guide, #gpuFiles button, #gpuAdditions button, #gpuCellMix button');
     const hint = $('gpuFileHint');
     const enabled = [...controls].filter(button => !button.disabled);
     busy = true;

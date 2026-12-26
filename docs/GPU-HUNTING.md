@@ -10,6 +10,14 @@ Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&siz
 
 Mint marks a fang collecting raw prey. A gold sac fills as prey accumulates and its rim brightens when digestion occurs. Orange marks drained tissue. A brief blue flash marks a blocked strike. A permanent blue hexagon identifies an armor plate. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
 
+## Live cell types
+
+Pause and open **Population → Live cell types**. **Cells** counts each living node once. **Share** divides that number by all living cells in the world. **Bodies** counts each organism once per type it carries. A creature with six fangs and two gut cells contributes six cells to the fang row, two to the gut row and one body to each. Dormant buds, destroyed tissue and links are excluded. A dedicated thorn has its own row.
+
+Select any row to see the organisms with the highest proportion of that tissue first. Use the arrows to cycle through them and Escape to return to the table. **Find fang feeders** shows evidence of feeding separately. Anatomy alone cannot establish where an organism gets its energy.
+
+![At tick 432,429 of a 32× Archipelago run, 100,425 fangs account for 56.6% of 177,529 live cells. Only one organism has poison cells.](images/gpu-cell-mix.jpg)
+
 ## Digestive cells
 
 A bite into a cell or link fills a shared store of up to 160 units of raw prey. Each living digestive cell processes up to 0.6 units per tick, starting the tick after collection. Two working cells can process 1.2. With no digestive cells, even a full store supplies zero energy. A full store prevents further extraction until space opens up. The tooth can still collide, wear down a joint and pay the strike cost. Mouths still digest particles directly.
@@ -118,7 +126,7 @@ At checkpoint 532, two 32× Archipelagos started from seed 1467904446 with 11,26
 
 Every one of the 49 children met the income check above. The longest sequence was #14780 → #18033 → #21735 → #23522 → #25370. In the control, fang-only animals inflicted 1,195 wounds. The worlds diverge as soon as encounters change their energy budgets. This pair shows that bites can support several generations at scale. It leaves open how often this happens across seeds and how much depends on steering.
 
-The pause panel counts living organisms by their inherited feeding organs. A fang-only plan excludes every mouth and chloroplast, including dormant ones. A thorn earns nothing and does not count as a fang. The parents column counts survivors that have reproduced, once each. A mixed plan can derive nearly all its energy from one source. The research runs use a separate record of actual transfers, including those earned by organisms that later died.
+The earlier pause panel below grouped organisms by inherited feeding organs. A fang-only plan excluded every mouth and chloroplast, including dormant ones. Thorns earned nothing and were counted separately from fangs. The parents column counted survivors that had reproduced, once each. A mixed plan can derive nearly all its energy from one source. The research runs use a separate record of actual transfers, including those earned by organisms that later died.
 
 ![The pause panel on the earlier 4× Tidelands save shows 118 living fang-only organisms, 61 of which have reproduced.](images/gpu-population.jpg)
 

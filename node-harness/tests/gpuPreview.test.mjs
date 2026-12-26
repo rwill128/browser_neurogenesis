@@ -5,6 +5,19 @@ import { readFile } from 'node:fs/promises';
 import { addedAnatomy, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
+import { cellRows } from '../../sim-server/public/observatory/gpuCellMix.mjs';
+
+test('Cell rows include rare living tissues and never round their neighbors up to the whole population', () => {
+  const cellCounts=Array(15).fill(1), carrierCounts=cellCounts.slice();
+  assert.deepEqual(cellRows({cells:0}),[]);
+  cellCounts[1]=142601-14;
+  const rows=cellRows({cells:142601,cellCounts,carrierCounts});
+  assert.equal(new Set(rows.map(r=>r.name)).size,15);
+  assert.equal(rows[0].name,'Fangs');
+  assert.equal(rows[0].share,'>99.9%');
+  assert.equal(rows[1].name,'Thorns');
+  assert.ok(rows.slice(1).every(r=>r.share==='<0.01%'));
+});
 
 test('Paused anatomy finder distinguishes permanent additions from growth, unexpressed buds and retired slots', () => {
   const records = new Uint32Array(RECORD_WORDS*5), live = new Float32Array(5*4*4);
@@ -132,12 +145,42 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   assert.equal(start.census.tick,0);
   assert.ok(await page.locator('#gpuCensus').isVisible());
   assert.equal(await page.locator('#gpuPopulation').textContent(),'176');
-  await page.locator('#gpuDiets summary').click();
-  const counts = await page.locator('#gpuDiets tbody tr').evaluateAll(rows =>
-    rows.map(row => Array.from(row.querySelectorAll('td'),cell => Number(cell.textContent))));
-  assert.deepEqual(counts,['leaf','mouth','fang','mixed','none'].map(key =>
-    [start.census.feedingPlans[key],0]));
-  await page.locator('#gpuDiets summary').click();
+  const mix=page.locator('#gpuCellMix');
+  const counts=await mix.locator('tbody tr').evaluateAll(rows=>rows.map(row=>{
+    const [cells,share,bodies]=Array.from(row.querySelectorAll('td'),cell=>cell.textContent);
+    return [Number(row.querySelector('button').dataset.role),Number(cells.replaceAll(',','')),
+      Number(bodies.replaceAll(',','')),parseFloat(share)];
+  }));
+  const expected=start.census.cellCounts.map((n,i)=>[i-1,n,start.census.carrierCounts[i]])
+    .filter(([,n])=>n).sort((a,b)=>b[1]-a[1] || a[0]-b[0]);
+  assert.deepEqual(counts.map(row=>row.slice(0,3)),expected);
+  for(const [,n,,share] of counts) assert.ok(Math.abs(share-100*n/start.census.cells)<=.051);
+  // No geometry transfer until the first click. Even switching tissues
+  // and wrapping around a list reuses that single read for this pause.
+  await page.evaluate(()=>{
+    window.maps=0;
+    window.originalMap=GPUBuffer.prototype.mapAsync;
+    GPUBuffer.prototype.mapAsync=function(...args){window.maps++;return window.originalMap.apply(this,args);};
+  });
+  const nav=page.locator('#watchNav');
+  for(const [role,,bodies] of expected.filter(row=>row[2]>1).slice(0,2)) {
+    const button=mix.locator('button[data-role="'+role+'"]');
+    const name=await button.innerText();
+    await button.click();
+    await nav.waitFor();
+    assert.ok((await page.locator('#watchSubject').innerText()).startsWith(name+' · '));
+    const index=nav.locator('output');
+    assert.equal(await index.textContent(),'1 / '+bodies);
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await index.textContent(),bodies+' / '+bodies);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await index.textContent(),'1 / '+bodies);
+    await page.keyboard.press('Escape');
+    assert.equal(await button.evaluate(el=>document.activeElement===el),true);
+  }
+  assert.equal(await page.evaluate(()=>{GPUBuffer.prototype.mapAsync=window.originalMap;return window.maps;}),1);
+  await page.keyboard.press('0');
+  await mix.locator('summary').click();
   assert.ok(await page.locator('#gpuFind').isDisabled());
   assert.ok(await page.locator('#gpuFindArmor').isDisabled());
   assert.ok(await page.locator('#gpuFindPoison').isDisabled());

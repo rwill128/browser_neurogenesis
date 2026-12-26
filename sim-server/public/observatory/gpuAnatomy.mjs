@@ -1,4 +1,5 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
+import { CELL_ROLES } from './gpuPopulation.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
 import { fangUpkeepFactor } from './gpuFangUpkeep.mjs';
@@ -6,6 +7,43 @@ import { DIGESTER, DIGEST_RATE, GUT_CAPACITY } from './gpuDigestion.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
+
+function cellName(kind) {
+  return kind===DIGESTER ? 'Gut' : kind===VIOLET_POISON ? 'Poison' : kind===BLUE_ARMOR ? 'Blue armor' :
+    kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
+}
+
+// Build one compact index on the first cell search of a pause. Keep only
+// the living coordinates, not the four large GPU storage snapshots. The
+// same body can appear in several searches without copying its geometry.
+export function indexCellTypes({records,positions,live,pattern},cellCount) {
+  const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
+  const xy = new Float32Array(2*cellCount);
+  const bodies = [];
+  let at = 0;
+  for (let o=0; o<words.length; o+=RECORD_WORDS) {
+    const first = words[o], count = words[o+1];
+    if (!count || live[4*first+2]<=0) continue;
+    const start = at;
+    // Role -1 is a thorn. A body has at most 64 sites.
+    const counts = new Uint8Array(CELL_ROLES.length);
+    for (let i=first; i<first+count; i++) {
+      const k = 4*i;
+      if (live[k+2]<=0) continue;
+      counts[pattern[k+2]+1]++;
+      xy[at++] = positions[k];
+      xy[at++] = positions[k+1];
+    }
+    bodies.push({id:words[o+4], generation:words[o+6], children:words[o+24],
+      counts, cells:(at-start)/2, xy:xy.subarray(start,at), span:words.slice(o,o+4)});
+  }
+  return role => {
+    const k=role+1;
+    return bodies.filter(b=>b.counts[k]).sort((a,b)=>
+      b.counts[k]*a.cells-a.counts[k]*b.cells || b.counts[k]-a.counts[k] ||
+      b.children-a.children || a.id-b.id);
+  };
+}
 
 // Only run this search on request, against one completed pause. Slots are
 // reused. Resolve the ancestral plan from the original core size,
@@ -42,9 +80,7 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
       sites.push({ x:x-radius, y:y-radius },{ x:x+radius, y:y+radius });
       if (j>=core) grown++;
       else if (j>=original) {
-        const kind = pigments[k+3]-32;
-        const name = kind===DIGESTER ? 'Gut' : kind===VIOLET_POISON ? 'Poison' : kind===BLUE_ARMOR ? 'Blue armor' :
-          kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
+        const name = cellName(pigments[k+3]-32);
         roles.set(name,(roles.get(name) ?? 0)+1);
       }
     }
@@ -151,6 +187,7 @@ export function fangFeeders({records,positions,live,pigments,events,digestion},t
 export function anatomyFinder(sim,camera,readScene) {
   const $ = id => document.getElementById(id);
   const panel = $('gpuCensus'), find = $('gpuFind'), nav = $('watchNav'), tag = $('focus');
+  const cellMix = $('gpuCellMix');
   const plans = birthPlans(sim.scene,nav.parentElement);
   const steps = [...nav.querySelectorAll('[data-step]')];
   const close = $('closeWatch'), details = $('watchSubject');
@@ -178,7 +215,7 @@ export function anatomyFinder(sim,camera,readScene) {
   nav.firstElementChild.append(novelty,gut,legend,key,kin);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
-  let compare, pause, active, novel, selected, comparing;
+  let compare, pause, active, novel, selected, comparing, byCell;
 
   function hide() {
     nav.hidden = tag.hidden = true;
@@ -187,7 +224,7 @@ export function anatomyFinder(sim,camera,readScene) {
   }
   function clear() {
     hide();
-    pause = active = novel = null;
+    pause = active = novel = byCell = null;
     for (const list of lists) list.examples = null;
   }
   function show(census) {
@@ -291,6 +328,25 @@ export function anatomyFinder(sim,camera,readScene) {
     kin.hidden = true;
   }
 
+  function showCells(body) {
+    const k = active.role+1, count = body.counts[k];
+    details.textContent = active.name+' · '+count+' of '+body.cells+(body.cells===1 ? ' cell' : ' cells');
+    details.title = 'Ordered by the share of living cells of this type, highest first.';
+    const percent = (count/body.cells).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1});
+    novelty.textContent = percent+' of its living cells';
+    novelty.classList.remove('new');
+    novelty.removeAttribute('title');
+    const others = [];
+    body.counts.forEach((n,i)=>{
+      if (n && i!==k) others.push([cellName(i-1),n]);
+    });
+    const names = others.sort((a,b)=>b[1]-a[1]).map(([name,n])=>name+(n>1 ? ' × '+n : ''));
+    legend.classList.remove('blue','violet');
+    legend.textContent = names.slice(0,2).join(' · ')+(names.length>2 ? ' +'+(names.length-2)+' more' : '');
+    legend.title = names.join(', ');
+    kin.hidden = true;
+  }
+
   function choose(step,compare = false) {
     const { examples } = active;
     const index = active.index = (active.index+step+examples.length)%examples.length;
@@ -304,7 +360,8 @@ export function anatomyFinder(sim,camera,readScene) {
     for (const b of steps) b.disabled = examples.length===1;
     $('watchKind').textContent = '#'+body.id+' · Gen '+body.generation+' · '+body.children+
       (body.children===1 ? ' child' : ' children');
-    if (active===feeders) showFeeder(body);
+    if (active.role!=null) showCells(body);
+    else if (active===feeders) showFeeder(body);
     else showParts(body,relative,example);
     frame(body);
     tag.firstElementChild.textContent = 'Organism #'+body.id;
@@ -314,15 +371,16 @@ export function anatomyFinder(sim,camera,readScene) {
     // Leave room above for the world readout and below for the ID.
     // The digestion rows can make the panel taller on a narrow screen.
     const bottom = nav.offsetTop-37;
-    const margin = active===feeders ? 6 : 0;
-    camera.frameSites(body.sites,{maxHeight:Math.max(1,bottom-84),margin});
+    const margin = active===feeders || active.role!=null ? 6 : 0;
+    const sites = body.sites ?? Array.from({length:body.cells},(_,i)=>({x:body.xy[2*i],y:body.xy[2*i+1]}));
+    camera.frameSites(sites,{maxHeight:Math.max(1,bottom-84),margin});
     const { x,y } = camera.view;
     // frameSites uses the shortest span across each world seam. Work in
     // that same coordinate frame when anchoring the ID beneath the body.
     const height = sim.scene.height;
-    // The fang finder uses cell centers to avoid reading a separate
+    // Cell and fang finders use cell centers to avoid reading a separate
     // plane of radii. Leave a little space beneath the outermost tip.
-    const depth = margin+Math.max(...body.sites.map(p=>p.y-y-height*Math.round((p.y-y)/height)));
+    const depth = margin+Math.max(...sites.map(p=>p.y-y-height*Math.round((p.y-y)/height)));
     // On narrow displays the controls share the bottom of the canvas.
     // Fit the body above them and leave room for the organism label.
     const shift = Math.max(0,camera.view.h/2+depth*camera.view.z-bottom);
@@ -339,6 +397,14 @@ export function anatomyFinder(sim,camera,readScene) {
 
   async function collect(list,current) {
     const scene = sim.scene;
+    if (list.role!=null) {
+      if (!byCell) {
+        const snapshot = await readScene(scene,['records','positions','live','pattern']);
+        if (current!==pause) return;
+        byCell = indexCellTypes(snapshot,current.cells);
+      }
+      return byCell(list.role);
+    }
     const shared = { ...scene, pigments:scene.tracked.get('Cell identity') };
     if (list===feeders) {
       const snapshot = await readScene({ ...shared, events:scene.fangView.events, digestion:scene.tracked.get('Digestion') },
@@ -370,13 +436,13 @@ export function anatomyFinder(sim,camera,readScene) {
 
   // Read each list at most once per pause. A step or restore can finish
   // before the GPU read does, so never attach stale results to a new pause.
-  for (const list of lists) list.button.onclick = async () => {
+  async function browse(list) {
     const current = pause;
     if (!current || list.button.disabled) return;
     if (!list.examples) {
-      const disabled = lists.map(item=>item.button.disabled);
-      for (const item of lists) item.button.disabled = true;
-      list.label.textContent = 'Finding '+list.name+'…';
+      const enabled = [...lists.map(item=>item.button),...cellMix.querySelectorAll('button')].filter(b=>!b.disabled);
+      for (const button of enabled) button.disabled = true;
+      list.label.textContent = list.role!=null ? 'Finding…' : 'Finding '+list.name+'…';
       try {
         const results = await collect(list,current);
         if (current!==pause) return;
@@ -386,23 +452,23 @@ export function anatomyFinder(sim,camera,readScene) {
           return;
         }
         list.index = 0;
-        list.label.textContent = 'Find '+list.name;
+        list.label.textContent = list.role!=null ? list.name : 'Find '+list.name;
       } catch (error) {
         if (current!==pause) return;
-        list.label.textContent = 'Retry finding '+list.name;
+        list.label.textContent = list.role!=null ? list.name : 'Retry finding '+list.name;
         console.error(error);
         return;
       } finally {
         if (current===pause) {
+          for (const button of enabled) button.disabled = false;
           list.button.disabled = list.examples?.length===0;
-          lists.forEach((item,i)=>{ if (item!==list) item.button.disabled = disabled[i]; });
         }
       }
     }
     active = list;
     gut.hidden = list!==feeders;
     key.hidden = list!==feeders;
-    const subject = list===feeders ? 'with fangs' : 'with '+list.name;
+    const subject = list===feeders ? 'with fangs' : 'with '+list.name.toLowerCase();
     nav.setAttribute('aria-label','Browse organisms '+subject);
     for (const b of steps) {
       const next = b.dataset.step==='1';
@@ -412,7 +478,14 @@ export function anatomyFinder(sim,camera,readScene) {
     }
     choose(0);
     (list.examples.length>1 ? steps[1] : close).focus();
-  };
+  }
+  for (const list of lists) list.button.onclick = () => browse(list);
+  cellMix.addEventListener('click',event=>{
+    const button = event.target.closest('button[data-role]');
+    if (!button) return;
+    const label = button.querySelector('.cellName');
+    browse({button, label, role:Number(button.dataset.role), name:label.textContent});
+  });
   function shortcut(e) {
     if (nav.hidden) return false;
     if (e.key==='Escape') close.click();

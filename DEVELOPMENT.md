@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Live cell types · checkpoint 539
+
+Pause the GPU world and open [Live cell types](docs/GPU-HUNTING.md#live-cell-types). The GPU counts each living node by its primary tissue and each organism once per tissue present. The summary now transfers 312 bytes in one read on pause. Selecting a row requests one snapshot of body records, positions, live flags and roles. Every type shares the resulting index until the world changes. Playback and save format are unchanged.
+
+In Chrome WebGPU, independent counts from the renderer's cell identities matched every row on opening the 32× Archipelago save at 431,660 (185,280 live cells) and after 769 more ticks (177,529 live cells in this run). The nine browsing lists matched the organism counts, from 9,880 bodies with digestive cells to one with poison. GPU tests cover all 15 roles, dormant tissue, repeated organs, save and restore, and cycling between types without reloading geometry. All 110 tests passed with hardware WebGPU enabled.
+
 ## Dedicated GPU armor · checkpoint 538
 
 [The same chloroplast chain before and after removal](docs/GPU-BODY-PLANS.md#blue-armor) shows the loss of the rechargeable blue coating. New populations and older GPU saves have no ordinary cell coating, repair bill, attack protection, land discount or feeding penalties. Dedicated plates, blue links, ordinary link wear and violet poison remain. The CPU reference still uses its original surface rules.
@@ -55,7 +61,7 @@ Twelve paired replays restored a 32× Archipelago at tick 64,193 before each 48-
 
 ## Feeding and reproduction at 32× · checkpoint 532
 
-[Open the 32× GPU Archipelago](http://127.0.0.1:8754/observatory/?gpu=resident&size=32&habitat=archipelago&seed=1467904446&speed=4). Pause and expand **Inherited feeding organs**. The GPU counts living bodies and living parents by their complete plan, including dormant parts. The census returns 160 bytes. Saves and the two finders can request more data separately.
+At this checkpoint the [32× GPU Archipelago](http://127.0.0.1:8754/observatory/?gpu=resident&size=32&habitat=archipelago&seed=1467904446&speed=4) counted living bodies and living parents by their complete inherited feeding plans, including dormant parts. The census then returned 160 bytes. Checkpoint 539 retained these research counters and changed the panel to show living cells.
 
 [The 32× study](docs/GPU-HUNTING.md#feeding-at-32) found four generations of parents funded by bites in a world with no fang-only founders. Next, measure which energy sources actually sustain the large mixed group, whether that changes between islands, and whether active approach earns more than chance contact. Keep those measurements off the playback path.
 

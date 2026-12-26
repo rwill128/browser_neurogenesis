@@ -1,17 +1,19 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
+import { DIGESTER } from './gpuDigestion.mjs';
 
-// The pause panel needs totals, not the whole arena. The first fifteen
-// words hold five counts and two five-way histograms. The rest count
-// defenses, including inherited poison that is currently spent. The clock and
-// cumulative statistics are copied alongside them in the same submission.
-const COUNTS=23;
+// The morphology table uses -1 for dedicated thorns and 0 for feeding
+// fangs. Both histograms use role + 1 as their index.
+export const CELL_ROLES=Object.freeze([-1,...Object.values(NodeType),BLUE_ARMOR,VIOLET_POISON,DIGESTER]);
+// Keep the first 23 counters for population, inherited plans and defenses.
+// The clock and cumulative statistics follow the two live histograms.
+const CELLS=23, CARRIERS=CELLS+CELL_ROLES.length, COUNTS=CARRIERS+CELL_ROLES.length;
 const plans=(u,i)=>({fang:u[i],mouth:u[i+1],leaf:u[i+2],mixed:u[i+3],none:u[i+4]});
 
 export async function createPopulationCensus(scene,biology) {
   const {device,bodyCapacity:B,capacity:N,edgeCapacity:L,stats}=scene;
   const summary=scene.storage('Paused population',4*(COUNTS+1)+stats.size,0,{save:false});
-  const count=await scene.kernel('Count living bodies and feeding plans',biology+/* wgsl */`
+  const count=await scene.kernel('Count living cells, carriers and inherited plans',biology+/* wgsl */`
 @group(0) @binding(0) var<storage> animals:array<Animal>;
 @group(0) @binding(1) var<storage> live:array<vec4f>;
 @group(0) @binding(2) var<storage> edges:array<vec4f>;
@@ -27,14 +29,24 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   var cells=0u;
   var links=0u;
   var mask=0u;
+  var seen=0u;
   var blue=false;
   var violet=false;
   var armed=false;
   for(var i=s.x;i<s.x+s.y;i++){
-    cells+=u32(live[i].z>0.);
-    // Include dormant and injured parts in the inherited plan. The
-    // morphology table gives nonfeeding thorns their own code (-1).
     let role=pattern[i].z;
+    if(live[i].z>0.){
+      cells++;
+      let bin=u32(role+1.);
+      if(bin<${CELL_ROLES.length}u){
+        atomicAdd(&counts[${CELLS}u+bin],1u);
+        // A body with six chloroplasts contributes six cells, one carrier.
+        let bit=1u<<bin;
+        if((seen&bit)==0u){atomicAdd(&counts[${CARRIERS}u+bin],1u);}
+        seen|=bit;
+      }
+    }
+    // Dormant and injured parts still belong to the inherited plan.
     if(role==${BLUE_ARMOR}. && live[i].z>0.){blue=true;}
     if(role==${VIOLET_POISON}.){
       violet=true;
@@ -85,6 +97,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     const [population,cells,links,juveniles,evolved]=u;
     const v=u.subarray(COUNTS+1);
     return {tick:u[COUNTS],population,cells,links,juveniles,evolved,
+      cellCounts:Array.from(u.subarray(CELLS,CARRIERS)),
+      carrierCounts:Array.from(u.subarray(CARRIERS,COUNTS)),
       feedingPlans:plans(u,5),reproducingPlans:plans(u,10),
       blueArmor:u[15],blueArmorParents:u[16],
       violetPoison:u[17],violetPoisonParents:u[18],violetReady:u[19],

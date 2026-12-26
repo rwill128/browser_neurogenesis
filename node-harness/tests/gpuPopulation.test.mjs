@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startChrome } from '../../scripts/webgpu-world.mjs';
 import { launchFeatures } from '../../sim-server/public/observatory/worldFeatures.mjs';
+import { CELL_ROLES } from '../../sim-server/public/observatory/gpuPopulation.mjs';
+
+test('GPU cell bins run from dedicated thorns through digestive cells',()=>{
+  assert.deepEqual(CELL_ROLES,Array.from({length:15},(_,i)=>i-1));
+});
 
 async function inspectPopulation(world) {
   const { createGpuWorld, readScene } = await import('./observatory/gpuWorld.mjs');
@@ -32,6 +37,7 @@ async function inspectPopulation(world) {
     const words = new Uint32Array(records.buffer);
     const empty = () => ({fang:0,mouth:0,leaf:0,mixed:0,none:0});
     const expected = { tick:sim.tick, population:0, cells:0, links:0, juveniles:0, evolved:0,
+      cellCounts:Array(15).fill(0), carrierCounts:Array(15).fill(0),
       feedingPlans:empty(), reproducingPlans:empty(), blueArmor:0, blueArmorParents:0,
       violetPoison:0, violetPoisonParents:0, violetReady:0 };
     for (let k=0;k<words.length;k+=RECORD_WORDS) {
@@ -40,13 +46,17 @@ async function inspectPopulation(world) {
       expected.population++;
       if (words[k+13]<words[k+14]) expected.juveniles++;
       if (words[k+12]>words[k+15]) expected.evolved++;
-      const organs = new Set();
+      const organs = new Set(), living = new Set();
       let armored = false, violet = false, armed = false;
       for (let i=start;i<start+count;i++) {
-        if (live[4*i+2]) expected.cells++;
         // Include unexpressed tissue. Strip growth and copy tags while
         // preserving -1, the renderer's distinct thorn code.
         const type = (pigments[4*i+3]+1)%16-1;
+        if (live[4*i+2]) {
+          expected.cells++;
+          expected.cellCounts[type+1]++;
+          living.add(type);
+        }
         if (type===BLUE_ARMOR && live[4*i+2]) armored = true;
         if (type===VIOLET_POISON) {
           violet = true;
@@ -56,6 +66,7 @@ async function inspectPopulation(world) {
         if (type===NodeType.EATER) organs.add('mouth');
         if (type===NodeType.PHOTOSYNTHETIC) organs.add('leaf');
       }
+      for (const type of living) expected.carrierCounts[type+1]++;
       const diet = organs.size>1 ? 'mixed' : organs.values().next().value ?? 'none';
       if (armored) {
         expected.blueArmor++;
@@ -88,11 +99,24 @@ async function inspectPopulation(world) {
     await sim.done();
     await sim.restore(saved);
     const restored = await inspect();
-    return { opening, grown, restored, error:(await scene.device.popErrorScope())?.message };
+    // Cover even the roles disabled in this world. One synthetic body
+    // carries two of each type and a third inactive copy. Never advance it.
+    const records = new Uint32Array(scene.records.size/4);
+    records[1]=45;
+    const pattern = new Float32Array(45*4), live = new Float32Array(45*4);
+    for(let i=0;i<45;i++) {
+      pattern[4*i+2]=i%15-1;
+      live[4*i+2]=+(i<30);
+    }
+    scene.device.queue.writeBuffer(scene.records,0,records);
+    scene.device.queue.writeBuffer(scene.pattern,0,pattern);
+    scene.device.queue.writeBuffer(scene.live,0,live);
+    const allRoles=await sim.census();
+    return { opening, grown, restored, allRoles, error:(await scene.device.popErrorScope())?.message };
   } finally { sim.destroy(); }
 }
 
-test('GPU population and parent counts match the full inherited feeding plans through save and restore', {
+test('GPU cell, carrier and inherited plan counts match full snapshots through save and restore', {
   skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
 }, async t => {
   const host = await startChrome({
@@ -100,11 +124,14 @@ test('GPU population and parent counts match the full inherited feeding plans th
     controller:'genetic', spawnEyes:false, planFloorEnabled:false,
   },{intervene:inspectPopulation});
   t.after(()=>host.dispose());
-  const { opening,grown,restored,error } = await host.intervene();
+  const { opening,grown,restored,allRoles,error } = await host.intervene();
   assert.equal(error,undefined);
+  assert.deepEqual(allRoles.cellCounts,Array(15).fill(2));
+  assert.deepEqual(allRoles.carrierCounts,Array(15).fill(1));
   for (const { census,expected,sizes } of [opening,grown,restored]) {
-    assert.equal(sizes.length,1);
-    assert.ok(sizes[0]>0 && sizes[0]<=256,'Census mapped '+sizes[0]+' bytes');
+    // One read for 23 counters, two role histograms, the clock and 24 stats.
+    assert.deepEqual(sizes,[4*(23+2*CELL_ROLES.length+1+24)]);
+    assert.equal(census.cellCounts.reduce((a,b)=>a+b,0),census.cells);
     for (const key of Object.keys(expected)) assert.deepEqual(census[key],expected[key],key+' at tick '+expected.tick);
   }
   assert.equal(opening.census.births,0);

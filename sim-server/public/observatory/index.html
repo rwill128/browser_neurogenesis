@@ -196,14 +196,21 @@
         <details id="gpuCensus" open hidden>
           <summary>Population <strong id="gpuPopulation"></strong></summary>
           <dl></dl>
-          <details id="gpuDiets" open>
-            <summary>Inherited feeding organs</summary>
-            <div class="planBar" aria-hidden="true"></div>
-            <table aria-label="Living organisms by feeding organs in the body plan">
-              <thead><tr><th scope="col">Body plan</th><th scope="col">Living</th><th scope="col">Parents</th></tr></thead>
+          <details id="gpuCellMix" open>
+            <summary>Live cell types</summary>
+            <div class="cellBar" aria-hidden="true"></div>
+            <table aria-label="Living cells by type" aria-describedby="gpuCellHint">
+              <thead>
+                <tr>
+                  <th scope="col">Type</th>
+                  <th scope="col">Cells</th>
+                  <th scope="col" title="Percentage of all living cells">Share</th>
+                  <th scope="col" title="Organisms with at least one live cell of this type">Bodies</th>
+                </tr>
+              </thead>
               <tbody></tbody>
             </table>
-            <p>Includes organs yet to grow. Parents are living organisms that have reproduced.</p>
+            <p id="gpuCellHint"></p>
           </details>
           <div id="gpuAdditions">
             <div title="Births that added, removed or reattached parts">Births with a body edit <b id="gpuEdited"></b></div>

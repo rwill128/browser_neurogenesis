@@ -4769,7 +4769,7 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
   right: 20px;
   bottom: 69px;
   z-index: 1;
-  width: min(314px, calc(100% - 40px));
+  width: min(346px, calc(100% - 36px));
   max-height: calc(100% - 86px);
   overflow: auto;
   color: var(--ink);
@@ -4792,15 +4792,33 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 }
 #gpuCensus dt { color: #aabbd0; font-size: 12px; }
 #gpuCensus dd { margin: 2px 0 0; font-weight: 560; font-size: 16px; }
-#gpuDiets { border-top: 1px solid var(--edge); font-size: 12px; }
-#gpuDiets summary { color: var(--ink); font-size: 13px; }
-#gpuDiets .planBar { display: flex; height: 5px; margin: 0 15px 8px; border-radius: 3px; overflow: hidden; }
-#gpuDiets table { width: calc(100% - 30px); margin: 0 15px; border-collapse: collapse; }
-#gpuDiets th, #gpuDiets td { padding: 3px 0; text-align: right; font-weight: 500; }
-#gpuDiets th:first-child { text-align: left; }
-#gpuDiets tbody th::before { content: ""; display: inline-block; width: 7px; height: 7px; background: var(--organ); margin-right: 7px; border-radius: 50%; }
-#gpuDiets thead, #gpuDiets p { color: #aabbd0; }
-#gpuDiets p { margin: 7px 15px 12px; line-height: 1.4; }
+#gpuCellMix { border-top: 1px solid var(--edge); font-size: 12px; }
+#gpuCellMix summary { color: var(--ink); font-size: 13px; }
+#gpuCellMix .cellBar { display: flex; height: 7px; margin: 0 15px 9px; border-radius: 3px; overflow: hidden; }
+#gpuCellMix table { width: calc(100% - 14px); margin: 0 7px; border-collapse: collapse; }
+#gpuCellMix th, #gpuCellMix td { text-align: right; font-weight: 500; padding: 0 3px; }
+#gpuCellMix th:first-child { text-align: left; padding-left: 8px; }
+#gpuCellMix tr > :last-child { padding-right: 23px; }
+#gpuCellMix thead, #gpuCellHint { color: #aabbd0; }
+#gpuCellMix thead th { padding-bottom: 4px; }
+#gpuCellMix tbody tr { position: relative; }
+#gpuCellMix tbody tr:hover, #gpuCellMix tbody tr:focus-within { background: #203343; }
+#gpuCellMix button { height: 27px; gap: 7px; vertical-align: middle; background: none; }
+#gpuCellMix button svg { width: 16px; height: 16px; }
+#gpuCellMix button::after { content: ""; position: absolute; inset: 0; border-radius: 5px; }
+#gpuCellMix button:focus-visible { outline: none; }
+#gpuCellMix button:focus-visible::after { outline: 2px solid var(--mint); }
+#gpuCellMix td:last-child::after {
+  content: ""; position: absolute; top: calc(50% - 3px); right: 9px;
+  width: 5px; height: 5px; border: solid var(--dim); border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg); pointer-events: none;
+}
+#gpuCellHint { margin: 7px 15px 12px; line-height: 1.4; }
+@media (max-width: 370px) {
+  #gpuCellMix { font-size: 11px; }
+  #gpuCellMix button { gap: 4px; }
+  #gpuCellMix button svg { width: 13px; height: 13px; }
+}
 #gpuLimits { margin: 0; padding: 0 15px 12px; font-size: 12px; color: #ffd077; }
 #gpuFiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 15px 13px; }
 #gpuFiles button { font-size: 13px; padding: 7px; }
@@ -4808,8 +4826,8 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 @media (max-height: 920px) {
   #gpuCensus summary { padding-block: 8px; }
   #gpuCensus dl { padding-block: 8px; row-gap: 6px; }
-  #gpuDiets th, #gpuDiets td { padding-block: 2px; }
-  #gpuDiets p { margin-block: 5px 7px; }
+  #gpuCellMix button { height: 24px; }
+  #gpuCellHint { margin-block: 5px 7px; }
   #gpuCensus #gpuAdditions { padding-block: 6px 8px; }
   #gpuCensus #gpuAdditions button { margin-top: 6px; padding-block: 7px; }
 }

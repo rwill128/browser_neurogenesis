@@ -34,13 +34,13 @@ export function createScene(world, {dynamic=false, expansion, auditFangs=false, 
     if (tracked.has(buffer.label)) throw new Error('Duplicate GPU buffer ' + buffer.label);
     tracked.set(buffer.label,buffer);
   }
-  const storage = (label, values, bytes=0) => {
+  const storage = (label, values, bytes=0, {save=true}={}) => {
     const size = Math.max(16, bytes, typeof values === 'number' ? values : values.byteLength);
     if (size > device.limits.maxStorageBufferBindingSize) throw new RangeError(label+' exceeds GPU storage.');
     const buffer = device.createBuffer({ label, size,
       usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     buffers.push(buffer);
-    if(dynamic) track(buffer);
+    if(dynamic && save) track(buffer);
     if (values.byteLength) device.queue.writeBuffer(buffer, 0, values);
     return buffer;
   };

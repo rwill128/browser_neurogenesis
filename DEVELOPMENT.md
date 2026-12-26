@@ -2,6 +2,12 @@
 
 The project aims to make evolution compelling to watch and investigate in enormous, active worlds. The question guiding development is how behavior, anatomy and ecology shape each other over generations. A release or a passing benchmark is a checkpoint in this work.
 
+## GPU first
+
+Build and test new simulation features in the resident WebGPU world. Keep the worker version available for older saves and reference behavior. Keep all bodies, contacts, fluid, growth and inheritance on the GPU throughout playback. The host can initialize the world, submit commands and handle controls. Read back summaries on request and reserve full state transfers for files and explicit diagnostics.
+
+Measure each new mechanic in a small controlled case and in a populated 32× world. Compare speed on matched saved states, then track how births, deaths, body sizes and resource use change the workload over generations. Report living organisms, active cells, simulated ticks/s and displayed frames/s separately. Check storage pressure and count blocked births. Repeat ecological claims across habitats, seeds and controls with restocking disabled.
+
 ## What the simulation must make possible
 
 - **Scale.** Keep the whole population alive and interacting, including outside the camera. Measure real occupancy, simulated time per second, throughput, memory, tail latency and movement between regions. Separate the number of live organisms from available space.
@@ -10,6 +16,12 @@ The project aims to make evolution compelling to watch and investigate in enormo
 - **A physical world.** Include fixed and drifting obstacles, shelter, current, attachment and release. Show what happens when a body actually pushes against or clings to a surface.
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
+
+## Feeding and reproduction at 32× · checkpoint 532
+
+[Open the 32× GPU Archipelago](http://127.0.0.1:8754/observatory/?gpu=resident&size=32&habitat=archipelago&seed=1467904446&speed=4). Pause and expand **Inherited feeding organs**. The GPU counts living bodies and living parents by their complete plan, including dormant parts. The census returns 160 bytes. Saves and the two finders can request more data separately.
+
+[The 32× study](docs/GPU-HUNTING.md#feeding-at-32) found four generations of parents funded by bites in a world with no fang-only founders. Next, measure which energy sources actually sustain the large mixed group, whether that changes between islands, and whether active approach earns more than chance contact. Keep those measurements off the playback path.
 
 ## Measuring performance at checkpoint 531
 

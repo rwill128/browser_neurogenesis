@@ -4770,6 +4770,8 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
   bottom: 69px;
   z-index: 1;
   width: min(314px, calc(100% - 40px));
+  max-height: calc(100% - 86px);
+  overflow: auto;
   color: var(--ink);
   border: 1px solid #354758;
   border-radius: 12px;
@@ -4790,26 +4792,42 @@ button.sequence-step[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #ffd378;
 }
 #gpuCensus dt { color: #aabbd0; font-size: 12px; }
 #gpuCensus dd { margin: 2px 0 0; font-weight: 560; font-size: 16px; }
-#gpuLimits { padding: 0 15px 12px; font-size: 12px; color: #ffd077; }
+#gpuDiets { border-top: 1px solid var(--edge); font-size: 12px; }
+#gpuDiets summary { color: var(--ink); font-size: 13px; }
+#gpuDiets .planBar { display: flex; height: 5px; margin: 0 15px 8px; border-radius: 3px; overflow: hidden; }
+#gpuDiets table { width: calc(100% - 30px); margin: 0 15px; border-collapse: collapse; }
+#gpuDiets th, #gpuDiets td { padding: 3px 0; text-align: right; font-weight: 500; }
+#gpuDiets th:first-child { text-align: left; }
+#gpuDiets tbody th::before { content: ""; display: inline-block; width: 7px; height: 7px; background: var(--organ); margin-right: 7px; border-radius: 50%; }
+#gpuDiets thead, #gpuDiets p { color: #aabbd0; }
+#gpuDiets p { margin: 7px 15px 12px; line-height: 1.4; }
+#gpuLimits { margin: 0; padding: 0 15px 12px; font-size: 12px; color: #ffd077; }
 #gpuFiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 15px 13px; }
 #gpuFiles button { font-size: 13px; padding: 7px; }
 #gpuFileHint { color: #aabbd0; grid-column: 1 / -1; font-size: 12px; overflow-wrap: anywhere; }
+@media (max-height: 920px) {
+  #gpuCensus summary { padding-block: 8px; }
+  #gpuCensus dl { padding-block: 8px; row-gap: 6px; }
+  #gpuDiets th, #gpuDiets td { padding-block: 2px; }
+  #gpuDiets p { margin-block: 5px 7px; }
+  #gpuCensus #gpuAdditions { padding-block: 6px 8px; }
+  #gpuCensus #gpuAdditions button { margin-top: 6px; padding-block: 7px; }
+}
 @media (max-width: 760px) {
   .gpu-preview #seedLabel, .gpu-preview #clock + .slash { display: none; }
   .gpu-preview .identity h1 { display: none; }
   .gpu-preview #guide { white-space: nowrap; }
 }
+@media (max-width: 710px) {
+  #gpuCensus { max-height: calc(100% - 170px); }
+}
 @media (max-width: 480px) {
-  #gpuCensus { bottom: 110px; left: 18px; max-height: calc(100% - 165px); overflow: auto; }
+  #gpuCensus { bottom: 110px; left: 18px; max-height: calc(100% - 210px); }
   .gpu-preview #engine { bottom: 72px; left: 18px; right: auto; }
   .gpu-preview #regionHere { font-size: 10px; letter-spacing: 0; }
   .gpu-preview .transport { gap: 4px; }
   .gpu-preview .identity { display: none; }
 }
-@media (max-height: 670px) and (min-width: 481px) {
-  #gpuCensus { max-height: calc(100% - 86px); overflow: auto; }
-}
-
 #gpuAdditions {
   padding: 10px 15px 12px;
   border-top: 1px solid var(--edge);

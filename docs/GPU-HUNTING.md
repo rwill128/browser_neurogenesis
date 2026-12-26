@@ -34,6 +34,23 @@ Across the five feeding runs 112 of 273 specialists reproduced. They produced 20
 
 For each confirmed birth the parent received a real bite credit. Its liquid reserves after birth plus all grants paid to its children so far exceeded its entire opening endowment by more than a rounding allowance. This gives a conservative lower bound on income required even if upkeep and construction were free. For instance, #582 started with 429, gave #753 another 429 and still held 571.32 at tick 4,696. Its 1,114.73 in gross bite transfers exceeded that minimum. The [parent and child records](data/gpu-fang-generations.csv) cover each longest chain. The [whole-world counts](data/gpu-fang-feeding.csv) include controls and deaths.
 
+## Feeding at 32×
+
+At checkpoint 532, two 32× Archipelagos started from seed 1467904446 with 11,264 organisms each, zero fang-only plans, 10% mutation and no restocking. After 8,192 ticks, the world with feeding enabled had 13,488 living organisms, 193,099 cells and 210,053 links. The control had 11,884 living organisms. Neither world ran out of space for births.
+
+| Bite income | Fang-only births to non-specialists | Total fang-only births | Fed | Became parents | Children produced | Children that reproduced |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Enabled | 48 | 97 | 90 | 37 | 49 | 15 |
+| Disabled | 22 | 22 | 0 | 0 | 0 | 0 |
+
+Every one of the 49 children met the income check above. The longest sequence was #14780 → #18033 → #21735 → #23522 → #25370. In the control, fang-only animals inflicted 1,195 wounds. The worlds diverge as soon as encounters change their energy budgets. This pair shows that bites can support several generations at scale. It leaves open how often this happens across seeds and how much depends on steering.
+
+The pause panel counts living organisms by their inherited feeding organs. A fang-only plan excludes every mouth and chloroplast, including dormant ones. A thorn earns nothing and does not count as a fang. The parents column counts survivors that have reproduced, once each. A mixed plan can derive nearly all its energy from one source. The research runs use a separate record of actual transfers, including those earned by organisms that later died.
+
+![The pause panel on the earlier 4× Tidelands save shows 118 living fang-only organisms, 61 of which have reproduced.](images/gpu-population.jpg)
+
+A separate rendered 32× measurement used Chrome 159 on Apple Metal at 3,442 × 1,794. Over 1,450 timed ticks after warmup it reached 92.2 ticks/s and 23.5 frames/s. At pause it had 11,971 organisms and 173,916 active cells. Playback used zero maps, host writes or buffer readbacks with a fixed camera. The requested census transferred 160 bytes in one map. The benchmark then downloaded the geometry separately to check the counts. The census runs on demand, so these timings measure the current build and cannot establish a speedup from the new panel.
+
 ## Was it useful to pursue prey?
 
 In the first Tidelands save, #582 fed on 237 of 240 recorded ticks. Its [energy ledger](data/gpu-fang-582.csv) lists the reserves and every payer at each tick. It took 711.38 units from #2369 and 412.49 from #2802, both its own descendants. Two other neighbors supplied 362.98. A large number of credits can come from close relatives exchanging the same energy repeatedly.
@@ -80,7 +97,8 @@ After the change, live 32× reached 90.8 ticks/s at 23.7 frames/s, finishing wit
 BASIN_SAVE=tidelands.basin-gpu node scripts/bench-gpu-hunters.mjs 24576 1321 tidelands paired 4
 node scripts/bench-gpu-pursuit-replay.mjs tidelands.basin-gpu 1200
 node scripts/bench-gpu-hunters.mjs 16384 1321 tidelands paired 8
-BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{FangFinder,FangMeals,FangView,Hunters,TissueRole,Pursuit,Contacts,Preview,Archive}.test.mjs
+node scripts/bench-gpu-hunters.mjs 8192 1467904446 archipelago paired 32
+BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{Population,FangFinder,FangMeals,FangView,Hunters,TissueRole,Pursuit,Contacts,Preview,Archive}.test.mjs
 node scripts/bench-resident-gpu.mjs 4 12000
 node scripts/bench-resident-gpu.mjs 32 1450
 previous=$(mktemp -d)

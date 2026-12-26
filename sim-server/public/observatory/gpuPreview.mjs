@@ -18,7 +18,35 @@ const play = $('play');
 const panel = $('gpuCensus');
 const fileHelp = $('gpuFileHint').textContent;
 
-function showCensus({ population, births, deaths, maxGeneration, cells, links, mutations,
+const foodSources = [
+  ['leaf','Chloroplasts only','#9ad875'],
+  ['mouth','Mouths only','#faba62'],
+  ['fang','Fangs only','#ff757b'],
+  ['mixed','Mixed','#8bafff'],
+  ['none','None','#91a1b2'],
+];
+function showFeedingPlans(living,parents) {
+  const table = $('gpuDiets').querySelector('tbody');
+  const bar = $('gpuDiets').querySelector('.planBar');
+  table.replaceChildren();
+  bar.replaceChildren();
+  for (const [key,label,color] of foodSources) {
+    const segment = document.createElement('span');
+    segment.style.flex = String(living[key]);
+    segment.style.background = color;
+    bar.append(segment);
+    const row = table.insertRow();
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = label;
+    name.style.setProperty('--organ',color);
+    row.append(name);
+    row.insertCell().textContent = living[key].toLocaleString();
+    row.insertCell().textContent = parents[key].toLocaleString();
+  }
+}
+
+function showCensus({ population, births, deaths, maxGeneration, cells, links, mutations, feedingPlans, reproducingPlans,
   grown, regrown, peakPopulation, capacityBlocked }) {
   $('gpuPopulation').textContent = population.toLocaleString();
   const fields = [
@@ -36,6 +64,7 @@ function showCensus({ population, births, deaths, maxGeneration, cells, links, m
     row.append(term,amount);
     return row;
   }));
+  showFeedingPlans(feedingPlans,reproducingPlans);
   $('gpuLimits').hidden = !capacityBlocked;
   $('gpuLimits').textContent = 'Birth attempts blocked by GPU capacity · '+capacityBlocked.toLocaleString();
   panel.hidden = false;
@@ -45,6 +74,7 @@ function prepare() {
   installIcons();
   document.title = 'GPU preview · Neurogenesis';
   document.body.classList.add('hide-panel','gpu-preview');
+  $('gpuDiets').open = window.innerHeight>=805 && window.innerWidth>710;
   for (const id of ['tools','viewMode','renderOff','archive','panel','readout']) $(id).hidden = true;
   document.querySelector('aside').hidden = true;
   canvas.setAttribute('aria-label','GPU preview. Drag to pan and scroll or pinch to zoom.');

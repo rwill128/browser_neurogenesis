@@ -101,6 +101,12 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   assert.equal(start.census.tick,0);
   assert.ok(await page.locator('#gpuCensus').isVisible());
   assert.equal(await page.locator('#gpuPopulation').textContent(),'176');
+  await page.locator('#gpuDiets summary').click();
+  const counts = await page.locator('#gpuDiets tbody tr').evaluateAll(rows =>
+    rows.map(row => Array.from(row.querySelectorAll('td'),cell => Number(cell.textContent))));
+  assert.deepEqual(counts,['leaf','mouth','fang','mixed','none'].map(key =>
+    [start.census.feedingPlans[key],0]));
+  await page.locator('#gpuDiets summary').click();
   assert.ok(await page.locator('#gpuFind').isDisabled());
   assert.equal(await page.locator('#gpuFindCount').textContent(),'0');
   assert.equal(await page.locator('#gpuEdited').textContent(),'0');

@@ -39,7 +39,7 @@ try {
     const gpu=s.device,adapter=gpu.adapterInfo;
     if(adapter.isFallbackAdapter || /swiftshader|llvmpipe|software/i.test(adapter.description))
       throw Error('Hardware WebGPU required');
-    const counts={maps:0,writes:0,readbacks:0,frames:0};
+    const counts={maps:0,writes:0,readbacks:0,readbackBytes:0,frames:0};
     function instrument(obj,key,field,predicate=()=>true) {
       const original=obj[key];
       obj[key]=function(...args){
@@ -50,7 +50,11 @@ try {
     instrument(GPUBuffer.prototype,'mapAsync','maps');
     instrument(GPUQueue.prototype,'writeBuffer','writes');
     instrument(GPUCommandEncoder.prototype,'copyBufferToBuffer','readbacks',
-      (_src,_offset,dest)=>Boolean(dest.usage & GPUBufferUsage.MAP_READ));
+      (_src,_offset,dest,_dstOffset,size)=>{
+        if(!(dest.usage & GPUBufferUsage.MAP_READ))return false;
+        counts.readbackBytes+=size;
+        return true;
+      });
     instrument(GPUCommandEncoder.prototype,'beginRenderPass','frames');
     const raf=()=>new Promise(resolve=>requestAnimationFrame(resolve));
     const play=document.getElementById('play');
@@ -116,7 +120,8 @@ try {
       seed:s.world.seed,habitat:s.world.habitat,scale:s.world.scale,canvas:[canvas.width,canvas.height],
       openingBodies:opening.population,openingCells:opening.cells,openingLinks:opening.links,
       first,elapsed,ms,tps:elapsed*1000/ms,completed,fps:completed*1000/ms,
-      throughPause:timed,snapshotBytes,bufferLimit:gpu.limits.maxBufferSize,pauseMaps:afterCensus.maps-timed.maps,diagnosticMaps:counts.maps-afterCensus.maps,
+      throughPause:timed,snapshotBytes,bufferLimit:gpu.limits.maxBufferSize,pauseMaps:afterCensus.maps-timed.maps,
+      pauseBytes:afterCensus.readbackBytes-timed.readbackBytes,diagnosticMaps:counts.maps-afterCensus.maps,
       submitted:sim.tick,deviceTick,census,occupied,allocated,unusedCells:planned-active,active,links:strain.length,
       moving,energy,stock,finite:[p,a,f,q,edges].every(v=>v.every(Number.isFinite)),
       strain99:strain[Math.floor(.99*strain.length)]??null,maxStrain:strain.at(-1)??null};
@@ -132,6 +137,10 @@ try {
   assert.equal(report.census.population,report.openingBodies+report.census.births-report.census.deaths);
   assert.equal(report.census.cells,report.active);
   assert.equal(report.census.links,report.links);
+  assert.equal(report.pauseMaps,1);
+  assert(report.pauseBytes>0 && report.pauseBytes<=256);
+  assert.equal(Object.values(report.census.feedingPlans).reduce((a,b)=>a+b,0),report.occupied);
+  for(const [key,n] of Object.entries(report.census.reproducingPlans))assert(n<=report.census.feedingPlans[key]);
   assert.ok(report.unusedCells>=0);
   assert(report.finite && report.throughPause.frames>0 && report.completed>0);
   assert.equal(report.throughPause.maps+report.throughPause.writes+report.throughPause.readbacks,0);

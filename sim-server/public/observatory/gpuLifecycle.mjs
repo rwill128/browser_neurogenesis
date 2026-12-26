@@ -1,3 +1,4 @@
+import { createPopulationCensus } from './gpuPopulation.mjs';
 import { DRAFT_BYTES, candidateLayout, variantWGSL, morphologyStorage, prepareEdits, copyPlan } from './gpuMorphology.mjs';
 import { FOOD_YIELD } from '../full-sim/js/classes/provisions.mjs';
 import { linksCost } from '../full-sim/js/engine/linkGenes.mjs';
@@ -466,7 +467,7 @@ fn spawn(job:Birth) {
 }
 
 export async function createLifecycle(scene,contacts) {
-  const {storage,kernel,bodyCapacity:B,capacity:N,edgeCapacity:L}=scene;
+  const {storage,kernel,bodyCapacity:B}=scene;
   lineageData(scene);
   morphologyStorage(scene);
   const requests=storage('Development and brood requests',16+(JOB_BYTES+DRAFT_BYTES)*B);
@@ -503,28 +504,6 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       for(const run of scene.spawnHooks)run(pass,groups);
       contacts.buildGrid(pass);
     },
-    async census(readScene) {
-      const snap=await readScene(scene,['records','stats','live','edges','clock']);
-      const v=new Uint32Array(snap.stats.buffer), a=new Uint32Array(snap.records.buffer);
-      let population=0,cells=0,links=0,juveniles=0,evolved=0;
-      for(let i=0;i<a.length;i+=RECORD_WORDS) {
-        if(!a[i+1]||!snap.live[4*a[i]+2])continue;
-        population++;
-        if(a[i+12]>a[i+15])evolved++;
-        if(a[i+13]<a[i+14])juveniles++;
-      }
-      for(let i=2;i<snap.live.length;i+=4)cells+=snap.live[i];
-      for(let i=0;i<snap.edges.length;i+=4){
-        const x=snap.edges[i],y=snap.edges[i+1];
-        if(x!==y && snap.live[4*x+2] && snap.live[4*y+2])links++;
-      }
-      return {tick:new Uint32Array(snap.clock.buffer)[0], population,cells,links,juveniles,
-        peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-population,grown:v[5],regrown:v[6],
-        mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
-        descendantGrowth:v[12],evolved,structuralBirths:v[13],inheritedPlans:v[14],
-        addedCells:v[15],prunedCells:v[16],repeatedBirths:v[17],reattachments:v[18],
-        recursiveBirths:v[19],shaftSplits:v[20],shaftMerges:v[21],roleBirths:v[22],changedRoles:v[23],
-        bodyCapacity:B,cellCapacity:N,edgeCapacity:L};
-    }
+    census:await createPopulationCensus(scene,biology),
   };
 }

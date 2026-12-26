@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Blue armor in the GPU world · checkpoint 534
+
+Pause a GPU world and choose **Find blue armor** to cycle through living examples and compare the birth plans of relatives. [Blue armor](docs/GPU-BODY-PLANS.md#blue-armor) can grow from a chloroplast, branch and join nearby plates. Its immunity is local to the physical discs and spans. Fang damage, reach and costs are unchanged.
+
+In a 6,144-tick continuation of a predator-rich 32× world, 29 of 12,841 survivors had plates. Six had reproduced. Twenty-two also had fangs. Watch whether defense benefits plants, mixed feeders or both across longer runs. Count incoming wounds and births in comparable unarmored siblings before inferring a selective advantage. The closed ring has been verified under controlled selection only.
+
 ## Selective thorn damage · checkpoint 533
 
 [Thorn impacts](docs/GPU-HUNTING.md#what-a-thorn-can-hurt) now injure exposed mouths and fangs only. Other contacts transfer momentum and stop the point without consuming coating. The response follows the inherited organ when a mutation switches its role, even at dormant sites. The GPU rebuilds the response from the plan and socket table when opening an older save. It uses four bytes per reserved cell and no additional per-tick pass.

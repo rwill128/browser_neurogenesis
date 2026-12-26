@@ -10,6 +10,9 @@ struct HatchEdge {
   rest:f32, // negative: inherited; zero: measure the new pose; positive: restored
 }
 fn hatchEdge(job:Birth,k:u32)->HatchEdge {
+  if(job.graft.w==8u && k>=job.graft.z){
+    return HatchEdge(vec2u(requests.drafts[job.parent].tips[k-job.graft.z].xy),0.);
+  }
   let uv=vec2u(edges[sourceEdge(job,k)].xy)-job.src;
   var ij=vec2u(childLocal(job,uv.x),childLocal(job,uv.y));
   var rest=-1.;
@@ -57,18 +60,22 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   if(grow){grow=repair||f32(now-b.time.x)*b.traits.z>=plan[b.time.w+next].stage.x;}
   if(!grow && now<b.time.y){return;}
   let origin=pose[s.x].xy;
-  var total=0.; var count=0.; var center=vec2f(0.);
+  var total=0.; var count=0.; var armor=0u; var center=vec2f(0.);
   for(var k=s.x;k<s.x+b.phase.y;k++){
     if(live[k].z==0.){continue;}
     total+=live[k].x;count+=1.;
+    armor+=u32(live[k].y==0.);
     center+=delta(pose[k].xy-origin,span);
   }
-  let capacity=count*b.extra.x;
+  // An inert disk still affects the centroid and clearance. It cannot
+  // make an embryo richer or raise the reserve needed to reproduce.
+  let stores=count-f32(armor);
+  let capacity=stores*b.extra.x;
   var job:Birth;
   job.id=now;job.parent=id.x;job.src=s.x;job.n=s.y;job.edgeSrc=s.z;job.links=s.w;
   job.parentId=b.line.x;job.founder=b.line.w;
   job.place=vec4f(origin+center/count,b.shape.x,b.traits.w);
-  job.bill=vec4f(total,count,0.,0.);
+  job.bill=vec4f(total,stores,0.,0.);
   if(grow){
     let row=plan[b.time.w+next].stage;
     var cost=row.y;
@@ -85,9 +92,15 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   if(now>=b.time.y && total>=capacity*b.traits.x){
     let edit=requests.drafts[id.x].edit;
     let core=b.phase.x+edit.z-edit.y;
-    let grant=min(capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE},b.extra.x*f32(core));
+    // Each graft is entirely ordinary or entirely blue. Pruning always
+    // removes one complete graft, never a subset of a mixed group.
+    var blue=armor;
+    if(requests.drafts[id.x].graft.w==7u){blue+=edit.z;}
+    if(edit.y>0u && live[s.x+edit.x].y==0.){blue-=edit.y;}
+    let grant=min(capacity*${cfg.OFFSPRING_INITIAL_ENERGY_SHARE},b.extra.x*f32(core-blue));
     if(total>grant+requests.drafts[id.x].price.x){
       job.child=core;
+      job.seed=core-blue; // reserve-bearing cells until placement
       job.bill.z=grant;
     }
   }
@@ -242,6 +255,9 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let cost=requests.drafts[job.parent].price;
   job.n+=job.edit.z-job.edit.y;
   job.links+=job.edit.z-job.edit.y;
+  if(job.graft.w==8u){job.links+=job.motif.w;}
+  if(job.graft.w==9u){job.links-=job.motif.w;}
+  let stores=job.seed;
   job.seed=tile(center);
   let grant=job.bill.z;
   let fee=grant+cost.x;
@@ -273,7 +289,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     if(ok){
       job.child=0xffffffffu;
       job.place=vec4f(pos,dir);
-      job.bill=vec4f(grant/f32(core),(total-fee)*(1.-${cfg.REPRODUCTION_ADDITIONAL_COST_FACTOR})/total,fee,cost.y);
+      job.bill=vec4f(grant/f32(stores),(total-fee)*(1.-${cfg.REPRODUCTION_ADDITIONAL_COST_FACTOR})/total,fee,cost.y);
       requests.data[id.x]=job;return;
     }
   }

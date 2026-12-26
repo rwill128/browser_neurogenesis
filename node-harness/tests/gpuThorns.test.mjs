@@ -8,18 +8,20 @@ import { startChrome } from '../../scripts/webgpu-world.mjs';
 async function impacts(world) {
   const { createScene,readScene }=await import('./observatory/gpuWorld.mjs');
   const { setupLifecycle }=await import('./observatory/gpuLifecycle.mjs');
-  const { morphologyStorage }=await import('./observatory/gpuMorphology.mjs');
+  const { morphologyStorage,BLUE_ARMOR }=await import('./observatory/gpuMorphology.mjs');
   const { createGpuContacts }=await import('./observatory/gpuContacts.mjs');
   const { NodeType:N }=await import('./full-sim/js/classes/constants.js');
   const { copyLinkGenes }=await import('./full-sim/js/engine/linkGenes.mjs');
   const population=[], rows=[];
   function body(massPoints,coat=0) {
-    const [p1,p2]=massPoints;
-    const springs=p2 ? [copyLinkGenes({p1,p2,restLength:Math.hypot(p1.pos.x-p2.pos.x,p1.pos.y-p2.pos.y),
-      stiffness:120,dampingFactor:1,coat},{armor:coat,girth:1})] : [];
+    const springs=massPoints.slice(1).map((p2,i)=>{
+      const p1=massPoints[i];
+      return copyLinkGenes({p1,p2,restLength:Math.hypot(p1.pos.x-p2.pos.x,p1.pos.y-p2.pos.y),
+        stiffness:120,dampingFactor:1,coat},{armor:coat,girth:1});
+    });
     population.push({id:population.length,massPoints,springs,currentMaxEnergy:10*massPoints.length});
   }
-  function encounter(name,type,{thorn=false,shell=0,speed=.1,feeding=false,span=false,block=false}={}) {
+  function encounter(name,type,{thorn=false,shell=0,speed=.1,feeding=false,span=false,block=false,guard}={}) {
     const y=30+40*rows.length;
     const cell=(x,y,nodeType,v=0)=>({pos:{x,y},prevPos:{x:x-v,y},nodeType,
       mass:1,invMass:1,radius:2,localReserve:5,predatorRadiusGene:7});
@@ -34,6 +36,19 @@ async function impacts(world) {
       const leaf={...cell(53,y,N.PHOTOSYNTHETIC),radius:.6};
       body([leaf]);
       targets.unshift(leaf);
+    }
+    // The same exposed mouth sits behind a disk, an arm, or a gap.
+    // Give blue tissue no charge. A blocked hit must not drain the green
+    // end of a span or skip past either surface to feed on the mouth.
+    if(guard) {
+      const plate=(x,y)=>({...cell(x,y,BLUE_ARMOR),localReserve:0});
+      const barrier=guard==='node' ? [{...plate(53,y),radius:.6},cell(53,y-12,N.PHOTOSYNTHETIC)] :
+        guard==='root' ? [{...cell(53,y,N.PHOTOSYNTHETIC),radius:.6},plate(53,y-12)] :
+        guard==='chain' ? [plate(53.35,y-10),plate(53.35,y+6),cell(53.35,y+14,N.PHOTOSYNTHETIC)] :
+        guard==='gap' ? [cell(53.35,y-20,N.PHOTOSYNTHETIC),plate(53.35,y-8)] :
+        [cell(53.35,y-12,N.PHOTOSYNTHETIC),plate(53.35,y+12)];
+      body(barrier);
+      targets.unshift(...barrier);
     }
     rows.push({name,support,tip,targets});
   }
@@ -51,6 +66,11 @@ async function impacts(world) {
   encounter('coatedFang',N.PREDATOR,{shell:1});
   encounter('rest',N.EATER,{speed:0});
   encounter('bite',N.PHOTOSYNTHETIC,{feeding:true,speed:0});
+  encounter('fang-root',N.EATER,{guard:'root',feeding:true});
+  for(const guard of ['node','span','chain','gap']) {
+    encounter('fang-'+guard,N.EATER,{guard,feeding:true});
+    encounter('thorn-'+guard,N.EATER,{guard});
+  }
   async function run(dynamic,rebuild=false) {
     const scene=createScene({...world,tick:42,population,rocks:[]},{dynamic,expansion:2});
     const {device,index}=scene;
@@ -85,9 +105,10 @@ async function impacts(world) {
         result[name]={
           change:data.live[slot(tip)]+data.live[slot(support)]-10,
           paid:pulses[slot(tip)],vx:data.positions[i+2],shell:data.live[i+3],
-          lost:targets.reduce((v,p)=>v+5-data.live[slot(p)],0),
+          lost:targets.reduce((v,p)=>v+p.localReserve-data.live[slot(p)],0),
           wounds:targets.map(p=>wounds[index.get(p)]),
           marks:[...pulses.slice(i,i+4)],
+          blocked:targets.map(p=>pulses[slot(p)+2]),
         };
       }
       const link=scene.links.findIndex(({spring})=>spring.coat===.5);
@@ -98,7 +119,7 @@ async function impacts(world) {
   return [await run(true),await run(false),await run(true,true)];
 }
 
-test('GPU thorns selectively injure feeding cells on impact', {
+test('GPU thorns selectively injure feeding cells and blue tissue stops both weapons', {
   skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
 },async t=>{
   const basin=await startChrome({seed:1467904446,scale:4,habitat:'archipelago',controller:'genetic',
@@ -107,8 +128,23 @@ test('GPU thorns selectively injure feeding cells on impact', {
   const [r,fixed,rebuilt]=await basin.intervene();
   assert.deepEqual(r,fixed);
   assert.deepEqual(r,rebuilt);
+  assert.equal(r['fang-root'].paid,42);
+  assert.deepEqual(r['fang-root'].wounds,[43,0,0]);
+  for(const weapon of ['fang','thorn']) {
+    for(const guard of ['node','span','chain']) {
+      const row=r[weapon+'-'+guard];
+      assert.equal(row.lost,0);
+      assert.equal(row.paid,0);
+      assert.ok(row.vx>0 && row.wounds.every(t=>t===0));
+      assert.deepEqual(row.blocked,guard==='node' ? [42,0,0] : guard==='chain' ? [0,42,0,0] : [0,42,0]);
+      if(weapon==='fang')assert.ok(row.change<0,'a blocked strike still costs energy');
+    }
+    const gap=r[weapon+'-gap'];
+    assert.ok(gap.lost>0 && gap.wounds[2]===43,'a gap must expose tissue');
+    assert.equal(gap.paid,weapon==='fang' ? 42 : 0);
+  }
   for(const [name,row] of Object.entries(r)) {
-    if(name==='bite')continue;
+    if(name==='bite'||name.startsWith('fang-')||name.startsWith('thorn-'))continue;
     assert.equal(row.change,0,name);
     assert.equal(row.paid,0,name);
     if(name!=='rest')assert.ok(row.vx>0,name+' should transfer momentum');

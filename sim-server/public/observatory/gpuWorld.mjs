@@ -7,6 +7,7 @@ import { elasticSteps } from '../full-sim/js/engine/elasticSteps.mjs';
 
 import { compileBody } from './gpuBlueprint.mjs';
 import { setupLifecycle, createLifecycle } from './gpuLifecycle.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 
 export function createScene(world, {dynamic=false, expansion, auditFangs=false, disableFangFeeding=false}={}) {
   const device = world.fluid.solver?.device;
@@ -75,7 +76,9 @@ export function createScene(world, {dynamic=false, expansion, auditFangs=false, 
           p.pos.x-p.prevPos.x, p.pos.y-p.prevPos.y);
         shape.push(p.radius, p.mass, id, +!!p.isFixed);
         const count = b.core ?? n;
-        energy.push(p.gpuBud ? 0 : p.localReserve ?? b.creatureEnergy/count,
+        // Keep the nursery's inert-plate invariant in isolated fixtures too.
+        if (p.nodeType===BLUE_ARMOR) energy.push(0,0,p.gpuBud ? 0 : 1,0);
+        else energy.push(p.gpuBud ? 0 : p.localReserve ?? b.creatureEnergy/count,
           b.currentMaxEnergy/count, p.gpuBud ? 0 : 1, p.gpuBud ? 0 : p.shell ?? 0);
       }
     }

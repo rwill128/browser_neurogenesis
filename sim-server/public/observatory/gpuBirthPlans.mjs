@@ -1,4 +1,5 @@
 import { tissueColor } from './tissues.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 
 // Inspection only. The two embryos share one coordinate frame relative
 // to their first cell so a new arm cannot rescale the rest of the body.
@@ -40,7 +41,12 @@ export function birthPlans(scene,host) {
     const index=new Map(b.massPoints.map((p,i)=>[p,i]));
     const links=b.springs.map(e=>[index.get(e.p1),index.get(e.p2)])
       .filter(([a,b])=>a<original && b<original);
-    return {cells:decode(body).cells.slice(0,original),links,original};
+    const cells=decode(body).cells.slice(0,original);
+    for(const [i,cell] of cells.entries()){
+      const p=b.massPoints[i];
+      cell.role=p.nodeType===0 && p.thorn ? -1 : p.nodeType;
+    }
+    return {cells,links,original};
   }
 
   function show(body,relative) {
@@ -60,12 +66,13 @@ export function birthPlans(scene,host) {
       ctx.resetTransform();ctx.clearRect(0,0,320,320);
       ctx.translate(160,160);ctx.scale(scale,scale);ctx.translate(-(hiX+loX)/2,-(hiY+loY)/2);
       for(const [i,j] of links){
-        ctx.strokeStyle=i>=original || j>=original ? '#ffca52' : '#78a0b8';
-        ctx.lineWidth=3.3/scale;
+        const blue=cells[i].role===BLUE_ARMOR || cells[j].role===BLUE_ARMOR;
+        ctx.strokeStyle=blue ? '#409dff' : i>=original || j>=original ? '#ffca52' : '#78a0b8';
+        ctx.lineWidth=(blue ? 5 : 3.3)/scale;
         ctx.beginPath();ctx.moveTo(cells[i].x,cells[i].y);ctx.lineTo(cells[j].x,cells[j].y);ctx.stroke();
       }
       for(const [i,{x,y,r,role}] of cells.entries()){
-        const color=role===-1?'#ffefcb':tissueColor(role);
+        const color=role===BLUE_ARMOR?'#409dff':role===-1?'#ffefcb':tissueColor(role);
         ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);
         ctx.fillStyle='#142437';ctx.fill();
         ctx.lineWidth=(i>=original?3.2:1.5)/scale;
@@ -73,6 +80,12 @@ export function birthPlans(scene,host) {
         ctx.beginPath();
         if(role===-1){
           ctx.moveTo(x,y-r*.77);ctx.lineTo(x+r*.51,y);ctx.lineTo(x,y+r*.77);ctx.lineTo(x-r*.51,y);ctx.closePath();
+        }else if(role===BLUE_ARMOR){
+          for(let k=0;k<6;k++){
+            const angle=k*Math.PI/3;
+            ctx.lineTo(x+r*.78*Math.sin(angle),y+r*.78*Math.cos(angle));
+          }
+          ctx.closePath();
         }else ctx.arc(x,y,r*.62,0,2*Math.PI);
         if(role===1){ctx.strokeStyle=color;ctx.lineWidth=r*.34;ctx.stroke();}
         else{ctx.fillStyle=color;ctx.fill();}

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { addedAnatomy, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
+import { BLUE_ARMOR } from '../../sim-server/public/observatory/gpuMorphology.mjs';
 
 test('Paused anatomy finder distinguishes permanent additions from growth, unexpressed buds and retired slots', () => {
   const records = new Uint32Array(RECORD_WORDS*5), live = new Float32Array(5*4*4);
@@ -37,6 +38,17 @@ test('Paused anatomy finder distinguishes permanent additions from growth, unexp
   assert.deepEqual([...second.roles],[['Thorn',1]]);
   assert.equal(second.grown,1);
   assert.equal(second.sites.length,6);
+  // A blue plate may sit beside a later growth stage, a jet or a normal
+  // blue-coated organ. The finder counts the role, never the shell value.
+  set(4,41,3,1,4,[2,32+BLUE_ARMOR,32+7,16+2]);
+  live[4*(4*4+2)+3]=1;
+  records[4*RECORD_WORDS+3]=3;
+  const edges=Float32Array.of(16,17,5,1,16,18,7,1,16,19,6,1);
+  const plate = addedAnatomy({records,live,positions,plan,pigments,edges}).find(b=>b.id===41);
+  assert.equal(plate.blue,1);
+  assert.equal(plate.blueLinks,1);
+  assert.equal(plate.roles.get('Blue armor'),1);
+  assert.equal(plate.grown,1);
 });
 
 test('Finder puts changed parent-child layouts before matches whose birth plan was copied', () => {
@@ -108,6 +120,7 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
     [start.census.feedingPlans[key],0]));
   await page.locator('#gpuDiets summary').click();
   assert.ok(await page.locator('#gpuFind').isDisabled());
+  assert.ok(await page.locator('#gpuFindArmor').isDisabled());
   assert.equal(await page.locator('#gpuFindCount').textContent(),'0');
   assert.equal(await page.locator('#gpuEdited').textContent(),'0');
   assert.equal(await page.locator('#gpuPassed').textContent(),'0');
@@ -225,6 +238,23 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#gpuBirthPlans').isHidden());
   assert.ok(Number(await page.locator('#gpuShapes').textContent())>0);
+  // The armor finder should reuse the completed anatomy search, even in
+  // a run where no mutation produced surviving armor at this pause.
+  const { blueArmor, blueArmorParents } = await page.evaluate(()=>window.gpuPreviewStats.census);
+  assert.ok(blueArmorParents>=0 && blueArmorParents<=blueArmor);
+  assert.equal(await page.locator('#gpuArmorCount').textContent(),blueArmor.toLocaleString());
+  assert.equal(await page.locator('#gpuFindArmor').isEnabled(),blueArmor>0);
+  if (blueArmor) {
+    await page.evaluate(()=>{ GPUBuffer.prototype.mapAsync=()=>{throw Error('Unexpected read during finder switch');}; });
+    await page.locator('#gpuFindArmor').click();
+    await page.waitForSelector('#gpuBirthPlans');
+    assert.match(await page.locator('#watchSubject').textContent(),/^[1-9]\d* blue cells? · /);
+    assert.equal(await page.locator('#watchNav output').textContent(),'1 / '+blueArmor);
+    if (blueArmor>1) {
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.locator('#watchNav output').textContent(),blueArmor+' / '+blueArmor);
+    }
+  }
   assert.deepEqual(errors,[]);
 });
 
@@ -245,11 +275,11 @@ async function spliceTrial(world) {
     const edge = s.links.findIndex(l=>l.spring===original.springs[0]);
     const n = original.massPoints.length, m = original.springs.length, core = original.core;
     const a = s.points.length, b = s.links.length;
-    function splice(src,edgeSrc,dst,edgeDst,count,links,remove,insert) {
+    function splice(src,edgeSrc,dst,edgeDst,count,links,remove,insert,kind=1) {
       const job = new Uint32Array(36);
       job[0] = 1;
       job.set([src,dst,count,edgeSrc,edgeDst,links],6);
-      job.set([core,remove,insert,0,0,n,m,1,2,core,m-1,1],24);
+      job.set([core,remove,insert,0,0,n,m,kind,2,core,m-1,1],24);
       device.queue.writeBuffer(s.jobs,0,job);
       const encoder = device.createCommandEncoder(), pass = encoder.beginComputePass();
       for (const run of s.spawnHooks) run(pass,1);
@@ -259,6 +289,8 @@ async function spliceTrial(world) {
     splice(source,edge,a,b,n+2,m+2,0,2);
     splice(a,b,a+64,b+128,n+2,m+2,0,0);
     splice(a+64,b+128,a+128,b+256,n,m,2,0);
+    splice(source,edge,a+192,b+384,n+2,m+2,0,2,7);
+    splice(a+192,b+384,a+256,b+512,n+2,m+2,0,0);
     const { cells, strands } = await readScene({device,
       cells:s.tracked.get('Cell identity'), strands:s.tracked.get('Strand tissue'),
     },['cells','strands']);
@@ -271,6 +303,7 @@ async function spliceTrial(world) {
       newEdges: strands[4*(b+m)+3]===-strands[4*edge+3] && strands[4*(b+m+1)+3]===-strands[4*(edge+m-1)+3],
       passed: same(cells,a,a+64,n+2) && same(strands,b,b+128,m+2),
       pruned: same(cells,source,a+128,n) && same(strands,edge,b+256,m),
+      blue: [code(a+192+core),code(a+192+core+1),code(a+256+core),code(a+256+core+1)],
     };
   } finally {
     view.destroy();
@@ -290,6 +323,7 @@ test('Resident rendering distinguishes copied organs from buds through inheritan
   try {
     assert.deepEqual(await host.intervene(),{
       original:true,dormant:true,gold:true,newEdges:true,passed:true,pruned:true,
+      blue:Array(4).fill(32+BLUE_ARMOR),
     });
   } finally { await host.dispose(); }
 });

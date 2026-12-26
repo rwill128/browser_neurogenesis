@@ -2,6 +2,7 @@ import { formColor } from './pigment.mjs';
 import { compactLinkColor } from './linkDraw.mjs';
 import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { bodyViewShader } from './gpuBodyShader.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 
 // The device owns motion, birth slots and reserves. JS supplies the opening
 // pigments, including those of dormant cells, once per world.
@@ -110,7 +111,7 @@ export async function createGpuBodyView(scene, canvas) {
   const pigments = bodies.flatMap(b => Array(b.massPoints.length).fill(formColor(b)));
   const cells = table('Cell identity', points, (p,i) => {
     const organ = p.nodeType===0 && p.thorn ? -1 : p.nodeType;
-    // -1 … 10 are the normal organ codes. Reserve an offset for parts
+    // -1 … 11 are the organ codes. Reserve an offset for parts
     // that first appear during a later developmental stage.
     return rgba(pigments[i], organ+(p.gpuBud ? 16 : 0));
   }, cellCount);
@@ -118,9 +119,17 @@ export async function createGpuBodyView(scene, canvas) {
     rgba(compactLinkColor(spring) ?? pigments[a], linkRadius(spring, points[a].radius, points[b].radius)), linkCount);
   // Abandoned slots immediately vanish via live.z and empty edge endpoints.
   // The next birth overwrites all the reused slots, including future buds.
-  if (scene.dynamic) await scene.onSpawn('Inherited cell and link pigments',[cells,strands], /* wgsl */`
+  // A graft can join disks of different sizes from its donor's. Recover
+  // the width used by the collision solver when constructing the new span.
+  const contactData = scene.tracked?.get('contacts body motion');
+  const geometry = contactData ? [scene.edges,scene.traits,contactData] : [];
+  if (scene.dynamic) await scene.onSpawn('Inherited cell and link pigments',[cells,strands,...geometry], /* wgsl */`
     @group(0) @binding(1) var<storage,read_write> pigments:array<vec4f>;
     @group(0) @binding(2) var<storage,read_write> tissue:array<vec4f>;
+    ${contactData ? `
+    @group(0) @binding(3) var<storage> edges:array<vec4f>;
+    @group(0) @binding(4) var<storage> traits:array<vec4f>;
+    @group(0) @binding(5) var<storage> contacts:array<vec4f>;` : ''}
     fn spawn(job:Birth) {
       // Preserve the donor's organ code. The +32 marker differs from
       // +16 for postnatal growth, and survives repeated duplication.
@@ -131,12 +140,20 @@ export async function createGpuBodyView(scene, canvas) {
           let base=16.*floor((cell.w+1.)/16.);
           cell.w=base+(pigments[organ].w+1.)%16.-1.;
         }
+        if (isBlueBirth(job,j)) { cell.w = ${BLUE_ARMOR}.; }
         if (isNewPoint(job,j)) { cell.w = 31. + (cell.w+1.)%16.; }
         pigments[job.dst+j] = cell;
       }
       for (var k=0u; k<job.links; k++) {
         var strand = tissue[sourceEdge(job,k)];
+        ${contactData ? `
+        if (isNewEdge(job,k) || (job.graft.w==3u && k+1u==job.links)) {
+          let ends=vec2u(edges[job.edgeDst+k].xy);
+          let girth=contacts[${scene.bodyCapacity+world.rocks.length}u+job.edgeDst+k].x;
+          strand.w=-girth*min(traits[ends.x].x,traits[ends.y].x);
+        }` : `
         if (isNewEdge(job,k)) { strand.w = -abs(strand.w); }
+        `}
         tissue[job.edgeDst+k] = strand;
       }
     }

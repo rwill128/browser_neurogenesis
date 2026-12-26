@@ -6,12 +6,18 @@ import { shellUnitCost } from '../full-sim/js/classes/livingSurface.mjs';
 import { machineryCost } from '../full-sim/js/classes/recycling.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
 import { indexSpringsWGSL } from './gpuElastic.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
+
+// Passive blue plates cost a tenth of a normal cell's basic upkeep.
+// They have mass but no metabolism of their own or usable energy store.
+const BLUE_UPKEEP_SHARE = .1;
 
 // The same four periodic, bilinear claims per leaf as solarBudget.mjs.
 // All leaves (including neighbours on the same plant) enter before payout.
 export async function createGpuLife(scene) {
   const {bodies,points,links,world,width,height,fieldSize:n,storage,kernel} = scene;
   const cfg = world.fluid.config;
+  const blueUpkeep = cfg.BASE_NODE_EXISTENCE_COST*BLUE_UPKEEP_SHARE;
   const N=scene.capacity ?? points.length, B=scene.bodyCapacity ?? bodies.length;
   const nx = Math.round(width/40), ny = Math.round(height/40);
   const perTick = world.state.spatialGrid.nutrientExchange.perUnit/60;
@@ -24,6 +30,7 @@ export async function createGpuLife(scene) {
   for (const {a,b,spring:s} of links) {
     const conductance = linkTransport(s)*(1-(s.fray ?? 0))/8;
     transport[edge++] = conductance;
+    if (points[a].nodeType===BLUE_ARMOR || points[b].nodeType===BLUE_ARMOR) continue;
     adjacency[a].push([b,conductance]); adjacency[b].push([a,conductance]);
   }
   const ranges = [], genes = [], channels = [];
@@ -34,8 +41,12 @@ export async function createGpuLife(scene) {
     ranges.push(first,b.massPoints.length,b.tunedDepth ?? s.optimum,.32+.75*s.breadth**2);
     for (const p of b.massPoints) {
       const i = genes.length/12;
-      const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
       const start = arcs+channels.length/4;
+      if (p.nodeType===BLUE_ARMOR) {
+        genes.push(p.radius,0,blueUpkeep,0, 0,0,0,0, start,start,0,0);
+        continue;
+      }
+      const upkeep = tissueBasalRate(cfg.BASE_NODE_EXISTENCE_COST,p,world.rules)*(1+overhead);
       genes.push(p.radius,p.nodeType===NodeType.PHOTOSYNTHETIC ? p.radius/5 : 0,upkeep,s.affinity,
         p.coatTarget ?? 0,shellUnitCost(s.hardness,p.radius),s.recycling,machineryCost(s.recycling),
         start,start+adjacency[i].length,s.hardness,0);
@@ -56,11 +67,12 @@ export async function createGpuLife(scene) {
     await scene.onRetire('Retire vascular range',[rates],`
 @group(0) @binding(1) var<storage,read_write> rates:array<vec4f>;
 fn retire(job:Birth){ rates[job.parent]=vec4f(0.); }`);
-    await scene.onSpawn('Inherit metabolism',[rates,stores,scene.edges,raw],`
+    await scene.onSpawn('Inherit metabolism',[rates,stores,scene.edges,raw,scene.live],`
 @group(0) @binding(1) var<storage,read_write> graph:array<vec4f>;
 @group(0) @binding(2) var<storage,read_write> stores:array<vec4f>;
 @group(0) @binding(3) var<storage> edges:array<vec4f>;
 @group(0) @binding(4) var<storage,read_write> transport:array<f32>;
+@group(0) @binding(5) var<storage> live:array<vec4f>;
 fn indexRow(i:u32)->u32 {return ${B+2}u+3u*i;}
 ${indexSpringsWGSL}
 fn spawn(job:Birth){
@@ -70,6 +82,15 @@ fn spawn(job:Birth){
     let donor=sourcePoint(job,j);
     let a=indexRow(donor); let b=indexRow(job.dst+j);
     var tissue=graph[a-2u];
+    stores[job.dst+j]=vec4f(0.,0.,-100.,0.);
+    // The nursery gives only blue tissue zero capacity, including when
+    // the plate itself is inherited. Discard the donor's leaf and coat.
+    if(live[job.dst+j].y==0.){
+      graph[b-2u]=vec4f(tissue.x,0.,${blueUpkeep},0.);
+      graph[b-1u]=vec4f(0.);
+      graph[b]=vec4f(0.);
+      continue;
+    }
     let organ=sourceTissue(job,j);
     if(organ!=donor){
       let rates=graph[indexRow(organ)-2u];
@@ -83,7 +104,6 @@ fn spawn(job:Birth){
     if(hardness!=graph[a].z){shell.y=(1.25+hardness)*tissue.x*tissue.x;}
     graph[b-1u]=shell;
     graph[b]=vec4f(0.,0.,hardness,0.);
-    stores[job.dst+j]=vec4f(0.,0.,-100.,0.);
   }
   indexSprings(job,${arcs}u);
   for(var k=0u;k<job.links;k++){
@@ -93,6 +113,8 @@ fn spawn(job:Birth){
     if(a==b){continue;}
     let g=transport[sourceEdge(job,k)];
     transport[slot]=g;
+    // An armor strut neither conducts nor reduces flow into other limbs.
+    if(live[a].y==0. || live[b].y==0.){continue;}
     let r=graph[indexRow(a)-2u].x+graph[indexRow(b)-2u].x;
     appendSpring(a,vec4f(f32(b-job.dst),g,r*r,0.));
     appendSpring(b,vec4f(f32(a-job.dst),g,r*r,0.));
@@ -149,7 +171,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
 @group(0) @binding(6) var<storage> motor:array<vec4f>;
 @group(0) @binding(7) var<storage,read_write> stores:array<vec4f>;
 var<workgroup> reserve:array<f32,64>;
-var<workgroup> activeCell:array<bool,64>;
+var<workgroup> capacity:array<f32,64>;
 var<workgroup> spill:f32;
 var<workgroup> remaining:f32;
 @compute @workgroup_size(64)
@@ -158,7 +180,11 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
   let i=start+lane; let row=${B}u+3u*i;
   let valid=lane<count && life[i].z>0.;
   var amount=0.; var coat=0.; var cap=0.;
-  if(valid) {
+  if(valid && life[i].y==0.) {
+    // Charge the body through the shared balance, without making a
+    // nutrient claim, repairing a coat or harvesting sunlight here.
+    amount=-info[row].z/60.;
+  } else if(valid) {
     let cell=life[i]; cap=cell.y;
     let p=pose[i].xy; let genes=info[row]; let costs=info[row+1];
     let xy=vec2u((p/span-floor(p/span))*${n})%${n}u;
@@ -187,19 +213,19 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     stores[i]=vec4f(old.x,coat,hit,reused);
     amount=balance-repair*costs.y;
   }
-  activeCell[lane]=valid;
+  capacity[lane]=cap;
   reserve[lane]=amount;
   workgroupBarrier();
   // Settle deficits against the liquid total and distribute meal overflow
   // into spare capacity before diffusion along each joint.
   if(lane==0u) {
     var total=0.; var held=0.;
-    var alive=0.;
+    var room=0.;
     for(var j=0u;j<count;j++){
-      if(activeCell[j]) {alive+=1.;total+=reserve[j];held+=clamp(reserve[j],0.,cap);}
+      room+=capacity[j];total+=reserve[j];held+=clamp(reserve[j],0.,capacity[j]);
     }
-    remaining=clamp(total,0.,cap*alive);
-    spill=select((remaining-held)/max(held,1e-8),(remaining-held)/max(cap*alive-held,1e-8),remaining>held);
+    remaining=clamp(total,0.,room);
+    spill=select((remaining-held)/max(held,1e-8),(remaining-held)/max(room-held,1e-8),remaining>held);
   }
   workgroupBarrier();
   let held=clamp(amount,0.,cap);
@@ -212,7 +238,7 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
     for(var j=graph.x;j<graph.y;j++) {
       let link=info[j];
       let next=u32(link.x);
-      if(!activeCell[next]){continue;}
+      if(capacity[next]==0.){continue;}
       let d=pose[i].xy-pose[start+next].xy;
       let r=d-span*round(d/span);
       delta+=(reserve[next]-before)*link.y*min(1.,link.z/max(1e-8,dot(r,r)));
@@ -231,7 +257,7 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane
 @group(0) @binding(5) var<storage,read_write> stores:array<vec4f>;
 @compute @workgroup_size(128)
 fn main(@builtin(global_invocation_id) id:vec3u) {
-  let i=id.x; if(i>=${N}u || life[i].z==0.){return;}
+  let i=id.x; if(i>=${N}u || life[i].z==0. || life[i].y==0.){return;}
   let uv=fract(pose[i].xy/vec2f(${width},${height}));
   let cell=vec2u(uv*${n})%${n}u;
   let k=cell.x+cell.y*${n}u;

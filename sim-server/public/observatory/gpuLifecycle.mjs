@@ -23,7 +23,12 @@ fn isNewPoint(job:Birth,j:u32)->bool {
   return j>=job.edit.x && j<job.edit.x+job.edit.z;
 }
 fn isNewEdge(job:Birth,k:u32)->bool {
-  return job.edit.z>0u && k>=job.graft.z;
+  return (job.edit.z>0u || job.graft.w==8u) && k>=job.graft.z;
+}
+// An armor graft borrows an existing disk and spring for their geometry.
+// Only its first generation needs to replace the donor's physiology.
+fn isBlueBirth(job:Birth,j:u32)->bool {
+  return job.graft.w==7u && isNewPoint(job,j);
 }
 // Child indices are local. Source addresses include the parent base.
 // A two-cell motif copies both tissues and both links as a unit.
@@ -42,6 +47,7 @@ fn sourceTissue(job:Birth,j:u32)->u32 {
   return sourcePoint(job,j);
 }
 fn sourceEdge(job:Birth,k:u32)->u32 {
+  if(job.graft.w==8u && k>=job.graft.z){return job.edgeSrc+job.graft.x;}
   if(isNewEdge(job,k)){
     return job.edgeSrc+select(job.graft.x,job.motif.z,job.motif.x==2u && (k-job.graft.z)%2u!=0u);
   }
@@ -396,7 +402,7 @@ fn spawn(job:Birth) {
   b.phase=vec4u(core,core,p.phase.z+job.edit.z-job.edit.y,p.phase.w);
   b.time.w=job.dst;
   b.shape=vec4f(p.shape.xy,requests.drafts[job.parent].price.xy);
-  b.extra.z=0.;b.extra.w=job.bill.x*f32(core);
+  b.extra.z=0.;b.extra.w=0.;
   if(job.seed!=0u) {
     // Perturb the inherited reproductive interval on each variant, then
     // vary independent traits. A terminal stage can switch off or return.
@@ -419,7 +425,6 @@ fn spawn(job:Birth) {
     }
   }
   b.time=vec4u(now,now+u32(b.traits.y),now,job.dst);
-  animals[job.child]=b;
   atomicMax(&stats[9],b.line.z);
   for(var j=0u;j<p.span.y;j++){live[job.src+j].x*=job.bill.y;}
   for(var j=0u;j<job.n;j++){
@@ -427,8 +432,12 @@ fn spawn(job:Birth) {
     let c=plan[b.time.w+j];
     let xy=job.place.xy+turn(job.place.zw,c.rest.xy);
     pose[dest]=vec4f(wrap(xy,span),0.,0.);
-    live[dest]=vec4f(select(0.,job.bill.x,j<core),b.extra.x,select(0.,1.,j<core),0.);
+    let blue=isBlueBirth(job,j) || live[sourcePoint(job,j)].y==0.;
+    let grant=select(0.,job.bill.x,j<core && !blue);
+    live[dest]=vec4f(grant,select(b.extra.x,0.,blue),select(0.,1.,j<core),0.);
+    b.extra.w+=grant;
   }
+  animals[job.child]=b;
 }`);
   await scene.onSpawn('Rebase offspring mesh',[records,traits,edges,headers,previousPositions,positions,requests],biology.slice(abi.length)+candidateLayout(scene)+size+/* wgsl */`
 @group(0) @binding(1) var<storage> animals:array<Animal>;

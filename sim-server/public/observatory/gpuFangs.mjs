@@ -12,6 +12,7 @@ import { socketAngle } from '../full-sim/js/engine/fangMechanics.mjs';
 import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { linkTransport } from '../full-sim/js/engine/circulation.mjs';
 import { indexSpringsWGSL } from './gpuElastic.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 
 const SCALE = 65536;
 // Every slot owns the support rows for its own live and latent teeth.
@@ -281,6 +282,17 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   recoil(p,-reaction);
   recoil(h.a,reaction*(1-h.t));
   if (h.a != h.b) { recoil(h.b,reaction*h.t); }
+  // Only blue plates have zero reserve capacity. Either blue endpoint makes
+  // the span itself impervious, without shielding the exposed green root.
+  // Resolve the first hit and its impulse before stopping the strike.
+  if(live[h.a].y==0. || live[h.b].y==0.){
+    if(approach>0.){
+      // Flash the nearest plate on a chain, never a green endpoint.
+      mark(select(h.a,h.b,live[h.a].y!=0. || (live[h.b].y==0. && h.t>.5)),2u);
+      if(!thorn && !sameBody){note(u32(traits[p].z),4u,1u);}
+    }
+    return;
+  }
   // Keep first contact and its impulse even for a harmless impact.
   // A thorn cannot strip a joint or stab through a leaf into a mouth.
   var susceptibility=1.;
@@ -410,7 +422,7 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   const linkSlots = scene.edgeCapacity ?? links.length;
   const teeth = [];
   for (const [i,p] of points.entries()) {
-    if (p.detached || (p.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(p,rules))) continue;
+    if (p.detached || p.nodeType===BLUE_ARMOR || (p.nodeType !== NodeType.PREDATOR && !isSurfaceThorn(p,rules))) continue;
     const angle = socketAngle(p,rules), power = { ...p, localPower:1 };
     const strength = Math.min(1,Math.max(.2,p.predatorRadiusGene ?? .2)/14);
     teeth.push(i,toothReach(p,rules),strength,p.thorn ? 1 : (p.fangExtension ?? 1),
@@ -496,7 +508,7 @@ fn spawn(job:Birth){
   for(var i=0u;i<job.n;i++){
     let p=job.dst+i;
     for(var k=0u;k<4u;k++){pulse[4u*p+k]=0u;}
-    pulse[${targets}u+p]=pulse[${targets}u+sourceTissue(job,i)];
+    pulse[${targets}u+p]=select(pulse[${targets}u+sourceTissue(job,i)],0u,isBlueBirth(job,i));
   }
   if(${auditEnabled}){for(var k=0u;k<8u;k++){audit[8u*job.child+k]=0.;}}
 }`);
@@ -536,7 +548,8 @@ fn spawn(job:Birth) {
     let a = ${fangs}u+3u*sourceTissue(job,i);
     let b = ${fangs}u+3u*(job.dst+i);
     let socket = graph[a];
-    if (socket.y <= 0.) {
+    // A chloroplast that grew a surface thorn still produces inert armor.
+    if (isBlueBirth(job,i) || socket.y <= 0.) {
       graph[b] = vec4f(); graph[b+1u] = vec4f(); graph[b+2u] = vec4f();
       continue;
     }

@@ -4,6 +4,7 @@ import { rigidShare, waterSettings } from '../full-sim/js/classes/waterContact.m
 import { strokeShare, JET_MIN_EFFORT, SWIMMER_MIN_STRENGTH } from '../full-sim/js/classes/propulsion.mjs';
 import { bodyHeading } from '../full-sim/js/classes/organSenses.mjs';
 import { wakeScale } from './gpuWater.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 
 // Decode inherited quantities once. Each lane then samples the live water,
 // target, local reserves and body frame without a motor command packet.
@@ -78,7 +79,8 @@ fn spawn(job:Birth) {
     let src=${tissueStart}u+3u*donor;
     let dst=${tissueStart}u+3u*(job.dst+j);
     var tissue=motors[src];
-    tissue.w=motors[${tissueStart}u+3u*sourceTissue(job,j)].w;
+    // Keep the donor's mass and water drag, never a motor command.
+    tissue.w=select(motors[${tissueStart}u+3u*sourceTissue(job,j)].w,${BLUE_ARMOR}.,isBlueBirth(job,j));
     if(hasEdges && tissue.z>0. && (isNewPoint(job,j)||degrees[donor-job.src].x!=degrees[j].y)){
       let rods=select(round(tissue.z*f32(degrees[donor-job.src].x)),0.,isNewPoint(job,j));
       let rigid=min(1.,rods/f32(max(1u,degrees[j].y)));

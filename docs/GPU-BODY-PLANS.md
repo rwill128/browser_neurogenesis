@@ -14,6 +14,24 @@ The first pass shows one example of every distinct new pattern of connections. T
 
 GPU saves use version 2 of the preview format. Open a file in the matching world setup. Use [checkpoint 527](https://github.com/rwill128/browser_neurogenesis/commit/7ed7a85939daaddf06cf96c7c1c28d85995577f1) for version 1 files. A seed recreates the initial population. GPU scheduling can change the subsequent history, so a particular family requires the actual save.
 
+## Blue armor
+
+Pause the GPU preview and select **Find blue armor**. Use the arrows to cycle between bodies. The finder prioritizes distinct shapes and shows how many plates and blue links each body has. When a relative is alive you can compare their inherited layouts. A plate is a solid blue hexagon inside a round cell. The blue rim on an ordinary organ is its separate, rechargeable coating.
+
+A plate or blue link stops a fang or thorn at first contact. The strike still transfers momentum. The attacker cannot cut through, eat the plate or drain the chloroplast through that link. A direct strike on the chloroplast still works. A moving gap between plates can expose a different cell behind them.
+
+The GPU can add armor to a hatch plan in one mutation. Only a chloroplast or an earlier plate can support a new plate. A diet change cannot turn the supporting chloroplast into a mouth or fang while it carries armor. A mixed feeder with a chloroplast can evolve the same protection. Blue branches can repeat across corresponding sites, extend, move, or disappear. A separate edit can connect nearby plates with physical springs, including several at once. Removing those braces reopens a gap without deleting the plates.
+
+The mutation setting stays at 10% by default. Of the draws for branch extensions, 32% try armor where there is a suitable socket. Geometry checks, construction, energy, nutrients and space still apply. Plates cost 10% of a normal cell's basic upkeep. Blue construction uses 40% of the usual base material cost for the added discs, links and length. They carry mass and drag, with no storage, harvest, circulation, motor or weapon. Only ordinary cells count toward the embryo's starting energy or a parent's reproduction threshold. Version 2 saves carry the new tissue in the existing mesh buffers.
+
+### First observation
+
+A 32× Archipelago at tick 431,660 had 11,320 organisms and no plates. After 6,144 more ticks there were 12,841 organisms, 209,012 live cells, and no allocation failures. Among the 29 survivors with armor, eight had a chain of plates, six had offspring, and 22 also carried fangs. One parent passed down two separate chains of two plates. No lateral braces appeared among those survivors. This sample cannot establish whether armor improves fitness.
+
+Two short runs from the same save averaged 41.9 ticks/s at checkpoint 533 and 42.7 with armor over the first 1,728 ticks each. Both used hardware Chrome WebGPU at 1536 × 980 with one draw submission per six ticks. These are single runs, roughly seven draw submissions per second. They do not resolve small performance differences.
+
+The controlled nursery test selects successive offspring of a six-arm plant. It checks the cost and topology of six plates, a closed ring, an inherited copy, a reopened ring and the original unarmored body. Run the contact, growth, upkeep and save checks with `BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{BlueArmor,Thorns,Life,Lifecycle,Population,Preview}.test.mjs`.
+
 ## What changed in checkpoint 528
 
 A parent carries a private construction plan in its own GPU cell range. At a reproductive opportunity the device samples the existing variation setting, normally 10%. Three quarters of variant proposals attempt a structural change. Space, available energy, timing, nutrient supply and allocation can all prevent an attempt from producing a child. The measured share of structural births is lower.

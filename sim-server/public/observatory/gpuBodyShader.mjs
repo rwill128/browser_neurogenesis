@@ -1,4 +1,5 @@
 import { fangPoseWGSL } from './gpuFangs.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 
 // All sprite positions, including both ends of each spring, are pulled
 // directly from the buffers written by the solver earlier in the encoder.
@@ -194,13 +195,21 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
   let center = spriteCenter(a+.5*dist,i);
   let radius = max(.76,abs(ink.w)*view.scale);
   let offset = corner(v)*vec2f(.5*run*view.scale,radius+.84);
-  return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,vec4f(radius,0.,0.,0.));
+  // Match the strike kernel. A blue endpoint has zero storage capacity
+  // even when all its neighbors have run out of energy.
+  let blue = live[edge.x].y==0. || live[edge.y].y==0.;
+  return Sprite(clip(center+offset.x*along+offset.y*across,true),offset,ink,vec4f(radius,f32(blue),0.,0.));
 }
 @fragment fn strandFragment(s:Sprite) -> @location(0) vec4f {
   let y = s.local.y/s.shape.x;
   let shine = .86-.18*y+.21*disk(abs(y+.3),.11,.3);
   let seam = select(0.,smoothstep(1.,3.,s.shape.x)*disk(abs(y),.23,.28),s.ink.w<0.);
-  return vec4f(mix(s.ink.rgb*shine,vec3f(1.,.84,.39),seam),.92*disk(abs(s.local.y),s.shape.x,.74));
+  var rgb = s.ink.rgb*shine;
+  if (s.shape.y>0.) {
+    let bevel = smoothstep(.51,.83,abs(y));
+    rgb = mix(vec3f(.04,.34,1.)*shine,vec3f(.34,.86,1.),bevel);
+  }
+  return vec4f(mix(rgb,vec3f(1.,.84,.39),seam),.92*disk(abs(s.local.y),s.shape.x,.74));
 }
 
 fn cell(v:u32,i:u32,pad:f32) -> Sprite {
@@ -227,7 +236,8 @@ fn cell(v:u32,i:u32,pad:f32) -> Sprite {
   let detail = smoothstep(1.5,6.,s.shape.x);
   let armor = smoothstep(.002,.48,s.shape.y)*detail;
   let light = .5-.24*(s.local.x+s.local.y);
-  let gel = mix(s.ink.rgb,vec3f(.058,.33,1.),armor*.88);
+  let gel = select(mix(s.ink.rgb,vec3f(.058,.33,1.),armor*.88),
+    vec3f(.036,.32,1.),s.ink.w==${BLUE_ARMOR}.);
   let rim = disk(abs(r-1.346),.059,aa);
   let specular = disk(abs(r-1.18),.085,aa)*light;
   let edge = .46+.33*light+.14*armor;
@@ -336,6 +346,19 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
   let r = length(s.local);
   let aa = .73/s.shape.x;
   let detail = smoothstep(1.4,4.1,s.shape.x);
+  // A solid, faceted plate distinguishes permanent blue armor from the
+  // circular jet outlet and the thin, rechargeable coat of normal cells.
+  // Plates have no reserves, so the usual energy dimming does not apply.
+  if (s.ink.w==${BLUE_ARMOR}.) {
+    let q=abs(s.local);
+    let facet=max(q.x,dot(q,vec2f(.5,.866)));
+    let shine=.55-.36*(s.local.x+s.local.y);
+    let blue=vec3f(.025,.17,.86)+shine*vec3f(.09,.44,.24);
+    let bevel=mix(vec3f(.046,.157,.48),vec3f(.65,.95,1.),shine);
+    let face=mix(bevel,blue,disk(facet,.6,aa));
+    let rim=mix(vec3f(.015,.064,.25),vec3f(.47,.89,1.),disk(abs(facet-.775),.037,aa));
+    return vec4f(mix(rim,face,disk(facet,.735,aa)),disk(r,.986,aa)*detail);
+  }
   let lit = .58+.48*smoothstep(.0,.46,s.shape.z);
   let ink = organ(s.local,r,aa,i32(s.ink.w));
   let dark = vec3f(.013,.041,.097)+s.ink.rgb*.11;

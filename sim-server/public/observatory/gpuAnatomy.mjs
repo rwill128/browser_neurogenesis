@@ -1,4 +1,5 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
@@ -18,7 +19,7 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
     if (bodies.has(o)) return bodies.get(o);
     const first = words[o], count = words[o+1], core = words[o+12], original = words[o+15];
     const sites = [], roles = new Map(), layout = [];
-    let added = 0, grown = 0;
+    let added = 0, grown = 0, blue = 0, blueLinks = 0;
     for (let j=0; j<count; j++) {
       const k = 4*(first+j), instruction = 12*(first+j);
       // Offsets relative to the first cell ignore centroid shifts when
@@ -26,13 +27,14 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
       if (j<core) layout.push(pigments[k+3],plan[instruction+6],
         plan[instruction]-plan[12*first],plan[instruction+1]-plan[12*first+1]);
       if (!live[k+2]) continue;
+      if (pigments[k+3]%16===BLUE_ARMOR) blue++;
       const x = positions[k], y = positions[k+1], radius = plan[instruction+6]*1.5;
       sites.push({ x:x-radius, y:y-radius },{ x:x+radius, y:y+radius });
       if (j>=core) grown++;
       else if (j>=original) {
         added++;
         const kind = pigments[k+3]-32;
-        const name = kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
+        const name = kind===BLUE_ARMOR ? 'Blue armor' : kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
         roles.set(name,(roles.get(name) ?? 0)+1);
       }
     }
@@ -41,10 +43,12 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
     for (let j=0; j<words[o+3]; j++) {
       const k = 4*(words[o+2]+j);
       const a = edges[k]-first, b = edges[k+1]-first;
+      if (blue && a!==b && live[4*edges[k]+2] && live[4*edges[k+1]+2] &&
+          (pigments[4*edges[k]+3]%16===BLUE_ARMOR || pigments[4*edges[k+1]+3]%16===BLUE_ARMOR)) blueLinks++;
       if (a!==b && a<core && b<core) layout.push(a,b,edges[k+2]);
     }
     const body = { founder:words[o+7], id:words[o+4], parent:words[o+5], generation:words[o+6],
-      children:words[o+24], core, original, added, grown, roles, sites, layout, span:words.slice(o,o+4) };
+      children:words[o+24], core, original, added, grown, blue, blueLinks, roles, sites, layout, span:words.slice(o,o+4) };
     bodies.set(o,body);
     return body;
   }
@@ -132,6 +136,9 @@ export function anatomyFinder(sim,camera,readScene) {
   const close = $('closeWatch'), details = $('watchSubject');
   const parts = { button:find, label:$('gpuFindLabel'), name:'added parts' };
   const feeders = { button:$('gpuFindFangs'), label:$('gpuFangLabel'), name:'fang feeders' };
+  const armor = { button:$('gpuFindArmor'), label:$('gpuArmorLabel'), name:'blue armor' };
+  const armorHint = armor.button.title;
+  const lists = [parts,feeders,armor];
   close.title = 'Back to population (Esc)';
   close.setAttribute('aria-label','Back to population');
   const novelty = document.createElement('span');
@@ -156,13 +163,19 @@ export function anatomyFinder(sim,camera,readScene) {
   }
   function clear() {
     hide();
-    pause = active = parts.examples = feeders.examples = novel = null;
+    pause = active = novel = null;
+    for (const list of lists) list.examples = null;
   }
   function show(census) {
     pause = census;
     feeders.button.disabled = !census.population || !sim.scene.fangView?.events;
     feeders.label.textContent = feeders.button.disabled ? 'No active fangs' : 'Find fang feeders';
     $('gpuFangCount').textContent = '';
+    armor.button.disabled = !census.blueArmor;
+    armor.label.textContent = census.blueArmor ? 'Find blue armor' : 'No blue armor';
+    armor.button.title = armorHint+(census.blueArmor ?
+      ' Living parents with blue armor · '+census.blueArmorParents.toLocaleString() : '');
+    $('gpuArmorCount').textContent = census.blueArmor.toLocaleString();
     $('gpuCountNovel').hidden=true;
     find.disabled = !census.evolved;
     $('gpuFindLabel').textContent = census.evolved ? 'Find added parts' : 'No living bodies with additions';
@@ -197,9 +210,18 @@ export function anatomyFinder(sim,camera,readScene) {
       kin.textContent = 'Show '+label+' #'+relative.id+' · '+note;
       kin.title = 'Compares organ types, size, arrangement and links at birth.';
     }
-    const roles = Array.from(body.roles,([name,n]) => name+(n>1 ? ' × '+n : '')).join(', ');
-    legend.textContent = [roles && 'Gold · '+roles, body.grown && 'White · '+body.grown+' grown'].filter(Boolean).join('  /  ');
-    legend.title = 'Gold marks inherited additions. White marks cells grown after birth.';
+    legend.classList.toggle('blue',active===armor);
+    if (active===armor) {
+      details.textContent = body.blue+(body.blue===1 ? ' blue cell' : ' blue cells')+' · '+
+        body.blueLinks+(body.blueLinks===1 ? ' blue link' : ' blue links');
+      legend.textContent = body.blue ? 'Blue cells and links block fangs and thorns. Gaps leave tissue exposed.' :
+        'This relative has no blue armor.';
+      legend.title = armorHint;
+    } else {
+      const roles = Array.from(body.roles,([name,n]) => name+(n>1 ? ' × '+n : '')).join(', ');
+      legend.textContent = [roles && 'Gold · '+roles, body.grown && 'White · '+body.grown+' grown'].filter(Boolean).join('  /  ');
+      legend.title = 'Gold marks inherited additions. White marks cells grown after birth.';
+    }
     plans.show(body,relative);
   }
 
@@ -280,25 +302,30 @@ export function anatomyFinder(sim,camera,readScene) {
     novel = compare(snapshot);
     $('gpuCountNovel').hidden = false;
     $('gpuShapes').textContent = new Set(novel.values()).size.toLocaleString();
-    return orderByShape(addedAnatomy(snapshot),novel);
+    // Blue armor originates as a hatch addition. Reuse the same snapshot
+    // and parent comparisons if the other finder opens during this pause.
+    const added = addedAnatomy(snapshot);
+    parts.examples = orderByShape(added,novel);
+    armor.examples = orderByShape(added.filter(b=>b.blue).sort((a,b)=>b.blueLinks-a.blueLinks || b.blue-a.blue),novel);
+    parts.index = armor.index = 0;
+    return list.examples;
   }
 
   // Read each list at most once per pause. A step or restore can finish
   // before the GPU read does, so never attach stale results to a new pause.
-  for (const list of [parts,feeders]) list.button.onclick = async () => {
+  for (const list of lists) list.button.onclick = async () => {
     const current = pause;
     if (!current || list.button.disabled) return;
     if (!list.examples) {
-      const other = list===parts ? feeders : parts;
-      const disabled = other.button.disabled;
-      list.button.disabled = other.button.disabled = true;
+      const disabled = lists.map(item=>item.button.disabled);
+      for (const item of lists) item.button.disabled = true;
       list.label.textContent = 'Finding '+list.name+'…';
       try {
         const results = await collect(list,current);
         if (current!==pause) return;
         list.examples = results;
         if (!results.length) {
-          list.label.textContent = list===parts ? 'No added parts visible' : 'No active fangs';
+          list.label.textContent = 'No '+list.name+' found';
           return;
         }
         list.index = 0;
@@ -311,14 +338,14 @@ export function anatomyFinder(sim,camera,readScene) {
       } finally {
         if (current===pause) {
           list.button.disabled = list.examples?.length===0;
-          other.button.disabled = disabled;
+          lists.forEach((item,i)=>{ if (item!==list) item.button.disabled = disabled[i]; });
         }
       }
     }
     active = list;
     key.hidden = list!==feeders;
-    legend.hidden = list!==parts;
-    const subject = list===parts ? 'with added parts' : 'with fangs';
+    legend.hidden = list===feeders;
+    const subject = list===feeders ? 'with fangs' : 'with '+list.name;
     nav.setAttribute('aria-label','Browse organisms '+subject);
     for (const b of steps) {
       const next = b.dataset.step==='1';

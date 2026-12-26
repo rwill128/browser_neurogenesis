@@ -139,8 +139,7 @@ async function natural(w) {
       const core=a[k+12],end=a[k+13],limit=a[k+14];
       const founder=s.bodies[a[k+7]], delta=core-founder.core;
       check(a[k+11]===u && a[k+15]===founder.core,'genome alias');
-      check(n<=64 && delta>=0 && founder.massPoints.length+delta===n &&
-        founder.springs.length+delta===l,'inconsistent mesh size');
+      check(n<=64 && delta>=0 && founder.massPoints.length+delta===n,'inconsistent mesh size');
       check(core>0 && core<=end && end<=limit && limit<=n,'invalid developmental state');
       for(let j=u;j<u+n;j++){
         const p=j*4;
@@ -156,20 +155,29 @@ async function natural(w) {
         check(snap.traits[p+2]===i,'wrong ownership');
         const [x,y]=snap.positions.subarray(p,p+2);
         const [reserve,cap,on]=snap.live.subarray(p,p+3);
+        check((snap.pattern[p+2]===11)===(cap===0),'armor storage mismatch');
         check(on===+(j-u<end && j-u+1!==a[k+27]),'incorrect stage activation');
         check(reserve>=0 && reserve<=cap+.001 && (on||!reserve),'invalid reserve');
         check(x>=0 && x<s.width && y>=0 && y<s.height,'invalid position');
         tissue+=on;
       }
+      let nextBranch=u+founder.core;
       for(let j=e;j<e+l;j++){
         const [x,y,rest]=snap.edges.subarray(4*j,4*j+3);
         if(j-e>=founder.springs.length){
-          check(y===u+founder.core+(j-e-founder.springs.length) && x<y,'detached branch');
+          const src=snap.pattern[4*x+2], dst=snap.pattern[4*y+2];
+          if(snap.pattern[4*(N+j)+3]<-1){
+            check(src===11 && dst===11 && Math.max(x,y)<nextBranch,'brace missing plate');
+          }else{
+            check(y===nextBranch++ && x<y,'detached branch');
+            check(dst===11 ? src===2 || src===11 : src!==11,'invalid armor attachment');
+          }
           const length=Math.hypot(snap.plan[x*12]-snap.plan[y*12],snap.plan[x*12+1]-snap.plan[y*12+1]);
           check(Math.abs(length-rest)<.01,'branch rest pose');
         }
         check(!edge[j]++ && x!==y && rest>0 && x>=u && y>=u && x<u+n && y<u+n,'invalid spring');
       }
+      check(nextBranch===u+core,'missing branch');
     }
     const maps=3+B;
     for(const [base,mask] of [[maps,point],[maps+Math.ceil(N/32),edge]]){

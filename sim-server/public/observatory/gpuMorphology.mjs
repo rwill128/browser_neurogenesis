@@ -1,5 +1,9 @@
 import { linkCost } from '../full-sim/js/engine/linkGenes.mjs';
 
+// Resident-only tissue code. Leave the reference simulator's enum alone.
+export const BLUE_ARMOR = 11;
+const BLUE_BUILD_SHARE = .4;
+
 // The nursery only needs a short list of differences. The accepted plan
 // itself belongs to the child, including all its unexpressed growth stages.
 export const DRAFT_BYTES = 64 + 16*16;
@@ -55,6 +59,10 @@ function materials({world:{fluid:{config:cfg}}}) {
 fn charge(k:u32,d:f32)->f32 {
   return pattern[N+k].x*d+${cfg.GROWTH_ENERGY_COST_SCALAR}*(
     f32(${cfg.GROWTH_COST_PER_NODE+cfg.GROWTH_COST_PER_EDGE})+${cfg.GROWTH_COST_PER_EDGE_LENGTH}*d);
+}
+fn blueCost(d:f32,disk:bool)->f32 {
+  return ${cfg.GROWTH_ENERGY_COST_SCALAR*BLUE_BUILD_SHARE}*(
+    select(0.,f32(${cfg.GROWTH_COST_PER_NODE}),disk)+f32(${cfg.GROWTH_COST_PER_EDGE})+${cfg.GROWTH_COST_PER_EDGE_LENGTH}*d);
 }`;
 }
 
@@ -76,6 +84,62 @@ fn segmentDistance(p:vec2f,a:vec2f,b:vec2f)->f32 {
 fn cross2(a:vec2f,b:vec2f)->f32{return a.x*b.y-b.x*a.y;}
 fn crosses(a:vec2f,b:vec2f,x:vec2f,y:vec2f)->bool{
   return cross2(b-a,x-a)*cross2(b-a,y-a)<0. && cross2(y-x,a-x)*cross2(y-x,b-x)<0.;
+}
+const BLUE=${BLUE_ARMOR}.;
+fn support(i:u32)->bool {return pattern[i].z==2. || pattern[i].z==BLUE;}
+// A lateral brace is a genuine spring. A repeated edit can join several
+// pairs at the same separation, without assuming a center or a ring.
+// The nursery checks these spans against other organisms before payment.
+fn brace(slot:u32,m:u32,first:u32)->bool {
+  let b=animals[slot];let s=b.span;let n=b.phase.x;
+  let tag=pattern[s.x+first].x;
+  let repeat=tag!=0. && draw(m+7111u)<.72;
+  var limit=24.;var count=0u;var chargeSum=0.;
+  var donor=0u;
+  for(var t=0u;t<n && count<8u;t++){
+    let i=(first+t)%n;
+    if(t>0u && (!repeat || pattern[s.x+i].x!=tag || pattern[s.x+i].z!=BLUE)){continue;}
+    let a=plan[s.x+i].rest.xy;
+    var best=limit;var to=n;
+    for(var j=b.phase.w;j<n;j++){
+      if(j==i || pattern[s.x+j].z!=BLUE){continue;}
+      let z=plan[s.x+j].rest.xy;let d=length(a-z);
+      if(d>=best){continue;}
+      var ok=true;
+      for(var k=s.z;k<s.z+s.w;k++){
+        let uv=vec2u(edges[k].xy)-s.x;
+        if(max(uv.x,uv.y)>=n){continue;}
+        if(any(uv==vec2u(i))){
+          donor=k-s.z;
+          if(any(uv==vec2u(j))){ok=false;break;}
+        }
+        if(crosses(a,z,plan[s.x+uv.x].rest.xy,plan[s.x+uv.y].rest.xy)){ok=false;break;}
+      }
+      if(!ok){continue;}
+      for(var k=0u;k<count;k++){
+        let uv=vec2u(requests.drafts[slot].tips[k].xy);
+        if((uv.x==j && uv.y==i) || crosses(a,z,plan[s.x+uv.x].rest.xy,plan[s.x+uv.y].rest.xy)){ok=false;break;}
+      }
+      if(!ok){continue;}
+      for(var k=0u;k<n;k++){
+        if(k==i || k==j){continue;}
+        let c=plan[s.x+k];
+        if(segmentDistance(c.rest.xy,a,z)<c.arm.z+.35){ok=false;break;}
+      }
+      if(ok){best=d;to=j;}
+    }
+    if(to==n){continue;}
+    requests.drafts[slot].tips[count]=vec4f(f32(i),f32(to),best,0.);
+    chargeSum+=blueCost(best,false);
+    limit=best+.01;
+    count++;
+    if(!repeat){break;}
+  }
+  if(count==0u){return false;}
+  requests.drafts[slot].graft=vec4u(donor,s.y,s.w,8u);
+  requests.drafts[slot].motif=vec4u(1u,0u,0u,count);
+  requests.drafts[slot].price.x+=chargeSum;
+  return true;
 }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u) {
@@ -125,6 +189,18 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       if(mode<.5 && code!=old){continue;}
       bits[j/32u] |= 1u<<(j%32u);
     }
+    // A change of diet cannot smuggle a shield onto a fang or a
+    // mouth. The last attached armor must first be lost by pruning.
+    if(role!=2. && b.phase.x>b.phase.w){
+      for(var k=s.z;k<s.z+s.w;k++){
+        let uv=vec2u(edges[k].xy);
+        if(pattern[uv.y].z==BLUE){
+          let j=uv.x-s.x;
+          bits[j/32u] &= ~(1u<<(j%32u));
+        }
+      }
+      if(all(bits==vec2u(0u))){return;}
+    }
     requests.drafts[slot].graft.w=6u;
     requests.drafts[slot].motif=vec4u(bits,donor,countOneBits(bits.x)+countOneBits(bits.y));
     return;
@@ -134,11 +210,21 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   var start=n; var remove=0u; var add=0u;
   var kind=1u;
   var price=b.shape.z;
-  // 1 extend, 2 prune, 3 move a terminal, 4 subdivide, 5 rejoin.
+  // 1 extend, 2 prune, 3 move a terminal, 4 subdivide, 5 rejoin,
+  // 7 sprout armor, 8 join blue neighbors, 9 undo a set of braces.
   let mode=draw(m+752u);
+  let last=pattern[N+s.z+s.w-1u].w;
   if(n>base && (mode<.22 || s.y>=64u)){
-    // Every addition appends one edge per cell. Previously reserved
-    // developmental edges precede the entire evolving suffix.
+    // Reverse order keeps every remaining branch rooted. Brace rows
+    // record their ordinal below -1, the marker for original rigid rods.
+    if(last< -1.){
+      let count=u32(-last)-1u;
+      for(var j=0u;j<count;j++){price-=pattern[N+s.z+s.w-1u-j].y;}
+      requests.drafts[slot].graft.w=9u;
+      requests.drafts[slot].motif.w=count;
+      requests.drafts[slot].price.x=max(0.,price);
+      return;
+    }
     kind=2u;
     start=u32(pattern[s.x+n-1u].w);
     if(start<base || start>=n){return;}
@@ -150,7 +236,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       if(row.w>0.){kind=5u;}
       requests.drafts[slot].tips[t]=vec4f(row.z,0.,edges[k].x-f32(s.x),row.w+1.);
     }
-  }else if(n>base && mode<.46 && pattern[N+s.z+s.w-1u].w==0.){
+  }else if(n>base && mode<.46 && last==0.){
     // Only move a terminal cell. Earlier groups can carry descendants.
     kind=3u; start=n-1u;
     price-=pattern[N+s.z+s.w-1u].y;
@@ -160,14 +246,39 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   if(remove==0u){
     var roots:array<u32,8>;
     var shafts:array<u32,8>;
-    let originalLinks=s.w-(n-base);
-    let trySplit=kind==1u && originalLinks>0u && draw(m+753u)<.35;
+    var originalLinks=s.w-(n-base);
+    var blueCount=0u;var blueSite=0u;
+    for(var j=base;j<n;j++){
+      if(pattern[s.x+j].z!=BLUE){continue;}
+      blueCount++;
+      if(scramble(m+7100u+j)%blueCount==0u){blueSite=j;}
+    }
+    if(blueCount>0u){
+      for(var k=s.z;k<s.z+s.w;k++){originalLinks-=u32(pattern[N+k].w< -1.);}
+      if(blueCount>1u && draw(m+7101u)<.3 && brace(slot,m,blueSite)){return;}
+    }
+    let growBlue=kind==1u && draw(m+7102u)<.32;
+    let moveBlue=kind==3u && pattern[s.x+n-1u].z==BLUE;
+    var supportStart=n;
+    if(growBlue || moveBlue){
+      let offset=scramble(m+7103u)%start;
+      for(var j=0u;j<start;j++){
+        let u=(offset+j)%start;
+        if(support(s.x+u)){supportStart=u;break;}
+      }
+    }
+    if(moveBlue && supportStart==n){return;}
+    let blue=supportStart<n;
+    let trySplit=!blue && kind==1u && originalLinks>0u && draw(m+753u)<.35;
     var ok=false;
     for(var attempt=0u;attempt<6u;attempt++){
       let r=scramble(m+attempt+4096u);
       let split=trySplit && attempt<4u;
       var root=scramble(r)%start;
       if(kind==1u && n>base && draw(r+10u)<.55){root=base+scramble(r+11u)%(n-base);}
+      if(blue){
+        if(attempt==0u || !support(s.x+root)){root=supportStart;}
+      }else if(pattern[s.x+root].z==BLUE){continue;}
       if(kind==3u && u32(edges[s.z+s.w-1u].x)==s.x+root){continue;}
       roots[0]=root;
       let group=pattern[s.x+root].x;
@@ -207,6 +318,8 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       }else if(kind==1u && group!=0. && draw(r+12u)<.68){
         for(var j=0u;j<n;j++){
           if(j!=root && pattern[s.x+j].x==group){
+            if(blue && !support(s.x+j)){continue;}
+            if(!blue && pattern[s.x+j].z==BLUE){continue;}
             if(copies==8u){copies=9u;break;}
             roots[copies]=j;copies++;
           }
@@ -221,8 +334,9 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
       let second=scramble(r+14u)%s.w;
       let ij=vec2u(edges[s.z+second].xy)-s.x;
       let proximal=select(ij.x,ij.y,draw(r+15u)<.5);
-      let distal=ij.x+ij.y-proximal;
+      let distal=select(ij.x+ij.y-proximal,root,blue);
       donor=select(proximal,start,kind==3u);
+      if(blue && kind==1u){donor=root;}
       firstEdge=select(second,s.w-1u,kind==3u);
       if(split){
         donor=root;firstEdge=shafts[0];
@@ -233,6 +347,9 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
           if(k!=second && any(e==vec2u(s.x+donor))){firstEdge=k;break;}
         }
       }
+      // Check both final tissue donors, including the side branch of
+      // a split shaft. Only an armor edit may introduce a blue point.
+      if(!blue && (pattern[s.x+donor].z==BLUE || (pair && pattern[s.x+distal].z==BLUE))){continue;}
       motif=vec4u(unit,distal,second,copies);
       let angle=(draw(r+16u)-.5)*3.9;
       let bend=(draw(r+17u)-.5)*2.6;
@@ -297,10 +414,11 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
         }
         if(!ok){break;}
         tips[t]=vec4f(p,f32(socket),hand);
-        cost+=charge(k,d);
+        cost+=select(charge(k,d),blueCost(d,true),blue);
       }
       if(ok){
         if(split){kind=4u;}
+        if(blue && kind==1u){kind=7u;}
         price+=cost;
         break;
       }
@@ -347,7 +465,7 @@ fn spawn(job:Birth) {
     let src=sourcePoint(job,j);
     var c=plan[src];
     var locus=pattern[src];
-    locus.z=pattern[sourceTissue(job,j)].z;
+    locus.z=select(pattern[sourceTissue(job,j)].z,${BLUE_ARMOR}.,isBlueBirth(job,j));
     if(moved(job,j)){
       let t=j-job.edit.x;
       let tip=requests.drafts[job.parent].tips[t];
@@ -369,11 +487,15 @@ fn spawn(job:Birth) {
   }
   for(var k=0u;k<job.links;k++){
     var price=pattern[N+sourceEdge(job,k)];
-    if(isNewEdge(job,k) || (job.graft.w==3u && k+1u==job.links)){
+    if(job.graft.w==8u && k>=job.graft.z){
+      let t=k-job.graft.z;
+      price=vec4f(0.,blueCost(requests.drafts[job.parent].tips[t].z,false),0.,-f32(t+2u));
+    }else if(isNewEdge(job,k) || (job.graft.w==3u && k+1u==job.links)){
       let t=select(0u,k-job.graft.z,isNewEdge(job,k));
       let a=u32(requests.drafts[job.parent].tips[t].z);
       let len=length(plan[job.dst+a].rest.xy-plan[job.dst+job.edit.x+t].rest.xy);
       price=vec4f(price.x,charge(sourceEdge(job,k),len),0.,0.);
+      if(pattern[job.dst+job.edit.x+t].z==${BLUE_ARMOR}.){price.y=blueCost(len,true);}
       let code=abs(requests.drafts[job.parent].tips[t].w);
       if(code>1.){
         let idx=job.edgeSrc+u32(code)-2u;

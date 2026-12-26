@@ -1,9 +1,11 @@
 import { NodeType } from '../full-sim/js/classes/constants.js';
+import { BLUE_ARMOR } from './gpuMorphology.mjs';
 
 // The pause panel needs totals, not the whole arena. The first fifteen
-// words hold five counts and two five-way histograms. The clock and
+// words hold five counts and two five-way histograms. Two more count
+// organisms with blue armor and how many have reproduced. The clock and
 // cumulative statistics are copied alongside them in the same submission.
-const COUNTS=15;
+const COUNTS=17;
 const plans=(u,i)=>({fang:u[i],mouth:u[i+1],leaf:u[i+2],mixed:u[i+3],none:u[i+4]});
 
 export async function createPopulationCensus(scene,biology) {
@@ -25,11 +27,13 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   var cells=0u;
   var links=0u;
   var mask=0u;
+  var blue=false;
   for(var i=s.x;i<s.x+s.y;i++){
     cells+=u32(live[i].z>0.);
     // Include dormant and injured parts in the inherited plan. The
     // morphology table gives nonfeeding thorns their own code (-1).
     let role=pattern[i].z;
+    if(role==${BLUE_ARMOR}. && live[i].z>0.){blue=true;}
     if(role==${NodeType.PREDATOR}.){mask|=1u;}
     if(role==${NodeType.EATER}.){mask|=2u;}
     if(role==${NodeType.PHOTOSYNTHETIC}.){mask|=4u;}
@@ -46,6 +50,10 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let category=select(select(3u,4u,mask==0u),firstTrailingBit(mask),countOneBits(mask)==1u);
   atomicAdd(&counts[5u+category],1u);
   if(b.history.x>0u){atomicAdd(&counts[10u+category],1u);}
+  if(blue){
+    atomicAdd(&counts[15],1u);
+    if(b.history.x>0u){atomicAdd(&counts[16],1u);}
+  }
 }`,[scene.records,scene.live,scene.edges,scene.pattern,summary]);
 
   return async readScene=>{
@@ -63,6 +71,7 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
     const v=u.subarray(COUNTS+1);
     return {tick:u[COUNTS],population,cells,links,juveniles,evolved,
       feedingPlans:plans(u,5),reproducingPlans:plans(u,10),
+      blueArmor:u[15],blueArmorParents:u[16],
       peakPopulation:v[2],births:v[3],deaths:v[4]+v[1]-population,grown:v[5],regrown:v[6],
       mutations:v[7],capacityBlocked:v[8],maxGeneration:v[9],lostTips:v[10],mineralBlocked:v[11],
       descendantGrowth:v[12],structuralBirths:v[13],inheritedPlans:v[14],

@@ -365,6 +365,11 @@ fn solveContacts(@builtin(global_invocation_id) tid: vec3u) {
         if (h.count == 0u) { continue; }
         if (phase == 0u) {
           if (first.count == 0u) { first = h; } else { first.count++; }
+          // The point's angular impulse is always zero (only whole bodies
+          // rotate). Use that word to remember direct contact once per tick.
+          // A touch on a strut doesn't bruise the cells at its ends.
+          atomicStore(&delta[16u*(B+p)+3u],1);
+          if(i<N){atomicStore(&delta[16u*(B+a)+3u],1);}
           atomicAdd(&delta[16u*owner(p)],1);
           if (a != CONTACT_NONE) { atomicAdd(&delta[16u*owner(a)],1); }
         } else {
@@ -515,7 +520,7 @@ ${segmentBarrier}` });
       stage('indexSegments',[1,3,4,5,6,10],l),
       stage('findCrossings',[1,2,3,5,6,9,10],l,64,RELAXATIONS),
       stage('separateMeshes',[0,1,3,4,6,7,9,10],b,64,RELAXATIONS),
-      createGpuFangs(scene,grid,gridWGSL,buckets,allocate,wounds,data),
+      createGpuFangs(scene,grid,gridWGSL,buckets,allocate,wounds,data,changes),
       stage('clearContacts',[0,7], Math.max(buckets+1,4*(n+b)),128),
       stage('buildContacts',[0,1,2,3,4,6], n+b),
       stage('solveContacts',[0,1,2,3,5,6,7,8,9],sources,64,5),

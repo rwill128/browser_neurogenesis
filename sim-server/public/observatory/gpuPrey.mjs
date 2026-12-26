@@ -1,3 +1,4 @@
+import { DIGESTER, GUT_STORAGE } from './gpuDigestion.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 
 // A prey class describes the feeding organs visible right now. The eight
@@ -6,12 +7,15 @@ import { NodeType } from '../full-sim/js/classes/constants.js';
 export const PREY_WORDS = 24;
 export const PREY_STORAGE = 'Prey preferences';
 export const DECISION_WORDS = 16;
+// The low three bits describe visible feeding tissue. Appetite is private
+// to the hunter. It never changes how another animal scores this body.
+export const SATIATED = 16;
 const layout = /* wgsl */`
 struct Diet {
   taste:vec4f,     // chloroplast, mouth, armed vs unarmed, surface match
   scentA:vec4f, scentB:vec4f,
   experience:array<f32,8>,
-  response:vec4f,  // minimum score, learning rate, withdrawal, initialized
+  response:vec4f,  // minimum score, learning rate, withdrawal, hunt below this much raw prey per gut
 }`;
 
 // Both decision sites use the same immutable opening snapshot. It lives in
@@ -21,6 +25,9 @@ export function preyReadout(start, enabled) {
   return /* wgsl */`
 const HAS_DIET=${!!enabled};
 fn dietRow(i:u32)->u32 { return ${start}u+${DECISION_WORDS}u*i; }
+fn satiated(i:u32)->bool {
+  return HAS_DIET && (atomicLoad(&pulse[dietRow(i)]) & ${SATIATED}u)!=0u;
+}
 struct Taste {
   choices:array<vec4f,2>, a:vec4f, b:vec4f, affinity:f32, cutoff:f32, withdraw:f32,
 }
@@ -67,6 +74,10 @@ fn spawn(job:Birth){
   d.response.x=clamp(vary(d.response.x,1612u,job.seed),-1.,0.);
   d.response.y=clamp(vary(d.response.y,1613u,job.seed),0.,1.);
   d.response.z=clamp(vary(d.response.z,1614u,job.seed),0.,1.);
+  // Appetite can evolve independently of storage. Only growing another
+  // gut increases the amount the body can keep or process.
+  let change=vary(0.,1615u,job.seed);
+  d.response.w=clamp(round(d.response.w*exp2(4.*change)),6.,${GUT_STORAGE}.);
   diets[job.child]=d;
 }`);
   await scene.onRetire('Retire prey preferences',[genes],binding+`
@@ -76,30 +87,49 @@ fn retire(job:Birth){diets[job.parent]=Diet();}`);
 @group(0) @binding(0) var<storage> animals:array<Animal>;
 ${binding}
 `;
-  // Legacy archives contain no diet records. Give each ancestral plan a
-  // reproducible starting point without identifying any lineage as prey.
-  const seed=await scene.kernel('Seed prey preferences',biology+slots+/* wgsl */`
+  // Count the same organs on load and at the opening of each tick.
+  // Existing saves can contain far more raw prey than their anatomy holds.
+  const tissues=/* wgsl */`
+@group(0) @binding(2) var<storage> live:array<vec4f>;
+@group(0) @binding(3) var<storage> pattern:array<vec4f>;
+@group(0) @binding(4) var<storage,read_write> digestion:array<f32>;
+fn bank(i:u32)->u32 {return 14u*${count}u+4u*i;}`;
+  const resources=[scene.records,genes,scene.live,scene.pattern,scene.tracked.get('Digestion')];
+  const seed=await scene.kernel('Seed prey preferences',biology+slots+tissues+/* wgsl */`
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u){
   let i=id.x;
-  if(i>=arrayLength(&animals) || animals[i].span.y==0u || diets[i].response.w>0.){return;}
+  if(i>=arrayLength(&animals)){return;}
+  let span=animals[i].span;
+  if(span.y==0u){return;}
+  var guts=0u;
+  for(var j=span.x;j<span.x+span.y;j++){
+    guts+=u32(live[j].z>0. && pattern[j].z==${DIGESTER}.);
+  }
+  digestion[bank(i)]=min(digestion[bank(i)],f32(guts*${GUT_STORAGE}u));
   let key=scramble(animals[i].line.w^${scene.world.seed>>>0}u);
+  let appetite=round(30.+60.*draw(key^1615u));
+  // Older files with preferences stored 1 as the initialization marker.
+  // Introduce only the missing gene, keeping learned scores and tastes.
+  if(diets[i].response.w>0.){
+    let inherited=diets[i].response.w;
+    diets[i].response.w=select(clamp(inherited,6.,${GUT_STORAGE}.),appetite,inherited==1.);
+    return;
+  }
   var d=Diet();
   for(var j=0u;j<4u;j++){
     d.taste[j]=2.*draw(key^(1600u+j))-1.;
     d.scentA[j]=draw(key^(1604u+j));
     d.scentB[j]=draw(key^(1608u+j));
   }
-  d.response=vec4f(-.15-.8*draw(key^1612u),draw(key^1613u),draw(key^1614u),1.);
+  d.response=vec4f(-.15-.8*draw(key^1612u),draw(key^1613u),draw(key^1614u),appetite);
   diets[i]=d;
-}`,[scene.records,genes]);
+}`,resources);
 
   const scratch=/* wgsl */`
 fn dietRow(i:u32)->u32 { return ${view.diets}u+${DECISION_WORDS}u*i; }`;
-  const publish=await scene.kernel('Recognize living prey',biology+slots+scratch+/* wgsl */`
-@group(0) @binding(2) var<storage> live:array<vec4f>;
-@group(0) @binding(3) var<storage> pattern:array<vec4f>;
-@group(0) @binding(4) var<storage,read_write> pulse:array<u32>;
+  const publish=await scene.kernel('Recognize living prey',biology+slots+tissues+scratch+/* wgsl */`
+@group(0) @binding(5) var<storage,read_write> pulse:array<u32>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u){
   let i=id.x;
@@ -108,17 +138,25 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   let k=dietRow(i);
   if(span.y==0u){pulse[k]=0u;return;}
   var kind=0u;
+  var guts=0u;
   for(var j=span.x;j<span.x+span.y;j++){
     if(live[j].z<=0.){continue;}
     let role=pattern[j].z;
     if(role==${NodeType.PHOTOSYNTHETIC}.){kind|=1u;}
     if(role==${NodeType.EATER}.){kind|=2u;}
     if(role==${NodeType.PREDATOR}.){kind|=4u;}
+    guts+=u32(role==${DIGESTER}.);
   }
   pulse[k]=8u|kind;
   // Only a living fang can consult these weights. Each combination of
   // characteristics is evaluated once, independent of local density.
   if((kind&4u)==0u){return;}
+  // A final catch can overshoot the appetite threshold. The hard
+  // limit on what fits is enforced independently during settlement.
+  if(digestion[bank(i)]>=f32(guts)*diets[i].response.w){
+    pulse[k]|=${SATIATED}u;
+    return;
+  }
   let d=diets[i];
   let base=vec4f(0.,d.taste.x,d.taste.y,d.taste.x+d.taste.y)*.6;
   for(var n=0u;n<2u;n++){
@@ -129,7 +167,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   pulse[k+3u]=pack4x8unorm(d.scentA);
   pulse[k+4u]=pack4x8unorm(d.scentB);
   pulse[k+5u]=pack4x8snorm(vec4f(.45*d.taste.w,d.response.x,d.response.z,0.));
-}`,[scene.records,genes,scene.live,scene.pattern,view.events]);
+}`,[...resources,view.events]);
 
   // Pool concurrent gains and injuries by opponent profile. An uneventful
   // tick changes nothing. Large transfers saturate instead of allowing a

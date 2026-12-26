@@ -8,7 +8,7 @@ import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
 // Here four immobile cells receive separate stamps in a single tick.
 async function render() {
   const { createGpuBodyView } = await import('/observatory/gpuBodyView.mjs');
-  const { DIGESTER, DIGEST_RATE } = await import('/observatory/gpuDigestion.mjs');
+  const { DIGESTER, GUT_STORAGE } = await import('/observatory/gpuDigestion.mjs');
   const { BLUE_ARMOR } = await import('/observatory/gpuMorphology.mjs');
   const device = await (await navigator.gpu.requestAdapter()).requestDevice();
   device.pushErrorScope('validation');
@@ -72,9 +72,8 @@ async function render() {
   device.queue.writeBuffer(scene.live,leafState,Float32Array.of(1));
   const legacy = await frame();
   device.queue.writeBuffer(scene.live,leafState,Float32Array.of(0));
-  // A meal above the old 160-unit ceiling is a long backlog for a
-  // single gut. With many guts the same meal should look much smaller.
-  const raw = 600*DIGEST_RATE;
+  // The same meal fills one gut to capacity but barely fills 24.
+  const raw = GUT_STORAGE;
   device.queue.writeBuffer(digestion,14*4,Float32Array.of(raw,0,1));
   const backlog = await frame();
   device.queue.writeBuffer(digestion,14*4,Float32Array.of(raw,0,24));

@@ -10,6 +10,7 @@ async function gradients(world) {
   const {createGpuElastic}=await import('./observatory/gpuElastic.mjs');
   const {createGpuMotion}=await import('./observatory/gpuMotion.mjs');
   const {createGpuPursuit,decodeGreenResponse}=await import('./observatory/gpuPursuit.mjs');
+  const {DECISION_WORDS,SATIATED}=await import('./observatory/gpuPrey.mjs');
   const {NodeType:N}=await import('./full-sim/js/classes/constants.js');
   const {width,height,fluid}=world;
   const population=[],cases={};
@@ -88,6 +89,17 @@ async function gradients(world) {
   const diagonal=(await swim(.005,.005)).up.cue;
   const land=(await swim(.005,0,24,1)).foot;
   const flat=await swim(0,0);
+  // Exercise the scent route independently of the direct prey sensor.
+  // Satiety suppresses attraction to green but keeps aversion intact.
+  const {events,diets}=s.fangView;
+  function appetite(value) {
+    for(const {id} of [cases.up,cases.down])
+      device.queue.writeBuffer(events,4*(diets+id*DECISION_WORDS),Uint32Array.of(value));
+  }
+  appetite(SATIATED);
+  const full=await swim(.005,0,24);
+  appetite(0);
+  const hungry=(await swim(.005,0)).up;
   device.queue.writeBuffer(s.live,8,Float32Array.of(0));
   const eaten=(await swim(.005,0)).up;
   const slot=population.length;
@@ -113,7 +125,7 @@ async function gradients(world) {
   const error=await device.popErrorScope();
   food.destroy();contacts.destroy();s.destroy();
   if(error)throw Error(error.message);
-  return {forward,reverse,diagonal,land,flat,eaten,clone,off,on,away,grandchild,gain,retired};
+  return {forward,reverse,diagonal,land,flat,full,hungry,eaten,clone,off,on,away,grandchild,gain,retired};
 }
 
 test('Powered fangs inherit a signed green response, steering real strokes across seams', {
@@ -137,6 +149,10 @@ test('Powered fangs inherit a signed green response, steering real strokes acros
   assert.deepEqual(a.faint.cue,[.25,0,.75]);
   assert.ok(r.diagonal.slice(0,2).every(x=>Math.abs(x-Math.SQRT1_2)<.001),log);
   assert.deepEqual(r.flat.up.cue,[0,0,1]);
+  assert.deepEqual(r.full.up.cue,[0,0,1]);
+  assert.equal(r.full.up.cost,0);
+  assert.ok(r.full.down.travel< -1);
+  assert.deepEqual(r.hungry.cue,a.up.cue);
   assert.deepEqual(r.eaten.cue,[0,0,1]);
   assert.ok(r.flat.conflict.cue[0]<-.95 && a.conflict.cue[0]<-.25 && a.conflict.cue[0]>-.4,log);
   assert.deepEqual(r.clone,[2.25,.25]);
@@ -153,6 +169,7 @@ test('Powered fangs inherit a signed green response, steering real strokes acros
 // Release four identical hunters beyond the usual 96-unit prey range.
 async function plume(world) {
   const {createScene,readScene}=await import('./observatory/gpuWorld.mjs');
+  const {DIGESTER}=await import('./observatory/gpuDigestion.mjs');
   const {setupLifecycle}=await import('./observatory/gpuLifecycle.mjs');
   const {createGpuFood}=await import('./observatory/gpuFood.mjs');
   const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
@@ -182,7 +199,7 @@ async function plume(world) {
     const y=(Math.floor((j+.5)*n/4)+.5)*height/n;
     const point=(x,nodeType)=>({pos:{x,y},prevPos:{x,y},mass:1,radius:5,nodeType,localReserve:80});
     add([0,11,22].map(d=>({...point(x-d,N.PHOTOSYNTHETIC),greenEmission:j!==3})));
-    add([{...point(x+120,N.PREDATOR),predatorRadiusGene:7},point(x+130,N.SWIMMER)]);
+    add([{...point(x+120,N.PREDATOR),predatorRadiusGene:7},point(x+130,N.SWIMMER),point(x+140,DIGESTER)]);
   }
   fluid.Vx.fill(.022);fluid.Vy.fill(0);fluid.land.fill(0);
   world.state.lightField.fill(1);world.state.nutrientField.fill(1);world.state.depthField.fill(.1);
@@ -219,7 +236,7 @@ async function plume(world) {
   const fangs=trials.map((response,j)=>{
     const hunter=population[2*j+1],i=s.index.get(hunter.massPoints[0]);
     device.queue.writeBuffer(s.greenResponse,hunter.id*4,Float32Array.of(response));
-    device.queue.writeBuffer(s.live,i*16,live.slice(i*4,i*4+8));
+    device.queue.writeBuffer(s.live,i*16,live.slice(i*4,(i+hunter.massPoints.length)*4));
     return i;
   });
   advance(480+300,true);
@@ -229,7 +246,8 @@ async function plume(world) {
   const error=await device.popErrorScope();
   food.destroy();contacts.destroy();s.destroy();
   if(error)throw Error(error.message);
-  return fangs.map((i,j)=>({approach:x+120-positions[4*i],meals:audit[8*(2*j+1)+4]}));
+  return fangs.map((i,j)=>({approach:x+120-positions[4*i],meals:audit[8*(2*j+1)+4],
+    digested:audit[8*(2*j+1)]}));
 }
 
 test('A real chloroplast plume guides a swimmer to a fang meal without direct pursuit', {
@@ -240,7 +258,7 @@ test('A real chloroplast plume guides a swimmer to a fang meal without direct pu
   t.after(()=>host.dispose());
   const result=await host.intervene(),log=JSON.stringify(result);
   const [follow,off,away,noEmission]=result;
-  assert.ok(follow.approach>25 && follow.meals>0,log);
+  assert.ok(follow.approach>25 && follow.meals>0 && follow.digested>0,log);
   assert.ok(away.approach< -5 && away.meals===0,log);
   for(const c of [off,noEmission])assert.ok(Math.abs(c.approach)<.01 && c.meals===0,log);
 });

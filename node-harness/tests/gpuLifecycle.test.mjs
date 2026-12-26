@@ -141,6 +141,7 @@ async function natural(w) {
   const {createGpuWorld,readScene}=await import('./observatory/gpuWorld.mjs');
   const {RECORD_WORDS:R}=await import('./observatory/gpuLifecycle.mjs');
   const {fangUpkeepFactor}=await import('./observatory/gpuFangUpkeep.mjs');
+  const {DIGESTER,gutCapacity}=await import('./observatory/gpuDigestion.mjs');
   // Start with little headroom so growth also migrates holes left by deaths.
   const sim=await createGpuWorld(w,null,{expansion:1.25});
   let s=sim.scene;
@@ -269,7 +270,7 @@ async function natural(w) {
     check(!rows.at(-1).capacityBlocked,'Births blocked during growth');
     // Older version 2 files have a zero in each vascular index's spare
     // word. Loading must restore both live factors and latent fang identity.
-    const {metabolism,live,recycling}=await readScene(s,['metabolism','live','recycling']);
+    const {metabolism,live,recycling,records}=await readScene(s,['metabolism','live','recycling','records']);
     for(let i=0;i<s.capacity;i++)metabolism[4*s.bodyCapacity+12*i+11]=0;
     // Import a fully coated ordinary cell with a pending repair in an
     // otherwise current archive. Opening must strip it even while paused.
@@ -282,12 +283,26 @@ async function natural(w) {
     s.device.queue.writeBuffer(s.live,0,live);
     s.device.queue.writeBuffer(s.recycling,0,recycling);
     s.device.queue.writeBuffer(s.metabolism,0,metabolism);
-    // A large meal must survive a round trip above the old 160-unit limit.
+    // Choose by living anatomy. Slot zero can be retired or lack a gut.
+    // Save both a legal meal and excess stock from the old uncapped rules.
     const digestion=s.tracked.get('Digestion');
     const conserved=['digestion','pattern','green','greenResponse'];
     const snapshot=()=>readScene({...s,digestion:s.tracked.get('Digestion')},conserved);
-    s.device.queue.writeBuffer(digestion,56*s.bodyCapacity,Float32Array.of(1087.5));
     const saved=await snapshot();
+    const spans=new Uint32Array(records.buffer),withGut=[],withoutGut=[];
+    for(let i=0;i<s.bodyCapacity;i++){
+      const first=spans[i*R],n=spans[i*R+1];
+      if(!n)continue;
+      let guts=0;
+      for(let j=first;j<first+n;j++)if(live[4*j+2] && saved.pattern[4*j+2]===DIGESTER)guts++;
+      (guts?withGut:withoutGut).push({bank:14*s.bodyCapacity+4*i,capacity:gutCapacity(guts)});
+    }
+    const [legal,excess]=withGut,[empty]=withoutGut;
+    check(legal && excess && empty,'need two living gut carriers and a body without a gut');
+    for(const [body,stock] of [[legal,87.5],[excess,excess.capacity+1087.5],[empty,12]]){
+      s.device.queue.writeBuffer(digestion,4*body.bank,Float32Array.of(stock));
+      saved.digestion[body.bank]=Math.min(stock,body.capacity);
+    }
     check(saved.green.some(v=>v>0) && saved.green.every(v=>v>=0 && v<=3),'missing or invalid plume');
     const later=await sim.save();
     await sim.restore(opening);
@@ -304,6 +319,9 @@ async function natural(w) {
     check(!loadedStores[4*cell+1] && !loadedStores[4*cell+2],'repair history survived import');
     check(loadedStores[4*cell]===recycling[4*cell],'lost nutrient stock on import');
     const restored=await snapshot();
+    check(restored.digestion[legal.bank]===87.5,'lost legal prey stock');
+    check(restored.digestion[excess.bank]===excess.capacity && restored.digestion[empty.bank]===0,
+      'legacy raw stock must fit the living guts before the first resumed tick');
     for(const key of conserved){
       const original=new Uint32Array(saved[key].buffer);
       check(new Uint32Array(restored[key].buffer).every((v,i)=>v===original[i]),'restore changed '+key);

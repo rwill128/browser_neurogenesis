@@ -26,7 +26,7 @@ async function impacts(world) {
     const y=30+40*rows.length;
     const cell=(x,y,nodeType,v=0)=>({pos:{x,y},prevPos:{x:x-v,y},nodeType,
       mass:1,invMass:1,radius:2,localReserve:5,predatorRadiusGene:7});
-    const support=cell(44,y,N.PHOTOSYNTHETIC,speed);
+    const support=cell(44,y,feeding ? DIGESTER : N.PHOTOSYNTHETIC,speed);
     const tip={...cell(50,y,N.PREDATOR,speed),thorn:!feeding};
     body([support,tip]);
     const targets=span ? [cell(54.75,y-12,type),cell(54.75,y+12,type)]
@@ -156,7 +156,7 @@ test('GPU thorns selectively injure feeding cells and blue tissue stops both wea
     assert.equal(row.paid,0,name);
     if(name!=='rest')assert.ok(row.vx>0,name+' should transfer momentum');
   }
-  for(const key of ['leaf','coatedLeaf','thornyLeaf','thornyMouth','thorn','coatedThorn','swimmer','gut','link','occluded','rest']) {
+  for(const key of ['leaf','coatedLeaf','thornyLeaf','thornyMouth','thorn','coatedThorn','swimmer','link','occluded','rest']) {
     const row=r[key];
     assert.equal(row.lost,0,key);
     assert.equal(row.shell,0,key);
@@ -164,9 +164,10 @@ test('GPU thorns selectively injure feeding cells and blue tissue stops both wea
     assert.deepEqual(row.marks,[0,0,0,0],key);
   }
   assert.equal(r.link.coat,-32768); // The existing half coat, in fixed-point units.
+  assert.equal(r.gut.lost,1,'even a light brush costs a digestive cell 10% of its capacity');
   assert.ok(r.mouth.lost>0 && r.fang.lost<=5);
   assert.ok(Math.abs(r.fang.lost-2*r.mouth.lost)<.0001);
-  for(const victim of [r.mouth,r.fang]) {
+  for(const victim of [r.mouth,r.fang,r.gut]) {
     assert.deepEqual(victim.marks,[0,42,0,0]);
     assert.deepEqual(victim.wounds,[43]);
   }

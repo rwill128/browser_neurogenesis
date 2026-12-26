@@ -268,7 +268,15 @@ fn turn(h:Hunter, obs:Observation, own:Motion) -> f32 {
 }
 
 fn updateBody(slot:u32,lane:u32) {
-  if(lane==0u){candidate=hunters[slot];}
+  if(lane==0u){
+    candidate=hunters[slot];
+    if(satiated(slot)){
+      // Silence this workgroup before projecting sockets or searching.
+      // Leave food and other steering intact, and the inherited switch on.
+      candidate.response.w=0.;
+      hunters[slot].previous=-1.;
+    }
+  }
   var h=workgroupUniformLoad(&candidate);
   let gain = length(h.response.xy);
   if(h.span.y<=h.span.x || h.response.w<=0. || gain<=0.) { return; }

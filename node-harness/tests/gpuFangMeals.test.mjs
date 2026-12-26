@@ -11,7 +11,7 @@ async function encounters() {
   const { createScene,readScene }=await import('/observatory/gpuWorld.mjs');
   const { createGpuContacts }=await import('/observatory/gpuContacts.mjs');
   const { createGpuFood }=await import('/observatory/gpuFood.mjs');
-  const { DIGESTER,DIGEST_RATE }=await import('/observatory/gpuDigestion.mjs');
+  const { DIGESTER,DIGEST_RATE,GUT_STORAGE }=await import('/observatory/gpuDigestion.mjs');
   const { BLUE_ARMOR,VIOLET_POISON }=await import('/observatory/gpuMorphology.mjs');
   const { CAPACITY }=await import('/full-sim/js/classes/provisions.mjs');
   const device=await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -31,17 +31,18 @@ async function encounters() {
       surfaceGenes:{packing},provisions:{held},raw});
   }
 
-  // Even saturated teeth or a backlog beyond the old 160 limit can swallow.
-  const backlog=256;
+  // These isolated contact tests exercise hard capacity without the
+  // higher-level prey preferences. Leave room for part of a meal.
+  const backlog=GUT_STORAGE-4;
   add('hunter',[gut(44,30,2),fang(50,30)],[[0,1]],1,2);
   add('prey',[cell(56.24,30)]);
-  add('sated',[cell(44,70),fang(50,70)],[[0,1]],0,0,backlog);
-  add('another',[cell(56.24,70)],[],0,0,270000);
-  add('twin',[fang(38,110),cell(44,110),fang(50,110)],[[0,1],[1,2]],1,CAPACITY-.125,backlog);
+  add('sated',[gut(44,70),fang(50,70)],[[0,1]],0,0,270000);
+  add('another',[cell(56.24,70)]);
+  add('twin',[fang(38,110),gut(44,110),fang(50,110)],[[0,1],[1,2]],1,CAPACITY-.125,backlog);
   add('left',[cell(31.76,110,3)]);
   add('right',[cell(56.24,110,3)]);
 
-  add('blocked',[cell(44,150),fang(50,150)],[[0,1]]);
+  add('blocked',[gut(44,150),fang(50,150)],[[0,1]]);
   add('plate',[cell(56.24,150,0,{nodeType:BLUE_ARMOR}),cell(56.24,138)],[[0,1]]);
   // Same inward-facing anatomy, once motionless and once folding at the tip.
   for (const [name,y,vx] of [['rest',190,0],['fold',230,-.75]]) {
@@ -49,11 +50,11 @@ async function encounters() {
       cell(56.24,y,5,{prevPos:{x:56.24-vx,y}})],[[0,1],[0,2],[2,3],[3,4]]);
   }
   // Full liquid reserves need not prevent raw collection from a strut.
-  add('onLink',[cell(44,270,10),fang(50,270)],[[0,1]]);
+  add('onLink',[gut(44,270,10),fang(50,270)],[[0,1]]);
   add('strut',[cell(55,257),cell(55,283),cell(63,283,7)],[[0,1],[1,2]]);
-  add('a',[cell(44,310,2),fang(50,310)],[[0,1]]);
-  add('contested',[cell(56.24,310)],[],0,1,32);
-  add('b',[cell(68.48,310,2),fang(62.48,310)],[[0,1]]);
+  add('a',[gut(44,310,2),fang(50,310)],[[0,1]]);
+  add('contested',[cell(56.24,310),gut(56.24,320,0)],[[0,1]],0,1,32);
+  add('b',[gut(68.48,310,2),fang(62.48,310)],[[0,1]]);
 
   // These bodies have already captured a meal. Isolate conversion from
   // further contacts, including a stage without a live digestive organ.
@@ -69,38 +70,38 @@ async function encounters() {
   add('legacyLeaf',[cell(56.24,390,5,{shell:1,coatTarget:1,reactionArmor:1})]);
   // Exposing one mouth risks the whole body, including distant cells,
   // a thorn, a plate, held provisions and material about to be digested.
-  add('clusterHunter',[cell(44,430),fang(50,430)],[[0,1]]);
+  add('clusterHunter',[gut(44,430),fang(50,430)],[[0,1]]);
   add('cluster',[
     cell(56.24,430,5,{nodeType:1}),cell(62,423,4,{nodeType:5}),gut(62,437,3),
     cell(56.24,418,6,{nodeType:0,thorn:true}),cell(56.24,442,0,{nodeType:BLUE_ARMOR}),
     cell(70,430,7),cell(76,430,5),
   ],[[0,1],[0,2],[0,3],[0,4],[1,5],[2,5],[3,5],[4,5],[5,6]],1,1.25,4.75);
   // Restore the same approach to check a swallowed body cannot pay twice.
-  add('secondHunter',[cell(44,480),fang(50,480)],[[0,1]]);
+  add('secondHunter',[gut(44,480),fang(50,480)],[[0,1]]);
   add('second',[cell(56.24,480,10,{nodeType:5}),cell(63,480),cell(70,480)],[[0,1],[1,2]]);
-  add('splitHunter',[cell(44,530),fang(50,530)],[[0,1]]);
+  add('splitHunter',[gut(44,530),fang(50,530)],[[0,1]]);
   add('split',[cell(56.24,530),cell(56.24,523),cell(56.24,537),
     cell(56.24,516),cell(56.24,544),cell(56.24,551)],[[0,1],[0,2],[1,3],[2,4],[4,5]]);
-  add('spineHunter',[cell(44,590),fang(50,590)],[[0,1]]);
+  add('spineHunter',[gut(44,590),fang(50,590)],[[0,1]]);
   add('spine',[cell(56.24,590,5,{nodeType:0,thorn:true}),cell(65,590)],[[0,1]]);
-  add('duelistA',[cell(44,630),fang(50,630)],[[0,1]],0,2,8);
-  add('duelistB',[cell(62.24,630),fang(56.24,630)],[[0,1]],0,2,8);
+  add('duelistA',[gut(44,630),fang(50,630)],[[0,1]],0,2,8);
+  add('duelistB',[gut(62.24,630),fang(56.24,630)],[[0,1]],0,2,8);
   add('overflow',[gut(44,670),fang(50,670)],[[0,1]],0,0,backlog);
-  add('extra',[cell(56.24,670),cell(63,670)],[[0,1]],0,8.5,72.5);
+  add('extra',[cell(56.24,670),gut(63,670)],[[0,1]],0,8.5,72.5);
   // One prey alone exceeds the old cap. The struck cell is empty.
-  add('longHunter',[cell(44,710),fang(50,710)],[[0,1]]);
+  add('longHunter',[gut(44,710),fang(50,710)],[[0,1]]);
   add('long',Array.from({length:64},(_,i)=>cell(56.24,710+6*i,i?5:0)),
     Array.from({length:63},(_,i)=>[i,i+1]));
-  add('graze',[cell(44,1130),{...fang(50,1130),fouling:.7}],[[0,1]]);
+  add('graze',[gut(44,1130),{...fang(50,1130),fouling:.7}],[[0,1]]);
   add('grazed',[cell(56.24,1130),cell(63,1130)],[[0,1]]);
-  add('poisoned',[fang(38,1170),cell(44,1170),fang(50,1170)],[[0,1],[1,2]]);
+  add('poisoned',[fang(38,1170),gut(44,1170),fang(50,1170)],[[0,1],[1,2]]);
   add('poison',[cell(31.76,1170,0,{nodeType:VIOLET_POISON}),cell(25,1170)],[[0,1]]);
   add('spared',[cell(56.24,1170)]);
   // The first predator strikes a second while it is striking a third.
   // Swap penetration strength to exercise both possible outcomes.
   for(const [y,first,second] of [[1210,14,7],[1250,7,14]]){
-    add('outer'+y,[cell(44,y),{...fang(50,y),predatorRadiusGene:first}],[[0,1]]);
-    add('middle'+y,[cell(56.24,y),{...fang(62.24,y),predatorRadiusGene:second}],[[0,1]]);
+    add('outer'+y,[gut(44,y),{...fang(50,y),predatorRadiusGene:first}],[[0,1]]);
+    add('middle'+y,[gut(56.24,y),{...fang(62.24,y),predatorRadiusGene:second}],[[0,1]]);
     add('last'+y,[cell(68.48,y)]);
   }
   const world={width:160,height:1290,seed:101,tick:42,population,rules:223,
@@ -176,7 +177,7 @@ async function encounters() {
   }
   try {
     return {real:await run(false,true),sham:await run(true,true),plain:await run(false,false),
-      cap:CAPACITY,rate:DIGEST_RATE,backlog,stock};
+      cap:CAPACITY,rate:DIGEST_RATE,limit:GUT_STORAGE,backlog,stock};
   } finally {device.destroy();}
 }
 
@@ -195,7 +196,7 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
     return route.fulfill({contentType:'text/javascript',body:await readFile(new URL(path.slice(1),root))});
   });
   await page.goto('http://localhost/');
-  const {real:r,sham,plain,cap,rate,backlog,stock}=await page.evaluate(encounters);
+  const {real:r,sham,plain,cap,rate,limit,backlog,stock}=await page.evaluate(encounters);
   const none=[0,0,0,0],fed=[42,0,0,0];
   const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,a+' != '+b);
   const swallowed=body=>{
@@ -230,7 +231,7 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
       close(body.change,converted);
       close(body.processed,converted);
       close(body.gross,converted);
-      close(body.raw,stock-converted);
+      close(body.raw,body===r.dormant ? 0 : stock-converted);
     }
     close(r.crumb.processed,rate/4);
     close(r.crumb.change,rate/4);
@@ -240,18 +241,19 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
     close(r.packed.processed,rate);
     close(r.packed.raw+r.packed.change+r.packed.saved,stock);
   });
-  await t.test('Two teeth can swallow different prey while a body without a gut earns no usable energy',()=>{
+  await t.test('Two simultaneous captures share the room freed by digestion',()=>{
     const h=r.twin;
     assert.equal(h.feeds,2);
     swallowed(r.left);
     swallowed(r.right);
-    close(h.captured,6);
-    close(h.captured,-r.left.change-r.right.change);
-    close(h.raw,backlog+6);
-    close(h.held,cap-.125);
-    close(h.saved,0);
-    close(h.processed,0);
-    close(h.change,-h.cost);
+    close(-r.left.change-r.right.change,6);
+    close(h.captured,limit-backlog+rate);
+    close(h.recorded,h.captured);
+    close(h.raw,limit);
+    close(h.held,cap-.125+.25*rate);
+    close(h.saved,.25*rate);
+    close(h.processed,rate);
+    close(h.change,.75*rate-h.cost);
     assert.deepEqual(h.marks,[fed,none,fed]);
   });
   await t.test('A clean strike takes all live reserves, provisions and prior raw prey exactly once',()=>{
@@ -271,7 +273,7 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
     swallowed(r.second);
     assert.equal(r.secondHunter.raw,20);
     assert.deepEqual(r.second.after,[0,0,0]);
-    close(r.secondHunter.laterStock,20);
+    close(r.secondHunter.laterStock,20-rate);
   });
   await t.test('No orphaned branches remain after a bite at a fork',()=>{
     swallowed(r.split);
@@ -280,7 +282,7 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
   });
   await t.test('A predator with a large backlog digests only a single tick of its existing food',()=>{
     swallowed(r.extra);
-    assert.equal(r.overflow.captured,10+8.5+72.5);
+    close(r.overflow.captured,limit-backlog+rate);
     close(r.overflow.processed,rate);
     close(r.overflow.raw,backlog-rate+r.overflow.captured);
     close(r.overflow.change,rate-r.overflow.cost);
@@ -288,8 +290,9 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
   });
   await t.test('Piercing one depleted cell swallows the whole 64-cell body',()=>{
     swallowed(r.long);
-    assert.equal(r.longHunter.raw,315);
-    close(r.longHunter.raw,-r.long.change);
+    assert.equal(-r.long.change,315);
+    assert.equal(r.longHunter.raw,limit);
+    assert.equal(r.longHunter.recorded,limit);
   });
   await t.test('A glancing strike pays its work cost without penetrating or feeding',()=>{
     assert.deepEqual(r.grazed.alive,[1,1]);
@@ -308,16 +311,17 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
     close(r.a.change+r.b.change,-r.a.cost-r.b.cost);
     assert.equal(r.contested.hits,r.a.feeds+r.b.feeds);
   });
-  await t.test('A large undigested meal survives another capture without integer overflow',()=>{
-    swallowed(r.another);
-    assert.equal(r.sated.captured,270005);
-    assert.equal(r.sated.recorded,270005);
-    assert.equal(r.sated.raw,backlog+270005);
+  await t.test('An overfilled gut loses its surplus and sits out the current strike',()=>{
+    assert.deepEqual(r.another.alive,[1]);
+    assert.equal(r.sated.captured,0);
+    assert.equal(r.sated.recorded,0);
+    assert.equal(r.sated.cost,0);
+    close(r.sated.raw,limit-rate);
     assert.equal(plain.sated.raw,r.sated.raw);
   });
   await t.test('A predator cannot simultaneously eat and be eaten in a chain of strikes',()=>{
     swallowed(r.middle1210);
-    close(r.outer1210.raw,15-r.middle1210.cost);
+    close(r.outer1210.raw,15-1-r.middle1210.cost);
     assert.deepEqual(r.last1210.alive,[1]);
     assert.equal(r.outer1250.raw,0);
     assert.deepEqual(r.middle1250.alive,[1,1]);
@@ -330,8 +334,8 @@ test('GPU fangs share a raw prey bank and living digestive cells process earlier
     swallowed(loser);
     assert.ok(winner.cost>0 && loser.cost>0);
     close(winner.captured,15+2+8-loser.cost);
-    close(winner.raw,8+winner.captured);
-    close(winner.change,-winner.cost);
+    close(winner.raw,8-rate+winner.captured);
+    close(winner.change,rate-winner.cost);
     assert.equal(loser.captured,0);
   });
   await t.test('A simultaneous poison contact prevents another tooth from claiming prey',()=>{

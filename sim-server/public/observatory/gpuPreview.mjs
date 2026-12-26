@@ -2,6 +2,7 @@ import { browserLaunch } from './browserLaunch.mjs';
 import { createCamera } from './camera.mjs';
 import { createGpuWorld, readScene } from './gpuWorld.mjs';
 import { showCellMix } from './gpuCellMix.mjs';
+import { GUT_STORAGE } from './gpuDigestion.mjs';
 import { anatomyFinder } from './gpuAnatomy.mjs';
 import { icon, installIcons } from './icons.mjs';
 import { browserScales, createBasin, DEFAULT_HABITAT, DEFAULT_SCALE, habitats } from './world.mjs';
@@ -189,7 +190,8 @@ async function start() {
         stats.camera = null;
         setPause(true);
         hint.textContent = 'Opened GPU save at tick '+sim.tick.toLocaleString()+'.'+
-          (legacy ? ' Older plans with multiple fangs now use some as digestive cells. The original file is unchanged.' : '');
+          (legacy ? ' Older plans with multiple fangs now use some as digestive cells.' : '')+
+          ' Kept up to '+GUT_STORAGE+' raw prey units per living gut. The original file is unchanged.';
       } else {
         const data = await sim.save();
         const anchor = document.createElement('a');

@@ -17,9 +17,15 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Hunger and digestive tissue · checkpoint 548
+
+GPU hunters stop at an inherited amount of raw prey per living digestive cell. Each gut stores 120 and processes up to 0.3 per tick. Touching a rock or foreign tissue costs that gut up to 10% of its local energy capacity per tick. [Watch the rock encounter and compare the saved worlds](docs/GPU-HUNTING.md#hunger-and-exposed-guts).
+
+After 24,000 ticks, 21 of 453 animals with both fangs and guts had multiple guts, compared with 127 of 746 in the replay without contact damage. In the full run another 910 animals had fangs without a living gut. Only 57 of those had a gut in their plan. Check whether gutless fangs still deter competitors and compare exposed and sheltered organs within related families across seeds. Check whether contact damage makes additional digestive cells too costly before changing the rates.
+
 ## Whole prey · checkpoint 547
 
-A clean fang hit on an exposed cell or penetrable link now swallows the whole organism. Its remaining reserves, provisions and undigested prey go to the winner's raw store. Processing still takes living digestive cells. [Watch one strike and compare runs](docs/GPU-HUNTING.md#whole-prey).
+A clean fang hit on an exposed cell or penetrable link now swallows the whole organism. In this version its remaining reserves, provisions and undigested prey went into an unlimited raw store. Processing still takes living digestive cells. [Watch one strike and compare runs](docs/GPU-HUNTING.md#whole-prey).
 
 The 4× Tidelands continuation ended with 1,631 animals against 4,343 under the previous rules. One predator held over 267,000 units of raw prey. In a fresh run #6160 funded two births using only fangs, but mixed feeding plans still dominated. Track excess kills by animals with no digestive tissue or a backlog larger than they can use, and whether specialists can sustain several generations.
 

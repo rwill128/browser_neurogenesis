@@ -12,7 +12,7 @@ async function experiment(world) {
   const {createGpuLife} = await import('./observatory/gpuLife.mjs');
   const {createGpuContacts} = await import('./observatory/gpuContacts.mjs');
   const {createGpuBodyView} = await import('./observatory/gpuBodyView.mjs');
-  const {DIGESTER,DIGEST_RATE} = await import('./observatory/gpuDigestion.mjs');
+  const {DIGESTER,DIGEST_RATE,GUT_STORAGE} = await import('./observatory/gpuDigestion.mjs');
   const {NodeType:N} = await import('./full-sim/js/classes/constants.js');
   const {copyLinkGenes} = await import('./full-sim/js/engine/linkGenes.mjs');
 
@@ -68,8 +68,7 @@ async function experiment(world) {
     run(pass=>{for(const hook of scene.spawnHooks) hook(pass,1);});
   }
   try {
-    // The left tip of the first child can reach the parent's right end.
-    hatch(0,1,619,100,2,[0,32,33]);
+    hatch(0,1,100,300,2,[0,32,33]);
     hatch(1,2,1400,400); // unmutated descendant
     hatch(2,3,100,900,4,[0,2,32,33]);
     hatch(3,4,1400,1000,3,[0,2,4,32,33]);
@@ -79,7 +78,9 @@ async function experiment(world) {
     const digestion=tracked.get('Digestion');
     hatch(2,5,100,200,64,[32]);
     device.queue.writeBuffer(digestion,4*raw(5),new Float32Array([10]));
-    hatch(5,6,100,300);
+    // The clone inherits both the left fang and a working gut. Place that
+    // fang within reach of the original parent's right end.
+    hatch(5,6,619,100);
     hatch(6,7,100,500,2,[32]); // restore a fang from a sibling tooth
     hatch(7,8,100,600,64,[33]); // differentiate a still dormant bud
     device.queue.writeBuffer(digestion,4*raw(8),new Float32Array([10]));
@@ -138,10 +139,13 @@ async function experiment(world) {
       check(mouth===digest[14*b+3],'body '+b+' mouth count');
     }
     check(s.digestion[raw(5)]===10 && s.digestion[raw(6)]===0,'raw meal inherited');
+    check(s.digestion[raw(8)]===10,'missing test meal for the dormant gut');
     run(pass=>{food.encode(pass);contacts.encode(pass);});
     const after=await readScene({...scene,digestion},['food','live','digestion']);
     check(Math.abs(after.digestion[raw(5)]-(10-DIGEST_RATE))<1e-5,'active gut conversion');
-    check(after.digestion[raw(8)]===10,'dormant gut conversion');
+    check(after.digestion[raw(8)]===0 && after.digestion[raw(8)+1]===0 &&
+      after.digestion[raw(8)+2]===0,'a dormant gut cannot store or convert prey');
+    check(after.digestion[raw(6)]===GUT_STORAGE,'the clone must fill its single living gut');
     // Advance the growth clock to the inherited visit, without aging the
     // two grains. The second mouth only gains access once this cell grows.
     device.queue.writeBuffer(scene.clock,0,new Uint32Array([world.tick+480]));
@@ -172,8 +176,8 @@ async function experiment(world) {
       check(flag===(leaf && j!==6 ? -1 : 0),'green mutation or clone at '+b+' site '+j);
     }
     const result={errors,roleBirths:stats[22],changed:stats[23],meshBirths:stats[13],
-      raw:after.digestion[raw(1)],
-      bite:after.live[4*n]-s.live[4*n],lost:s.live[4*32]-after.live[4*32],
+      raw:after.digestion[raw(6)],
+      bite:after.live[4*6*n]-s.live[4*6*n],lost:s.live[4*32]-after.live[4*32],
       mouth:after.live[4*3*n]-s.live[4*3*n],budFood:after.food[7],
       active:grown.live[4*(3*n+33)+2],remaining:grown.food[7],
       validation:(await device.popErrorScope())?.message};

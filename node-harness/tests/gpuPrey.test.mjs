@@ -9,6 +9,7 @@ async function encounters(world) {
   const {createGpuFood}=await import('./observatory/gpuFood.mjs');
   const {createGpuPursuit}=await import('./observatory/gpuPursuit.mjs');
   const {PREY_WORDS,PREY_STORAGE}=await import('./observatory/gpuPrey.mjs');
+  const {DIGESTER}=await import('./observatory/gpuDigestion.mjs');
   const {NodeType:N}=await import('./full-sim/js/classes/constants.js');
   const {BLUE_ARMOR}=await import('./observatory/gpuMorphology.mjs');
   const {markers}=await import('./full-sim/js/engine/kinRecognition.mjs');
@@ -27,7 +28,7 @@ async function encounters(world) {
     return body;
   }
   function hunter(name,x,y,taste,cutoff=-.1,learn=1,active=true) {
-    const b=add([cell(x-6,y,N.JET),cell(x,y,N.PREDATOR)]);
+    const b=add([cell(x-6,y,DIGESTER),cell(x,y,N.PREDATOR)]);
     b.motionGene={preySense:active,preyApproach:1,preyCross:.5,preyLead:.5,targetFidelity:1};
     hunters[name]={b,taste,cutoff,learn};
     return b;
@@ -83,7 +84,7 @@ async function encounters(world) {
   const diets=scene.tracked.get(PREY_STORAGE);
   for(const {b,taste,cutoff,learn} of Object.values(hunters)){
     const d=new Float32Array(PREY_WORDS);
-    d.set(taste); d.set([cutoff,learn,1,1],20);
+    d.set(taste); d.set([cutoff,learn,1,60],20);
     device.queue.writeBuffer(diets,4*PREY_WORDS*b.id,d);
   }
   device.queue.writeBuffer(scene.live,16*scene.index.get(missing)+8,Float32Array.of(0));

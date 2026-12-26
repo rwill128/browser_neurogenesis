@@ -1,0 +1,5 @@
+rules,tick,population,with_fangs,with_guts,with_both,both_one_gut,both_multiple_guts,both_more_guts_than_fangs,both_with_food,both_at_or_above_hunt_threshold,gut_cells,guts_with_one_live_link,guts_with_multiple_live_links,over_120_per_gut,food_without_guts,fangs_without_gut_in_plan,fangs_with_only_inactive_guts
+opening,240000,4265,1581,964,851,754,97,2,277,,1114,927,186,970,833,421,309
+547,264000,1406,1225,953,947,841,106,20,228,,1063,567,496,327,105,151,127
+548_no_injury,264000,1891,1376,747,746,619,127,24,166,124,878,474,404,0,0,570,60
+548,264000,2073,1363,457,453,432,21,1,121,81,487,369,118,0,0,853,57

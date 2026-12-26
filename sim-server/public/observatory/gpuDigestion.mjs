@@ -1,8 +1,11 @@
 // GPU-only organ code. Raw material uses the same units as reserves, but
 // only a living digester can move it into circulation or brood provisions.
 export const DIGESTER = 13;
-export const DIGEST_RATE = .6; // per active digestive cell per tick
-// A whole kill can exceed the predator’s reserves. Only processing is rate limited.
+export const DIGEST_RATE = .3;  // usable units per digestive cell per tick
+export const GUT_STORAGE = 120; // raw units per living digestive cell
+export const GUT_CONTACT_LOSS = .1; // fraction of local reserve capacity per tick of contact
+export const gutCapacity = guts => GUT_STORAGE*guts;
+export const huntingLimit = (perGut,guts) => perGut*guts;
 
 // The original generator and version 2 saves predate digestive organs.
 // Trade existing teeth for guts once, without adding cells, changing the

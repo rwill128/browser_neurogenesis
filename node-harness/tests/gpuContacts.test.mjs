@@ -95,6 +95,8 @@ test('GPU fang contacts ignore legacy coats and respect aperture and kin while c
   const page = await fixture(t);
   const rows = await page.evaluate(async () => {
     const { createGpuContacts } = await import('/observatory/gpuContacts.mjs');
+    const { DIGESTER } = await import('/observatory/gpuDigestion.mjs');
+    const gut = {nodeType:DIGESTER};
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
     device.pushErrorScope('validation');
     const points = [], bodies = [], links = [], pose = [], traits = [], energy = [];
@@ -115,20 +117,20 @@ test('GPU fang contacts ignore legacy coats and respect aperture and kin while c
       const y = 30+50*i;
       // The second pair carries stale coating values in both live GPU
       // records. Neither bite yield nor the victim's exposure should change.
-      const id = body([[44,y],[50,y,{nodeType:0,shell:i===1?1:0,spareKin:i===2,fangExtension:i===3?0:1,
+      const id = body([[44,y,gut],[50,y,{nodeType:0,shell:i===1?1:0,spareKin:i===2,fangExtension:i===3?0:1,
         fangAngle:i===4?Math.PI/2:0}]]);
       body(i===5 ? [[55,y-13],[55,y+13]] : [[56.24,y,{shell:i===1?1:0}]],i===2?id:undefined);
-      if (i===6) body([[68.48,y],[62.48,y,{nodeType:0}]]);
+      if (i===6) body([[68.48,y,gut],[62.48,y,{nodeType:0}]]);
     }
     // The same fang reaches through the periodic seam. Only the second
     // pair has a small reef across its ray. A second rock shares its bin.
     for(const y of [354,380]) {
-      body([[151,y],[157,y,{nodeType:0}]]);
+      body([[151,y,gut],[157,y,{nodeType:0}]]);
       body([[3.24,y]]);
     }
     // Only 0.02 units of overlap at rest. Both bodies survive, so this
     // pair can still demonstrate equal and opposite contact impulses.
-    body([[44,12],[50,12,{nodeType:0}]]);
+    body([[44,12,gut],[50,12,{nodeType:0}]]);
     body([[56.38,12]]);
     const make = values => {
       const bytes = new Float32Array(values);
@@ -184,13 +186,14 @@ test('GPU descendants use their own joints and teeth through growth, retirement 
   const page = await fixture(t);
   const result = await page.evaluate(async () => {
     const { createScene,readScene } = await import('/observatory/gpuWorld.mjs');
+    const { DIGESTER } = await import('/observatory/gpuDigestion.mjs');
     const { createGpuContacts } = await import('/observatory/gpuContacts.mjs');
     const { createGpuElastic } = await import('/observatory/gpuElastic.mjs');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
     device.pushErrorScope('validation');
     const cell = (x,y,extra={}) => ({nodeType:1,mass:1,invMass:1,radius:2,localReserve:5,
       pos:{x,y},prevPos:{x,y},...extra});
-    const chain = [cell(20,20),cell(26,20),cell(32,20,{nodeType:0,predatorRadiusGene:7,gpuBud:[1,0]})];
+    const chain = [cell(20,20,{nodeType:DIGESTER}),cell(26,20),cell(32,20,{nodeType:0,predatorRadiusGene:7,gpuBud:[1,0]})];
     const springs = [0,1].map(i=>({p1:chain[i],p2:chain[i+1],restLength:6,
       dampingFactor:1,stiffness:120,isRigid:i===0}));
     const population = [
@@ -273,6 +276,7 @@ test('GPU branch insertions, rewiring and deletions rebuild force paths and toot
   const page = await fixture(t);
   const result = await page.evaluate(async () => {
     const {createScene,readScene}=await import('/observatory/gpuWorld.mjs');
+    const {DIGESTER}=await import('/observatory/gpuDigestion.mjs');
     const {setupLifecycle}=await import('/observatory/gpuLifecycle.mjs');
     const {createGpuContacts}=await import('/observatory/gpuContacts.mjs');
     const {createGpuElastic}=await import('/observatory/gpuElastic.mjs');
@@ -280,7 +284,7 @@ test('GPU branch insertions, rewiring and deletions rebuild force paths and toot
     device.pushErrorScope('validation');
     const cell=(x,y,overrides={})=>({nodeType:1,mass:1,invMass:1,radius:2,localReserve:5,
       pos:{x,y},prevPos:{x,y},...overrides});
-    const cells=[cell(20,20),cell(26,20,{nodeType:0,predatorRadiusGene:7}),cell(32,20,{gpuBud:[1,0]})];
+    const cells=[cell(20,20,{nodeType:DIGESTER}),cell(26,20,{nodeType:0,predatorRadiusGene:7}),cell(32,20,{gpuBud:[1,0]})];
     const springs=[0,1].map(i=>({p1:cells[i],p2:cells[i+1],restLength:6,
       dampingFactor:1,stiffness:120,isRigid:i===0}));
     const population=[

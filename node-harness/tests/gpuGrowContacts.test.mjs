@@ -9,12 +9,13 @@ async function grow(world) {
   const {setupLifecycle}=await import('./observatory/gpuLifecycle.mjs');
   const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
   const {growContacts}=await import('./observatory/gpuGrowContacts.mjs');
+  const {DIGESTER}=await import('./observatory/gpuDigestion.mjs');
   const {NodeType:N}=await import('./full-sim/js/classes/constants.js');
   const population=[];
   for(const y of [40,120]){
     const point=(x,nodeType)=>({pos:{x,y},prevPos:{x,y},nodeType,mass:1,invMass:1,radius:2,
       localReserve:5,predatorRadiusGene:7});
-    const p1=point(44,N.PHOTOSYNTHETIC),p2=point(50,N.PREDATOR);
+    const p1=point(44,DIGESTER),p2=point(50,N.PREDATOR);
     const springs=[{p1,p2,restLength:6,stiffness:120,dampingFactor:1,girth:.4}];
     population.push({id:population.length,massPoints:[p1,p2],springs,currentMaxEnergy:20});
     population.push({id:population.length,massPoints:[point(y===40 ? 56.24 : 140,N.EATER)],

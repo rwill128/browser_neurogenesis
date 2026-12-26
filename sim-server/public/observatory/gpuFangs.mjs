@@ -2,7 +2,7 @@ import { DECISION_WORDS, preyReadout } from './gpuPrey.mjs';
 // Project inherited sockets from the live, deformed spring
 // mesh. The common post-impact pose stays read-only until all teeth have
 // submitted their strikes, local recoil and damage to links.
-import { DIGESTER, DIGEST_RATE } from './gpuDigestion.mjs';
+import { DIGESTER, DIGEST_RATE, GUT_STORAGE, GUT_CONTACT_LOSS } from './gpuDigestion.mjs';
 import { CAPACITY } from '../full-sim/js/classes/provisions.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -68,7 +68,7 @@ const shader = /* wgsl */`
 @group(0) @binding(2) var<storage,read> traits: array<vec4f>;
 @group(0) @binding(3) var<storage,read_write> live: array<vec4f>;
 @group(0) @binding(4) var<storage,read> sites: array<vec4f>;
-// Per cell: fixed-point debit, raw meal (f32 bits), poison, impulse x/y. Per link:
+// Per cell: fixed-point debit, raw meal (f32 bits), poison or bruise, impulse x/y. Per link:
 // remaining armor. Only the debit side can spend opening reserves.
 @group(0) @binding(5) var<storage,read_write> ledger: array<atomic<i32>>;
 @group(0) @binding(6) var<storage,read_write> wounds: array<atomic<u32>>;
@@ -80,6 +80,7 @@ const shader = /* wgsl */`
 @group(0) @binding(10) var<storage,read_write> stomach:array<f32>;
 @group(0) @binding(11) var<storage,read_write> audit:array<f32>;
 @group(0) @binding(12) var<storage> pattern:array<vec4f>;
+@group(0) @binding(13) var<storage> contacts:array<i32>;
 // A thorn faces the tissue it actually touched, including a defensive
 // spine on a feeding cell. Rebuild this cache only when loading a save.
 @compute @workgroup_size(64)
@@ -95,6 +96,7 @@ fn row(body:u32)->u32 {return TIME+1u+body*STRIDE;}
 // Each flag is set independently by all teeth in the same tick.
 const POISONED=1u;
 const EATEN=2u;
+fn available(body:u32)->u32 {return row(body)+STRIDE-3u;}
 fn outgoing(body:u32)->u32 {return row(body)+STRIDE-2u;}
 fn injury(body:u32)->u32 {return row(body)+STRIDE-1u;}
 fn mark(i:u32,channel:u32) {
@@ -102,6 +104,15 @@ fn mark(i:u32,channel:u32) {
 }
 fn note(body:u32,channel:u32,value:u32) {
   if(AUDIT){atomicAdd(&pulse[row(body)+channel],value);}
+}
+// A digestive cell has no poison dose. Reuse its damage word so a
+// sustained contact costs one bruise per tick even in a crowded pile.
+fn bruise(p:u32,now:u32) {
+  if(atomicExchange(&ledger[5u*p+2u],1)!=0){return;}
+  if(debit(p,${GUT_CONTACT_LOSS}*live[p].y)>0){
+    atomicStore(&wounds[p],now+1u);
+    atomicStore(&pulse[4u*p+1u],max(1u,now));
+  }
 }
 @compute @workgroup_size(64)
 fn appetite(@builtin(global_invocation_id) tid:vec3u) {
@@ -116,19 +127,40 @@ fn appetite(@builtin(global_invocation_id) tid:vec3u) {
   // A body can collect new prey while its tissues are full. Only the
   // opening stock can be processed, and only into vacant reserve space.
   let bank=14u*B+4u*b;
-  let raw=stomach[bank];
   var free=0.; var guts=0.;
-  // Empty stores need no census, including every non-predator.
-  if(raw>0.){
-    for(var i=range.x;i<range.y;i++){
-      if(live[i].z<=0.){continue;}
-      free+=live[i].y-live[i].x;
-      guts+=f32(atomicLoad(&pulse[TARGETS+i])==GUT);
-    }
+  for(var i=range.x;i<range.y;i++){
+    if(live[i].z<=0.){continue;}
+    free+=live[i].y-live[i].x;
+    if(atomicLoad(&pulse[TARGETS+i])!=GUT){continue;}
+    guts+=1.;
+    if(contacts[16u*(B+i)+3u]!=0){bruise(i,clock[0]);}
   }
-  stomach[bank+1u]=min(raw,min(max(0.,free),guts*DIGEST_RATE));
+  let capacity=guts*GUT_STORAGE;
+  let raw=min(stomach[bank],capacity);
+  let converted=min(raw,min(max(0.,free),guts*DIGEST_RATE));
+  stomach[bank]=raw;
+  stomach[bank+1u]=converted;
   stomach[bank+2u]=guts;
   for(var k=1u;k<STRIDE;k++){atomicStore(&pulse[row(b)+k],0u);}
+  // A full animal sits out this tick even if digestion is about to
+  // free space. All its teeth share the same remaining room.
+  let room=select(0.,capacity-(raw-converted),raw<capacity);
+  atomicStore(&pulse[available(b)],bitcast<u32>(room));
+}
+
+// Multiple teeth can win different prey. Only what fits counts as a
+// meal, including in the tooth audit and learned prey preferences.
+fn storeMeal(body:u32,amount:f32)->f32 {
+  let k=available(body);
+  var current=atomicLoad(&pulse[k]);
+  while(current!=0u){
+    let room=bitcast<f32>(current);
+    let take=min(room,amount);
+    let result=atomicCompareExchangeWeak(&pulse[k],current,bitcast<u32>(room-take));
+    if(result.exchanged){return take;}
+    current=result.old_value;
+  }
+  return 0.;
 }
 
 // Highest penetration wins. Use the low bits for a unique tooth and
@@ -284,8 +316,13 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   // A deployed fang physically touches the first exposed surface even
   // when its owner would spare kin or cannot pay for a powered strike.
   let poison = !thorn && !sameBody && (live[h.a].w==-1. || live[h.b].w==-1.);
-  if (!poison && rotation.z > 0 && family(u32(traits[p].z),u32(traits[h.a].z))) { return; }
   if (ROCK_RADIUS > 0 && reefBlocks(pos[p].xy,axis,h.first,tip)) { return; }
+  // Even a withheld lunge can brush an exposed gut. Resolve the first
+  // surface and any blocking reef before applying this contact injury.
+  if(!sameBody && h.a==h.b && atomicLoad(&pulse[TARGETS+h.a])==GUT){
+    bruise(h.a,atomicLoad(&pulse[TIME]));
+  }
+  if (!poison && rotation.z > 0 && family(u32(traits[p].z),u32(traits[h.a].z))) { return; }
   if (poison) {
     // A violet tip and its stalk share a single dose. Reserve the
     // discharge slot with a negative value. Later contenders cannot overwrite
@@ -316,9 +353,12 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   // A wary animal can withhold its lunge. Its tooth still makes physical
   // contact, including involuntary exposure to poison above.
   var refrain=false;
-  if(HAS_DIET && !sameBody && !thorn){
-    let diet=preference(attacker);
-    refrain=attraction(diet,victim)<diet.cutoff;
+  if(!sameBody && !thorn){
+    refrain=atomicLoad(&pulse[available(attacker)])==0u || satiated(attacker);
+    if(HAS_DIET && !refrain){
+      let diet=preference(attacker);
+      refrain=attraction(diet,victim)<diet.cutoff;
+    }
   }
   let d = h.center-axis*h.first;
   let n = d/max(length(d),1e-8);
@@ -441,6 +481,8 @@ fn swallow(@builtin(global_invocation_id) tid:vec3u) {
   if((bid&1u)!=0u){atomicAdd(&pulse[POISON+5u],1u);}
   note(victim,5u,1u);
   if(!CREDIT){return;}
+  meal=storeMeal(attacker,meal);
+  if(meal<=0.){return;}
   atomicStore(&ledger[5u*p+1u],bitcast<i32>(meal));
   mark(p,0u);
   // Only the learning signal saturates. Its response is already
@@ -504,7 +546,7 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
     for(var j=0u;j<4u;j++){stomach[bank+j]=0.;}
     if((fate&POISONED)!=0u){atomicAdd(&pulse[POISON+2u],1u);}
   }else{
-    stomach[bank]=max(0.,stomach[bank]-converted)+gross;
+    stomach[bank]=min(stomach[bank+2u]*GUT_STORAGE,max(0.,stomach[bank]-converted)+gross);
     stomach[bank+3u]=gross;
   }
   if(held!=initial){stomach[bag+11u]=held;}
@@ -525,7 +567,7 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
 
 // Dormant tissue already carries its socket. Birth copies that gene, not
 // the parent's wounds, into the new slot. Growth needs no topology upload.
-export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, wounds, motion) {
+export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, wounds, motion, changes) {
   const { device, points, bodies, links, world, width, height } = scene;
   const n = scene.capacity ?? points.length, rules = world.rules ?? 223;
   const bodySlots = scene.bodyCapacity ?? bodies.length;
@@ -541,10 +583,10 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
       (p.thorn ? tissueActivity(power) : feedingActivity(power))*Math.max(0,1-(p.venomLoad ?? 0)),
       (1-(p.edgeWear ?? 0))*(1-(p.fouling ?? 0)),0,0);
   }
-  if (!teeth.length) return;
+  if (!teeth.length && !points.some(p=>p.nodeType===DIGESTER)) return;
   const rocks = world.rocks ?? [];
   const auditEnabled=!!scene.auditFangs;
-  const stride=auditEnabled?8:3; // Incoming bid, optional audit channels, outgoing bid, fate.
+  const stride=auditEnabled?9:4; // Incoming bid, optional audit, room, outgoing bid, fate.
   // Reserve a bit for the surface and at most 23 for strength, so the
   // maximum quantized score rounds exactly even in tiny contact fixtures.
   const toothBits=Math.max(8,Math.ceil(Math.log2(n)));
@@ -706,6 +748,7 @@ const PROVISIONS: f32 = ${CAPACITY};
 const TOOTH_MASK = ${2**toothBits-1}u;
 const SCORE_SHIFT = ${toothBits+1}u;
 const DIGEST_RATE: f32 = ${DIGEST_RATE};
+const GUT_STORAGE: f32 = ${GUT_STORAGE};
 const GUT = 4u; // low two bits remain the response to a thorn
 const SPINE = 8u;
 const AUDIT = ${auditEnabled};
@@ -720,7 +763,7 @@ ${shader}`});
   const errors = (await module.getCompilationInfo()).messages.filter(m=>m.type==='error');
   if (errors.length) throw new Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'));
   const clock = scene.clock ?? allocate('opening clock',16,null,GPUBufferUsage.STORAGE);
-  const buffers = [grid, scene.positions, scene.traits, scene.live, sites, ledger, wounds, events, motion, clock, null, audit];
+  const buffers = [grid, scene.positions, scene.traits, scene.live, sites, ledger, wounds, events, motion, clock, null, audit, null, changes];
   async function stage(entryPoint, bindings, count) {
     const pipeline = await device.createComputePipelineAsync({label:entryPoint,layout:'auto',
       compute:{module,entryPoint}});
@@ -742,7 +785,7 @@ ${shader}`});
     };
   }
   const [appetite, strike, settle, swallow, restoreTargets] = await Promise.all([
-    stage('appetite',[3,7,8,9,10],bodySlots),
+    stage('appetite',[3,5,6,7,8,9,10,13],bodySlots),
     stage('strike',[0,1,2,3,4,5,6,7],count),
     stage('settle',[1,2,3,5,7,8,10,11],bodySlots),
     stage('swallow',[2,3,4,5,7,8,10],bodySlots),

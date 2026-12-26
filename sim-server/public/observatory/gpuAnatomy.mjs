@@ -6,7 +6,7 @@ import { PREY_WORDS, PREY_STORAGE } from './gpuPrey.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
 import { fangUpkeepFactor } from './gpuFangUpkeep.mjs';
-import { DIGESTER, DIGEST_RATE } from './gpuDigestion.mjs';
+import { DIGESTER, DIGEST_RATE, GUT_CONTACT_LOSS, gutCapacity, huntingLimit } from './gpuDigestion.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
@@ -19,20 +19,20 @@ function cellName(kind) {
 // Build this once from the first requested finder snapshot of a pause.
 // Cell searches carry plain roles. The other finders carry render codes
 // with growth and inherited additions in the high bits.
-export function indexFeedingTraits({records,live,pattern,pigments,pursuit,preferences,dye}) {
+export function indexFeedingTraits({records,live,pattern,pigments,pursuit,preferences,dye,digestion}) {
   const avoidance = new Map(), prey = new Map(), green = new Map();
   if (!pursuit && !preferences && !dye) return {avoidance,prey,green};
   const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
     const first=words[o], end=first+words[o+1], id=words[o+4], slot=o/RECORD_WORDS;
-    let mouth=false, motor=false, fang=false;
+    let mouth=false, motor=false, fang=false, guts=0;
     for (let j=first; j<end; j++) {
       if (live[4*j+2]<=0) continue;
       const role=pattern ? pattern[4*j+2] : (pigments[4*j+3]+1)%16-1;
       if (role===NodeType.EATER) mouth=true;
       if (role===NodeType.JET || role===NodeType.FOOT || role===NodeType.SWIMMER) motor=true;
       if (role===NodeType.PREDATOR) fang=true;
-      if (mouth && motor && fang) break;
+      if (role===DIGESTER) guts++;
     }
     if (mouth && pursuit) {
       const k=PURSUIT_WORDS*slot+AVOIDANCE_OFFSET;
@@ -43,13 +43,18 @@ export function indexFeedingTraits({records,live,pattern,pigments,pursuit,prefer
       green.set(id,{leaves,sources,boost,motor,smell:fang ? decodeGreenResponse(response) : null});
     }
     const p=PREY_WORDS*slot;
-    if (fang && preferences?.[p+23]===1) {
+    const perGut=preferences?.[p+23];
+    if (fang && perGut>1) {
       let mask=0, shift=0;
       for (let i=0; i<8; i++) {
         const value=preferences[p+12+i];
         if (Math.abs(value)>Math.abs(shift)) { mask=i; shift=value; }
       }
-      prey.set(id,{ weights:preferences.slice(p,p+4), cutoff:preferences[p+20], mask, shift });
+      // A gut can grow or disappear after this tick's digestion. Count
+      // living tissue just as the next hunting decision will.
+      const bank=14*(words.length/RECORD_WORDS)+4*slot;
+      prey.set(id,{ weights:preferences.slice(p,p+4), cutoff:preferences[p+20], mask, shift,
+        perGut, guts, limit:huntingLimit(perGut,guts), raw:digestion[bank], converted:digestion[bank+1] });
     }
   }
   return {avoidance,prey,green};
@@ -254,8 +259,14 @@ export function anatomyFinder(sim,camera,readScene) {
   novelty.id='gpuNovelty';
   const shapeHint='Compares the connections at birth with every starting body and its later growth stages. Ignores cell numbering, size and organ type.';
   const legend = document.createElement('small');
-  const gut = document.createElement('span');
+  const gut = document.createElement('div');
   gut.id = 'gpuDigestion';
+  const appetite = document.createElement('strong'), stock = document.createElement('span');
+  gut.append(appetite,stock);
+  gut.title = 'Each living gut cell stores '+gutCapacity(1)+' units of raw prey. Excess is lost. '+
+    'The inherited threshold per gut determines when hunting can resume. A hungry animal may still refuse prey. Gold sacs glow during digestion. '+
+    'Touching a rock or another organism, including a link, fang or thorn, drains up to '+
+    (100*GUT_CONTACT_LOSS)+'% of that gut cell’s energy capacity once per tick.';
   const avoidance = document.createElement('span');
   const plume = document.createElement('span');
   plume.id = 'gpuGreen';
@@ -282,7 +293,10 @@ export function anatomyFinder(sim,camera,readScene) {
   const kin = document.createElement('button');
   kin.id = 'gpuRelative';
   kin.type = 'button';
-  nav.firstElementChild.append(novelty,gut,legend,plume,avoidance,prey,key,kin);
+  const summary = document.createElement('div'), senses = document.createElement('div');
+  summary.append($('watchKind'),details,novelty,gut,legend,key,kin);
+  senses.append(plume,avoidance,prey);
+  nav.firstElementChild.append(summary,senses);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
   let compare, pause, active, novel, selected, comparing, byCell, traits;
@@ -397,14 +411,20 @@ export function anatomyFinder(sim,camera,readScene) {
       'Took prey '+age.toLocaleString()+(age===1 ? ' tick ago' : ' ticks ago');
     novelty.title = 'Mint marks raw prey collected by a fang. Opening a save clears bite history.';
     novelty.classList.toggle('new',!!body.lastMeal);
-    const amount = x => x>0 && x<.01 ? '<0.01' : String(Number(x.toFixed(2)));
-    const speed = amount(body.guts*DIGEST_RATE);
-    gut.textContent = 'Raw prey '+amount(body.raw)+'\n'+(body.guts ?
-      body.guts+(body.guts===1 ? ' gut cell' : ' gut cells')+' · up to '+speed+'/tick\n'+
-        'Digested '+amount(body.converted)+' this tick' :
-      'No gut cells · Cannot digest');
-    gut.title = 'The whole prey goes into storage. Gold sacs glow when gut cells turn stored prey into usable energy. Digestion pauses when reserves are full.';
     kin.hidden = true;
+  }
+
+  function showAppetite({perGut,guts,limit,raw,converted}) {
+    const amount = x => x>0 && x<.01 ? '<0.01' : String(Number(x.toFixed(2)));
+    const capacity = gutCapacity(guts);
+    appetite.textContent = !guts ? 'No gut cells · Cannot hunt' :
+      raw>=capacity ? 'Full · Hunting paused' : raw>=limit ? 'Satisfied · Hunting paused' : 'Hungry';
+    appetite.className = !guts ? 'missing' : raw>=limit ? 'full' : 'hungry';
+    const rows = [guts ? 'Stored prey '+amount(raw)+' / '+capacity : 'No storage or digestion',
+      (guts ? 'Hunts below '+amount(limit) : 'Inherited threshold')+' · '+amount(perGut)+' per gut'];
+    if (guts) rows.push(guts+(guts===1 ? ' gut cell' : ' gut cells')+' · up to '+amount(guts*DIGEST_RATE)+'/tick',
+      'Digested '+amount(converted)+' this tick');
+    stock.textContent = rows.join('\n');
   }
 
   function showCells(body) {
@@ -430,6 +450,7 @@ export function anatomyFinder(sim,camera,readScene) {
     const { examples } = active;
     const index = active.index = (active.index+step+examples.length)%examples.length;
     const example = examples[index];
+    nav.firstElementChild.scrollTop = 0;
     comparing = compare;
     const body = compare ? example.relative : example;
     const relative = compare ? example : example.relative;
@@ -442,6 +463,7 @@ export function anatomyFinder(sim,camera,readScene) {
     if (active.role!=null) showCells(body);
     else if (active===feeders) showFeeder(body);
     else showParts(body,relative,example);
+    const profile = traits.prey.get(body.id);
     const dye = traits.green.get(body.id);
     plume.hidden = !dye;
     if (dye) {
@@ -449,8 +471,10 @@ export function anatomyFinder(sim,camera,readScene) {
       if (dye.leaves) rows.push('Green dye · '+dye.sources+'/'+dye.leaves+' emitting',
         'Light conversion +'+(100*dye.boost).toFixed(1)+'%');
       if (dye.smell!=null) {
+        const paused = dye.smell>0 && profile && profile.raw>=profile.limit;
         rows.push(!dye.smell ? 'Dye scent · off' :
-          'Dye scent · seek '+(dye.smell>0?'stronger':'weaker')+' · '+Math.round(100*Math.abs(dye.smell))+'%');
+          'Dye scent · seek '+(dye.smell>0?'stronger':'weaker')+' · '+
+            Math.round(100*Math.abs(dye.smell))+'%'+(paused ? ' (paused)' : ''));
         if (dye.smell && !dye.motor) rows.push('No live movement cells');
       }
       plume.textContent = rows.join('\n');
@@ -463,9 +487,9 @@ export function anatomyFinder(sim,camera,readScene) {
           '% max steering'+(trait.motor ? '' : '\nNo live movement cells') :
         'Fang avoidance gene · off';
     }
-    const profile = traits.prey.get(body.id);
-    prey.hidden = !profile;
+    gut.hidden = prey.hidden = !profile;
     if (profile) {
+      showAppetite(profile);
       const signed = n => !n ? '0' : Math.abs(n)<.005 ? '≈0' : (n>0 ? '+' : '−')+Math.abs(n).toFixed(2);
       weights.forEach((score,i) => {
         const value = profile.weights[i];
@@ -514,7 +538,7 @@ export function anatomyFinder(sim,camera,readScene) {
       const pursuit = !traits && scene.tracked.get('Pursuit inclinations and memory');
       const preferences = !traits && scene.tracked.get(PREY_STORAGE);
       if (pursuit) names.push('pursuit');
-      if (preferences) names.push('preferences');
+      if (preferences) names.push('preferences','digestion');
       let dye;
       if (!traits && scene.green) {
         if (!inspectors.has(scene)) inspectors.set(scene,greenInspector(scene));
@@ -537,7 +561,7 @@ export function anatomyFinder(sim,camera,readScene) {
       return byCell(list.role);
     }
     if (list===feeders) {
-      const snapshot = await read(['records','positions','live','pigments','events','digestion']);
+      const snapshot = await read(['records','positions','live','pigments','events']);
       if (current!==pause) return;
       const results = fangFeeders(snapshot,current.tick);
       $('gpuFangCount').textContent = results.length.toLocaleString();
@@ -595,7 +619,6 @@ export function anatomyFinder(sim,camera,readScene) {
       }
     }
     active = list;
-    gut.hidden = list!==feeders;
     key.hidden = list!==feeders;
     const subject = list===feeders ? 'with fangs' : 'with '+list.name.toLowerCase();
     nav.setAttribute('aria-label','Browse organisms '+subject);

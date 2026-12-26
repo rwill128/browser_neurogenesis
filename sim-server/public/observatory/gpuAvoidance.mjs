@@ -1,6 +1,7 @@
 import { spatialGrid } from './gpuContacts.mjs';
 import { digestionRecord, mouthActivity } from './gpuFood.mjs';
 import { PREY_RANGE } from '../full-sim/js/classes/preyCourse.mjs';
+import { DECISION_WORDS, SATIATED } from './gpuPrey.mjs';
 import { greenGene, greenSampling } from './gpuGreenSense.mjs';
 
 export const hunterLayout = /* wgsl */`
@@ -76,6 +77,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
 }`,[index]),
     scene.kernel('Index working fangs',common+projection+greenSampling(scene)+/* wgsl */`
 @group(0) @binding(4) var<storage> traits:array<vec4f>;
+@group(0) @binding(7) var<storage> decisions:array<u32>;
 fn perp(v:vec2f)->vec2f {return vec2f(-v.y,v.x);}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u){
@@ -87,8 +89,11 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   let body=u32(traits[i].z);
   atomicStore(&grid[OWNER+i],2u*body+u32(tooth.spare));
   atomicStore(&grid[CONTACT_NEXT+i],atomicExchange(&grid[head],i));
+  // Stop following prey plumes when full. Repulsion and another
+  // animal's ability to see this tooth are independent of hunger.
+  if(smell[body]>2. && (decisions[${scene.fangView.diets}u+${DECISION_WORDS}u*body]&${SATIATED}u)!=0u){return;}
   sampleGreen(body,pos[i].xy);
-}`,[...shared,scene.traits,scene.green,scene.greenResponse]),
+}`,[...shared,scene.traits,scene.green,scene.greenResponse,scene.fangView.events]),
     scene.kernel('Green scent and mouth avoidance',common+hunterLayout+digestionRecord+mouthActivity+/* wgsl */`
 @group(0) @binding(4) var<storage> genes:array<Hunter>;
 @group(0) @binding(5) var<storage> bodies:array<Body>;

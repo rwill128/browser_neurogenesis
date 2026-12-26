@@ -10,7 +10,7 @@ async function family(world) {
   const body = world.population.find(b=>b.springs.length &&
     b.massPoints.some(p=>p.nodeType===N.PREDATOR && !p.thorn));
   body.growthGenome = undefined;
-  const sim = await createGpuWorld({...world,population:[body],rocks:[]},null,{expansion:6});
+  const sim = await createGpuWorld({...world,population:[body],rocks:[]},null,{expansion:9});
   const s = sim.scene, {device} = s;
   const diets = s.tracked.get(PREY_STORAGE);
   const n = s.points.length, links = s.links.length;
@@ -38,7 +38,9 @@ async function family(world) {
     const parent = Float32Array.of(.25,-.5,-.75,.5, .25,.5,.75,.5, .5,.75,.25,.5,
       .125,-.25,.375,-.5,.625,-.75,.875,-1, -.5,.5,.75,1);
     device.queue.writeBuffer(diets,0,parent);
-    // Version 4 has learned preferences, version 3 has neither system.
+    // Version 3 has no diets. Versions 4 and 5 originally used 1 as an
+    // initialization marker in the word now storing the raw prey
+    // threshold per living digestive cell.
     async function previous(version) {
       const tracked = new Map(s.tracked);
       if(version===3)tracked.delete(PREY_STORAGE);
@@ -51,7 +53,10 @@ async function family(world) {
       return new Blob([old.slice(0,8),new Uint32Array([header.length]),
         await crypto.subtle.digest('SHA-256',header),header,old.slice(44+headerBytes)]);
     }
-    const legacy=await previous(3), withDiets=await previous(4);
+    const legacy=await previous(3), withDiets=await previous(4), withMarker=await sim.save();
+    // Outside the starter range so reseeding on restore cannot pass.
+    parent[23]=110;
+    device.queue.writeBuffer(diets,0,parent);
     const file = await sim.save();
     const length = new DataView(await file.slice(8,12).arrayBuffer()).getUint32(0,true);
     const {version} = JSON.parse(await file.slice(44,44+length).text());
@@ -63,41 +68,53 @@ async function family(world) {
     const {green,greenResponse}=await readScene(s,['green','greenResponse']);
     if(green.some(x=>x!==0) || !greenResponse[0] || Math.abs(greenResponse[0])>3)
       throw Error('An older world retained dye or scent from another world');
-    if((await read(0)).some((v,i)=>v!==parent[i]))throw Error('Version 4 lost its prey preferences');
+    const from4=await read(0);
+    await sim.restore(withMarker);
+    const from5=await read(0);
     await sim.restore(file);
     const restored = await read(0);
     event(0,1);
     const clone = await read(1);
-    // Each key changes just one diet locus, respectively the response
-    // to armed prey, one surface marker and the learning rate.
+    // Each key changes just one diet locus. The last two increase and
+    // decrease the desired backlog without changing the prey profile.
     event(0,2,134);
     event(0,3,128);
     event(0,4,137);
-    const mutants = [await read(2),await read(3),await read(4)];
+    event(0,6,139);
+    event(0,7,366);
+    const mutants = [await read(2),await read(3),await read(4),await read(6),await read(7)];
+    device.queue.writeBuffer(diets,4*(6*PREY_WORDS+12),parent.slice(12,20));
+    event(6,8);
+    const inheritedAppetite=await read(8);
     device.queue.writeBuffer(diets,4*(2*PREY_WORDS+12),parent.slice(12,20));
     event(2,5);
     const descendant = await read(5), original = await read(0);
-    event(2,0,0,true);
-    const retired = await read(2);
-    event(0,2);
-    const reused = await read(2);
+    event(6,0,0,true);
+    const retired = await read(6);
+    event(0,6);
+    const reused = await read(6);
     const error = await device.popErrorScope();
     if (error) throw new Error(error.message);
-    return {fresh,migrated,parent:Array.from(parent),version,restored,clone,mutants,descendant,original,retired,reused};
+    return {fresh,migrated,from4,from5,parent:Array.from(parent),version,restored,
+      clone,mutants,inheritedAppetite,descendant,original,retired,reused};
   } finally { sim.destroy(); }
 }
 
-test('GPU prey genes mutate and breed true while experience survives saves but stays with its owner', {
+test('GPU prey preferences and appetite mutate, survive saves and breed true without copying experience', {
   skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
 }, async t=>{
   const host = await startChrome({seed:1467904446,scale:4,habitat:'archipelago',controller:'genetic',
     dyes:false,fieldOrgans:false,spawnEyes:false,planFloorEnabled:false},{intervene:family});
   t.after(()=>host.dispose());
   const r = await host.intervene();
-  assert.equal(r.fresh[23],1);
+  assert.ok(Number.isInteger(r.fresh[23]) && r.fresh[23]>=30 && r.fresh[23]<=90);
   assert.deepEqual(r.fresh.slice(12,20),Array(8).fill(0));
   assert.equal(r.version,5);
   assert.deepEqual(r.migrated,r.fresh);
+  for(const migrated of [r.from4,r.from5]){
+    assert.deepEqual(migrated.slice(0,23),r.parent.slice(0,23));
+    assert.equal(migrated[23],r.fresh[23]);
+  }
   assert.deepEqual(r.restored,r.parent);
   assert.deepEqual(r.original,r.parent);
   const expected = r.parent.slice().fill(0,12,20);
@@ -107,6 +124,14 @@ test('GPU prey genes mutate and breed true while experience survives saves but s
     assert.ok(child[locus]>expected[locus] && child[locus]<=1);
     assert.deepEqual(child.map((v,j)=>j===locus ? expected[j] : v),expected);
   }
+  const [more,less]=r.mutants.slice(3);
+  assert.ok(more[23]>expected[23] && more[23]<=120);
+  assert.ok(less[23]<expected[23] && less[23]>=6);
+  for(const child of [more,less]){
+    assert.ok(Number.isInteger(child[23]));
+    assert.deepEqual(child.slice(0,23),expected.slice(0,23));
+  }
+  assert.deepEqual(r.inheritedAppetite,more);
   assert.deepEqual(r.descendant,r.mutants[0]);
   assert.deepEqual(r.retired,Array(24).fill(0));
   assert.deepEqual(r.reused,expected);

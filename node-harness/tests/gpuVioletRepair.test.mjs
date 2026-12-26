@@ -9,6 +9,7 @@ async function recovery(world) {
   const {setupLifecycle,createLifecycle}=await import('./observatory/gpuLifecycle.mjs');
   const {createGpuContacts}=await import('./observatory/gpuContacts.mjs');
   const {createGpuFood}=await import('./observatory/gpuFood.mjs');
+  const {DIGESTER,DIGEST_RATE}=await import('./observatory/gpuDigestion.mjs');
   const {VIOLET_POISON,VIOLET_BUILD_SHARE}=await import('./observatory/gpuMorphology.mjs');
   const {VIOLET_REGROW_TICKS}=await import('./observatory/gpuNursery.mjs');
   const {gpuArchive}=await import('./observatory/gpuArchive.mjs');
@@ -30,7 +31,8 @@ async function recovery(world) {
   body(cell(54,130),cell(54,138),cell(54,162,VIOLET_POISON));
   body(cell(44,90),cell(50,90,0));
   body(cell(44,150),cell(50,150,0));
-  body(cell(164,90),cell(170,90,0));
+  // The third predator must be able to collect prey once poison is spent.
+  body(cell(164,90,DIGESTER),cell(170,90,0));
   const s=createScene({...world,tick:0,population,rocks:[]},{dynamic:true,expansion:2});
   const {device}=s;
   device.pushErrorScope('validation');
@@ -54,7 +56,7 @@ async function recovery(world) {
       const {live,positions,previousPositions,digestion}=await readScene({...s,digestion:s.tracked.get('Digestion')},
         ['live','positions','previousPositions','digestion']);
       return {state:[live[11],live[23]],energy:[live[0]+live[4],live[12]+live[16]],
-        raw:digestion[14*s.bodyCapacity+4*4],
+        raw:digestion[14*s.bodyCapacity+4*4],captured:digestion[14*s.bodyCapacity+4*4+3],
         pos:[...positions.slice(20,22)],prior:[...previousPositions.slice(20,22)],
         census:await cycle.census(readScene)};
     };
@@ -83,7 +85,8 @@ async function recovery(world) {
     const renewed=await visit(due+16,true);
     const cfg=world.fluid.config;
     const scalar=VIOLET_BUILD_SHARE*cfg.GROWTH_ENERGY_COST_SCALAR;
-    return {first,follow,after,early,blocked,repaired,renewed,validation:(await device.popErrorScope())?.message,
+    return {first,follow,after,early,blocked,repaired,renewed,rate:DIGEST_RATE,
+      validation:(await device.popErrorScope())?.message,
       prices:[scalar*cfg.GROWTH_COST_PER_NODE,scalar*(cfg.GROWTH_COST_PER_EDGE+24*cfg.GROWTH_COST_PER_EDGE_LENGTH)]};
   }finally{food.destroy();contacts.destroy();s.destroy();}
 }
@@ -106,8 +109,10 @@ test('Poison leaves a real opening until regrowth has time, energy and space, in
     assert.deepEqual(follow.state,[0,-3]); // The last pair of exposed cells was consumed.
     assert.deepEqual([follow.census.preyEaten,follow.census.cellsEaten,follow.census.linkKills],[1,2,0]);
     assert.equal(follow.raw,first.energy[0]);
+    assert.equal(follow.captured,follow.raw);
     assert.equal(after.census.preyEaten,follow.census.preyEaten);
-    assert.equal(after.raw,follow.raw);
+    assert.equal(after.captured,0);
+    assert.equal(after.raw,Math.fround(follow.raw-r.rate));
     for(const stage of [first,early,blocked])assert.deepEqual(stage.state,[-2,-3]);
     assert.equal(early.census.poisonDeaths,0);
     assert.equal(early.census.preyEaten,0);

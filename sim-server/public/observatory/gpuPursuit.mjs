@@ -1,3 +1,4 @@
+import { preyReadout } from './gpuPrey.mjs';
 // One decision per hunting body, reusing the collision hash and the
 // attacking sockets' adjacency and kin markers. Only the remembered owner
 // changes here. Pose, reserves and the actual strike belong to other passes.
@@ -97,13 +98,15 @@ export async function createGpuPursuit(scene, contacts) {
 }
 
 async function createHunt(scene,contacts,data,count) {
-  const slots = [contacts.grid,scene.positions,scene.traits,scene.live,contacts.sites,scene.cues,data];
+  const slots = [contacts.grid,scene.positions,scene.traits,scene.live,contacts.sites,scene.cues,data,scene.fangView.events];
   const code = `
 const INDEXED_SOCKETS = ${!!scene.dynamic};
 const RANGE2 = f32(${PREY_RANGE ** 2});
 const YIELD = f32(${FOOD_YIELD});
 ${contacts.gridWGSL}
 ${contacts.familyWGSL}
+@group(0) @binding(7) var<storage,read_write> pulse:array<atomic<u32>>;
+${preyReadout(scene.fangView.diets,scene.dynamic)}
 ${hunterLayout}
 ${projection}
 ${pursuitShader}`;
@@ -164,7 +167,8 @@ fn wins(score:f32,k:u32,q:u32,best:f32,chosen:Observation)->bool {
 }
 fn observe(h:Hunter, owner:u32, lane:u32) -> Choice {
   var chosen = Observation(0u, CONTACT_NONE, vec2f(0.));
-  var best = RANGE2;
+  let diet=preference(owner);
+  var best = 3.*RANGE2;
   for (var k=0u; k<u32(h.span.w-h.span.z); k++) {
     let tooth = projected[k];
     if (tooth.reach<=0.) { continue; }
@@ -185,7 +189,12 @@ fn observe(h:Hunter, owner:u32, lane:u32) -> Choice {
           if (d2 >= RANGE2) { continue; }
           // Slot reuse must never identify a new animal as remembered prey.
           let same = sites[KIN+3u*u32(other)].x == h.previous;
-          let score = select(d2,d2/h.tracking.x,same);
+          // Nonnegative penalties keep distance-based grid pruning safe.
+          // Refused targets rank behind all acceptable ones, even a
+          // remembered rival right next to this tooth.
+          let affinity=attraction(diet,u32(other));
+          let rank=select(d2,d2/h.tracking.x,same)+.24*RANGE2*(1.-affinity);
+          let score=select(rank,2.*RANGE2+d2,affinity<diet.cutoff);
           if (!wins(score,k,q,best,chosen)) { continue; }
           if (tooth.spare && family(owner,u32(other))) { continue; }
           best = score;
@@ -279,6 +288,17 @@ fn main(@builtin(workgroup_id) id:vec3u,@builtin(local_invocation_index) lane:u3
   if(lane!=0u){return;}
   let obs=choices[0].obs;
   if (obs.victim==CONTACT_NONE) { hunters[id.x].previous=-1.; return; }
+  if(choices[0].score>=2.*RANGE2){
+    hunters[id.x].previous=-1.;
+    let share=preference(id.x).withdraw*h.response.w*(1.-smoothstep(0.,RANGE2,dot(obs.delta,obs.delta)));
+    let away=vec3f(-obs.delta/max(length(obs.delta),1e-6),0.);
+    for(var j=first;j<end;j++){
+      if(live[j].z<=0.){continue;}
+      let cue=cues[j];
+      cues[j]=vec4f(mix(cue.xyz,away,share),cue.w);
+    }
+    return;
+  }
   hunters[id.x].previous=sites[KIN+3u*u32(traits[obs.victim].z)].x;
   let own = motion(first,end);
   let prey = aim(h,obs,own);

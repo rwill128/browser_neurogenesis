@@ -1,3 +1,4 @@
+import { DECISION_WORDS, preyReadout } from './gpuPrey.mjs';
 // Project inherited sockets from the live, deformed spring
 // mesh. The common post-impact pose stays read-only until all teeth have
 // submitted withdrawals, local recoil and damage to links.
@@ -285,6 +286,15 @@ fn reefBlocks(x: vec2f, axis: vec2f, first: f32, tip: f32) -> bool {
   return false;
 }
 
+fn experience(owner:u32,other:u32,delta:i32){
+  if(!HAS_DIET || delta==0){return;}
+  let k=dietRow(owner);
+  if((atomicLoad(&pulse[k])&4u)==0u){return;}
+  let kind=atomicLoad(&pulse[dietRow(other)])&7u;
+  atomicAdd(&pulse[k+8u+kind],bitcast<u32>(delta));
+  atomicStore(&pulse[k+6u],1u);
+}
+
 ${fangPoseWGSL}
 @compute @workgroup_size(64)
 fn strike(@builtin(global_invocation_id) tid: vec3u) {
@@ -331,6 +341,15 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
     return;
   }
 
+  let attacker=u32(traits[p].z);
+  let victim=u32(traits[h.a].z);
+  // A wary animal can withhold its lunge. Its tooth still makes physical
+  // contact, including involuntary exposure to poison above.
+  var refrain=false;
+  if(HAS_DIET && !sameBody && !thorn){
+    let diet=preference(attacker);
+    refrain=attraction(diet,victim)<diet.cutoff;
+  }
   let d = h.center-axis*h.first;
   let n = d/max(length(d),1e-8);
   let inv = im(p) + (1-h.t)*(1-h.t)*im(h.a) + h.t*h.t*im(h.b);
@@ -338,11 +357,12 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   let v = pos[p].zw-mix(pos[h.a].zw,pos[h.b].zw,h.t);
   let closing = dot(v,n);
   let power = smoothstep(0.02,0.30,live[p].x/max(1e-9,live[p].y))*activity.x;
-  let request = select(min(0.52,reach-max(h.first,r-tip))*power*max(0.0,dot(axis,n)),0.0,thorn || sameBody);
+  let request = select(min(0.52,reach-max(h.first,r-tip))*power*max(0.0,dot(axis,n)),0.0,thorn || sameBody || refrain);
   var speed = max(0.0,request);
   let cost = speed*max(0.0,closing+speed)/(inv*0.1);
   if (cost > 0) {
     let payment=debit(p,cost);
+    experience(attacker,victim,-payment);
     note(u32(traits[p].z),1u,u32(payment));
     let paid=f32(payment)/SCALE;
     speed = min(speed,0.5*(sqrt(closing*closing+0.4*paid*inv)-closing));
@@ -355,6 +375,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   recoil(p,-reaction);
   recoil(h.a,reaction*(1-h.t));
   if (h.a != h.b) { recoil(h.b,reaction*h.t); }
+  if(refrain){return;}
   // Passive defenses have zero reserve capacity. Either endpoint makes
   // the span itself impervious, without shielding the exposed support.
   // Resolve the first hit and its impulse before stopping the strike.
@@ -376,8 +397,6 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   }
   let work = (0.5*impulse*approach+friction*(slide-0.5*friction*inv))*activity.y;
   let rate = power*select((1+1.7*fang.z)/2.7,1.0,thorn);
-  let attacker=u32(traits[p].z);
-  let victim=u32(traits[h.a].z);
   var meal=0u;
   var space=0u;
   if (h.a == h.b) {
@@ -437,7 +456,9 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   }
   if(meal>0u){
     note(victim,5u,1u);
+    experience(victim,attacker,-i32(meal));
     if(CREDIT){
+      experience(attacker,victim,i32(meal));
       atomicAdd(&ledger[5u*p+1u],i32(meal));
       mark(p,0u);
       if(AUDIT){
@@ -609,7 +630,8 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   const targets=payments+(auditEnabled?4*n:0);
   // Tip and stalk discharges, poison deaths, direct bites, neighbors eaten and shed cells.
   const poison=targets+n;
-  const events=allocate('bite events',4*(poison+6),bytes=>{
+  const diets=poison+6;
+  const events=allocate('bite events',4*(diets+(scene.dynamic?DECISION_WORDS*bodySlots:0)),bytes=>{
     const risk=new Uint32Array(bytes,4*targets,n);
     for(const [i,p] of points.entries()){
       if(p.nodeType===DIGESTER){risk[i]=4;continue;}
@@ -762,6 +784,7 @@ const SPINE = 8u;
 const AUDIT = ${auditEnabled};
 const CREDIT = ${!scene.disableFangFeeding};
 ${familyWGSL}
+${preyReadout(diets,scene.dynamic)}
 const ROCKS = ${rockStart}u;
 const ROCK_RADIUS: f32 = ${rockRadius};
 const SCALE: f32 = ${SCALE};
@@ -798,7 +821,7 @@ ${shader}`});
     stage('sever',[3,4,7,8],bodySlots),
     scene.dynamic && stage('restoreTargets',[4,7,12],n),
   ]);
-  scene.fangView = { get digestion(){ return buffers[10]; }, sites, first:fangs, count, events, targets, poison, audit:auditEnabled?audit:undefined,
+  scene.fangView = { get digestion(){ return buffers[10]; }, sites, first:fangs, count, events, targets, poison, diets, audit:auditEnabled?audit:undefined,
     payments:auditEnabled?payments:undefined,
     clearHistory() {
       const encoder=device.createCommandEncoder();

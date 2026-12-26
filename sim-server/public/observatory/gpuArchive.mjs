@@ -1,8 +1,9 @@
+import { PREY_STORAGE } from './gpuPrey.mjs';
 // A GPU save captures persistent device storage at a completed tick. The
 // binary layout is private to this version of the preview. The two fluid
 // planes belong to the shared water solver, outside the scene allocator.
 const magic = new TextEncoder().encode('BASINGPU');
-const version = 3; // Per-body prey stock and inherited digestive cells
+const version = 4; // Inherited prey preferences and individual experience
 const prefixSize = magic.length + 4 + 32;
 const chunkSize = 16 * 1024 * 1024;
 const digest = async data => new Uint8Array(await crypto.subtle.digest('SHA-256',data));
@@ -19,8 +20,9 @@ function configuration(scene) {
 
 // Keep every device copy four-byte aligned and bound the readback staging
 // allocation even when total world storage exceeds maxBufferSize.
-function layout(scene,legacy=false) {
+function layout(scene,fileVersion=version) {
   const buffers = new Map(scene.tracked);
+  if(fileVersion<4)buffers.delete(PREY_STORAGE);
   const { state, temp } = scene.world.fluid.solver;
   const access = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
   for (const plane of [state,temp]) {
@@ -37,7 +39,7 @@ function layout(scene,legacy=false) {
     const buffer = buffers.get(label);
     if ((buffer.usage & access)!==access || buffer.size%4) throw new Error('Cannot copy '+label);
     // Reconstruct the old file boundaries before validating its checksums.
-    const bytes=legacy && label==='Digestion' ? Math.max(64,56*scene.bodyCapacity) : buffer.size;
+    const bytes=fileVersion===2 && label==='Digestion' ? Math.max(64,56*scene.bodyCapacity) : buffer.size;
     shape.push([label,bytes]);
     for (let at=0;at<bytes;) {
       if (total%chunkSize===0) chunks.push({ size:0, parts:[] });
@@ -102,10 +104,10 @@ export function gpuArchive(scene,getTick,setTick) {
     if (manifest?.version===1)
       throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
     const legacy=manifest?.version===2;
-    if (!legacy && manifest?.version!==version) throw new Error('This GPU save uses an unsupported file version.');
+    if (!legacy && manifest?.version!==3 && manifest?.version!==version) throw new Error('This GPU save uses an unsupported file version.');
     if (JSON.stringify(manifest.settings)!==JSON.stringify(settings))
       throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
-    const {shape,chunks,total}=legacy ? layout(scene,true) : current;
+    const {shape,chunks,total}=manifest.version===version ? current : layout(scene,manifest.version);
     if (JSON.stringify(manifest.shape)!==JSON.stringify(shape))
       throw new Error('The saved GPU buffer layout does not match this simulator.');
     const { tick, hashes } = manifest;
@@ -131,9 +133,11 @@ export function gpuArchive(scene,getTick,setTick) {
         device.queue.writeBuffer(buffer,at,data[i],offset,size);
     }
     const digestion=scene.tracked.get('Digestion');
-    if(legacy && digestion){
+    const diets=scene.tracked.get(PREY_STORAGE);
+    if(manifest.version<4){
       const clear=device.createCommandEncoder();
-      clear.clearBuffer(digestion,56*scene.bodyCapacity);
+      if(legacy && digestion)clear.clearBuffer(digestion,56*scene.bodyCapacity);
+      if(diets)clear.clearBuffer(diets);
       device.queue.submit([clear.finish()]);
     }
     setTick(tick,legacy);

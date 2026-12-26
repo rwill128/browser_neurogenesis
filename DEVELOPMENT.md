@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Predators choose prey · checkpoint 543
+
+GPU predators now inherit tastes for feeding organs and a target profile of eight surface genes. They can decline incidental bites as well as change targets. Each hunter learns separately from captures, lunge costs and injuries. Pause and browse **Live cell types → Fangs** to compare inherited preferences and learned changes.
+
+[Replaying #1916892](docs/GPU-HUNTING.md#how-predators-choose-prey) exposed a tradeoff. Reversing one preference left it with 17 cells instead of four, but it took less than half as much prey. In the older 32× Archipelago the dominant families received initial weights favoring fanged prey. Keep the distinction between assigned genes on import and preferences actually selected over generations. The next useful comparison is lifetime reproduction with and without a bias against fangs in related hunters starting near the same prey. Leave spare body slots for that test. Both 4× Tidelands trials ran out of slots.
+
 ## Mouths can steer away from fangs · checkpoint 542
 
 GPU mouth carriers can inherit a response to working fangs. The switch, sensing distance and maximum share of steering vary independently. The same stroke also has to serve feeding, hunting, habitat, spacing and rhythm. Pause and choose **Live cell types → Mouths** to see each animal's settings. Older saves initialize the three genes consistently within each ancestral line.

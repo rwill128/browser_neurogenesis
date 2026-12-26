@@ -203,10 +203,12 @@ export async function createGpuWorld(world, canvas, options={}) {
           for (let i=0; i<count; i++) {
             water.encode(pass);
             food.encode(pass);
+            cycle.prey?.open(pass);
             pursuit.encode(pass);
             motion.encode(pass);
             elastic.encode(pass);
             contacts.encode(pass);
+            cycle.prey?.settle(pass);
             life.encode(pass,tick+i+1);
             cycle.encode(pass,tick+i+1);
           }

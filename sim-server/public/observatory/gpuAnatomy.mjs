@@ -1,6 +1,7 @@
 import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { CELL_ROLES } from './gpuPopulation.mjs';
 import { PURSUIT_WORDS, AVOIDANCE_OFFSET } from './gpuPursuit.mjs';
+import { PREY_WORDS, PREY_STORAGE } from './gpuPrey.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
 import { fangUpkeepFactor } from './gpuFangUpkeep.mjs';
@@ -17,25 +18,36 @@ function cellName(kind) {
 // Build this once from the first requested finder snapshot of a pause.
 // Cell searches carry plain roles. The other finders carry render codes
 // with growth and inherited additions in the high bits.
-export function indexFangAvoidance({records,live,pattern,pigments,pursuit}) {
-  const byId = new Map();
-  if (!pursuit) return byId;
+export function indexFeedingTraits({records,live,pattern,pigments,pursuit,preferences}) {
+  const avoidance = new Map(), prey = new Map();
+  if (!pursuit && !preferences) return {avoidance,prey};
   const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
-    const first=words[o], end=first+words[o+1];
-    let mouth=false, motor=false;
+    const first=words[o], end=first+words[o+1], id=words[o+4], slot=o/RECORD_WORDS;
+    let mouth=false, motor=false, fang=false;
     for (let j=first; j<end; j++) {
       if (live[4*j+2]<=0) continue;
       const role=pattern ? pattern[4*j+2] : (pigments[4*j+3]+1)%16-1;
       if (role===NodeType.EATER) mouth=true;
       if (role===NodeType.JET || role===NodeType.FOOT || role===NodeType.SWIMMER) motor=true;
-      if (mouth && motor) break;
+      if (role===NodeType.PREDATOR) fang=true;
+      if (mouth && motor && fang) break;
     }
-    if (!mouth) continue;
-    const k=PURSUIT_WORDS*(o/RECORD_WORDS)+AVOIDANCE_OFFSET;
-    byId.set(words[o+4],{ enabled:pursuit[k]>0, range:pursuit[k+1], strength:pursuit[k+2], motor });
+    if (mouth && pursuit) {
+      const k=PURSUIT_WORDS*slot+AVOIDANCE_OFFSET;
+      avoidance.set(id,{ enabled:pursuit[k]>0, range:pursuit[k+1], strength:pursuit[k+2], motor });
+    }
+    const p=PREY_WORDS*slot;
+    if (fang && preferences?.[p+23]===1) {
+      let mask=0, shift=0;
+      for (let i=0; i<8; i++) {
+        const value=preferences[p+12+i];
+        if (Math.abs(value)>Math.abs(shift)) { mask=i; shift=value; }
+      }
+      prey.set(id,{ weights:preferences.slice(p,p+4), cutoff:preferences[p+20], mask, shift });
+    }
   }
-  return byId;
+  return {avoidance,prey};
 }
 
 // Build one compact index on the first cell search of a pause. Keep only
@@ -242,16 +254,30 @@ export function anatomyFinder(sim,camera,readScene) {
   const avoidance = document.createElement('span');
   avoidance.id = 'gpuAvoidance';
   avoidance.title = 'A working mouth can sense nearby fangs. The closer a fang gets, the more strongly escape competes with feeding. Movement still requires a powered swimmer, jet or foot.';
+  const prey = document.createElement('div');
+  prey.id = 'gpuPrey';
+  prey.title = 'Positive weights favor a trait. Negative weights discourage it. Gene match compares eight surface genes with an inherited target. The bite score combines these traits with experience. The last row shows the strongest change learned from bites.';
+  const scores = document.createElement('div');
+  scores.className = 'prey-scores';
+  const tissues = ['Chloroplasts','Mouths','Fangs'];
+  const weights = [...tissues,'Gene match'].map(name => {
+    const label = document.createElement('span'), score = document.createElement('b');
+    label.append(name+' ',score);
+    scores.append(label);
+    return score;
+  });
+  const cutoff = document.createElement('div'), learned = document.createElement('div');
+  prey.append('Inherited prey preferences',scores,cutoff,learned);
   const key = document.createElement('div');
   key.id = 'gpuBiteKey';
   key.innerHTML = '<span>Took prey</span><span>Injured</span><span>Blocked</span><span>Self-injury</span>';
   const kin = document.createElement('button');
   kin.id = 'gpuRelative';
   kin.type = 'button';
-  nav.firstElementChild.append(novelty,gut,legend,avoidance,key,kin);
+  nav.firstElementChild.append(novelty,gut,legend,avoidance,prey,key,kin);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
-  let compare, pause, active, novel, selected, comparing, byCell, avoidanceById;
+  let compare, pause, active, novel, selected, comparing, byCell, traits;
 
   function hide() {
     nav.hidden = tag.hidden = true;
@@ -260,7 +286,7 @@ export function anatomyFinder(sim,camera,readScene) {
   }
   function clear() {
     hide();
-    pause = active = novel = byCell = avoidanceById = null;
+    pause = active = novel = byCell = traits = null;
     for (const list of lists) list.examples = null;
   }
   function show(census) {
@@ -407,13 +433,26 @@ export function anatomyFinder(sim,camera,readScene) {
     if (active.role!=null) showCells(body);
     else if (active===feeders) showFeeder(body);
     else showParts(body,relative,example);
-    const trait = avoidanceById.get(body.id);
+    const trait = traits.avoidance.get(body.id);
     avoidance.hidden = !trait;
     if (trait) {
       avoidance.textContent = trait.enabled ?
         'Fang avoidance gene · on\n'+Math.round(trait.range)+' units · '+Math.round(100*trait.strength)+
           '% max steering'+(trait.motor ? '' : '\nNo live movement cells') :
         'Fang avoidance gene · off';
+    }
+    const profile = traits.prey.get(body.id);
+    prey.hidden = !profile;
+    if (profile) {
+      const signed = n => !n ? '0' : Math.abs(n)<.005 ? '≈0' : (n>0 ? '+' : '−')+Math.abs(n).toFixed(2);
+      weights.forEach((score,i) => {
+        const value = profile.weights[i];
+        score.textContent = signed(value);
+        score.className = value>0 ? 'favor' : value<0 ? 'avoid' : '';
+      });
+      cutoff.textContent = 'Refuses to bite below '+signed(profile.cutoff);
+      const group = tissues.filter((_,i)=>profile.mask & (1<<i)).join(' + ') || 'None of the three';
+      learned.textContent = profile.shift ? 'Learned · '+group+' '+signed(profile.shift) : 'No learned change from bites';
     }
     frame(body);
     tag.firstElementChild.textContent = 'Organism #'+body.id;
@@ -450,11 +489,13 @@ export function anatomyFinder(sim,camera,readScene) {
   async function collect(list,current) {
     const scene = sim.scene;
     async function read(names) {
-      const pursuit = !avoidanceById && scene.tracked.get('Pursuit inclinations and memory');
-      const snapshot = await readScene({ ...scene, pursuit, pigments:scene.tracked.get('Cell identity'),
-        events:scene.fangView?.events, digestion:scene.tracked.get('Digestion') },
-        pursuit ? [...names,'pursuit'] : names);
-      if (current===pause && !avoidanceById) avoidanceById=indexFangAvoidance(snapshot);
+      const pursuit = !traits && scene.tracked.get('Pursuit inclinations and memory');
+      const preferences = !traits && scene.tracked.get(PREY_STORAGE);
+      if (pursuit) names.push('pursuit');
+      if (preferences) names.push('preferences');
+      const snapshot = await readScene({ ...scene, pursuit, preferences, pigments:scene.tracked.get('Cell identity'),
+        events:scene.fangView?.events, digestion:scene.tracked.get('Digestion') },names);
+      if (current===pause && !traits) traits=indexFeedingTraits(snapshot);
       return snapshot;
     }
     if (list.role!=null) {

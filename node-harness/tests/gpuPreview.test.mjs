@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
-import { addedAnatomy, indexFangAvoidance, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
+import { addedAnatomy, indexFeedingTraits, orderByShape } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
+import { PREY_WORDS } from '../../sim-server/public/observatory/gpuPrey.mjs';
 import { PURSUIT_WORDS, AVOIDANCE_OFFSET } from '../../sim-server/public/observatory/gpuPursuit.mjs';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
@@ -29,9 +30,40 @@ test('Fang avoidance follows live mouths across cell and anatomy finders, indepe
     [93,{enabled:false,range:61,strength:.75,motor:true}],
     [92,{enabled:true,range:62,strength:.75,motor:false}],
   ]);
-  assert.deepEqual(indexFangAvoidance({...data,pattern}),expected);
-  assert.deepEqual(indexFangAvoidance({...data,pigments}),expected);
-  assert.equal(indexFangAvoidance({records,live,pattern}).size,0);
+  assert.deepEqual(indexFeedingTraits({...data,pattern}).avoidance,expected);
+  assert.deepEqual(indexFeedingTraits({...data,pigments}).avoidance,expected);
+  assert.equal(indexFeedingTraits({records,live,pattern}).avoidance.size,0);
+});
+
+test('Prey preferences follow living fangs and distinguish inherited weights from the strongest learned change', () => {
+  const records = new Uint32Array(5*RECORD_WORDS), live = new Float32Array(5*3*4);
+  const preferences = new Float32Array(5*PREY_WORDS), pursuit = new Float32Array(5*PURSUIT_WORDS);
+  const pattern = live.slice(), pigments = live.slice();
+  const weights = Float32Array.of(.5,.75,-1,.25);
+  for (const [i,role] of [0,-1,0,0,0].entries()) {
+    records.set([3*i,3,0,0,81-i],i*RECORD_WORDS);
+    const p=i*PREY_WORDS;
+    preferences.set(weights,p);
+    preferences.set([-.5,.25,.5,+(i!==3)],p+20);
+    for (const [j,type] of [1,5,role].entries()) {
+      const k=4*(3*i+j);
+      live[k+2]=+(i!==2 || j!==2);
+      pattern[k+2]=type;
+      pigments[k+3]=type+32;
+    }
+  }
+  preferences[12+3]=.25;
+  preferences[12+6]=-.75;
+  const expected = new Map([
+    [81,{weights,cutoff:-.5,mask:6,shift:-.75}],
+    [77,{weights,cutoff:-.5,mask:0,shift:0}],
+  ]);
+  for (const roles of [{pattern},{pigments}]) {
+    const traits=indexFeedingTraits({records,live,pursuit,preferences,...roles});
+    assert.deepEqual(traits.prey,expected);
+    assert.equal(traits.avoidance.get(81).motor,true);
+  }
+  assert.equal(indexFeedingTraits({records,live,pursuit,pattern}).prey.size,0);
 });
 
 test('Cell rows include rare living tissues and never round their neighbors up to the whole population', () => {
@@ -197,6 +229,14 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   const avoidance = nav.locator('#gpuAvoidance');
   await avoidance.waitFor();
   assert.match(await avoidance.textContent(),/^Fang avoidance gene · (off|on\n\d+ units · \d+% max steering(\nNo live movement cells)?)$/);
+  await page.keyboard.press('Escape');
+  await mix.locator('button[data-role="0"]').click();
+  const prey = nav.locator('#gpuPrey');
+  await prey.waitFor();
+  assert.deepEqual(await prey.locator('.prey-scores span').evaluateAll(rows=>rows.map(row=>row.firstChild.textContent.trim())),
+    ['Chloroplasts','Mouths','Fangs','Gene match']);
+  for (const weight of await prey.locator('b').allTextContents()) assert.match(weight,/^([+−][01]\.\d{2}|≈?0)$/);
+  assert.match(await prey.innerText(),/Refuses to bite below −0\.\d\d\s+No learned change from bites$/);
   await page.keyboard.press('Escape');
   for(const [role,,bodies] of expected.filter(row=>row[2]>1).slice(0,2)) {
     const button=mix.locator('button[data-role="'+role+'"]');

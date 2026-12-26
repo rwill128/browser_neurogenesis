@@ -10,6 +10,67 @@ Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&siz
 
 Mint marks a fang collecting raw prey. A gold sac fills as prey accumulates and its rim brightens when digestion occurs. Orange marks drained tissue. A brief blue flash marks a blocked strike. A permanent blue hexagon identifies an armor plate. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
 
+## How predators choose prey
+
+Pause the GPU world, open **Live cell types → Fangs** and use the arrows to compare individuals. A positive weight favors a trait. A negative weight discourages it. The four numbers describe what the predator inherited. The last line shows the strongest change it has learned during its own life.
+
+Each hunter can prefer or avoid animals with chloroplasts, mouths and fangs independently. It can also favor or avoid a match to its own inherited target profile across eight surface genes. That makes discrimination possible even between two animals with the same feeding organs. The existing kin protection still applies.
+
+The hunter senses the organs its neighbor has now. A dormant bud or a lost tooth doesn't count. A living tooth still counts when it is temporarily drained or pointed away. A fang on the far side of a plant can change the decision to bite the near side. Neither the neighbor's ancestry nor its intentions enter this calculation.
+
+### What a hunter learns
+
+Each predator keeps eight short scores, one for every combination of these three organs. In each encounter it gains credit for raw prey, pays for its lunges and loses credit for tissue taken from it by fangs. Concurrent exchanges with the same type of animal add together before the score changes. A large net transfer matters more than a small one. These updates estimate the immediate return on a fight. They don't measure the later value of digestion, the cost of rebuilding lost limbs or the lifetime value of a kill.
+
+The new score affects the next tick. A predator can leave a close rival to pursue a more attractive animal within the existing 96-unit sensing range. If it refuses all the candidates it can turn away from the closest one. Its ability to move still depends on functioning motors, its other steering signals and the surrounding water or land.
+
+Even a stationary animal can decline a bite. It checks the animal it actually touches against its inherited minimum score. Contact with a cell or a connecting segment still transmits force. Poison can still discharge. A low preference can therefore change the chase while leaving incidental bites possible.
+
+The four weights, eight preferred surface values, bite threshold, learning rate and strength of withdrawal can all mutate independently. Offspring start with fresh experience. Version 4 saves retain genes and learned scores. Opening a version 2 or 3 file supplies a reproducible set of starting genes per ancestral plan and empty experience. It does not reconstruct past decisions.
+
+### One choice in the Archipelago
+
+![Two replays of predator 1916892. At 72 ticks the hunter pursuing another predator has 12 cells. Its counterpart turning toward an unarmed neighbor still has 17.](images/gpu-prey-choice.jpg)
+
+In the 32× Archipelago at tick 924,413, #1916892 started beside #1892031, another predator. With its starting fang preference of +0.647 it pursued that rival. After 132 ticks it had captured 293 units of raw prey and had four of its original 17 cells left.
+
+Reversing only #1916892's fang preference to −0.647 changed its first target to #1876576, an animal with mouths and chloroplasts. It collected 127 units and kept all 17 cells. About 116 units came from the rival it brushed past and 11 from its new target. This is a controlled replay of one animal. The change of sign was a test intervention.
+
+### How often did they choose other predators?
+
+[Four 192-tick replays](data/gpu-prey-replay.csv) began with 23,112 living animals and 334,889 cells. We followed the same 446 animals with fangs and no mouths or chloroplasts anywhere in their inherited plans. Only 66 selected a target on the first tick. The targeting percentage counts ticks with an actual selection. The intake columns include every paid bite by the cohort, including incidental contact. Targets are classified by their living fangs at the opening of that tick.
+
+| Run | Targeting a fanged animal | Raw prey from fanged animals | Raw prey from animals without fangs |
+| --- | ---: | ---: | ---: |
+| Checkpoint 542 | 62.2% | 45,465 | 17,780 |
+| Inherited preferences, learning rate zero | 88.6% | 48,228 | 13,006 |
+| Inherited preferences and learning | 68.2% | 44,092 | 13,298 |
+| Reverse only the fang weight in the 446 hunters | 1.1% | 5,139 | 20,732 |
+
+Both dominant families drew a preference for fanged prey when the old file was opened. Among the original specialists, 406 survived the ordinary replay and 430 survived with the fang weight reversed. The latter collected 55% less raw prey overall. These short runs include changes to neighbors and the availability of prey. They do not establish which choice produces more descendants.
+
+### What persisted after 12,000 ticks?
+
+[Three fresh 4× runs](data/gpu-prey-broods.csv) used 10% mutation. The following counts include every animal with a living fang, including mixed feeders. A learned shift here means an absolute change greater than 0.1 for at least one combination of organs.
+
+| World | Living animals | Fang carriers | Negative weight for fanged prey | Learned shift |
+| --- | ---: | ---: | ---: | ---: |
+| Tidelands 1467904446, first run | 1,232 | 313 | 197 | 219 |
+| Tidelands 1467904446, repeat | 1,232 | 312 | 171 | 199 |
+| Archipelago 1321 | 857 | 498 | 139 | 379 |
+
+The hunter populations include descendants with altered preferences. At the final observation, no carrier had crossed zero on its inherited fang weight relative to the first sampled carrier of its ancestral plan. Starting variation and the success of different families can explain the proportions. A negative weight alone does not imply a refused bite.
+
+Both Tidelands runs reached the 1,232-body limit. The repeat logged 50,080 blocked allocation attempts by tick 12,000, including retries. The Archipelago still had room. The recordings sample at 1,200-tick intervals. Empty capacity columns in the data indicate an unrecorded counter. A longer test of selection needs more allocation headroom and matched comparisons of survival and reproduction.
+
+### Cost and controls
+
+The GPU computes each animal's current combination once per tick. Pursuit and contact read the same snapshot. The persistent record costs 96 bytes per body slot and the temporary contact record costs 64. No per-tick CPU readback is required.
+
+[Ten alternating rounds in Chrome](data/gpu-prey-cost.csv) began at the same saved tick. Each version received a 64-tick warmup followed by ten 64-tick rounds, drawing and waiting for GPU completion every eight ticks. Median throughput was 32.2 ticks/s before and 32.6 with preferences. The paired median time difference was −0.13 ms/tick, within the variation between runs. Displayed frame rate was not measured. The two builds ended with 23,340 and 23,314 animals, respectively, and neither had a blocked birth.
+
+The focused tests compare identical hunters choosing opposite targets, refusing a cell or segment, and responding to matched three-unit injuries. A learning hunter retreats on the next decision while a hunter with learning disabled continues to approach. The inheritance tests cover mutation, a second generation, slot reuse, retirement and loading both current and earlier saves.
+
 ## Mouths that sense fangs
 
 Pause and select **Live cell types → Mouths**. Cycle through the animals and look for **Fang avoidance gene**. An active gene shows a range and the maximum share of steering it can take. A mouth can collect food even as the animal turns away.
@@ -96,7 +157,7 @@ A bite into a cell or link fills a shared store of up to 160 units of raw prey. 
 
 Conversion is limited by raw prey on hand and free energy capacity across the body. A genetically determined fraction can go to provisions. The rest enters circulation at the digestive cells, with the same overflow and transport rules as other local income. Gut cells have ordinary cell upkeep. Offspring inherit the organs and start with an empty store. A mutation can replace a fang with a gut, including in a future growth stage. Another can copy a remaining fang back to that site. The default mutation setting remains 10%.
 
-**Opening an older world changes its anatomy.** The generator and version 2 saves have no digestive cells. The GPU replaces roughly every sixth fang in each hatch plan with a gut, rounded to the nearest integer with a minimum of one for plans with at least two fangs. This happens once when generating a new population or importing a version 2 file. It preserves the mesh and energy. The original file stays unchanged. Version 3 saves preserve the exact inherited organs and raw store, including bodies that lost all their guts. No ratio is imposed on descendants.
+**Opening an older world changes its anatomy.** The generator and version 2 saves have no digestive cells. The GPU replaces roughly every sixth fang in each hatch plan with a gut, rounded to the nearest integer with a minimum of one for plans with at least two fangs. This happens once when generating a new population or importing a version 2 file. It preserves the mesh and energy. The original file stays unchanged. Version 3 and later saves preserve the exact inherited organs and raw store, including bodies that lost all their guts. No ratio is imposed on descendants.
 
 ### What happened in the 32× Archipelago
 
@@ -251,7 +312,7 @@ BASIN_SAVE=tidelands.basin-gpu node scripts/bench-gpu-hunters.mjs 24576 1321 tid
 node scripts/bench-gpu-pursuit-replay.mjs tidelands.basin-gpu 1200
 node scripts/bench-gpu-hunters.mjs 16384 1321 tidelands paired 8
 node scripts/bench-gpu-hunters.mjs 8192 1467904446 archipelago paired 32
-BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{Population,Thorns,FangFinder,FangMeals,FangView,Hunters,TissueRole,Pursuit,Contacts,Preview,Archive}.test.mjs
+BASIN_TEST_WEBGPU=1 node --test --test-concurrency=1 node-harness/tests/gpu{Prey,PreyInheritance,Population,Thorns,FangFinder,FangMeals,FangView,Hunters,TissueRole,Pursuit,Contacts,Preview,Archive}.test.mjs
 node scripts/bench-resident-gpu.mjs 4 12000
 node scripts/bench-resident-gpu.mjs 32 1450
 previous=$(mktemp -d)

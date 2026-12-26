@@ -1,3 +1,4 @@
+import { createPreyPreferences } from './gpuPrey.mjs';
 import { prepareAvoidance } from './gpuAvoidance.mjs';
 import { vascularBinding, prepareFangRestore } from './gpuFangUpkeep.mjs';
 import { createPopulationCensus } from './gpuPopulation.mjs';
@@ -546,6 +547,7 @@ export async function createLifecycle(scene,contacts) {
   const {storage,kernel,bodyCapacity:B}=scene;
   lineageData(scene);
   morphologyStorage(scene);
+  const prey=await createPreyPreferences(scene,biology);
   const requests=storage('Development and brood requests',16+(JOB_BYTES+DRAFT_BYTES)*B);
   const growth=storage('Tissue purchases',16+JOB_BYTES*B);
   const reset=await kernel('Reset lifecycle lists',abi+/* wgsl */`
@@ -582,7 +584,8 @@ fn main(){atomicStore(&requests.count,0u);atomicStore(&lost.count,0u);}
       for(const run of scene.spawnHooks)run(pass,groups);
       contacts.buildGrid(pass);
     },
-    restored(){ restoreFangs?.(); seedAvoidance?.(); },
+    prey,
+    restored(){ restoreFangs?.(); seedAvoidance?.(); prey?.restored(); },
     census:await createPopulationCensus(scene,biology),
   };
 }

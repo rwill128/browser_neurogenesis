@@ -1,0 +1,5 @@
+setting,starting_specialists,surviving_specialists,decisions_with_sensing,selected_ticks,selected_fanged_ticks,raw_from_fanged,raw_from_unarmed,raw_total,births,deaths,blocked_births
+checkpoint542,446,,12480,12201,7593,45464.939,17779.555,63244.494,388,395,0
+learning_rate_zero,446,407,12249,11672,10344,48227.810,13005.558,61233.368,396,392,0
+inherited_plus_learning,446,406,11973,11549,7876,44092.115,13298.089,57390.204,403,402,0
+reversed_fang_weight,446,430,12212,12110,133,5139.348,20731.614,25870.961,397,387,0

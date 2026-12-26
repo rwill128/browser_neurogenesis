@@ -1,11 +1,12 @@
 import { fangPoseWGSL } from './gpuFangs.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
+import { DIGESTER, GUT_CAPACITY } from './gpuDigestion.mjs';
 
 // All sprite positions, including both ends of each spring, are pulled
 // directly from the buffers written by the solver earlier in the encoder.
 export const bodyViewShader = /* wgsl */`
 struct Camera {
-  center:vec2f, screen:vec2f, world:vec2f, scale:f32, side:f32, copies:vec2f, firstFang:f32,
+  center:vec2f, screen:vec2f, world:vec2f, scale:f32, side:f32, copies:vec2f, firstFang:f32, gutStart:f32,
 };
 @group(0) @binding(0) var<uniform> view:Camera;
 @group(0) @binding(1) var<storage,read> pos:array<vec4f>;
@@ -29,6 +30,7 @@ struct Camera {
 @group(0) @binding(18) var<storage,read_write> biteDraw:array<atomic<u32>>;
 @group(0) @binding(19) var<storage,read_write> marked:array<u32>;
 @group(0) @binding(20) var<storage,read> recent:array<u32>;
+@group(0) @binding(21) var<storage,read> digestion:array<f32>;
 
 fn corner(v:u32) -> vec2f {
   return vec2f(f32(v & 1u), f32(v >> 1u)) * 2. - 1.;
@@ -288,7 +290,19 @@ ${fangPoseWGSL}
 }
 
 @vertex fn organVertex(@builtin(vertex_index) v:u32,@builtin(instance_index) i:u32) -> Sprite {
-  return cell(v,i,1.);
+  var s=cell(v,i,1.);
+  if(s.ink.w==${DIGESTER}.) {
+    // Every digestive cell shows the shared backlog. Reuse the membrane
+    // channels for fullness and conversion in the separate organ pass.
+    s.shape.y=0.;
+    s.shape.w=0.;
+    if(view.gutStart>0.) {
+      let k=u32(view.gutStart)+4u*u32(traits[item(i)].z);
+      s.shape.y=clamp(digestion[k]/f32(${GUT_CAPACITY}),0.,1.);
+      s.shape.w=step(1e-7,digestion[k+1u]);
+    }
+  }
+  return s;
 }
 
 fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
@@ -375,6 +389,21 @@ fn organ(q:vec2f,r:f32,aa:f32,kind:i32) -> vec3f {
     return vec4f(rgb,disk(r,.986,aa)*detail);
   }
   let lit = .58+.48*smoothstep(.0,.46,s.shape.z);
+  if (s.ink.w==${DIGESTER}.) {
+    // Curved gold sac with a rising amber meniscus. The rim glows when
+    // the animal actually converted food in the last completed tick.
+    let q=s.local;
+    let bend=q.x+.27*q.y-.76*q.y*q.y+.115;
+    let sac=length(vec2f(1.22*bend,q.y));
+    let level=mix(.60,-.60,s.shape.y)+.085*bend*bend;
+    let fill=smoothstep(level-aa,level+aa,q.y);
+    let gold=mix(vec3f(1.,.64,.10),vec3f(1.,.95,.54),s.shape.w);
+    let contents=mix(vec3f(.33,.096,.035),vec3f(1.,.41,.035),fill);
+    let shell=mix(vec3f(.14,.044,.044),gold,disk(sac,.728,aa));
+    let rgb=mix(shell,contents,disk(sac,.534,aa));
+    let glint=disk(length(vec2f(bend+.20,q.y+.235)),.112,aa);
+    return vec4f(rgb*lit+.67*glint,disk(r,.986,aa)*detail);
+  }
   let ink = organ(s.local,r,aa,i32(s.ink.w));
   let dark = vec3f(.013,.041,.097)+s.ink.rgb*.11;
   var rgb = mix(dark,ink*lit,disk(r,.741,aa));

@@ -12,6 +12,7 @@ async function experiment(world) {
   const {createGpuLife} = await import('./observatory/gpuLife.mjs');
   const {createGpuContacts} = await import('./observatory/gpuContacts.mjs');
   const {createGpuBodyView} = await import('./observatory/gpuBodyView.mjs');
+  const {DIGESTER,DIGEST_RATE} = await import('./observatory/gpuDigestion.mjs');
   const {NodeType:N} = await import('./full-sim/js/classes/constants.js');
   const {copyLinkGenes} = await import('./full-sim/js/engine/linkGenes.mjs');
 
@@ -39,7 +40,7 @@ async function experiment(world) {
   world.fluid.land.fill(1);
   const source={...world,population:[body],rocks:[],controls:{...world.controls,food:0},
     state:{...world.state,particles}};
-  const scene=createScene(source,{dynamic:true,expansion:5});
+  const scene=createScene(source,{dynamic:true,expansion:9});
   const {device,tracked,bodyCapacity:B}=scene;
   // Supply the one scheduled visit normally compiled from a growth genome.
   scene.bodies[0].core=n-1;
@@ -72,10 +73,20 @@ async function experiment(world) {
     hatch(1,2,1400,400); // unmutated descendant
     hatch(2,3,100,900,4,[0,2,32,33]);
     hatch(3,4,1400,1000,3,[0,2,4,32,33]);
+    // Edit 6 with donor marker 64 differentiates a fang in place.
+    // Only the organ passes to a clone, never the parent's raw meal.
+    const raw=b=>14*B+4*b;
+    const digestion=tracked.get('Digestion');
+    hatch(2,5,100,200,64,[32]);
+    device.queue.writeBuffer(digestion,4*raw(5),new Float32Array([10]));
+    hatch(5,6,100,300);
+    hatch(6,7,100,500,2,[32]); // restore a fang from a sibling tooth
+    hatch(7,8,100,600,64,[33]); // differentiate a still dormant bud
+    device.queue.writeBuffer(digestion,4*raw(8),new Float32Array([10]));
     const tables={device,positions:scene.positions,traits:scene.traits,edges:scene.edges,
       live:scene.live,pattern:scene.pattern,plan:scene.plan,stats:scene.stats,sites:contacts.sites,
       pigments:tracked.get('Cell identity'),motors:tracked.get('Body frame and motor genes'),
-      rates:tracked.get('Metabolism and vascular graph'),digestion:tracked.get('Digestion'),
+      rates:tracked.get('Metabolism and vascular graph'),digestion,
       mouths:tracked.get('Mouths'),events:scene.fangView.events};
     const s=await readScene(tables,Object.keys(tables).slice(1));
     const stats=new Uint32Array(s.stats.buffer);
@@ -89,24 +100,28 @@ async function experiment(world) {
         const i=b*n+j, p=4*i;
         const original=massPoints[j];
         let kind=original.nodeType;
-        if ([0,2,32,33].includes(j) && b) kind=b<3 ? N.PREDATOR : N.EATER;
+        if ([0,2,32,33].includes(j) && b) kind=b===3 || b===4 ? N.EATER : N.PREDATOR;
         if (b===4 && kind===N.EATER) kind=N.PHOTOSYNTHETIC;
+        if (((b===5 || b===6) && j===32) || (b===8 && j===33)) kind=DIGESTER;
         const tag='body '+b+' site '+j;
         const motor=16*B+12*i, rate=4*B+12*i, socket=4*(scene.fangView.first+3*i);
         check(s.pattern[p+2]===kind && s.motors[motor+3]===kind &&
           s.pigments[p+3]===kind+(j===33 ? 16 : 0),tag+' identity');
-        check(thornRisk[i]===(kind===N.PREDATOR ? 2 : kind===N.EATER ? 1 : 0),tag+' thorn response');
+        check(thornRisk[i]===(kind===DIGESTER ? 4 : kind===N.PREDATOR ? 2 : kind===N.EATER ? 1 : 0),
+          tag+' contact role');
         check(s.traits[p]===original.radius && s.traits[p+1]===original.mass &&
           s.traits[p+2]===b && s.motors[motor]===original.mass,tag+' geometry');
         check(s.positions[p]-s.positions[4*b*n]===16*j && s.positions[p+1]===s.positions[4*b*n+1],
           tag+' pose');
         check(s.plan.subarray(12*i,12*i+12).every((v,k)=>v===s.plan[12*j+k]) &&
           s.live[p+2]===+(j<33),tag+' growth plan');
-        check(s.rates[rate]===original.radius &&
+        const cost=kind===DIGESTER ? Math.fround(world.fluid.config.BASE_NODE_EXISTENCE_COST) :
+          s.rates[4*B+(kind===N.PREDATOR ? 24 : 0)+2];
+        check(s.rates[rate]===original.radius && s.rates[rate+11]===Number(kind===N.PREDATOR) &&
           s.rates[rate+1]===Math.fround(kind===N.PHOTOSYNTHETIC ? original.radius/5 : 0) &&
-          s.rates[rate+2]===s.rates[4*B+(kind===N.PREDATOR ? 24 : 0)+2],tag+' metabolism');
+          s.rates[rate+2]===cost,tag+' metabolism');
         check(kind===N.PREDATOR ? s.sites[socket]===i && s.sites[socket+3]>0 &&
-          s.sites[socket+2]===.5 : s.sites[socket+3]===0,tag+' socket');
+          s.sites[socket+2]===.5 : s.sites.subarray(socket,socket+12).every(v=>v===0),tag+' socket');
         if(kind===N.EATER) {
           check(s.mouths[4*mouth]===i && s.mouths[4*mouth+1]===original.radius &&
             s.mouths[4*mouth+2]===original.radius,tag+' feeding radius');
@@ -120,14 +135,18 @@ async function experiment(world) {
       }
       check(mouth===digest[14*b+3],'body '+b+' mouth count');
     }
+    check(s.digestion[raw(5)]===10 && s.digestion[raw(6)]===0,'raw meal inherited');
     run(pass=>{food.encode(pass);contacts.encode(pass);});
-    const after=await readScene(scene,['food','live']);
+    const after=await readScene({...scene,digestion},['food','live','digestion']);
+    check(Math.abs(after.digestion[raw(5)]-(10-DIGEST_RATE))<1e-5,'active gut conversion');
+    check(after.digestion[raw(8)]===10,'dormant gut conversion');
     // Advance the growth clock to the inherited visit, without aging the
     // two grains. The second mouth only gains access once this cell grows.
     device.queue.writeBuffer(scene.clock,0,new Uint32Array([world.tick+480]));
     run(pass=>{cycle.encode(pass,480);food.encode(pass);});
     const grown=await readScene(scene,['food','live']);
     const result={errors,roleBirths:stats[22],changed:stats[23],meshBirths:stats[13],
+      raw:after.digestion[raw(1)],
       bite:after.live[4*n]-s.live[4*n],lost:s.live[4*32]-after.live[4*32],
       mouth:after.live[4*3*n]-s.live[4*3*n],budFood:after.food[7],
       active:grown.live[4*(3*n+33)+2],remaining:grown.food[7],
@@ -138,7 +157,7 @@ async function experiment(world) {
   }
 }
 
-test('GPU feeding roles change across both mask words, survive cloning and preserve geometry and dormant visits', {
+test('GPU feeding roles and digestive cells mutate across both mask words, clone and preserve dormant visits', {
   skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
 },async t=>{
   const basin=await startChrome({seed:1467904446,scale:4,habitat:'tidelands',
@@ -147,8 +166,8 @@ test('GPU feeding roles change across both mask words, survive cloning and prese
   const result=await basin.intervene();
   assert.equal(result.validation,undefined);
   assert.deepEqual(result.errors,[]);
-  assert.deepEqual([result.roleBirths,result.changed,result.meshBirths],[3,12,0]);
-  assert.ok(result.bite>0 && result.lost>0 && result.mouth>0,JSON.stringify(result));
+  assert.deepEqual([result.roleBirths,result.changed,result.meshBirths],[6,15,0]);
+  assert.ok(result.raw>0 && result.bite<=0 && result.lost>0 && result.mouth>0,JSON.stringify(result));
   assert.equal(result.budFood,12);
   assert.equal(result.active,1,JSON.stringify(result));
   assert.ok(result.remaining<result.budFood);

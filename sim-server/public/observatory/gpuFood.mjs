@@ -17,7 +17,9 @@ const LANES = 64;
 // cells via cues.xy, with the signed genetic turn and lead already applied.
 // The pursuit pass uses z (rhythm remaining) and w (opening meal value).
 function mouthTable({bodies, points, world, bodyCapacity, capacity}) {
-  const body = new Float32Array(14 * (bodyCapacity ?? bodies.length));
+  // Keep the 14-word mouth records contiguous. Append a separate row of
+  // four floats per body for prey stock, digestion, participating guts and intake.
+  const body = new Float32Array(18 * (bodyCapacity ?? bodies.length));
   const indices = new Uint32Array(body.buffer);
   const mouth = new Float32Array(4 * (capacity ?? points.length));
   let first = 0;
@@ -97,13 +99,17 @@ struct Body {
 `;
 
 async function inheritMouths(scene,bodies,mouths) {
-  await scene.onSpawn('Feeding inheritance',[bodies,mouths,scene.traits], /* wgsl */`
+  const table = /* wgsl */`
 ${digestionRecord}
-@group(0) @binding(1) var<storage,read_write> digestion:array<Body>;
+// Scalar alignment keeps this tail contiguous even for an odd body count.
+struct Table { bodies:array<Body,${scene.bodyCapacity}>, prey:array<array<f32,4>> }
+@group(0) @binding(1) var<storage,read_write> digestion:Table;`;
+  await scene.onSpawn('Feeding inheritance',[bodies,mouths,scene.traits], /* wgsl */`
+${table}
 @group(0) @binding(2) var<storage,read_write> mouths:array<vec4f>;
 @group(0) @binding(3) var<storage> geometry:array<vec4f>;
 fn spawn(job:Birth) {
-  let source = digestion[job.parent];
+  let source = digestion.bodies[job.parent];
   var b = source;
   b.first = job.dst; b.end = job.dst+job.n;
   b.fromMouth = job.dst; b.toMouth = job.dst;
@@ -135,12 +141,15 @@ fn spawn(job:Birth) {
       b.toMouth++;
     }
   }
-  digestion[job.child]=b;
+  digestion.bodies[job.child]=b;
+  digestion.prey[job.child]=array<f32,4>();
 }`);
   await scene.onRetire('Retire feeding',[bodies], /* wgsl */`
-${digestionRecord}
-@group(0) @binding(1) var<storage,read_write> digestion:array<Body>;
-fn retire(job:Birth) { digestion[job.parent]=Body(); }`);
+${table}
+fn retire(job:Birth) {
+  digestion.bodies[job.parent]=Body();
+  digestion.prey[job.parent]=array<f32,4>();
+}`);
 }
 
 export async function createGpuFood(scene) {

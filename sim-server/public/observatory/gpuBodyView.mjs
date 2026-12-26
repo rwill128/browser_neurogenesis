@@ -3,6 +3,7 @@ import { compactLinkColor } from './linkDraw.mjs';
 import { linkRadius } from '../full-sim/js/engine/linkTissue.mjs';
 import { bodyViewShader } from './gpuBodyShader.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
+import { DIGESTER } from './gpuDigestion.mjs';
 
 // The device owns motion, birth slots and reserves. JS supplies the opening
 // pigments, including those of dormant cells, once per world.
@@ -53,7 +54,7 @@ export async function createGpuBodyView(scene, canvas) {
     layer('strand', linkCount, [1,3,5,6]),
     layer('membrane', cellCount, [1,2,3,4]),
     layer('tooth', fangView?.count ?? 0, [1,2,3,12]),
-    layer('organ', cellCount, [1,2,3,4]),
+    layer('organ', cellCount, [1,2,3,4,21]),
     layer('bite', showBites ? cellCount : 0, [1,2,3,16,17,20]),
     layer('focusBite', showBites ? cellCount : 0, [1,2,3,16,17], 'bite'),
     layer('veil', 1, []),
@@ -111,7 +112,7 @@ export async function createGpuBodyView(scene, canvas) {
   const pigments = bodies.flatMap(b => Array(b.massPoints.length).fill(formColor(b)));
   const cells = table('Cell identity', points, (p,i) => {
     const organ = p.nodeType===0 && p.thorn ? -1 : p.nodeType;
-    // -1 … 12 are the organ codes. Reserve an offset for parts
+    // -1 … 13 are the organ codes. Reserve an offset for parts
     // that first appear during a later developmental stage.
     return rgba(pigments[i], organ+(p.gpuBud ? 16 : 0));
   }, cellCount);
@@ -142,6 +143,7 @@ export async function createGpuBodyView(scene, canvas) {
         }
         if (isBlueBirth(job,j)) { cell.w = ${BLUE_ARMOR}.; }
         if (isVioletBirth(job,j)) { cell.w = ${VIOLET_POISON}.; }
+        if (isNewGut(job,j)) { cell.w = 16.*floor((cell.w+1.)/16.)+${DIGESTER}.; }
         if (isNewPoint(job,j)) { cell.w = 31. + (cell.w+1.)%16.; }
         pigments[job.dst+j] = cell;
       }
@@ -170,6 +172,11 @@ export async function createGpuBodyView(scene, canvas) {
   bindings[16] = fangView?.events;
   bindings[17] = scene.clock;
   bindings[20] = marks;
+  // Isolated rendering fixtures can omit the food stage. An offset of
+  // zero keeps those organs empty without allocating a dummy arena.
+  const digestion = scene.tracked?.get('Digestion');
+  const gutStart = digestion ? 14*(scene.bodyCapacity ?? bodies.length) : 0;
+  bindings[21] = digestion ?? scene.live;
   for (const layer of layers) {
     if (!layer.count) continue;
     layer.group = device.createBindGroup({
@@ -192,7 +199,7 @@ export async function createGpuBodyView(scene, canvas) {
       if (params[0] !== Math.fround(x) || params[1] !== Math.fround(y) ||
           params[2] !== w || params[3] !== h || params[6] !== Math.fround(scale) ||
           params[8] !== nx || params[9] !== ny) {
-        params.set([x,y,w,h,width,height,scale,side,nx,ny,fangView?.first ?? 0,0]);
+        params.set([x,y,w,h,width,height,scale,side,nx,ny,fangView?.first ?? 0,gutStart]);
         device.queue.writeBuffer(camera, 0, params);
       }
       encoder.clearBuffer(drawFood,4,4);

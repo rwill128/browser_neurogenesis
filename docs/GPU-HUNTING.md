@@ -8,7 +8,34 @@ At checkpoint 530 a Tidelands lineage produced 12 successive parents with no mou
 
 Open the [4× GPU Tidelands](http://127.0.0.1:8754/observatory/?gpu=resident&size=4&habitat=tidelands&seed=1321&speed=4), let it run and pause. Choose **Find fang feeders**. Cycle with the arrows. The surrounding animals dim so the selected body is clear. Specialist plans come first, then animals with alternative food sources. Each group sorts by most recent successful withdrawal.
 
-Mint contracts into a feeding fang. Orange marks drained tissue. Blue shows a coating absorbing a blow. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
+Mint marks a fang collecting raw prey. A gold sac fills as prey accumulates and its rim brightens when digestion occurs. Orange marks drained tissue. Blue shows a coating absorbing a blow. Pink marks self-injury. Feedback lasts 36 ticks and follows the affected cell. When marks coincide the most recent one takes precedence, with self-injury first on ties. Opening a save clears these short-lived marks and recorded meal times. Advance at least one tick to see fresh evidence. Slots are reusable and a fresh run can have different descendants even with the same seed.
+
+## Digestive cells
+
+A bite into a cell or link fills a shared store of up to 160 units of raw prey. Each living digestive cell processes up to 0.6 units per tick, starting the tick after collection. Two working cells can process 1.2. With no digestive cells, even a full store supplies zero energy. A full store prevents further extraction until space opens up. The tooth can still collide, wear down a coating and pay the strike cost. Mouths still digest particles directly.
+
+Conversion is limited by raw prey on hand and free energy capacity across the body. A genetically determined fraction can go to provisions. The rest enters circulation at the digestive cells, with the same overflow and transport rules as other local income. Gut cells have ordinary cell upkeep. Offspring inherit the organs and start with an empty store. A mutation can replace a fang with a gut, including in a future growth stage. Another can copy a remaining fang back to that site. The default mutation setting remains 10%.
+
+**Opening an older world changes its anatomy.** The generator and version 2 saves have no digestive cells. The GPU replaces roughly every sixth fang in each hatch plan with a gut, rounded to the nearest integer with a minimum of one for plans with at least two fangs. This happens once when generating a new population or importing a version 2 file. It preserves the mesh and energy. The original file stays unchanged. Version 3 saves preserve the exact inherited organs and raw store, including bodies that lost all their guts. No ratio is imposed on descendants.
+
+### What happened in the 32× Archipelago
+
+The same file from tick 431,660 ran for 9,600 ticks with digestion. The population at tick 441,260 was 10,953 with 176,782 live cells and no births blocked by capacity. Of 2,183 surviving specialists with a living fang and no mouth or chloroplast in their entire plan, 1,710 were born during this run. Of those, 670 had both taken prey and reproduced. Among those 670, 493 were digesting on the last tick and 147 had stores over 95% full.
+
+| One gut, six fangs | Three guts, nine fangs |
+| --- | --- |
+| ![Organism 848778 has one full gold sac at its left tip.](images/gpu-digestion-848778.jpg) | ![Organism 849291 has three gold sacs around its central swimmer.](images/gpu-digestion-849291.jpg) |
+| #848778 held 158.64 raw units and digested 0.6 this tick. | #849291 held 158.2 raw units and digested 1.8 this tick. |
+
+The hatch plan of #849291's child #851343 differed in one organ. A fang became a fourth gut. The child digested 2.4 units on that same tick and had three offspring. It had also grown an extra swimmer after birth. The [53 surviving pairs](data/gpu-digestion-pairs.csv) show 30 changes from fang to gut and 23 in the other direction. Each pair occupies two rows, parent first. Both were born after import, had the same hatch cell count and differed in exactly one hatch role (0 is fang, 13 is gut). The last tick's digested and collected amounts are separate. Living relatives are a biased sample and these counts cannot establish a winning ratio.
+
+The rendered continuation averaged 46.0 ticks/s on Apple WebGPU in Chrome, with a 1536 × 980 viewport and one draw submitted per six ticks. Displayed frame rate was not measured. The final shader skips tissue scans for empty prey stores. [Separate 2,496-tick runs](data/gpu-digestion-archipelago.csv) from that file averaged 45.2 ticks/s at checkpoint 536 and 48.0 with digestion and that optimization. Population and geometry diverged, so this is a throughput check only. This world still had only five mouth specialists at the end. Its prey and predator balance remains an open question.
+
+### A fresh world
+
+The same 4× Tidelands seed (1321) ran for 24,576 ticks with normal feeding and with prey collection disabled. The control kept contact damage, recoil and strike costs. Neither started with specialists. Five appeared with feeding enabled. Three digested prey and two processed more energy than their starting reserves. For example, #2599 began with 390, digested 3,264 over 6,424 ticks and finished with about 1,000 usable energy. In the control six appeared and none gained energy from fangs.
+
+**No specialist reproduced in either arm.** Both worlds reached 1,232 animals and recorded thousands of blocked birth attempts across the whole population. A blocked attempt may recur. These counts do not tell us whether any particular animal was prevented from reproducing. The [individual accounts](data/gpu-digestion-tidelands.csv) show gross digestion before provisions, with an empty retirement field for survivors. Repeat with `node scripts/bench-gpu-hunters.mjs 24576 1321 tidelands paired 4`. Check more seeds with room for births before interpreting reproductive success.
 
 ## Fang upkeep
 
@@ -60,9 +87,9 @@ In a six-tick replay from tick 64,193 in a 32× Archipelago, thorns caused 269 e
 
 - The GPU constructs a fang's axis from its current supporting joints. Target selection ignores folded, unpowered and unextended teeth. Turning uses the projected axis. The actual strike still has to clear other tissue and rocks. An obstructed tooth can still waste an approach.
 - A fang touching its owner's tissue no longer spends energy powering a strike into itself. A hard impact can still penetrate its owner's coating and injure it. Thorns earn no energy.
-- A tooth can feed into the remaining capacity of its entire body. Concurrent teeth must reserve room and can only collect what they actually withdraw. A pierced link draws from its endpoints. Recoil and attack costs remain local. A heritable fraction of intake can become stored provisions to cover a nursery mineral shortfall. The amount stored comes out of liquid income.
+- All teeth on one body share the remaining space in its raw prey store. Concurrent teeth must reserve room and can only collect what they actually withdraw. A pierced link draws from its endpoints. Recoil and attack costs remain local. A heritable fraction of digested income can become stored provisions to cover a nursery mineral shortfall. The amount stored comes out of liquid income.
 - A mutation can copy an existing feeding role to one other site, all copies of another role, or all other feeding sites. The odds within this operator are 25%, 25% and 50%. Each distinct role has the same chance to supply the new tissue. A large patch of chloroplasts has no extra votes. Geometry, mass, timing and supporting joints stay in place. The operator uses one quarter of variant draws that previously skipped mesh edits. The default mutation setting remains 10%.
-- This permits specialization without creating a predesigned hunter. It also makes loss of a feeding role hard to reverse. This operator cannot recover an organ type after its last copy disappears. Track this bias before interpreting the prevalence of specialists as fitness.
+- This permits specialization without creating a predesigned hunter. It also makes loss of a feeding role hard to reverse. Diet copying needs a donor. The separate fang-to-gut mutation can produce a first digestive cell. Track this bias before interpreting the prevalence of specialists as fitness.
 
 ## Birth evidence
 

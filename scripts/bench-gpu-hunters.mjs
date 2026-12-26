@@ -111,6 +111,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
 export function hunterCensus(audited=true) {
   const current=[], lives=new Map(), history=[];
   let latest=-1,opening=0;
+  // Gross is digested income before packing. Tooth payments and paidFangTicks count collection.
   const keys=['gross','strikeExpense','selfInjury','packed','paidFangTicks','selfHits','armorBlocks','wounds'];
   function audit(body,f,index) {
     for(let j=0;j<keys.length;j++){

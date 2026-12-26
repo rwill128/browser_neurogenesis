@@ -174,11 +174,12 @@ async function start() {
     try {
       await sim.done();
       if (file) {
-        await sim.restore(file);
+        const {legacy}=await sim.restore(file);
         stats.ticks = sim.tick;
         stats.camera = null;
         setPause(true);
-        hint.textContent = 'Opened GPU save at tick '+sim.tick.toLocaleString()+'.';
+        hint.textContent = 'Opened GPU save at tick '+sim.tick.toLocaleString()+'.'+
+          (legacy ? ' Older plans with multiple fangs now use some as digestive cells. The original file is unchanged.' : '');
       } else {
         const data = await sim.save();
         const anchor = document.createElement('a');

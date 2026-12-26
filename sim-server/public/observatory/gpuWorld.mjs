@@ -1,3 +1,4 @@
+import { prepareGutSeeding } from './gpuDigestion.mjs';
 import { gpuArchive } from './gpuArchive.mjs';
 // A resident cohort is built once from the actual basin. No shadow JS
 // geometry is advanced. All stages, including the renderer, share storage.
@@ -177,8 +178,19 @@ export async function createGpuWorld(world, canvas, options={}) {
     const view = canvas && await (await import('./gpuBodyView.mjs')).createGpuBodyView(scene, canvas);
     if (view) resources.push(view);
     const cycle = await createLifecycle(scene,contacts);
+    const seedGuts=await prepareGutSeeding(scene);
+    function restoreAnatomy(legacy) {
+      if(legacy)seedGuts?.();
+      cycle.restored();
+      scene.fangView?.clearHistory();
+    }
+    if(seedGuts)restoreAnatomy(true);
     return {
-      ...gpuArchive(scene,()=>tick,t=>{tick=t;cycle.restored();pursuit.restored(t);scene.fangView?.clearHistory();}),
+      ...gpuArchive(scene,()=>tick,(t,legacy)=>{
+        tick=t;
+        restoreAnatomy(legacy);
+        pursuit.restored(t);
+      }),
       scene, destroy, get tick() { return tick; },
       census:()=>cycle.census(readScene),
       done:()=>device.queue.onSubmittedWorkDone(),

@@ -1,5 +1,6 @@
 import { tissueColor } from './tissues.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
+import { DIGESTER } from './gpuDigestion.mjs';
 
 // Inspection only. The two embryos share one coordinate frame relative
 // to their first cell so a new arm cannot rescale the rest of the body.
@@ -73,7 +74,7 @@ export function birthPlans(scene,host) {
         ctx.beginPath();ctx.moveTo(cells[i].x,cells[i].y);ctx.lineTo(cells[j].x,cells[j].y);ctx.stroke();
       }
       for(const [i,{x,y,r,role}] of cells.entries()){
-        const color=role===VIOLET_POISON?'#c064ff':role===BLUE_ARMOR?'#409dff':role===-1?'#ffefcb':tissueColor(role);
+        const color=role===DIGESTER?'#ffb238':role===VIOLET_POISON?'#c064ff':role===BLUE_ARMOR?'#409dff':role===-1?'#ffefcb':tissueColor(role);
         ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);
         ctx.fillStyle='#142437';ctx.fill();
         ctx.lineWidth=(i>=original?3.2:1.5)/scale;
@@ -81,6 +82,11 @@ export function birthPlans(scene,host) {
         ctx.beginPath();
         if(role===-1){
           ctx.moveTo(x,y-r*.77);ctx.lineTo(x+r*.51,y);ctx.lineTo(x,y+r*.77);ctx.lineTo(x-r*.51,y);ctx.closePath();
+        }else if(role===DIGESTER){
+          ctx.moveTo(x+.44*r,y-.71*r);
+          ctx.bezierCurveTo(x-.8*r,y-1.02*r,x-1.07*r,y+.64*r,x+.08*r,y+.73*r);
+          ctx.bezierCurveTo(x+.94*r,y+.68*r,x+.16*r,y+.06*r,x+.68*r,y-.42*r);
+          ctx.closePath();
         }else if(role===BLUE_ARMOR){
           for(let k=0;k<6;k++){
             const angle=k*Math.PI/3;

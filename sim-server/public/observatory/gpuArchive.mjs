@@ -2,7 +2,7 @@
 // binary layout is private to this version of the preview. The two fluid
 // planes belong to the shared water solver, outside the scene allocator.
 const magic = new TextEncoder().encode('BASINGPU');
-const version = 2; // Variable inherited core and duplicated tissue markers
+const version = 3; // Per-body prey stock and inherited digestive cells
 const prefixSize = magic.length + 4 + 32;
 const chunkSize = 16 * 1024 * 1024;
 const digest = async data => new Uint8Array(await crypto.subtle.digest('SHA-256',data));
@@ -19,7 +19,7 @@ function configuration(scene) {
 
 // Keep every device copy four-byte aligned and bound the readback staging
 // allocation even when total world storage exceeds maxBufferSize.
-function layout(scene) {
+function layout(scene,legacy=false) {
   const buffers = new Map(scene.tracked);
   const { state, temp } = scene.world.fluid.solver;
   const access = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
@@ -36,11 +36,13 @@ function layout(scene) {
   for (const label of [...buffers.keys()].sort()) {
     const buffer = buffers.get(label);
     if ((buffer.usage & access)!==access || buffer.size%4) throw new Error('Cannot copy '+label);
-    shape.push([label,buffer.size]);
-    for (let at=0;at<buffer.size;) {
+    // Reconstruct the old file boundaries before validating its checksums.
+    const bytes=legacy && label==='Digestion' ? Math.max(64,56*scene.bodyCapacity) : buffer.size;
+    shape.push([label,bytes]);
+    for (let at=0;at<bytes;) {
       if (total%chunkSize===0) chunks.push({ size:0, parts:[] });
       const chunk = chunks.at(-1);
-      const size = Math.min(buffer.size-at,chunkSize-chunk.size);
+      const size = Math.min(bytes-at,chunkSize-chunk.size);
       chunk.parts.push({ buffer, at, size, offset:chunk.size });
       at += size;
       total += size;
@@ -52,12 +54,13 @@ function layout(scene) {
 
 export function gpuArchive(scene,getTick,setTick) {
   const { device } = scene;
-  const { shape,chunks,total } = layout(scene);
+  const current = layout(scene);
   const settings = configuration(scene);
   function checkTick(start) {
     if (getTick()!==start) throw new Error('Pause the world before saving or opening a file.');
   }
   async function save() {
+    const {shape,chunks,total}=current;
     const tick = getTick();
     const staging = device.createBuffer({ label:'GPU save readback', size:Math.min(total,chunkSize),
       usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -98,9 +101,11 @@ export function gpuArchive(scene,getTick,setTick) {
     try { manifest = JSON.parse(new TextDecoder().decode(header)); } catch { throw corrupt(); }
     if (manifest?.version===1)
       throw new Error('This save predates changes to inherited anatomy. Use the GPU preview from checkpoint 527 to open it.');
-    if (manifest?.version!==version) throw new Error('This GPU save uses an unsupported file version.');
+    const legacy=manifest?.version===2;
+    if (!legacy && manifest?.version!==version) throw new Error('This GPU save uses an unsupported file version.');
     if (JSON.stringify(manifest.settings)!==JSON.stringify(settings))
       throw new Error('Use the same seed, habitat, size and body settings as the saved world.');
+    const {shape,chunks,total}=legacy ? layout(scene,true) : current;
     if (JSON.stringify(manifest.shape)!==JSON.stringify(shape))
       throw new Error('The saved GPU buffer layout does not match this simulator.');
     const { tick, hashes } = manifest;
@@ -125,8 +130,15 @@ export function gpuArchive(scene,getTick,setTick) {
       for (const { buffer,at,size,offset } of chunk.parts)
         device.queue.writeBuffer(buffer,at,data[i],offset,size);
     }
-    setTick(tick);
+    const digestion=scene.tracked.get('Digestion');
+    if(legacy && digestion){
+      const clear=device.createCommandEncoder();
+      clear.clearBuffer(digestion,56*scene.bodyCapacity);
+      device.queue.submit([clear.finish()]);
+    }
+    setTick(tick,legacy);
     await device.queue.onSubmittedWorkDone();
+    return {legacy};
   }
   return { save,restore };
 }

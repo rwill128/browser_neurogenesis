@@ -10,6 +10,7 @@ async function impacts(world) {
   const { setupLifecycle }=await import('./observatory/gpuLifecycle.mjs');
   const { morphologyStorage,BLUE_ARMOR }=await import('./observatory/gpuMorphology.mjs');
   const { createGpuContacts }=await import('./observatory/gpuContacts.mjs');
+  const { DIGESTER }=await import('./observatory/gpuDigestion.mjs');
   const { NodeType:N }=await import('./full-sim/js/classes/constants.js');
   const { copyLinkGenes }=await import('./full-sim/js/engine/linkGenes.mjs');
   const population=[], rows=[];
@@ -59,6 +60,7 @@ async function impacts(world) {
   encounter('thorn',N.PREDATOR,{thorn:true});
   encounter('coatedThorn',N.PREDATOR,{thorn:true,shell:1});
   encounter('swimmer',N.SWIMMER);
+  encounter('gut',DIGESTER);
   encounter('link',N.PHOTOSYNTHETIC,{span:true});
   encounter('occluded',N.EATER,{block:true});
   encounter('mouth',N.EATER);
@@ -149,7 +151,7 @@ test('GPU thorns selectively injure feeding cells and blue tissue stops both wea
     assert.equal(row.paid,0,name);
     if(name!=='rest')assert.ok(row.vx>0,name+' should transfer momentum');
   }
-  for(const key of ['leaf','coatedLeaf','thornyLeaf','thornyMouth','thorn','coatedThorn','swimmer','link','occluded','rest']) {
+  for(const key of ['leaf','coatedLeaf','thornyLeaf','thornyMouth','thorn','coatedThorn','swimmer','gut','link','occluded','rest']) {
     const row=r[key];
     assert.equal(row.lost,0,key);
     assert.equal(row.shell,key.startsWith('coated')?1:0,key);
@@ -166,5 +168,5 @@ test('GPU thorns selectively injure feeding cells and blue tissue stops both wea
   assert.equal(r.coatedFang.lost,0);
   assert.ok(r.coatedFang.shell<1);
   assert.deepEqual(r.coatedFang.marks,[0,0,42,0]);
-  assert.ok(r.bite.lost>0 && r.bite.change>0 && r.bite.paid===42);
+  assert.ok(r.bite.lost>0 && r.bite.change<0 && r.bite.paid===42);
 });

@@ -8,6 +8,7 @@ import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
 // Here four immobile cells receive separate stamps in a single tick.
 async function render() {
   const { createGpuBodyView } = await import('/observatory/gpuBodyView.mjs');
+  const { DIGESTER, GUT_CAPACITY } = await import('/observatory/gpuDigestion.mjs');
   const device = await (await navigator.gpu.requestAdapter()).requestDevice();
   device.pushErrorScope('validation');
   const canvas = document.createElement('canvas');
@@ -21,7 +22,7 @@ async function render() {
   }
   const xs = [-192,-64,64,192,-300];
   const rows = fn => storage(new Float32Array(xs.flatMap(fn)));
-  const points = xs.map((x,i)=>({nodeType:i===0 ? 0 : 2,radius:20}));
+  const points = xs.map((x,i)=>({nodeType:i===0 ? 0 : i===1 ? DIGESTER : 2,radius:20}));
   const sites = new Float32Array(9*4);
   sites.set([5,6,0,0]);
   sites.set([4,0,0,0],5*4);
@@ -48,11 +49,13 @@ async function render() {
     const error = await device.popErrorScope();
     if (error) throw new Error(error.message);
     device.pushErrorScope('validation');
-    return { tip:at(0,21), beyond:at(0,24), gel:[at(0,31),at(1,22),at(2,27),at(3,22)] };
+    return { tip:at(0,21), beyond:at(0,24), gut:at(1,0), gel:[at(0,31),at(1,22),at(2,27),at(3,22)] };
   }
   const without = await frame();
   view.destroy();
   const events = new Uint32Array(5*4);
+  const digestion = storage(new Float32Array(18));
+  scene.tracked = new Map([['Digestion',digestion]]);
   for (let i=0;i<4;i++) events[5*i]=100;
   scene.clock = storage(Uint32Array.of(100));
   scene.fangView = {first:6,count:1,sites:storage(sites),events:storage(new Uint32Array(events.length))};
@@ -60,6 +63,9 @@ async function render() {
   sites[6*4+3]=1;
   device.queue.writeBuffer(scene.fangView.sites,0,sites);
   const normal = await frame();
+  device.queue.writeBuffer(digestion,14*4,Float32Array.of(GUT_CAPACITY));
+  const full = await frame();
+  device.queue.writeBuffer(digestion,14*4,Float32Array.of(0));
   device.queue.writeBuffer(scene.fangView.events,0,events);
   const flash = await frame();
   device.queue.writeBuffer(scene.clock,0,Uint32Array.of(108));
@@ -78,7 +84,7 @@ async function render() {
   const unmarked = await frame();
   view.destroy();
   device.destroy();
-  return {without,normal,flash,batched,expired,sparse,selected,inactive,unmarked};
+  return {without,normal,full,flash,batched,expired,sparse,selected,inactive,unmarked};
 }
 
 test('Resident fang reach and tissue feedback for feeding, injury, armor and self-wounds', {
@@ -96,7 +102,9 @@ test('Resident fang reach and tissue feedback for feeding, injury, armor and sel
     return route.fulfill({contentType:'text/javascript',body:await readFile(new URL(path.slice(1),root))});
   });
   await page.goto('http://localhost/');
-  const {without,normal,flash,batched,expired,sparse,selected,inactive,unmarked}=await page.evaluate(render);
+  const {without,normal,full,flash,batched,expired,sparse,selected,inactive,unmarked}=await page.evaluate(render);
+  assert.deepEqual(without.gut,normal.gut);
+  assert.ok(full.gut[0]>normal.gut[0]+100 && full.gut[1]>normal.gut[1]+40);
   assert.notDeepEqual(normal.tip,without.tip);
   assert.deepEqual(normal.beyond,without.beyond);
   assert.deepEqual(normal.gel,without.gel);

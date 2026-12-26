@@ -12,7 +12,7 @@ Open the [4× Archipelago GPU preview](http://127.0.0.1:8754/observatory/?gpu=re
 
 The first pass shows one example of every distinct new pattern of connections. The rest include copies and changes that match another starting plan. The count on the button is the number of organisms with additions. **Distinct new shapes** appears in the population panel after the search.
 
-GPU saves use version 2 of the preview format. Open a file in the matching world setup. Use [checkpoint 527](https://github.com/rwill128/browser_neurogenesis/commit/7ed7a85939daaddf06cf96c7c1c28d85995577f1) for version 1 files. A seed recreates the initial population. GPU scheduling can change the subsequent history, so a particular family requires the actual save.
+GPU saves use version 3 of the preview format. Opening a version 2 save [introduces digestive cells](GPU-HUNTING.md#digestive-cells) in multi-fang hatch plans. To keep the prior anatomy and direct bite income, use [checkpoint 536](https://github.com/rwill128/browser_neurogenesis/commit/84911c1b2de3557c0ce638725cddede23a35ce18). Open a file in the matching world setup. Use [checkpoint 527](https://github.com/rwill128/browser_neurogenesis/commit/7ed7a85939daaddf06cf96c7c1c28d85995577f1) for version 1 files. A seed recreates the initial population. GPU scheduling can change the subsequent history, so a particular family requires the actual save.
 
 ## Violet poison
 

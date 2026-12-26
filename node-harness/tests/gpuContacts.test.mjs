@@ -133,37 +133,40 @@ test('GPU fang contacts respect aperture, armor and kin while conserving contest
     };
     const live = make(energy), positions = make(pose);
     const rocks = [{x:0,y:380,radius:.7},{x:16,y:396,radius:.7}];
-    const contacts = await createGpuContacts({device,world:{rocks},points,bodies,links,width:160,height:400,
+    const scene = {device,world:{rocks},points,bodies,links,width:160,height:400,
       capacity:points.length,positions,previousPositions:make(pose),traits:make(traits),live,
-      edges:make(links.flatMap(({a,b})=>[a,b,6,.5]))});
-    const readback = device.createBuffer({size:live.size*2,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+      edges:make(links.flatMap(({a,b})=>[a,b,6,.5]))};
+    const contacts = await createGpuContacts(scene);
+    const readback = device.createBuffer({size:live.size*2+16*bodies.length,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
     const encoder = device.createCommandEncoder(), pass = encoder.beginComputePass();
     contacts.buildGrid(pass);
     contacts.encode(pass);
     pass.end();
     encoder.copyBufferToBuffer(live,0,readback,0,live.size);
     encoder.copyBufferToBuffer(positions,0,readback,live.size,positions.size);
+    encoder.copyBufferToBuffer(scene.fangView.digestion,56*bodies.length,readback,2*live.size,16*bodies.length);
     device.queue.submit([encoder.finish()]);
     const error = await device.popErrorScope();
     if (error) throw new Error(error.message);
     await readback.mapAsync(GPUMapMode.READ);
     const data = new Float32Array(readback.getMappedRange());
-    const result = points.map((_,i)=>({energy:data[4*i],armor:data[4*i+3],vx:data[energy.length+4*i+2]}));
+    const result = points.map((_,i)=>({energy:data[4*i],armor:data[4*i+3],
+      vx:data[energy.length+4*i+2],raw:data[2*energy.length+4*traits[4*i+2]]}));
     readback.unmap(); contacts.destroy(); device.destroy();
     return result;
   });
-  assert.ok(rows[1].energy>4 && rows[2].energy<5, 'bare prey feeds a supported fang');
+  assert.ok(rows[1].raw>0 && rows[1].energy<4 && rows[2].energy<5, 'bare prey feeds a supported fang');
   assert.ok(rows[1].vx<0 && rows[2].vx>0, 'opposite recoil');
   assert.ok(rows[4].energy<4 && rows[5].energy===5 && rows[5].armor<1, 'armor absorbs paid work');
   for (const fang of [7,10,13]) {
     assert.equal(rows[fang].energy,4);
     assert.equal(rows[fang+1].energy,5);
   }
-  assert.ok(rows[16].energy>4 && rows[17].energy<5 && rows[18].energy<5, 'both ends supply a strut bite');
+  assert.ok(rows[16].raw>0 && rows[16].energy<4 && rows[17].energy<5 && rows[18].energy<5, 'both ends supply a strut bite');
   assert.ok(rows[21].energy>=0 && rows[21].energy<.01, 'two simultaneous fangs cannot overdraw');
-  assert.ok(rows[20].energy+rows[21].energy+rows[23].energy<=13);
-  assert.ok(rows[20].energy+rows[21].energy+rows[23].energy>12.5, 'net loss is bounded by socket work');
-  assert.ok(rows[25].energy>4 && rows[26].energy<5,'a tooth reaches over the seam');
+  const total=rows[20].energy+rows[21].energy+rows[23].energy+rows[20].raw+rows[23].raw;
+  assert.ok(total<=13 && total>12.5, 'net loss including undigested prey is bounded by socket work');
+  assert.ok(rows[25].raw>0 && rows[26].energy<5,'a tooth reaches over the seam');
   assert.ok(rows[28].energy===4 && rows[29].energy===5,'a reef over the seam blocks the bite');
 });
 
@@ -299,14 +302,15 @@ test('GPU branch insertions, rewiring and deletions rebuild force paths and toot
       elastic.encode(pass);
       contacts.encode(pass);
       pass.end();device.queue.submit([encoder.finish()]);
-      const data=await readScene({...scene,...contacts},['headers','positions','live','sites']);
+      const data=await readScene({...scene,...contacts,digestion:scene.fangView.digestion},
+        ['headers','positions','live','sites','digestion']);
       const supports=xy.map((_,j)=>{
         const i=dst+j, [first,end]=data.sites.subarray(4*i,4*i+2);
         return Array.from({length:end-first},(_,r)=>[j+data.sites[4*(first+r)],data.sites[4*(first+r)+1]-edgeDst]);
       });
       const offset=4*(scene.fangView.first+3*(dst+2));
       return {supports,steps:new Uint32Array(data.headers.buffer)[4*slot+2],
-        meal:data.live[4*(dst+2)],spares:data.sites[offset+6],strength:data.sites[offset+2],
+        meal:data.digestion[14*scene.bodyCapacity+4*slot],spares:data.sites[offset+6],strength:data.sites[offset+2],
         hardness:data.sites[4*dst+3],prey:data.live[4*3],other:data.live[4*4]};
     }
     // Add a second copy of the jaw at right angles on the first cell.
@@ -331,8 +335,8 @@ test('GPU branch insertions, rewiring and deletions rebuild force paths and toot
   assert.deepEqual(branch.supports,[[[1,0],[2,2]],[[0,0],[3,1]],[[0,2]],[[1,1]]]);
   assert.deepEqual(moved.supports,[[[1,0]],[[0,0],[3,1],[2,2]],[[1,2]],[[1,1]]]);
   assert.deepEqual(pruned.supports,[[[1,0]],[[0,0],[2,1]],[[1,1]]]);
-  assert.ok(branch.meal>4 && branch.prey<5 && branch.other===5);
-  assert.ok(moved.meal>4 && moved.other<5);
+  assert.ok(branch.meal>0 && branch.prey<5 && branch.other===5);
+  assert.ok(moved.meal>0 && moved.other<5);
   assert.equal(branch.spares,1);
   assert.ok(branch.hardness<.45 && moved.hardness===branch.hardness);
   assert.ok(branch.strength>0 && branch.strength===moved.strength && pruned.strength===0);

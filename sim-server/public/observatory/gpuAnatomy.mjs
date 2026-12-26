@@ -2,6 +2,7 @@ import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
 import { fangUpkeepFactor } from './gpuFangUpkeep.mjs';
+import { DIGESTER, DIGEST_RATE, GUT_CAPACITY } from './gpuDigestion.mjs';
 import { birthPlans } from './gpuBirthPlans.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { nodeNames } from './tissues.mjs';
@@ -42,7 +43,7 @@ export function addedAnatomy({records,positions,live,plan,pigments,edges}) {
       if (j>=core) grown++;
       else if (j>=original) {
         const kind = pigments[k+3]-32;
-        const name = kind===VIOLET_POISON ? 'Poison' : kind===BLUE_ARMOR ? 'Blue armor' :
+        const name = kind===DIGESTER ? 'Gut' : kind===VIOLET_POISON ? 'Poison' : kind===BLUE_ARMOR ? 'Blue armor' :
           kind===-1 ? 'Thorn' : nodeNames[kind] ?? 'Cell';
         roles.set(name,(roles.get(name) ?? 0)+1);
       }
@@ -109,14 +110,15 @@ export function orderByShape(matches,novel) {
 // A fang is present only if its cell is alive. A competing source of
 // energy anywhere in the blueprint counts, even before that part grows.
 // Bite timestamps are transient, cleared on birth and on opening a save.
-export function fangFeeders({records,positions,live,pigments,events},tick) {
+export function fangFeeders({records,positions,live,pigments,events,digestion},tick) {
   const words = new Uint32Array(records.buffer,records.byteOffset,records.length);
   const pulse = new Uint32Array(events.buffer,events.byteOffset,events.length);
+  const gutStart = 14*(words.length/RECORD_WORDS);
   const matches = [];
   for (let o=0; o<words.length; o+=RECORD_WORDS) {
     const first = words[o], count = words[o+1];
     if (!count || !live[4*first+2]) continue;
-    let fangs = 0, activeTissues = 0, lastMeal = 0, mouth = false, leaf = false;
+    let fangs = 0, guts = 0, activeTissues = 0, lastMeal = 0, mouth = false, leaf = false;
     for (let j=first; j<first+count; j++) {
       const k = 4*j;
       // Strip growth (+16) and inherited addition (+32) markers while
@@ -125,6 +127,7 @@ export function fangFeeders({records,positions,live,pigments,events},tick) {
       // Only living, energy-storing cells count toward the upkeep threshold.
       const active = live[k+2]>0 && live[k+1]>0;
       if (active) activeTissues++;
+      if (active && organ===DIGESTER) guts++;
       if (organ===NodeType.EATER) mouth = true;
       if (organ===NodeType.PHOTOSYNTHETIC) leaf = true;
       if (organ!==NodeType.PREDATOR) continue;
@@ -137,7 +140,9 @@ export function fangFeeders({records,positions,live,pigments,events},tick) {
       const k = 4*j;
       if (live[k+2]) sites.push({x:positions[k],y:positions[k+1]});
     }
+    const gut = gutStart+4*(o/RECORD_WORDS);
     matches.push({id:words[o+4], generation:words[o+6], children:words[o+24], sites,
+      guts, raw:digestion?.[gut] ?? 0, converted:digestion?.[gut+1] ?? 0,
       fangs, activeTissues, mouth, leaf, strict:!mouth && !leaf, lastMeal, span:words.slice(o,o+4)});
   }
   return matches.sort((a,b)=>b.strict-a.strict || b.lastMeal-a.lastMeal || a.id-b.id);
@@ -162,13 +167,15 @@ export function anatomyFinder(sim,camera,readScene) {
   novelty.id='gpuNovelty';
   const shapeHint='Compares the connections at birth with every starting body and its later growth stages. Ignores cell numbering, size and organ type.';
   const legend = document.createElement('small');
+  const gut = document.createElement('span');
+  gut.id = 'gpuDigestion';
   const key = document.createElement('div');
   key.id = 'gpuBiteKey';
-  key.innerHTML = '<span>Fed</span><span>Injured</span><span>Blocked</span><span>Self-injury</span>';
+  key.innerHTML = '<span>Took prey</span><span>Injured</span><span>Blocked</span><span>Self-injury</span>';
   const kin = document.createElement('button');
   kin.id = 'gpuRelative';
   kin.type = 'button';
-  nav.firstElementChild.append(novelty,legend,key,kin);
+  nav.firstElementChild.append(novelty,gut,legend,key,kin);
   nav.firstElementChild.setAttribute('aria-live','polite');
   tag.classList.add('contour');
   let compare, pause, active, novel, selected, comparing;
@@ -270,10 +277,17 @@ export function anatomyFinder(sim,camera,readScene) {
     legend.textContent = 'Fang upkeep '+factor.toFixed(2)+'× · '+body.fangs+'/'+body.activeTissues+' cells';
     legend.title = 'Fangs cost more to maintain above two-thirds of active cells. Armor, poison and dormant buds are excluded.';
     const age = pause.tick-body.lastMeal;
-    novelty.textContent = !body.lastMeal ? 'No fang meal recorded' : age===0 ? 'Fed by fang this tick' :
-      'Last fang meal '+age.toLocaleString()+(age===1 ? ' tick ago' : ' ticks ago');
-    novelty.title = 'Only bites that gained energy count. Opening a save resets this history.';
+    novelty.textContent = !body.lastMeal ? 'No prey taken since opening' : age===0 ? 'Took prey this tick' :
+      'Took prey '+age.toLocaleString()+(age===1 ? ' tick ago' : ' ticks ago');
+    novelty.title = 'Mint marks raw prey collected by a fang. Opening a save clears bite history.';
     novelty.classList.toggle('new',!!body.lastMeal);
+    const amount = x => x>0 && x<.01 ? '<0.01' : String(Number(x.toFixed(2)));
+    const speed = amount(body.guts*DIGEST_RATE);
+    gut.textContent = 'Raw prey '+amount(body.raw)+' / '+GUT_CAPACITY+'\n'+(body.guts ?
+      body.guts+(body.guts===1 ? ' gut cell' : ' gut cells')+' · up to '+speed+'/tick\n'+
+        'Digested '+amount(body.converted)+' this tick' :
+      'No gut cells · Cannot digest');
+    gut.title = 'Gold sacs show stored prey. Digestion slows when the store empties or energy reserves fill up.';
     kin.hidden = true;
   }
 
@@ -297,19 +311,22 @@ export function anatomyFinder(sim,camera,readScene) {
     draw();
   }
   function frame(body) {
-    camera.frameSites(body.sites);
+    // Leave room above for the world readout and below for the ID.
+    // The digestion rows can make the panel taller on a narrow screen.
+    const bottom = nav.offsetTop-37;
+    const margin = active===feeders ? 6 : 0;
+    camera.frameSites(body.sites,{maxHeight:Math.max(1,bottom-84),margin});
     const { x,y } = camera.view;
     // frameSites uses the shortest span across each world seam. Work in
     // that same coordinate frame when anchoring the ID beneath the body.
     const height = sim.scene.height;
     // The fang finder uses cell centers to avoid reading a separate
     // plane of radii. Leave a little space beneath the outermost tip.
-    const margin = active===feeders ? 6 : 0;
     const depth = margin+Math.max(...body.sites.map(p=>p.y-y-height*Math.round((p.y-y)/height)));
     // On narrow displays the controls share the bottom of the canvas.
     // Fit the body above them and leave room for the organism label.
-    const shift = Math.max(0,camera.view.h/2+depth*camera.view.z+37-nav.offsetTop);
-    camera.view.y += Math.min(shift,camera.view.h*.15)/camera.view.z;
+    const shift = Math.max(0,camera.view.h/2+depth*camera.view.z-bottom);
+    camera.view.y += shift/camera.view.z;
     selected = { x,y,depth,body,w:camera.view.w,h:camera.view.h };
   }
   kin.onclick = () => choose(0,!comparing);
@@ -324,8 +341,8 @@ export function anatomyFinder(sim,camera,readScene) {
     const scene = sim.scene;
     const shared = { ...scene, pigments:scene.tracked.get('Cell identity') };
     if (list===feeders) {
-      const snapshot = await readScene({ ...shared, events:scene.fangView.events },
-        ['records','positions','live','pigments','events']);
+      const snapshot = await readScene({ ...shared, events:scene.fangView.events, digestion:scene.tracked.get('Digestion') },
+        ['records','positions','live','pigments','events','digestion']);
       if (current!==pause) return;
       const results = fangFeeders(snapshot,current.tick);
       $('gpuFangCount').textContent = results.length.toLocaleString();
@@ -383,6 +400,7 @@ export function anatomyFinder(sim,camera,readScene) {
       }
     }
     active = list;
+    gut.hidden = list!==feeders;
     key.hidden = list!==feeders;
     const subject = list===feeders ? 'with fangs' : 'with '+list.name;
     nav.setAttribute('aria-label','Browse organisms '+subject);

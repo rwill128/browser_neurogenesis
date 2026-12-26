@@ -1,4 +1,5 @@
 import { linkCost } from '../full-sim/js/engine/linkGenes.mjs';
+import { DIGESTER } from './gpuDigestion.mjs';
 
 // Resident-only tissue codes. Leave the reference simulator's enum alone.
 export const BLUE_ARMOR = 11;
@@ -158,21 +159,42 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   requests.drafts[slot].price=vec4f(b.shape.zw,0.,0.);
   let m=variant(now,b.line.x);
   if(m==0u){return;}
-  // Use the quarter of variants previously reserved for non-structural
-  // change. Give each available intake function one draw, regardless of
-  // how many times a radial or segmented program repeats it. No organ
-  // comes from outside this parent's genome. Exclude thorns (role -1).
+  // Keep the same quarter of variants for feeding roles. Include future
+  // buds, but never a thorn (role -1) or a passive defense.
   if(draw(m+751u)>.75){
     var donor=0u; var best=0xffffffffu;
+    var fang=0u; var fangs=0u; var gut=0u; var guts=0u; var other=false;
     let origin=scramble(m+6100u)%s.y;
     for(var t=0u;t<s.y;t++){
       let j=(origin+t)%s.y;
       let code=pattern[s.x+j].z;
+      if(code==${DIGESTER}.){
+        guts++;
+        if(scramble(m+6400u+j)%guts==0u){gut=j;}
+      }
       if(code<0. || code>2.){continue;}
+      if(code==0.){
+        fangs++;
+        if(scramble(m+6500u+j)%fangs==0u){fang=j;}
+      }else{other=true;}
+      // One draw per intake function, independent of its copy count.
       let rank=scramble(m+6101u+u32(code));
       if(rank<best){best=rank;donor=j;}
     }
     if(best==0xffffffffu){return;}
+    // Fang specialists previously had no alternate diet to copy. They can
+    // now trade one tooth for digestion or restore it from a sibling tooth.
+    // Mixed diets keep half their draws for the larger diet changes below.
+    if((fangs+guts)>0u && (!other || draw(m+6600u)<.5)){
+      let gain=fangs>0u && (guts==0u || draw(m+6601u)<.5);
+      let site=select(gut,fang,gain);
+      var mask=vec2u(0u);
+      mask[site/32u]=1u<<(site%32u);
+      let replacement=select(donor,fang,fangs>0u);
+      requests.drafts[slot].graft.w=6u;
+      requests.drafts[slot].motif=vec4u(mask,select(replacement,NEW_GUT,gain),1u);
+      return;
+    }
     let role=pattern[s.x+donor].z;
     var targetSite=0u;var choices=0u;
     for(var j=0u;j<s.y;j++){
@@ -476,6 +498,7 @@ fn spawn(job:Birth) {
     var locus=pattern[src];
     locus.z=select(pattern[sourceTissue(job,j)].z,${BLUE_ARMOR}.,isBlueBirth(job,j));
     if(isVioletBirth(job,j)){locus.z=${VIOLET_POISON}.;}
+    if(isNewGut(job,j)){locus.z=${DIGESTER}.;}
     if(moved(job,j)){
       let t=j-job.edit.x;
       let tip=requests.drafts[job.parent].tips[t];

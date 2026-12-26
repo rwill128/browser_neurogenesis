@@ -88,7 +88,7 @@ async function poisonContacts(world) {
       for(const {name,id,massPoints} of population) {
         const ids=massPoints.map(p=>index.get(p));
         const last=4*ids.at(-1);
-        rows[name]={held:first.digestion[14*id+11],flash:[...first.positions.slice(last,last+2)],
+        rows[name]={raw:first.digestion[14*scene.bodyCapacity+4*id],held:first.digestion[14*id+11],flash:[...first.positions.slice(last,last+2)],
           reserve:ids.map(i=>first.live[4*i]),present:ids.map(i=>first.live[4*i+2]),
           state:ids.map(i=>first.live[4*i+3]),wounds:ids.map(i=>wounds[i]),marks:ids.map(i=>marks[4*i+3])};
       }
@@ -125,5 +125,6 @@ test('GPU violet defenses consume one dose per contact and retire the whole atta
       assert.ok(r[name].present.every(Boolean),name);
     }
     assert.ok(r.meal.reserve[0]<5);
+    assert.equal(r.omnivore.raw,0);
   }
 });

@@ -231,12 +231,22 @@ async function natural(w) {
     const {metabolism}=await readScene(s,['metabolism']);
     for(let i=0;i<s.capacity;i++)metabolism[4*s.bodyCapacity+12*i+11]=0;
     s.device.queue.writeBuffer(s.metabolism,0,metabolism);
+    // Check a nonempty raw bank even when no successful hunt just occurred.
+    const digestion=s.tracked.get('Digestion');
+    const snapshot=()=>readScene({...s,digestion},['digestion','pattern']);
+    s.device.queue.writeBuffer(digestion,56*s.bodyCapacity,Float32Array.of(87.5));
+    const saved=await snapshot();
     const later=await sim.save();
     await sim.restore(opening);
     check(sim.tick===0,'opening tick');
     sim.submit(8);await sim.done();
     check((await inspect()).tick===8,'restart from empty collision grid');
     await sim.restore(later);
+    const restored=await snapshot();
+    for(const key of ['digestion','pattern']){
+      const original=new Uint32Array(saved[key].buffer);
+      check(new Uint32Array(restored[key].buffer).every((v,i)=>v===original[i]),'restore changed '+key);
+    }
     // The damage and repair clock are persistent. Only the three counters
     // explicitly labeled "since opening" restart when an archive opens.
     const expected={...rows.at(-1),violetTipHits:0,violetStemHits:0,poisonDeaths:0};

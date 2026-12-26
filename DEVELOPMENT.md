@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Predators digest their catch · checkpoint 537
+
+GPU fangs collect raw prey into a shared 160-unit store. Each living digestive cell can convert 0.6 per tick. Empty stores skip the tissue scan. Pause and choose **Find fang feeders** to see the raw store, working capacity and actual conversion. Gold sacs fill with stored prey and brighten during digestion. New populations and imports from version 2 trade about one in six hatch fangs for a gut if there are at least two. Version 3 saves preserve the organs and raw store exactly. Offspring can mutate either way and start empty.
+
+[Recorded organisms and the control trial](docs/GPU-HUNTING.md#digestive-cells) show a nine-fang parent and its eight-fang child processing 1.8 and 2.4 per tick. In the older 32× Archipelago 670 surviving specialists born during the continuation took prey and reproduced. In fresh 4× Tidelands, three of five specialists digested food but none reproduced. Both arms filled the arena. Check establishment with ample capacity across fresh seeds and distinguish collecting, converting and paying for offspring. The near-disappearance of bodies with over 90% fangs after import includes the initial conversion itself.
+
 ## Fang upkeep in the GPU world · checkpoint 536
 
 Pause and choose **Find fang feeders** to see the fang fraction and maintenance multiplier. Above two-thirds of active, energy-storing tissue the cost of maintaining each fang rises quadratically. Fang-to-fang joints remain possible. Existing GPU archives adopt the new cost on load. [The comparison and two surviving designs](docs/GPU-HUNTING.md#fang-upkeep) cover the Archipelago saved at tick 431,660.

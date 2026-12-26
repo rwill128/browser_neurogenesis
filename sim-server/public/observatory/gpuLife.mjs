@@ -103,13 +103,17 @@ fn spawn(job:Birth){
       tissue.y=select(0.,tissue.x/5.,rates.y>0.);
       tissue.z=rates.z;
     }
+    if(isNewGut(job,j)){
+      tissue.y=0.;
+      tissue.z=f32(${cfg.BASE_NODE_EXISTENCE_COST});
+    }
     graph[b-2u]=tissue;
     var shell=graph[a-1u];
     shell.x=clamp(vary(shell.x,1100u+(donor-job.src),job.seed),0.,1.);
     let hardness=clamp(vary(graph[a].z,4400u,job.seed),0.,1.);
     if(hardness!=graph[a].z){shell.y=(1.25+hardness)*tissue.x*tissue.x;}
     graph[b-1u]=shell;
-    graph[b]=vec4f(0.,0.,hardness,select(0.,1.,graph[indexRow(organ)].w>0.));
+    graph[b]=vec4f(0.,0.,hardness,select(0.,1.,!isNewGut(job,j) && graph[indexRow(organ)].w>0.));
   }
   priceFangs(job.dst,job.n);
   indexSprings(job,${arcs}u);

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { RECORD_WORDS } from '../../sim-server/public/observatory/gpuLifecycle.mjs';
 import { fangFeeders } from '../../sim-server/public/observatory/gpuAnatomy.mjs';
 import { fangUpkeepFactor } from '../../sim-server/public/observatory/gpuFangUpkeep.mjs';
+import { DIGESTER, GUT_CAPACITY } from '../../sim-server/public/observatory/gpuDigestion.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from '../../sim-server/public/observatory/gpuMorphology.mjs';
 import { supervisedChrome } from '../../scripts/supervise-chrome.mjs';
 
@@ -29,19 +30,22 @@ test('Fang finder checks lifetime diets, active fangs and credits since birth', 
   body(4,[5,16],1,[0,99]); // no active fang
   body(5,[0],0,[100]); // dead
   body(6,[0],1,[91],92); // stale timestamp
-  body(7,[0,16],2,[82,88]);
+  body(7,[0,16,32+DIGESTER,16+DIGESTER],3,[82,88]); // added gut and a future bud
   body(8,[0,2,33],3,[100]);
   body(9,[32,32+BLUE_ARMOR,32+VIOLET_POISON,-1],4,[74]); // only fang and thorn store energy
   body(10,[0],1,[101]);
-  const matches = fangFeeders({records:new Float32Array(records.buffer),positions,live,pigments,
+  const digestion = new Float32Array(18*11);
+  digestion.set([37,.25,1,0],14*11+4*7);
+  const matches = fangFeeders({records:new Float32Array(records.buffer),positions,live,pigments,digestion,
     events:new Float32Array(pulse.buffer)},100);
   assert.deepEqual(matches.map(b=>[b.id,b.strict,b.fangs,b.lastMeal]),[
     [7,true,2,88],[9,true,1,74],[6,true,1,0],[10,true,1,0],
     [8,false,1,100],[3,false,1,96],[2,false,1,95],
   ]);
   assert.equal(matches.at(-1).sites.length,1);
-  assert.deepEqual(matches.map(b=>b.activeTissues),[2,2,1,1,3,1,1]);
-  assert.deepEqual([...matches[0].span],[28,2,0,0]);
+  assert.deepEqual(matches.map(b=>b.activeTissues),[3,2,1,1,3,1,1]);
+  assert.deepEqual(matches.slice(0,2).map(b=>[b.guts,b.raw,b.converted]),[[1,37,.25],[0,0,0]]);
+  assert.deepEqual([...matches[0].span],[28,4,0,0]);
 });
 
 test('Fang finder shares paused navigation, reuses one read and reports actual feeding', {
@@ -78,7 +82,11 @@ test('Fang finder shares paused navigation, reuses one read and reports actual f
   await find.click();
   await nav.waitFor();
   await page.waitForFunction(()=>window.gpuPreviewStats.camera?.focus?.[1]>0);
-  assert.equal(await page.locator('#gpuNovelty').textContent(),'No fang meal recorded');
+  assert.equal(await page.locator('#gpuNovelty').textContent(),'No prey taken since opening');
+  const [raw,rate,converted] = (await page.locator('#gpuDigestion').textContent()).split('\n');
+  assert.equal(raw,'Raw prey 0 / '+GUT_CAPACITY);
+  if (!rate.startsWith('No gut')) assert.equal(converted,'Digested 0 this tick');
+  assert.match(rate,/^(No gut cells · Cannot digest|\d+ gut cells? · up to [\d.]+\/tick)$/);
   assert.match(await page.locator('#watchSubject').textContent(),/fangs? · /);
   const upkeep = nav.locator('small');
   assert.ok(await upkeep.isVisible());
@@ -86,7 +94,7 @@ test('Fang finder shares paused navigation, reuses one read and reports actual f
   assert.equal(factor,fangUpkeepFactor(Number(fangs),Number(cells)).toFixed(2));
   assert.ok(await page.locator('#gpuBirthPlans').isHidden());
   assert.ok(await page.locator('#gpuBiteKey').isVisible());
-  assert.deepEqual(await page.locator('#gpuBiteKey span').allTextContents(),['Fed','Injured','Blocked','Self-injury']);
+  assert.deepEqual(await page.locator('#gpuBiteKey span').allTextContents(),['Took prey','Injured','Blocked','Self-injury']);
   const first = await page.locator('#watchKind').textContent();
   await page.keyboard.press('ArrowLeft');
   assert.notEqual(await page.locator('#watchKind').textContent(),first);
@@ -119,7 +127,7 @@ test('Fang finder shares paused navigation, reuses one read and reports actual f
     return false;
   });
   assert.ok(found);
-  assert.match(await page.locator('#gpuNovelty').textContent(),/Last fang meal|Fed by fang/);
+  assert.match(await page.locator('#gpuNovelty').textContent(),/^Took prey /);
   await page.setViewportSize({width:390,height:650});
   await page.waitForFunction(()=>document.querySelector('#focus span').getBoundingClientRect().bottom <=
     document.querySelector('#watchNav').getBoundingClientRect().top);

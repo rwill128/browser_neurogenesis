@@ -1,6 +1,7 @@
 // Project inherited sockets from the live, deformed spring
 // mesh. The common post-impact pose stays read-only until all teeth have
 // submitted withdrawals, local recoil and coat damage.
+import { DIGESTER, DIGEST_RATE, GUT_CAPACITY } from './gpuDigestion.mjs';
 import { CAPACITY } from '../full-sim/js/classes/provisions.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { isSurfaceThorn } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -87,7 +88,7 @@ fn restoreTargets(@builtin(global_invocation_id) id:vec3u) {
   let role=pattern[id.x].z;
   let spine=sites[TEETH+3u*id.x+1u].w>0.;
   let risk=select(u32(role==${NodeType.EATER}.),2u,role==${NodeType.PREDATOR}.);
-  atomicStore(&pulse[TARGETS+id.x],select(risk,0u,spine));
+  atomicStore(&pulse[TARGETS+id.x],select(select(risk,0u,spine),GUT,role==${DIGESTER}.));
 }
 const TIME = 4u*N;
 fn row(body:u32)->u32 {return TIME+1u+body*STRIDE;}
@@ -105,11 +106,22 @@ fn appetite(@builtin(global_invocation_id) tid:vec3u) {
   if(b==0u){atomicStore(&pulse[TIME],clock[0]);}
   let range=vec2u(motion[b].xy);
   if(range.y<=range.x){return;}
-  var free=0.;
-  for(var i=range.x;i<range.y;i++){
-    if(live[i].z>0.){free+=live[i].y-live[i].x;}
+  // A body can collect new prey while its tissues are full. Only the
+  // opening stock can be processed, and only into vacant reserve space.
+  let bank=14u*B+4u*b;
+  let raw=stomach[bank];
+  var free=0.; var guts=0.;
+  // Empty stores need no census, including every non-predator.
+  if(raw>0.){
+    for(var i=range.x;i<range.y;i++){
+      if(live[i].z<=0.){continue;}
+      free+=live[i].y-live[i].x;
+      guts+=f32(atomicLoad(&pulse[TARGETS+i])==GUT);
+    }
   }
-  atomicStore(&pulse[row(b)],u32(max(0.,free)*SCALE));
+  stomach[bank+1u]=min(raw,min(max(0.,free),guts*DIGEST_RATE));
+  stomach[bank+2u]=guts;
+  atomicStore(&pulse[row(b)],u32(max(0.,GUT_CAPACITY-raw)*SCALE));
   for(var k=1u;k<STRIDE;k++){atomicStore(&pulse[row(b)+k],0u);}
 }
 // Reserve space before debiting prey. Return unfilled units if another
@@ -326,7 +338,7 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   var susceptibility=1.;
   if(thorn){
     if(h.a!=h.b){return;}
-    susceptibility=.5*f32(atomicLoad(&pulse[TARGETS+h.a]));
+    susceptibility=.5*f32(atomicLoad(&pulse[TARGETS+h.a]) & 3u);
     if(susceptibility==0.){return;}
   }
   let work = (0.5*impulse*approach+friction*(slide-0.5*friction*inv))*activity.y;
@@ -395,9 +407,9 @@ fn strike(@builtin(global_invocation_id) tid: vec3u) {
   }
 }
 
-// One writer per body packs the inherited share of prey income in the
-// same finite provision store used by mouths and the birth allocator.
-// Local metabolism redistributes overflow through the remaining free space.
+// A bite fills only the raw store. Each live gut deposits an equal share
+// of processed energy locally. Only that processed material can enter
+// brood provisions. Metabolism handles overflow and joint transport.
 @compute @workgroup_size(64)
 fn settle(@builtin(global_invocation_id) tid: vec3u) {
   let b=tid.x;
@@ -406,7 +418,10 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
   if(range.x>=range.y){return;}
   let bag=14u*b;
   let initial=stomach[bag+11u];
-  var held=initial;
+  let bank=14u*B+4u*b;
+  let converted=stomach[bank+1u];
+  var held=min(PROVISIONS,initial+stomach[bag+10u]*converted);
+  let perGut=(converted-(held-initial))/max(1.,stomach[bank+2u]);
   var gross=0.;
   var feeds=0.;
   for(var i=range.x;i<range.y;i++){
@@ -423,13 +438,9 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
       live[i]=vec4f(0.,0.,0.,f32(damage));
       continue;
     }
-    var balance=f32(credit-spent)/SCALE;
-    if(credit>0){
-      let meal=f32(credit)/SCALE;
-      let saved=min(PROVISIONS,held+stomach[bag+10u]*meal);
-      balance-=saved-held;
-      held=saved;gross+=meal;feeds+=1.;
-    }
+    var balance=-f32(spent)/SCALE;
+    if(perGut>0. && atomicLoad(&pulse[TARGETS+i])==GUT){balance+=perGut;}
+    if(credit>0){gross+=f32(credit)/SCALE;feeds+=1.;}
     if(balance!=0.){live[i].x=max(0.,live[i].x+balance);}
     if(damage>0){live[i].w=max(0.,live[i].w-f32(damage)/SCALE);}
     if(any(impulse!=vec2f())){pos[i]+=vec4f(0,0,impulse*(im(i)/SCALE));}
@@ -439,15 +450,20 @@ fn settle(@builtin(global_invocation_id) tid: vec3u) {
   if(atomicLoad(&pulse[lethal(b)])!=0u){
     for(var i=range.x;i<range.y;i++){live[i]=vec4f(0.,live[i].y,0.,0.);}
     held=0.;
+    for(var j=0u;j<4u;j++){stomach[bank+j]=0.;}
     atomicAdd(&pulse[POISON+2u],1u);
+  }else{
+    stomach[bank]=clamp(stomach[bank]-converted+gross,0.,GUT_CAPACITY);
+    stomach[bank+3u]=gross;
   }
   if(held!=initial){stomach[bag+11u]=held;}
   if(AUDIT){
     let at=8u*b;let k=row(b);
-    audit[at]+=gross;
+    // Lifetime income counts conversion. The tooth events record raw captures.
+    audit[at]+=stomach[bank+1u];
     audit[at+1u]+=f32(atomicLoad(&pulse[k+1u]))/SCALE;
     audit[at+2u]+=f32(atomicLoad(&pulse[k+2u]))/SCALE;
-    audit[at+3u]+=held-initial;
+    audit[at+3u]+=max(0.,held-initial);
     audit[at+4u]+=feeds;
     audit[at+5u]+=f32(atomicLoad(&pulse[k+3u]));
     audit[at+6u]+=f32(atomicLoad(&pulse[k+4u]));
@@ -488,6 +504,7 @@ export async function createGpuFangs(scene, grid, gridWGSL, buckets, allocate, w
   const events=allocate('bite events',4*(poison+3),bytes=>{
     const risk=new Uint32Array(bytes,4*targets,n);
     for(const [i,p] of points.entries()){
+      if(p.nodeType===DIGESTER){risk[i]=4;continue;}
       if(isSurfaceThorn(p,rules))continue;
       if(p.nodeType===NodeType.PREDATOR && !p.thorn)risk[i]=2;
       if(p.nodeType===NodeType.EATER)risk[i]=1;
@@ -554,7 +571,9 @@ fn spawn(job:Birth){
   for(var i=0u;i<job.n;i++){
     let p=job.dst+i;
     for(var k=0u;k<4u;k++){pulse[4u*p+k]=0u;}
-    pulse[${targets}u+p]=select(pulse[${targets}u+sourceTissue(job,i)],0u,isBlueBirth(job,i) || isVioletBirth(job,i));
+    let donor=pulse[${targets}u+sourceTissue(job,i)];
+    let role=select(donor,4u,isNewGut(job,i));
+    pulse[${targets}u+p]=select(role,0u,isBlueBirth(job,i) || isVioletBirth(job,i));
   }
   if(${auditEnabled}){for(var k=0u;k<8u;k++){audit[8u*job.child+k]=0.;}}
 }`);
@@ -595,7 +614,7 @@ fn spawn(job:Birth) {
     let b = ${fangs}u+3u*(job.dst+i);
     let socket = graph[a];
     // A thorn-bearing donor cannot give a passive graft a weapon.
-    if (isBlueBirth(job,i) || isVioletBirth(job,i) || socket.y <= 0.) {
+    if (isBlueBirth(job,i) || isVioletBirth(job,i) || isNewGut(job,i) || socket.y <= 0.) {
       graph[b] = vec4f(); graph[b+1u] = vec4f(); graph[b+2u] = vec4f();
       continue;
     }
@@ -628,6 +647,9 @@ const STRIDE = ${stride}u;
 const TARGETS = ${targets}u;
 const POISON = ${poison}u;
 const PROVISIONS: f32 = ${CAPACITY};
+const GUT_CAPACITY: f32 = ${GUT_CAPACITY};
+const DIGEST_RATE: f32 = ${DIGEST_RATE};
+const GUT = 4u; // low two bits remain the response to a thorn
 const AUDIT = ${auditEnabled};
 const CREDIT = ${!scene.disableFangFeeding};
 ${familyWGSL}
@@ -650,8 +672,8 @@ ${shader}`});
     return pass => {
       if (!group) {
         if (bindings.includes(12)) buffers[12]=scene.pattern;
-        if (bindings.includes(10)) buffers[10] = scene.tracked?.get('Digestion') ??
-          allocate('isolated provisions',56*bodySlots,null,GPUBufferUsage.STORAGE);
+        if (bindings.includes(10) && !buffers[10]) buffers[10] = scene.tracked?.get('Digestion') ??
+          allocate('isolated provisions',72*bodySlots,null,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC);
         group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
           entries:bindings.map(binding=>({binding,resource:{buffer:buffers[binding]}}))});
       }
@@ -661,12 +683,12 @@ ${shader}`});
     };
   }
   const [appetite, strike, settle, restoreTargets] = await Promise.all([
-    stage('appetite',[3,7,8,9],bodySlots),
+    stage('appetite',[3,7,8,9,10],bodySlots),
     stage('strike',[0,1,2,3,4,5,6,7],count),
     stage('settle',[1,2,3,5,7,8,10,11],bodySlots),
     scene.dynamic && stage('restoreTargets',[4,7,12],n),
   ]);
-  scene.fangView = { sites, first:fangs, count, events, targets, poison, audit:auditEnabled?audit:undefined,
+  scene.fangView = { get digestion(){ return buffers[10]; }, sites, first:fangs, count, events, targets, poison, audit:auditEnabled?audit:undefined,
     payments:auditEnabled?payments:undefined,
     clearHistory() {
       const encoder=device.createCommandEncoder();

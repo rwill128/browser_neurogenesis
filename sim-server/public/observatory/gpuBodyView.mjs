@@ -76,7 +76,7 @@ export async function createGpuBodyView(scene, canvas) {
     layer('sea', 1, [9,10,11,22]),
     layer('reef', world.rocks.length, [7]),
     layer('plankton', scene.food.size / 16, [8,13]),
-    layer('strand', linkCount, [1,2,3,5,6,26]),
+    layer('strand', linkCount, [1,2,3,5,6,23,26]),
     layer('membrane', cellCount, [1,2,3,4]),
     layer('tooth', fangView?.count ?? 0, [1,2,3,12]),
     layer('organ', cellCount, [1,2,3,4,21,23,24,25]),

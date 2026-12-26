@@ -14,9 +14,11 @@ async function render(world) {
     const pos = {x:80+160*i,y:96};
     return {nodeType,pos,prevPos:pos,mass:1,radius:28,localReserve:100};
   });
+  const springs=[0,1].map(i=>({p1:points[i],p2:points[i+1],girth:.7,flex:0,
+    stiffness:100,restLength:160,armor:.4}));
   const zero = new Float32Array(size*size);
   const scene = createScene({width,height,tick:0,rocks:[],
-    population:[{massPoints:points,id:2,currentMaxEnergy:300,springs:[]}],
+    population:[{massPoints:points,id:2,currentMaxEnergy:300,springs}],
     state:{depthField:zero.slice().fill(.8),lightField:zero,nutrientField:zero,particles:[]},
     fluid:{size,solver:{device},Vx:zero,Vy:zero,config:{PARTICLE_POPULATION_CEILING:1}}});
   scene.metabolism=scene.storage('Rates',16*(scene.bodyCapacity+3*points.length));
@@ -32,7 +34,8 @@ async function render(world) {
     read.drawImage(canvas,0,0);
     const at=(x,y)=>[...read.getImageData(x,y,1,1).data].slice(0,3);
     return {beads:points.map(p=>at(p.pos.x+10,84)),rim:at(271,96),
-      water:at(30,36),edge:at(479,36),far:at(240,36)};
+      water:at(30,36),edge:at(479,36),far:at(240,36),
+      link:at(160,96),outer:at(160,101),other:at(320,96)};
   }
   try {
     const clear=frame();
@@ -47,22 +50,29 @@ async function render(world) {
     for (const i of [1,2]) device.queue.writeBuffer(scene.metabolism,
       16*(scene.bodyCapacity+3*i+1),Float32Array.of(-1));
     const marked=frame();
+    // Keep the original link pigment and change only the two endpoints'
+    // ability to convert light. The second link ends in a mouth.
+    for(const i of [0,1])device.queue.writeBuffer(scene.metabolism,
+      16*(scene.bodyCapacity+3*i)+4,Float32Array.of(1));
+    const linked=frame();
+    device.queue.writeBuffer(scene.live,16+8,Float32Array.of(0));
+    const lost=frame();
     const error=await device.popErrorScope();
     if(error) throw Error(error.message);
-    return {clear,half,full,marked};
+    return {clear,half,full,marked,linked,lost};
   } finally {
     view.destroy();
     scene.destroy();
   }
 }
 
-test('GPU green plumes wrap and only flagged chloroplasts show mint beads', {
+test('GPU plumes wrap, mint beads mark emitters and a green midrib joins living leaves', {
   skip:process.env.BASIN_TEST_WEBGPU!=='1' && 'Set BASIN_TEST_WEBGPU=1 with Chrome and hardware WebGPU.',
 }, async t=>{
   const host=await startChrome({seed:1321,scale:4,habitat:'archipelago',controller:'genetic',
     dyes:false,spawnEyes:false,fieldOrgans:false,planFloorEnabled:false},{intervene:render});
   t.after(()=>host.dispose());
-  const {clear,half,full,marked}=await host.intervene();
+  const {clear,half,full,marked,linked,lost}=await host.intervene();
   assert.ok(half.water[1]>clear.water[1]+20 && full.water[1]>half.water[1]+15);
   assert.ok(full.water[1]<180,'strong dye preserves background contrast');
   assert.ok(half.edge[1]>clear.edge[1]+10,'plume crosses the world seam');
@@ -73,4 +83,8 @@ test('GPU green plumes wrap and only flagged chloroplasts show mint beads', {
   assert.deepEqual(marked.beads[2],full.beads[2]);
   assert.deepEqual(marked.rim,full.rim);
   assert.deepEqual(marked.far,clear.far);
+  assert.ok(linked.link[1]>marked.link[1]+50 && linked.link[2]<marked.link[2]-60);
+  assert.deepEqual(linked.other,marked.other);
+  assert.deepEqual(linked.outer,marked.outer);
+  assert.ok(lost.link[1]<linked.link[1]-80);
 });

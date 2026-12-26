@@ -221,6 +221,12 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
   let passive = live[edge.x].y==0. || live[edge.y].y==0.;
   let violet = live[edge.x].w<0. || live[edge.y].w<0.;
   var shape=vec4f(radius,select(f32(passive),2.,violet),0.,0.);
+  // Only show the midrib when the strand is wide enough to keep its
+  // original outer color. Both ends must still convert light.
+  if(radius>1. && view.leafStart>0. && !passive){
+    let row=vec2u(u32(view.leafStart))+3u*edge;
+    if(metabolism[row.x].y>0. && metabolism[row.y].y>0.){shape.y=-1.;}
+  }
   if(view.hasExtensors>0. && run*view.scale>4.){
     let k=${EXTENSOR_ROWS}u*item(i);
     let limit=sleeves[k].x;
@@ -249,6 +255,10 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
     let bevel = smoothstep(.51,.83,abs(y));
     rgb = mix(vec3f(.04,.34,1.)*shine,vec3f(.34,.86,1.),bevel);
   }
+  if(s.shape.y<0.){
+    let vein=smoothstep(1.,2.5,s.shape.x)*disk(abs(y),.46,.65/s.shape.x);
+    rgb=mix(rgb,mix(vec3f(.22,.53,.06),vec3f(.83,1.,.37),disk(abs(y),.17,.21)),vein);
+  }
   rgb=mix(rgb,vec3f(1.,.84,.39),seam);
   if(s.shape.z>0.) {
     let dx=abs(s.local.x)-s.shape.z;
@@ -257,7 +267,7 @@ fn listFood(@builtin(global_invocation_id) gid:vec3u) {
     let tube=mix(vec3f(.11,.18,.27),vec3f(.58,.88,.94)*shine,disk(abs(y),.54,.52/s.shape.x));
     let collar=mix(vec3f(1.,.86,.49),vec3f(.42,1.,.92),s.shape.w);
     // Preserve the recognizable blue and violet of defensive surfaces.
-    if(s.shape.y==0.){rgb=mix(copper,tube,shaft);}
+    if(s.shape.y<=0.){rgb=mix(copper,tube,shaft);}
     rgb=mix(rgb,vec3f(.14,.059,.05),disk(abs(dx),.61*s.shape.x,.59));
     rgb=mix(rgb,collar*shine,disk(abs(dx),.37*s.shape.x,.48));
   }

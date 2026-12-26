@@ -2,6 +2,7 @@ import { RECORD_WORDS } from './gpuLifecycle.mjs';
 import { CELL_ROLES } from './gpuPopulation.mjs';
 import { PURSUIT_WORDS, AVOIDANCE_OFFSET, decodeGreenResponse } from './gpuPursuit.mjs';
 import { greenInspector } from './gpuGreen.mjs';
+import { leafLinkBonus } from './gpuLeafLinks.mjs';
 import { PREY_WORDS, PREY_STORAGE } from './gpuPrey.mjs';
 import { BLUE_ARMOR, VIOLET_POISON } from './gpuMorphology.mjs';
 import { VIOLET_REGROW_TICKS } from './gpuNursery.mjs';
@@ -44,7 +45,9 @@ export function indexFeedingTraits({records,live,pattern,pigments,pursuit,prefer
     }
     if (dye && (fang || dye[4*slot])) {
       const [leaves,sources,boost,response]=dye.subarray(4*slot,4*slot+4);
-      green.set(id,{leaves,sources,boost,motor,smell:fang ? decodeGreenResponse(response) : null});
+      const links=4*(words.length/RECORD_WORDS)+2*slot;
+      green.set(id,{leaves,sources,boost,linked:dye[links],linkBoost:dye[links+1],
+        motor,smell:fang ? decodeGreenResponse(response) : null});
     }
     const p=PREY_WORDS*slot;
     const perGut=preferences?.[p+23];
@@ -282,7 +285,11 @@ export function anatomyFinder(sim,camera,readScene) {
   const avoidance = document.createElement('span');
   const plume = document.createElement('span');
   plume.id = 'gpuGreen';
-  plume.title = 'Mint dots mark chloroplasts that release dye. The percentage is the average increase in light conversion across all live chloroplasts here. Darkness still yields no energy. Fangs can steer toward stronger or weaker dye. The weight sets their influence on movement when the gradient is steep.';
+  plume.title = 'Each chloroplast converts its share of sunlight more efficiently when directly connected to other living chloroplasts. '+
+    'One neighbor adds '+100*leafLinkBonus(1)+'% and two add '+100*leafLinkBonus(2)+'% in total. Each further neighbor adds less. '+
+    'Percentages are averages across living chloroplasts. Darkness still yields no energy. '+
+    'Mint dots mark emitters. Green dye also helps nearby chloroplasts that release none. '+
+    'Fangs can steer toward stronger or weaker dye. The weight sets its influence when the gradient is steep.';
   avoidance.id = 'gpuAvoidance';
   avoidance.title = 'A working mouth can sense nearby fangs. The closer a fang gets, the more strongly escape competes with feeding. Movement still requires a powered swimmer, jet or foot.';
   const prey = document.createElement('div');
@@ -508,8 +515,9 @@ export function anatomyFinder(sim,camera,readScene) {
     plume.hidden = !dye;
     if (dye) {
       const rows = [];
-      if (dye.leaves) rows.push('Green dye · '+dye.sources+'/'+dye.leaves+' emitting',
-        'Light conversion +'+(100*dye.boost).toFixed(1)+'%');
+      if (dye.leaves) rows.push('Avg. light conversion +'+(100*(dye.linkBoost+dye.boost)).toFixed(1)+'%',
+        'Links +'+(100*dye.linkBoost).toFixed(1)+'% · '+dye.linked+'/'+dye.leaves+' linked',
+        'Green dye +'+(100*dye.boost).toFixed(1)+'% · '+dye.sources+'/'+dye.leaves+' emitting');
       if (dye.smell!=null) {
         const paused = dye.smell>0 && profile && profile.raw>=profile.limit;
         rows.push(!dye.smell ? 'Dye scent · off' :

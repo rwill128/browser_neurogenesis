@@ -1,4 +1,5 @@
 import { TRANSPORT_INTERVAL } from './solute.mjs';
+import { leafLinkWGSL } from './gpuLeafLinks.mjs';
 
 export const GREEN_FIELD = 'Green dye';
 export const GREEN_RESPONSE = 'Green gradient response';
@@ -97,29 +98,38 @@ export const publishGreen = start => /* wgsl */`
 // instead of transferring the full dye field and circulation graph.
 export async function greenInspector(scene) {
   const {bodyCapacity:B,device}=scene;
-  const summary=scene.storage('Green dye inspection',16*B,0,{save:false});
+  // Append two numbers per animal to the original four-word dye rows.
+  // Count the same live neighbors as metabolism, including just-grown buds.
+  const summary=scene.storage('Green dye inspection',24*B,0,{save:false});
   const sample=await scene.kernel('Inspect green dye', /* wgsl */`
 @group(0) @binding(0) var<storage> green:array<f32>;
 @group(0) @binding(1) var<storage> graph:array<vec4f>;
 @group(0) @binding(2) var<storage> live:array<vec4f>;
 @group(0) @binding(3) var<storage> pose:array<vec4f>;
 @group(0) @binding(4) var<storage> response:array<f32>;
-@group(0) @binding(5) var<storage,read_write> output:array<vec4f>;
+@group(0) @binding(5) var<storage,read_write> output:array<vec2f>;
 ${greenLight(scene)}
+${leafLinkWGSL(B)}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id:vec3u){
   let i=id.x;
   if(i>=${B}u){return;}
   let span=vec2u(graph[i].xy);
   var count=0.;var sources=0.;var boost=0.;
+  var linked=0.;var gain=0.;
   for(var j=span.x;j<span.x+span.y;j++){
     let row=${B}u+3u*j;
     if(live[j].z<=0. || graph[row].y<=0.){continue;}
     count+=1.;
     if(graph[row+1u].x==-1.){sources+=1.;}
     boost+=greenBoost(pose[j].xy);
+    let neighbors=leafNeighborCount(j,span.x);
+    linked+=f32(neighbors>0u);
+    gain+=leafLinkBonus(neighbors);
   }
-  output[i]=vec4f(count,sources,boost/max(1.,count),response[i]);
+  output[2u*i]=vec2f(count,sources);
+  output[2u*i+1u]=vec2f(boost/max(1.,count),response[i]);
+  output[${2*B}u+i]=vec2f(linked,gain/max(1.,count));
 }`,[scene.green,scene.metabolism,scene.live,scene.positions,scene.greenResponse,summary]);
   return ()=>{
     const encoder=device.createCommandEncoder();

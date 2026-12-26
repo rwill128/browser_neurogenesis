@@ -1,6 +1,7 @@
 import { bodyKernel } from './gpuBodyDispatch.mjs';
 import { TRANSPORT_INTERVAL, RECOVERY_INTERVAL, RECOVERY_SHARE } from './solute.mjs';
 import { createGreenTransport, greenLight, publishGreen } from './gpuGreen.mjs';
+import { leafLinkWGSL } from './gpuLeafLinks.mjs';
 import { NodeType } from '../full-sim/js/classes/constants.js';
 import { mulberry32 } from '../full-sim/js/engine/random.mjs';
 import { tissueBasalRate } from '../full-sim/js/classes/weaponGenes.mjs';
@@ -186,7 +187,9 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   const collect = await kernel('Canopy demand',claims+ /* wgsl */`
 @group(0) @binding(4) var<storage> green:array<f32>;
 @group(0) @binding(5) var<storage,read_write> stores:array<vec4f>;
+@group(0) @binding(6) var<storage> geometry:array<vec4f>;
 ${greenLight(scene)}
+${leafLinkWGSL(B,'info','life')}
 @compute @workgroup_size(128)
 fn main(@builtin(global_invocation_id) id:vec3u) {
   let i=id.x;
@@ -194,9 +197,13 @@ fn main(@builtin(global_invocation_id) id:vec3u) {
   let leaf=info[${B}u+3u*i].y;
   if(leaf>0.) {
     harvest(pose[i].xy,leaf,true);
+    // Read a consistent live mesh before settlement writes any reserves.
+    // These two temporary conversion gains never increase the light bid.
+    let first=u32(info[u32(geometry[i].z)].x);
     stores[i].y=greenBoost(pose[i].xy);
+    stores[i].z=leafLinkBonus(leafNeighborCount(i,first));
   }
-}`,[...slots,scene.green,stores]);
+}`,[...slots,scene.green,stores,scene.traits]);
   const settle = await bodyKernel(scene,B,'Local metabolism and circulation',claims+ /* wgsl */`
 @group(0) @binding(4) var<storage> field:array<vec4f>;
 @group(0) @binding(5) var<storage> bed:array<vec2f>;
@@ -236,7 +243,7 @@ fn updateBody(slot:u32,lane:u32) {
       let light=field[k].z*(1.-smoothstep(.47,.82,z));
       // Convert the leaf's existing share more efficiently. Neighbours
       // still split the same light and deep water still yields zero.
-      income=harvest(p,genes.y,false)*light*${cfg.PHOTOSYNTHESIS_EFFICIENCY*cfg.globalLightMultiplier}*(1.+stores[i].y);
+      income=harvest(p,genes.y,false)*light*${cfg.PHOTOSYNTHESIS_EFFICIENCY*cfg.globalLightMultiplier}*(1.+stores[i].y+stores[i].z);
     }
     stores[i].w=reused;
     amount=cell.x+(income-cost)/60.-motor[i].z;

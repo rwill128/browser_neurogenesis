@@ -403,7 +403,28 @@ test('Resident preview draws from GPU storage, restores a paused world and reuse
   await page.keyboard.press('Escape');
   await mix.locator('button[data-role="2"]').click();
   await green.waitFor();
-  assert.match(await green.innerText(),/Green dye · \d+\/\d+ emitting\s+Light conversion \+0\.0%/);
+  // Check the displayed percentage against the actual founder mesh.
+  // This uses the original bodies in Chrome, without another GPU read.
+  const leafSummary=await page.evaluate(async()=>{
+    const {leafLinkBonus}=await import('./gpuLeafLinks.mjs');
+    const id=Number(document.querySelector('#watchKind').textContent.match(/#(\d+)/)[1]);
+    const b=window.gpuPreview.scene.bodies.find(b=>b.id===id);
+    const leaves=b.massPoints.slice(0,b.core).filter(p=>p.nodeType===2);
+    const neighbors=new Map(leaves.map(p=>[p,new Set()]));
+    for(const {p1,p2} of b.springs){
+      if(p1===p2 || !neighbors.has(p1) || !neighbors.has(p2))continue;
+      neighbors.get(p1).add(p2);
+      neighbors.get(p2).add(p1);
+    }
+    const degree=[...neighbors.values()].map(set=>set.size);
+    const mean=degree.reduce((sum,n)=>sum+leafLinkBonus(n),0)/leaves.length;
+    return {leaves:leaves.length,linked:degree.filter(Boolean).length,percent:(100*mean).toFixed(1)};
+  });
+  assert.ok(leafSummary.linked>0);
+  const status=await green.innerText();
+  assert.ok(status.includes('Avg. light conversion +'+leafSummary.percent+'%'),status);
+  assert.ok(status.includes('Links +'+leafSummary.percent+'% · '+leafSummary.linked+'/'+leafSummary.leaves+' linked'),status);
+  assert.match(status,/Green dye \+0\.0% · \d+\/\d+ emitting/);
   await page.keyboard.press('Escape');
   const bearings=start.census.carrierCounts[SWIVEL+1];
   assert.ok(bearings>0);

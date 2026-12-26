@@ -59,6 +59,7 @@ export function showCellMix(section,census) {
     button.type = 'button';
     button.dataset.role = role;
     if(role===SWIVEL) button.title='A swivel turns an arm. Its pointer follows the arm and turns mint while tracking a target.';
+    if(role===NodeType.PHOTOSYNTHETIC) button.title='Browse chloroplasts and compare how much direct links and green dye improve light conversion.';
     button.setAttribute('aria-label','Browse organisms with '+name.toLowerCase());
     button.innerHTML = '<svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="'+
       color+'"/>'+mark+'</svg><span class="cellName">'+name+'</span>';

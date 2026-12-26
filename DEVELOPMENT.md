@@ -17,6 +17,12 @@ Measure each new mechanic in a small controlled case and in a populated 32× wor
 - **Reproduction and dispersal.** Explore pollen-like carriers, compatibility, two-parent recombination, drifting dormant propagules and germination. Trace both parental contributions, distance carried by water, survival to germination and the success of new colonies. Keep the cost of reproduction and the risks of dispersal visible.
 - **Observation.** Make the dynamics legible at continent, colony and individual scale. Follow individuals and descendants, compare anatomy and learned behavior, and record real runs. Distinguish illustrative detail, inherited potential, measured behavior and controlled experimental results.
 
+## Connected chloroplasts · checkpoint 551
+
+Living chloroplasts in GPU worlds convert their own sunlight more efficiently when directly joined to other chloroplasts. The first neighbor adds 8%, the second adds another 4% and further increments halve toward a total of 16%. Existing competition for light still favors spreading out. At close range look for a green stripe along a link. Pause and select **Chloroplasts** in **Live cell types** to see the separate contributions from links and dye.
+
+In four paired 4× worlds at tick 6,000 the share of chloroplasts with a living chloroplast neighbor went from 53.5% to 55.5%. Most of the difference came from one Tidelands start. Track the area covered by connected leaves and the reproductive success of their descendants before drawing conclusions about shape. [Examples, controls and performance](docs/GPU-LEAF-LINKS.md)
+
 ## Articulated limbs · checkpoint 550
 
 Resident GPU bodies can grow swivels and telescoping links. Each limb follows the living mesh as it grows, retracts and repairs. Fangs aim at visible surfaces on a selected animal, mouths track particles and protective tips can face threats. The motors use real spring forces and paid work. Pause and select **Swivels** in **Live cell types** or **Find extensible links**. GPU save format 6 retains active motor state.
